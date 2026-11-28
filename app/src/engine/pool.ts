@@ -76,8 +76,14 @@ export interface PoolOptions {
    * calculation takes 10 to 200 ms depending on the device).
    */
   perItemTimeoutMs?: number;
-  /** A worker is replaced after this many calculations (a batch counts as its size). Default 300. */
+  /** A worker is replaced after this many calculations (see `candidateWeight`). Default 300. */
   recycleAfter?: number;
+  /**
+   * What one candidate of evaluateMany or one node of nodePower counts toward `recycleAfter`; a setTree, loadBuild or
+   * setMainSkill counts 1. A candidate leaves no state behind (the heap stays under the memory limit, measured over
+   * 5,000 evaluations), so the memory limit is what protects the device and the count hardly matters. Default 0.01.
+   */
+  candidateWeight?: number;
   /** A worker is replaced when its WebAssembly memory is larger than this, bytes. Default 1 GiB. */
   memoryLimitBytes?: number;
 }
@@ -162,6 +168,7 @@ export class EnginePool {
       loadTimeoutMs: options.loadTimeoutMs ?? 30_000,
       perItemTimeoutMs: options.perItemTimeoutMs ?? 300,
       recycleAfter: options.recycleAfter ?? 300,
+      candidateWeight: options.candidateWeight ?? 0.01,
       memoryLimitBytes: options.memoryLimitBytes ?? 1024 * 1024 * 1024,
     };
     const size = Math.max(1, Math.floor(options.size ?? detectPoolSize()));
@@ -336,7 +343,7 @@ export class EnginePool {
                 })),
               },
               this.opts.calcTimeoutMs + this.opts.perItemTimeoutMs * part.length,
-              part.length,
+              part.length * this.opts.candidateWeight,
             );
             r.results.forEach((stats, i) => {
               results[from + i] = stats;
@@ -398,7 +405,7 @@ export class EnginePool {
               part
                 ? this.opts.calcTimeoutMs + this.opts.perItemTimeoutMs * part.length
                 : this.opts.calcTimeoutMs + this.opts.perItemTimeoutMs * 4000,
-              part?.length ?? 4000,
+              (part?.length ?? 4000) * this.opts.candidateWeight,
             );
             base ??= r.base;
             attributes ??= r.attributes;

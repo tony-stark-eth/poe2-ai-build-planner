@@ -33,6 +33,8 @@ class FakeWorker implements WorkerLike {
   /** Which tree and main skill this worker holds (what the fake PoB2 "knows"). */
   nodes = 0;
   index = 1;
+  /** Memory the fake reports; default 1000 + its number. */
+  memory: number | undefined;
 
   constructor(
     readonly name: number,
@@ -67,7 +69,7 @@ class FakeWorker implements WorkerLike {
 
   private answer(m: Request): void {
     if (this.terminated) return;
-    const measure = { calcMs: 1, memoryBytes: 1000 + this.name, luaKb: 1 };
+    const measure = { calcMs: 1, memoryBytes: this.memory ?? 1000 + this.name, luaKb: 1 };
     const reply = (r: Reply) => this.onmessage?.({ data: r } as MessageEvent<Reply>);
     if (this.failTypes.has(m.type)) {
       reply({ id: m.id, ok: false, type: m.type, error: `fake ${m.type} failed` });
@@ -718,8 +720,8 @@ describe("EnginePool", () => {
       pool.dispose();
     });
 
-    it("fails with the error of a worker, and a batch counts as its size toward the recycling", async () => {
-      const { workers, start } = setup({ size: 2, recycleAfter: 10 });
+    it("fails with the error of a worker, and a batch counts toward the recycling by candidateWeight", async () => {
+      const { workers, start } = setup({ size: 2, recycleAfter: 10, candidateWeight: 1 });
       const pool = await start();
       await pool.loadBuild("<x/>");
       (workers[1] as FakeWorker).failTypes.add("evaluateMany");
@@ -729,6 +731,42 @@ describe("EnginePool", () => {
       await settle();
       // 12 calculations on one helper is more than recycleAfter: a new helper took its place
       expect(workers.length).toBeGreaterThan(2);
+      pool.dispose();
+    });
+
+    it("does not replace a helper for the number of candidates it calculated, but for a setTree count as before", async () => {
+      const { workers, start } = setup({ size: 2, recycleAfter: 10 });
+      const pool = await start();
+      await pool.loadBuild("<x/>");
+      for (let i = 0; i < 20; i++) ok(await pool.evaluateMany(changes(12))); // 240 candidates, 2.4 counted
+      ok(
+        await pool.nodePower(
+          "Life",
+          Array.from({ length: 400 }, (_, i) => i + 1),
+        ),
+      );
+      await settle();
+      expect(workers).toHaveLength(2);
+      pool.dispose();
+    });
+
+    it("a helper replaced for its memory comes back at the current state before it takes the next part", async () => {
+      // the first helper reports a memory over the limit once it has the state; its replacements report little
+      const { workers, start } = setup({ size: 2, memoryLimitBytes: 5000 }, (w) => {
+        w.memory = w.name === 1 ? 9000 : 100;
+      });
+      const pool = await start();
+      await pool.loadBuild("<x/>");
+      await pool.setTree(tree(7));
+      await pool.setMainSkill(2);
+      expect(ok(await pool.evaluateMany([{ add: [1], remove: [] }]))[0]?.Life).toBe(701);
+      for (let i = 0; i < 10; i++) await settle();
+      const fresh = workers.at(-1) as FakeWorker;
+      expect(fresh).not.toBe(workers[1]);
+      expect(workers[1]?.terminated).toBe(true);
+      // the replacement gets the build, the display tree and the main skill before it takes a part
+      expect(ok(await pool.evaluateMany([{ add: [1, 2], remove: [] }]))[0]?.Life).toBe(702);
+      expect(fresh.types()).toEqual(["init", "loadBuild", "setTree", "setMainSkill", "evaluateMany"]);
       pool.dispose();
     });
 
