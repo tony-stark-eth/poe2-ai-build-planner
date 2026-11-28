@@ -1,10 +1,10 @@
 import { useRef, useState } from "preact/hooks";
 import { appEngineStart } from "../engine/app-session";
 import { EngineDebug } from "../engine/EngineDebug";
+import { formatTimings, timings } from "../timings";
 import { formatTour } from "../tree/render/tour";
 import { status } from "./state";
 import { sceneSignal } from "./TreeView";
-import { formatTimings, timings } from "./timings";
 
 /** Text of the Timings section from the last measurements and what the browser says about the device. */
 function timingsText(): string {

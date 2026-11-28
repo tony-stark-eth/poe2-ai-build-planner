@@ -4,6 +4,7 @@
 // Every number comes from the engine (Path of Building 2); nothing is computed here.
 import { batch, computed, effect, type ReadonlySignal, type Signal, signal } from "@preact/signals";
 import type { KeyValueStore } from "../data/kv";
+import { finishApply, recordImport, recordNewBuild } from "../timings";
 import {
   type Attribute,
   allocateNodes,
@@ -14,7 +15,6 @@ import {
 } from "../tree/build";
 import { createHistory, type History } from "../tree/history";
 import type { TreeGraph } from "../tree/model";
-import { finishApply, recordImport, recordNewBuild } from "../ui/timings";
 import { decodePobCode, encodePobCode } from "./pob-code";
 import type { NewBuildCode, Outcome } from "./pool";
 import type {
