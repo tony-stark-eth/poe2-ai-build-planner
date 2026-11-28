@@ -81,3 +81,34 @@ export function takebackRow(
     tone: gainTone(percent),
   };
 }
+
+/** The word for what the goal improves. */
+export const GOAL_WORD: Record<RunGoal, string> = {
+  damage: "damage",
+  defence: "defence",
+  balanced: "damage and defence",
+};
+
+/** The other side's change shows behind the goal's only when it moves by at least this many per cent. */
+export const OTHER_SIDE_MIN = 0.5;
+
+/** `+4.2 % damage`, with `, defence -1.2 %` behind it when that moves; `…` while the engine has not answered. */
+export function branchFigureText(
+  goal: RunGoal,
+  figure: { goal: number | null; other: number | null } | null | undefined,
+): string {
+  if (!figure || figure.goal === null) return "…";
+  const text = `${gainText(figure.goal)} ${GOAL_WORD[goal]}`;
+  if (goal === "balanced" || figure.other === null || Math.abs(figure.other) < OTHER_SIDE_MIN) return text;
+  return `${text}, ${goal === "damage" ? "defence" : "damage"} ${gainText(figure.other)}`;
+}
+
+/** `3 points`, `1 point`. */
+export const pointsWord = (n: number): string => `${n} ${n === 1 ? "point" : "points"}`;
+
+/** `12 of 24 points used`, or the warning when the composed tree needs more points than there are. */
+export function pointsLineText(line: { used: number; limit: number; over: number }): string {
+  return line.over > 0
+    ? `${pointsWord(line.over)} too many. Switch off an added branch or let one more old branch go.`
+    : `${line.used} of ${line.limit} points used`;
+}

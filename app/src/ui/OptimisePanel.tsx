@@ -1,7 +1,18 @@
 import { freePassivePoints, optimise } from "../engine/app-session";
-import type { RunGoal, RunState } from "../optimizer";
+import { attributeGaps, type RunGoal, type RunState } from "../optimizer";
 import { GOAL_NOTE, MOVABLE_CHOICES, type Proposal, stepsOf, TIME_LIMIT_MS } from "./optimise";
-import { gainText, gainTone, pointsLabel, stepCost, stepGain, stepTitle, takebackRow } from "./order-rows";
+import {
+  branchFigureText,
+  gainText,
+  gainTone,
+  pointsLabel,
+  pointsLineText,
+  pointsWord,
+  stepCost,
+  stepGain,
+  stepTitle,
+  takebackRow,
+} from "./order-rows";
 import { requirementsChosenText, requirementsShortText } from "./requirements";
 import { changedRows } from "./stat-pairs";
 import { graph } from "./state";
@@ -226,7 +237,7 @@ function OrderSection(props: { proposal: Proposal }) {
   const damageKey = proposal.result.baseStats.CombinedDPS ? "CombinedDPS" : "TotalDPS";
   const selected = optimise.selectedStep.value;
   const takeback = takebackRow(
-    proposal.removed.length,
+    optimise.shown.value.removed.length,
     proposal.goal,
     proposal.result.baseStats,
     result.startStats,
@@ -289,6 +300,72 @@ function OrderSection(props: { proposal: Proposal }) {
   );
 }
 
+/** The proposal as branches: a switch, the name (tap to see it on the tree), the points and what it is worth. */
+function BranchList(props: { proposal: Proposal }) {
+  const { proposal } = props;
+  const list = optimise.branches.value;
+  const off = optimise.rejected.value;
+  const comp = optimise.composition.value;
+  const line = optimise.pointsLine.value;
+  if (list.length === 0) return null;
+  const figureOf = (key: string) => comp?.figures.get(key) ?? null;
+  const byFigure = (a: (typeof list)[number], b: (typeof list)[number]) =>
+    (figureOf(`${b.kind}:${b.nodes[0]}`)?.goal ?? Number.NEGATIVE_INFINITY) -
+    (figureOf(`${a.kind}:${a.nodes[0]}`)?.goal ?? Number.NEGATIVE_INFINITY);
+  const added = list.filter((b) => b.kind === "added").sort(byFigure);
+  const removed = list.filter((b) => b.kind === "removed");
+  const row = (b: (typeof list)[number]) => {
+    const key = `${b.kind}:${b.nodes[0]}`;
+    return (
+      <li key={key} class="optimise-branch" data-testid="optimise-branch" data-kind={b.kind}>
+        <label class="optimise-switch">
+          <input
+            type="checkbox"
+            class="optimise-switch-input"
+            checked={!off.has(key)}
+            aria-label={b.name}
+            data-testid="optimise-branch-switch"
+            onChange={() => optimise.toggleBranch(key)}
+          />
+        </label>
+        <button
+          type="button"
+          class="optimise-branch-name"
+          data-testid="optimise-branch-name"
+          onClick={() => optimise.focusBranch(key)}
+        >
+          {b.name}
+        </button>
+        <span class="optimise-branch-points">{pointsWord(b.points)}</span>
+        <span class="optimise-branch-figure" data-testid="optimise-branch-figure">
+          {branchFigureText(proposal.goal, figureOf(key))}
+        </span>
+      </li>
+    );
+  };
+  return (
+    <div class="optimise-branches" data-testid="optimise-branches" aria-busy={comp?.computing === true}>
+      <ul>{added.map(row)}</ul>
+      {removed.length > 0 && (
+        <>
+          <p class="optimise-order-heading">Points come from</p>
+          <ul>{removed.map(row)}</ul>
+        </>
+      )}
+      {line && (
+        <p
+          class={line.over > 0 ? "optimise-short" : "optimise-help"}
+          role={line.over > 0 ? "alert" : undefined}
+          data-testid="optimise-points"
+          data-over={line.over > 0}
+        >
+          {pointsLineText(line)}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function ProposalView(props: { proposal: Proposal }) {
   const { proposal } = props;
   if (proposal.empty) {
@@ -305,15 +382,26 @@ function ProposalView(props: { proposal: Proposal }) {
       </>
     );
   }
-  const rows = changedRows(proposal.result.baseStats, proposal.result.stats);
+  const comp = optimise.composition.value;
+  const changed = optimise.rejected.value.size > 0;
+  const totals = comp?.totals ?? proposal.result.stats;
+  const rows = changedRows(proposal.result.baseStats, totals);
   const requirements = proposal.result.requirements;
-  const spentText = requirements ? requirementsChosenText(requirements.chosen) : null;
-  const shortText = requirements ? requirementsShortText(requirements.missing) : null;
+  // the attribute points the search chose belong to the proposal as made; with switches the engine's answer counts
+  const spentText = requirements && !changed ? requirementsChosenText(requirements.chosen) : null;
+  const shortText = changed
+    ? requirementsShortText(attributeGaps(totals))
+    : requirements
+      ? requirementsShortText(requirements.missing)
+      : null;
+  const shown = optimise.shown.value;
+  const over = (optimise.pointsLine.value?.over ?? 0) > 0;
   return (
     <>
       <p class="optimise-headline" data-testid="optimise-headline">
-        {proposalHeadline(proposal.added.length, proposal.removed.length)}
+        {proposalHeadline(shown.added.length, shown.removed.length)}
       </p>
+      <BranchList proposal={proposal} />
       {spentText && (
         <p class="optimise-help" data-testid="optimise-requirements">
           {spentText}
@@ -324,7 +412,12 @@ function ProposalView(props: { proposal: Proposal }) {
           {shortText}
         </p>
       )}
-      <table class="optimise-table" data-testid="optimise-table">
+      <table
+        class="optimise-table"
+        data-testid="optimise-table"
+        aria-busy={comp?.computing === true}
+        data-dimmed={comp?.computing === true}
+      >
         <tbody>
           {rows.map((r) => (
             <tr key={r.key} data-testid={`optimise-row-${r.key}`}>
@@ -340,7 +433,12 @@ function ProposalView(props: { proposal: Proposal }) {
       </table>
       <OrderSection proposal={proposal} />
       <div class="optimise-buttons optimise-sticky">
-        <button type="button" data-testid="optimise-apply" onClick={() => optimise.applyProposal()}>
+        <button
+          type="button"
+          data-testid="optimise-apply"
+          disabled={over}
+          onClick={() => optimise.applyProposal()}
+        >
           Apply
         </button>
         <button

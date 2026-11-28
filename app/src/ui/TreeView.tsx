@@ -245,6 +245,22 @@ export function TreeView() {
             created.fitNodes(step ?? [...p.added, ...p.removed], inset);
           }),
         );
+        // A branch of the proposal was tapped: show it.
+        let lastFocus = optimise.branchFocus.peek()?.seq ?? 0;
+        cleanups.push(
+          effect(() => {
+            const f = optimise.branchFocus.value;
+            if (!f || f.seq === lastFocus) return;
+            lastFocus = f.seq;
+            const narrow = window.matchMedia("(max-width: 640px)").matches;
+            created.fitNodes(
+              f.nodes,
+              narrow
+                ? { left: 0, top: 64, bottom: Math.round(created.viewport.height * 0.55) }
+                : { left: 380, top: 0, bottom: 0 },
+            );
+          }),
+        );
         let lastJump = classJump.peek();
         cleanups.push(
           effect(() => {
