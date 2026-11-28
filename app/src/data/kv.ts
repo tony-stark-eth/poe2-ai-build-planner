@@ -6,11 +6,21 @@
 export interface KeyValueStore {
   get<T>(key: string): Promise<T | undefined>;
   put(key: string, value: unknown): Promise<void>;
+  delete(key: string): Promise<void>;
+  /** All keys that start with `prefix`, sorted. */
+  keys(prefix?: string): Promise<string[]>;
   readonly kind: "indexeddb" | "memory";
 }
 
 const DB_NAME = "poe2planner-app";
 const STORE = "kv";
+
+export interface StoreOptions {
+  /** Name of the IndexedDB database. A separate name keeps big data (engine files) apart from the small values. */
+  dbName?: string;
+  /** Keep every value in memory as well, as a fallback when IndexedDB fails. Off for big values. Default true. */
+  mirror?: boolean;
+}
 
 function request<T>(r: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -29,16 +39,26 @@ export function createMemoryStore(): KeyValueStore {
     async put(key, value) {
       map.set(key, value);
     },
+    async delete(key) {
+      map.delete(key);
+    },
+    async keys(prefix = "") {
+      return [...map.keys()].filter((k) => k.startsWith(prefix)).sort();
+    },
   };
 }
 
-export function createStore(factory: IDBFactory | undefined = globalThis.indexedDB): KeyValueStore {
+export function createStore(
+  factory: IDBFactory | undefined = globalThis.indexedDB,
+  options: StoreOptions = {},
+): KeyValueStore {
+  const mirror = options.mirror ?? true;
   const memory = createMemoryStore();
   if (!factory) return memory;
   let dbPromise: Promise<IDBDatabase | undefined> | undefined;
   const db = () => {
     dbPromise ??= new Promise<IDBDatabase>((resolve, reject) => {
-      const open = factory.open(DB_NAME, 1);
+      const open = factory.open(options.dbName ?? DB_NAME, 1);
       open.onupgradeneeded = () => {
         open.result.createObjectStore(STORE);
       };
@@ -63,7 +83,7 @@ export function createStore(factory: IDBFactory | undefined = globalThis.indexed
       return memory.get<T>(key);
     },
     async put(key, value) {
-      await memory.put(key, value);
+      if (mirror) await memory.put(key, value);
       try {
         const d = await db();
         if (!d) return;
@@ -77,6 +97,31 @@ export function createStore(factory: IDBFactory | undefined = globalThis.indexed
       } catch {
         // stays in memory for this session
       }
+    },
+    async delete(key) {
+      await memory.delete(key);
+      try {
+        const d = await db();
+        if (!d) return;
+        const tx = d.transaction(STORE, "readwrite");
+        tx.objectStore(STORE).delete(key);
+        await new Promise<void>((resolve, reject) => {
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+          tx.onabort = () => reject(tx.error);
+        });
+      } catch {}
+    },
+    async keys(prefix = "") {
+      const found = new Set(await memory.keys(prefix));
+      try {
+        const d = await db();
+        if (d) {
+          const stored = await request(d.transaction(STORE, "readonly").objectStore(STORE).getAllKeys());
+          for (const k of stored) if (typeof k === "string" && k.startsWith(prefix)) found.add(k);
+        }
+      } catch {}
+      return [...found].sort();
     },
   };
 }
