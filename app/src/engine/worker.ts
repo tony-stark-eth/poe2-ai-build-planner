@@ -43,6 +43,8 @@ async function init(req: RequestMap["init"]): Promise<ResultMap["init"]> {
     translateMs: pob.startTimes.translateMs,
     compileMs: pob.startTimes.compileMs,
     luaFiles: pob.startTimes.files,
+    luaTranslated: pob.startTimes.translated,
+    luaTranslatedBytes: pob.startTimes.translatedBytes,
     memoryBytes: engine.memoryBytes(),
     luaKb: engine.luaKb(),
   };
@@ -73,6 +75,7 @@ function measured<T extends object>(run: (p: PobEngine) => T): T & Measure {
           translateMs: after.translateMs - before.translateMs,
           compileMs: after.compileMs - before.compileMs,
           files: after.files - before.files,
+          translated: after.translated - before.translated,
         },
       }),
   };

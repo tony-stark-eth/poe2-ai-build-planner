@@ -45,7 +45,7 @@ export function describePhases(
     `${seconds(readMs)}  read ${files.total} files (${mb(files.bytes)} MB, ${files.cached} from the cache)`,
     `${seconds(info.instantiateMs)}  WebAssembly module and instance`,
     `${seconds(info.writeMs)}  write the files into the engine's file system`,
-    `${seconds(info.translateMs)}  translate PoB2's syntax (${info.luaFiles} files)`,
+    `${seconds(info.translateMs)}  translate PoB2's syntax (${info.luaTranslated} of ${info.luaFiles} files, ${mb(info.luaTranslatedBytes)} MB)`,
     `${seconds(info.compileMs)}  compile the Lua text`,
     `${seconds(rest)}  rest of PoB2's start-up`,
   ];

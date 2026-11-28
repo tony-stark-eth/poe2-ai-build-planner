@@ -27,7 +27,8 @@ end
 -- Time spent in translating and compiling PoB2's Lua files since `start` began, as JSON (ms; the number of files).
 function engine_api.compileTimes()
   local t = engine_dialect.time
-  return string.format('{"translateMs":%.1f,"compileMs":%.1f,"files":%d}', t.translateMs, t.compileMs, t.files)
+  return string.format('{"translateMs":%.1f,"compileMs":%.1f,"files":%d,"translated":%d,"translatedBytes":%d}', t.translateMs,
+    t.compileMs, t.files, t.translated, t.translatedBytes)
 end
 
 -- Starts PoB2 headless. Returns {"startMs": n, "translateMs": n, "compileMs": n, "files": n}: the whole start-up and
@@ -37,13 +38,13 @@ function engine_api.start()
   arg = { [0] = "engine" } -- Main.lua reads the command line
   package.path = "../runtime/lua/?.lua;../runtime/lua/?/init.lua;" .. package.path
   local t = engine_dialect.time
-  t.translateMs, t.compileMs, t.files = 0, 0, 0
+  t.translateMs, t.compileMs, t.files, t.translated, t.translatedBytes = 0, 0, 0, 0, 0
   local t0 = wasm_now()
   dofile("HeadlessWrapper.lua")
   if not build then error("PoB2 did not start: " .. tostring(__mainObject__ and __mainObject__.promptMsg), 0) end
   local ms = wasm_now() - t0
-  return string.format('{"startMs":%.0f,"translateMs":%.1f,"compileMs":%.1f,"files":%d}', ms, t.translateMs, t.compileMs,
-    t.files)
+  return string.format('{"startMs":%.0f,"translateMs":%.1f,"compileMs":%.1f,"files":%d,"translated":%d,"translatedBytes":%d}', ms,
+    t.translateMs, t.compileMs, t.files, t.translated, t.translatedBytes)
 end
 
 -- ---- JSON text for the replies (numbers with %.17g, so that nothing is lost) ----

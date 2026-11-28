@@ -87,6 +87,8 @@ class FakeWorker implements WorkerLike {
             translateMs: 0,
             compileMs: 0,
             luaFiles: 0,
+            luaTranslated: 0,
+            luaTranslatedBytes: 0,
             memoryBytes: 1,
             luaKb: 1,
           },

@@ -377,16 +377,36 @@ local function findEdits(T, X, N, chunk, ids)
   return edits
 end
 
-local function precheck(text)
-  return text:find("[%+%-%*/%%%^]=") or text:find("..=", 1, true) or text:find("?.", 1, true)
-    or text:find("->", 1, true) or text:find("|", 1, true) or text:find("continue", 1, true)
+-- Cheap test before the tokenizer: false when the text cannot hold anything `transform` rewrites. It must be a
+-- superset of the rewrites: compound assignments (`+=` `-=` `*=` `/=` `%=` `^=` `..=`), `?.`, `continue`, and the lambda
+-- `|a| -> expr` (which always has both `|` and `->`). A trigger inside a string or comment is a false positive and only
+-- takes the full path. The translator test checks every Lua file of the pinned commit against it.
+local function hasWord(text, word)
+  local find, sub = string.find, string.sub
+  local init = 1
+  while true do
+    local a, b = find(text, word, init, true)
+    if not a then return false end
+    if not find(sub(text, a - 1, a - 1), "[%w_]") and not find(sub(text, b + 1, b + 1), "[%w_]") then return true end
+    init = b + 1
+  end
 end
 
+-- Plain searches, each a fast scan in C (a pattern with a character class costs about 0.7 s over the 24 MB of PoB2).
+local function precheck(text)
+  local find = string.find
+  return find(text, "+=", 1, true) or find(text, "-=", 1, true) or find(text, "*=", 1, true)
+    or find(text, "/=", 1, true) or find(text, "%=", 1, true) or find(text, "^=", 1, true)
+    or find(text, "..=", 1, true) or find(text, "?.", 1, true) or hasWord(text, "continue")
+    or (find(text, "|", 1, true) and find(text, "->", 1, true))
+end
+M.precheck = precheck
+
 -- Returns the translated text and a table of counts: compound, optional, continues, lambdas.
-function M.transform(text, chunk)
+function M.transform(text, chunk, skipPrecheck)
   chunk = chunk or "?"
   local stats = { compound = 0, optional = 0, continues = 0, lambdas = 0 }
-  if not precheck(text) then return text, stats end
+  if not skipPrecheck and not precheck(text) then return text, stats end
   local ids = { n = 0 }
   local passes = 0
   while true do
@@ -432,12 +452,18 @@ end
 -- Time spent so far in translating and in compiling (ms, summed over all files) and the number of files, for the
 -- start-up measurement (api.lua `start`, `compileTimes`). The clock is the host's; without one the times stay 0.
 local now = wasm_now or function() return 0 end
-M.time = { translateMs = 0, compileMs = 0, files = 0 }
+M.time = { translateMs = 0, compileMs = 0, files = 0, translated = 0, translatedBytes = 0 }
 
 function M.compile(text, chunkname)
   local t0 = now()
   text = M.prepare(text)
-  local ok, out = pcall(M.transform, text, chunkname:sub(2))
+  local out = text
+  local ok = true
+  if precheck(text) then -- only these files go through the tokenizer; the others are compiled as they are
+    ok, out = pcall(M.transform, text, chunkname:sub(2), true)
+    M.time.translated = M.time.translated + 1
+    M.time.translatedBytes = M.time.translatedBytes + #text
+  end
   local t1 = now()
   M.time.translateMs = M.time.translateMs + (t1 - t0)
   if not ok then return nil, out end
