@@ -55,6 +55,8 @@ Stand: erfüllt am 28. November mit Pull Request 3. Die Pakete sind gebaut, aber
 
 Fertig, wenn: der ganze Baum beim Zoomen mit 60 Bildern pro Sekunde läuft (gemessen) und die Pfadsuche durch Tests gedeckt ist.
 
+Abnahme am 28. November: Kamerafahrt auf dem Telefon des Auftraggebers (Mali-G715, WebGL, 5.152 Knoten) mit 119,5 Bildern pro Sekunde im Mittel, 79,4 im langsamsten Prozent, längstes Bild 25,1 ms. Die Pfadsuche ist durch Tests gedeckt. M1 ist damit abgenommen; die Messung am Rechner des Auftraggebers steht noch aus.
+
 ### M2 Rechenkern (bis 5. Dezember)
 
 - [ ] PoB2 auf festgelegtem Commit des Forks beim ersten Start laden (rund 200 Dateien, 23 MB) und lokal zwischenspeichern
