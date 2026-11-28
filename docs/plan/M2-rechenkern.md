@@ -43,7 +43,7 @@ Entscheidung: Übersetzen über Token, nicht über einen geänderten Lua-Parser.
 - Festgelegt ist ein Commit des Zweigs `planner` im Fork. Die App zeigt diesen Commit, den Stand des Originals darunter und die Liste eigener Änderungen (derzeit leer).
 - Eine Dateiliste (`pob-manifest.json`: Pfad, Größe, Prüfsumme) entsteht mit einem Skript aus einem Lauf mit Dateiprotokoll und liegt im Repository. Sie enthält nur Pfade, keine Inhalte.
 - Geladen wird Datei für Datei von `raw.githubusercontent.com` (erlaubt die Inhaltsrichtlinie schon), acht gleichzeitig, mit Fortschrittsanzeige. Gemessen im Spike: 23 MB in gut fünf Sekunden auf dem Telefon.
-- Zwischenspeicher in IndexedDB, Schlüssel ist der Commit. Ein neuer Commit lädt nur geänderte Dateien (Vergleich der Prüfsummen).
+- Zwischenspeicher in IndexedDB, Schlüssel ist die Prüfsumme der Datei, dazu ein Vermerk je vollständig geladenem Commit. Ein neuer Commit lädt nur geänderte Dateien.
 - Die 119 Bilddateien, deren Vorhandensein PoB2 nur abfragt, werden nicht geladen. Der Lader beantwortet die Abfrage selbst.
 - Die Worker teilen sich die Dateien: Der Hauptfaden liest sie einmal aus dem Zwischenspeicher und reicht sie weiter.
 
@@ -89,7 +89,7 @@ Eine dünne Schicht über PoB2 ohne Oberfläche. Sie nimmt Befehle als Text entg
 
 ## Vergleichs-Builds und Messung
 
-- Drei selbst erstellte Builds (Angriff, Zauber, Begleiter) liegen als XML in `app/engine/reference/`, daneben die Sollzahlen aus PoB2 unter LuaJIT.
+- Drei öffentliche Ranglisten-Builds von poe.ninja (zweimal Mercenary / Gemling Legionnaire, einmal Druid / Oracle, Level 100) liegen als XML in `app/engine/reference/`, daneben die Sollzahlen aus PoB2 unter LuaJIT. Der Auftraggeber hat sie am 28. November geliefert und als Ausnahme von der Regel „keine Spieldaten" freigegeben.
 - Ein Skript vergleicht LuaJIT und WebAssembly unter Node. Die Pipeline lässt es laufen, wenn sich `app/engine/` oder der festgelegte Commit ändert.
 - Ein End-to-End-Test lädt PoB2 wirklich aus dem Netz und prüft die Zahlen eines Builds im Browser.
 - Messknopf in der Fehlersuche-Ansicht: Startzeit, Bewertungen je Sekunde je Gruppengröße, Speicher nach 100 und 500 Bewertungen. Gerätemessung durch den Auftraggeber.
