@@ -679,3 +679,122 @@ describe("evaluate: attribute nodes and weapon-set dependents", {
     }
   });
 });
+
+// Candidates are differences to the tree the engine holds: after setTree(T1) the evaluation of a change d equals setTree(T1 changed by d).
+describe("evaluate: relative to a changed tree", { skip: !clone && "POB2_CLONE is not set" }, () => {
+  let pob;
+  before(async () => {
+    const manifest = JSON.parse(readFileSync(join(app, "src", "engine", "pob-manifest.json"), "utf8"));
+    ({ pob } = await pobEngine({ clone, manifest }));
+    pob.engine.run(HELPERS, "=helpers");
+  });
+  const classes = [
+    "single small",
+    "path of 2",
+    "path of 3",
+    "remove leaf",
+    "add attribute node",
+    "mixed add and remove",
+    "remove weapon set node",
+    "add ascendancy node",
+  ];
+
+  for (const name of names) {
+    it(`${name}: evaluate after setTree(T1) equals setTree(T1 changed), for two trees T1`, () => {
+      const loaded = pob.loadBuild(read(name));
+      const base = candidates(JSON.parse(pob.engine.run("return nodeInfo()", "=n")), loaded);
+      const ways = [
+        ["base plus a path of three", base.find((c) => c.cls === "path of 3" && !c.attributes)],
+        ["base minus a leaf branch", base.find((c) => c.cls === "remove leaf branch")],
+      ];
+      let compared = 0;
+      for (const [label, t1c] of ways) {
+        assert.ok(t1c, `${name}: ${label} exists`);
+        const t1 = treeOf(loaded, t1c);
+        const r1 = pob.setTree(t1);
+        assert.deepEqual(
+          pob.evaluate({ add: [], remove: [] }),
+          r1.stats,
+          `${label}: the empty candidate is T1`,
+        );
+        const here = candidates(JSON.parse(pob.engine.run("return nodeInfo()", "=n")), t1);
+        const chosen = classes.flatMap((cls) => {
+          const found = here.filter((c) => c.cls === cls);
+          return found.slice(0, cls === "add attribute node" ? 2 : 1);
+        });
+        assert.ok(chosen.length >= 5, `${name} ${label}: ${chosen.length} candidates`);
+        for (const c of chosen) {
+          const e = pob.evaluate(change(c));
+          const r = pob.setTree(treeOf(t1, c));
+          const keys = Object.keys(r.stats).filter((k) => !Object.is(r.stats[k], e[k]));
+          assert.deepEqual(
+            keys,
+            [],
+            `${name} ${label} ${c.cls} add=[${c.add}] remove=[${c.remove}]: ${keys.map((k) => `${k} ${e[k]} vs ${r.stats[k]}`)}`,
+          );
+          pob.setTree(t1);
+          compared++;
+        }
+        console.log(
+          `${name} ${label}: ${chosen.length} candidates equal (${chosen.map((c) => c.cls).join(", ")})`,
+        );
+      }
+      assert.ok(compared >= 10);
+    });
+  }
+});
+
+describe("powerGroups", { skip: !clone && "POB2_CLONE is not set" }, () => {
+  let pob;
+  before(async () => {
+    const manifest = JSON.parse(readFileSync(join(app, "src", "engine", "pob-manifest.json"), "utf8"));
+    ({ pob } = await pobEngine({ clone, manifest }));
+    pob.engine.run(HELPERS, "=helpers");
+  });
+
+  for (const [n, name] of names.entries()) {
+    it(`${name}: groups hold the nodes nodePower calculates, ascending, one group per mod text`, () => {
+      const loaded = pob.loadBuild(read(name));
+      const { groups } = pob.powerGroups();
+      const ids = groups.flat();
+      assert.equal(new Set(ids).size, ids.length, "no node twice");
+      for (const g of groups)
+        assert.deepEqual(
+          g,
+          [...g].sort((a, b) => a - b),
+        );
+      assert.deepEqual(
+        groups.map((g) => g[0]),
+        groups.map((g) => g[0]).sort((a, b) => a - b),
+      );
+      const alloc = new Set(loaded.nodes);
+      assert.ok(ids.every((id) => !alloc.has(id)));
+      console.log(`${name}: ${ids.length} nodes in ${groups.length} groups`);
+      assert.deepEqual(pob.powerGroups(), { groups }, "again the same");
+      if (n !== 0) return;
+      // every id of the default nodePower answer is in exactly one group, and the other way round
+      const power = pob.nodePower("TotalDPS", undefined, false);
+      assert.equal(power.attributes, null, "attributes: false leaves the attribute power out");
+      assert.deepEqual(
+        Object.keys(power.power)
+          .map(Number)
+          .sort((a, b) => a - b),
+        [...ids].sort((a, b) => a - b),
+      );
+      // all members of a group have the same power (each calculated on its own, not through the cache of nodePower)
+      const multi = groups.filter((g) => g.length > 1);
+      assert.ok(multi.length >= 30, `${multi.length} groups with several members`);
+      const step = Math.max(1, Math.floor(multi.length / 30));
+      let checked = 0;
+      for (let i = 0; i < multi.length && checked < 30; i += step, checked++) {
+        const g = multi[i];
+        const values = [g[0], g.at(-1)].map((id) => {
+          const e = pob.evaluate({ add: [id], remove: [] });
+          return [e.TotalDPS, e.Life, e.EnergyShield, e.TotalEHP, e.Armour, e.Evasion];
+        });
+        assert.deepEqual(values[1], values[0], `group of ${g.length} starting at ${g[0]}`);
+      }
+      assert.equal(checked, 30);
+    });
+  }
+});

@@ -86,7 +86,7 @@ export interface TreeResult {
 }
 
 /**
- * A tree to calculate as a difference to the loaded build (node ids are PoB2's, as in `BuildInfo.nodes`). `remove` must be
+ * A tree to calculate as a difference to the tree the worker holds (the display tree: the pool brings a helper to it first; node ids are PoB2's, as in `BuildInfo.nodes`). `remove` must be
  * complete: PoB2 does not take away nodes that only hang on a removed one, so the caller lists them too. The build is not
  * changed by evaluating.
  */
@@ -117,7 +117,9 @@ export interface RequestMap {
   evaluate: NodeChange;
   evaluateMany: { candidates: NodeChange[] };
   /** Default node list: every unallocated node of the normal tree and of the build's own ascendancy. */
-  nodePower: { stat: PowerStat; nodeIds?: number[] };
+  nodePower: { stat: PowerStat; nodeIds?: number[]; attributes?: boolean };
+  /** No calculation: the nodes `nodePower` calculates by default, grouped by equal effect. */
+  powerGroups: Record<string, never>;
 }
 
 /** Time and memory of the request, taken in the worker. */
@@ -164,6 +166,8 @@ export interface ResultMap {
    * `power[id]` = the stat with that one node added minus the stat of `base` (as PoB2's heat map reads it). Nodes PoB2
    * gives no power (no mods, already allocated, granted) have no entry; a value is null where PoB2's number was not finite.
    */
+  /** Groups of node ids with the same mods (so the same power), ids ascending, groups by first id. */
+  powerGroups: Measure & { groups: number[][] };
   nodePower: Measure & {
     base: Stats;
     power: Record<string, number | null>;

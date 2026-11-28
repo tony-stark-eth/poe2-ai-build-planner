@@ -1,5 +1,5 @@
 // A pool of engine workers. Worker 0 serves the display (every change of the build, the newest wins); the others are
-// for batch work (`evaluate`). The pool knows the state the build should be in; a worker that is behind gets the state
+// for batch work (`evaluateMany`, `nodePower`, `powerGroups`), at the same state as the display. The pool knows the state the build should be in; a worker that is behind gets the state
 // first. A worker that does not answer in time is stopped and replaced; a worker that has done many calculations, or
 // grown too large, is replaced by one that is ready before the old one ends.
 import { EngineClient, EngineError, EngineWorkerError, type WorkerLike } from "./client";
@@ -56,7 +56,7 @@ export interface PoolOptions {
   size?: number;
   /** Time a worker may take to start, ms. Default 60 000. */
   startTimeoutMs?: number;
-  /** Time a calculation (setTree, setMainSkill, exportBuild, evaluate) may take, ms. Default 5 000. */
+  /** Time a calculation (setTree, setMainSkill, exportBuild, a part of a batch) may take, ms. Default 5 000. */
   calcTimeoutMs?: number;
   /** Time loading a build may take, ms. Default 30 000. */
   loadTimeoutMs?: number;
@@ -244,35 +244,12 @@ export class EnginePool {
   // ---- the other workers ----
 
   /**
-   * Calculates a tree on a worker other than the display worker (worker 0 when the pool has only one), after bringing
-   * it to the current build and main skill. The current display tree is not touched. Superseded when the build
-   * changed while it ran.
-   */
-  async evaluate(tree: TreeSpec): Promise<Outcome<Stats>> {
-    this.assertOpen();
-    if (this.desired.loadToken === null) throw new EngineError("No build is loaded");
-    const candidates = this.slots.length > 1 ? this.slots.slice(1) : this.slots;
-    const slot = candidates.reduce((best, s) => (s.load < best.load ? s : best));
-    const version = this.desired.version;
-    const stats = await this.exclusive(slot, async () => {
-      await this.ensureWorker(slot);
-      await this.sync(slot, { ...this.desired, treeToken: null, tree: null }, false);
-      const r = await this.call(slot, "setTree", { tree }, this.opts.calcTimeoutMs);
-      slot.applied.tree = tree;
-      slot.applied.treeToken = {};
-      // With one worker only, the display tree is gone from it: the display worker loads the build again next time.
-      if (slot.index === 0) slot.applied = { ...slot.applied, loadToken: null, version: -1 };
-      return r.stats;
-    });
-    return version === this.desired.version ? { status: "ok", value: stats } : SUPERSEDED;
-  }
-
-  /**
-   * Calculates candidates, each a difference to the tree of the loaded build (not to the display tree), with the chosen
-   * main skill, on the workers other than the display worker (worker 0 when the pool has only one: it is then busy
-   * for the time, and loads the build again, and the display tree is put back afterwards). The batch is cut into small parts that the workers take one after the other. `null` marks a candidate the
-   * engine refused (see `evaluateMany` in api.lua). Superseded when the build changed while it ran. `remove` lists
-   * must be complete (the caller includes the dependents).
+   * Calculates candidates, each a difference to the tree on screen (the display tree; the loaded build's own tree while no
+   * setTree has been asked), with the chosen main skill, on the workers other than the display worker. A helper is first
+   * brought to the current state (build, display tree, main skill). A pool with one worker uses worker 0 as it is, which is
+   * busy for the time. The batch is cut into small parts that the workers take one after the other. `null` marks a
+   * candidate the engine refused (see `evaluateMany` in api.lua). Superseded when the build, the display tree or the main
+   * skill changed while it ran. `remove` lists must be complete (the caller includes the dependents).
    */
   async evaluateMany(candidates: readonly NodeChange[]): Promise<Outcome<(Stats | null)[]>> {
     this.assertOpen();
@@ -320,11 +297,16 @@ export class EnginePool {
   }
 
   /**
-   * The change of `stat` for each node added alone to the loaded build (api.lua `nodePower`), cut into parts over the
+   * The change of `stat` for each node added alone to the tree on screen (api.lua `nodePower`), cut into parts over the
    * workers when `nodeIds` is given. Without `nodeIds` one worker does the default list (every unallocated node of the
-   * tree and of the ascendancy), which takes seconds. `base` is the stats of the build.
+   * tree and of the ascendancy), which takes seconds. `base` is the stats of the build. Only the first part asks for the
+   * power of an attribute node (`attributes: false` leaves it out altogether).
    */
-  async nodePower(stat: PowerStat, nodeIds?: readonly number[]): Promise<Outcome<NodePowerResult>> {
+  async nodePower(
+    stat: PowerStat,
+    nodeIds?: readonly number[],
+    options: { attributes?: boolean } = {},
+  ): Promise<Outcome<NodePowerResult>> {
     this.assertOpen();
     if (this.desired.loadToken === null) throw new EngineError("No build is loaded");
     const version = this.desired.version;
@@ -347,11 +329,17 @@ export class EnginePool {
           if (next >= parts.length || failure) return;
           await this.syncForEvaluation(slot);
           while (next < parts.length && !failure) {
+            const first = next === 0;
             const part = parts[next++];
+            const askAttributes = options.attributes !== false && first;
             const r = await this.call(
               slot,
               "nodePower",
-              part ? { stat, nodeIds: [...part] } : { stat },
+              {
+                stat,
+                ...(part && { nodeIds: [...part] }),
+                ...(!askAttributes && { attributes: false }),
+              },
               part
                 ? this.opts.calcTimeoutMs + this.opts.perItemTimeoutMs * part.length
                 : this.opts.calcTimeoutMs + this.opts.perItemTimeoutMs * 4000,
@@ -390,26 +378,39 @@ export class EnginePool {
     if (this.disposed) throw new EngineError("The engine pool was disposed");
   }
 
+  /**
+   * Groups of nodes with the same effect (api.lua `powerGroups`): the nodes `nodePower` calculates by default for the tree on
+   * screen, grouped by their mods. No calculation; answered by a helper brought to the current state. Node ids.
+   */
+  async powerGroups(): Promise<Outcome<number[][]>> {
+    this.assertOpen();
+    if (this.desired.loadToken === null) throw new EngineError("No build is loaded");
+    const version = this.desired.version;
+    const slot = this.evaluationSlots().reduce((best, x) => (x.load < best.load ? x : best));
+    const groups = await this.exclusive(slot, async () => {
+      await this.syncForEvaluation(slot);
+      return (await this.call(slot, "powerGroups", {}, this.opts.calcTimeoutMs)).groups;
+    });
+    return version === this.desired.version ? { status: "ok", value: groups } : SUPERSEDED;
+  }
+
   /** The workers that calculate candidates: all but the display worker, or worker 0 when it is the only one. */
   private evaluationSlots(): Slot[] {
     return this.slots.length > 1 ? this.slots.slice(1) : this.slots;
   }
 
   /**
-   * Brings a worker to the loaded build: the build as loaded (its own tree) and the chosen main skill, without the
-   * display tree. A worker that holds a tree (the display tree, or one from `evaluate(tree)`) loads the build again,
-   * since putting a tree back over it would leave weapon-set points behind.
+   * Brings a worker to the current state: the build, the display tree and the main skill. Worker 0 is caught up the way
+   * the display requests do it; a helper through `sync`.
    */
   private async syncForEvaluation(slot: Slot): Promise<void> {
-    await this.ensureWorker(slot);
-    const a = slot.applied;
-    if (a.treeToken !== null) {
-      a.loadToken = null;
-      a.treeToken = null;
+    if (slot.index === 0) {
+      await this.catchUp(slot, true);
+      await this.ensureWorker(slot);
+      return;
     }
-    await this.sync(slot, { ...this.desired, treeToken: null, tree: null }, false);
-    // Worker 0 serves the display: its tree is gone now, the next display request puts it back.
-    if (slot.index === 0) a.version = -1;
+    await this.ensureWorker(slot);
+    await this.sync(slot, { ...this.desired }, false);
   }
 
   /** Runs `job` when everything queued before it on the worker is done. */

@@ -189,9 +189,12 @@ export interface PobEngine {
     errors: EvaluationError[];
   };
   /** The change of `stat` when one node is added, for each node (api.lua `nodePower`). */
+  /** The nodes `nodePower` calculates by default, grouped by equal effect (api.lua `powerGroups`). */
+  powerGroups(): { groups: number[][] };
   nodePower(
     stat: PowerStat,
     nodeIds?: readonly number[],
+    attributes?: boolean,
   ): {
     base: Stats;
     power: Record<string, number | null>;
@@ -230,8 +233,9 @@ export function startPob(engine: LuaEngine): PobEngine {
         results: (Stats | null)[];
         errors: EvaluationError[];
       },
-    nodePower: (stat, nodeIds) =>
-      JSON.parse(engine.call("nodePower", JSON.stringify({ stat, nodeIds }))) as {
+    powerGroups: () => JSON.parse(engine.call("powerGroups")) as { groups: number[][] },
+    nodePower: (stat, nodeIds, attributes) =>
+      JSON.parse(engine.call("nodePower", JSON.stringify({ stat, nodeIds, attributes }))) as {
         base: Stats;
         power: Record<string, number | null>;
         attributes: Record<Attribute, number | null> | null;

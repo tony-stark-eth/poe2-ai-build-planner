@@ -7,11 +7,16 @@ import type { Candidate, Evaluator } from "./types";
 /** The part of EnginePool the evaluator uses; tests pass a fake. */
 export interface EvaluationPool {
   evaluateMany(candidates: readonly NodeChange[]): Promise<Outcome<(Stats | null)[]>>;
-  nodePower(stat: PowerStat, nodeIds?: readonly number[]): Promise<Outcome<NodePowerResult>>;
+  nodePower(
+    stat: PowerStat,
+    nodeIds?: readonly number[],
+    options?: { attributes?: boolean },
+  ): Promise<Outcome<NodePowerResult>>;
+  powerGroups(): Promise<Outcome<number[][]>>;
 }
 
 /**
- * The search's evaluator on the engine pool. Candidates are differences to the tree of the loaded build, in graph
+ * The search's evaluator on the engine pool. Candidates are differences to the tree on screen (the display tree), in graph
  * indices; they go to the engine as PoB2 node ids (`graph.nodes[i].id`). The pool cuts a batch over its workers.
  *
  * The `remove` list of a candidate must be complete (the search includes the nodes that hang on the removed ones).
@@ -52,7 +57,7 @@ export class PoolEvaluator implements Evaluator {
   /**
    * Evaluates the candidates, answers in their order. When the signal aborts, the call returns at once with `null`
    * for every candidate (the calculations already sent run to their end on the workers; their answers are dropped).
-   * Throws when the loaded build changed while the batch ran: its answers would belong to another build.
+   * Throws when the build, the display tree or the main skill changed while the batch ran: its answers would belong to another build.
    */
   async evaluate(candidates: readonly Candidate[], signal?: AbortSignal): Promise<readonly (Stats | null)[]> {
     const none = (): (Stats | null)[] => candidates.map(() => null);
@@ -68,12 +73,13 @@ export class PoolEvaluator implements Evaluator {
   /**
    * The change of `stat` when each node is added alone (api.lua `nodePower`), keyed by graph index. Nodes the engine
    * gives no power (no mods, allocated, granted, attribute nodes) are absent; a number PoB2 did not give is absent too.
-   * `base` is the stats of the loaded build; `attributes` the power of one attribute node per choice.
+   * `base` is the stats of the build on screen; `attributes` the power of one attribute node per choice (`options.attributes: false` leaves it out).
    */
   async nodePower(
     stat: PowerStat,
     indices: readonly number[],
     signal?: AbortSignal,
+    options: { attributes?: boolean } = {},
   ): Promise<{
     base: Stats;
     power: Map<number, number>;
@@ -83,7 +89,7 @@ export class PoolEvaluator implements Evaluator {
     if (signal?.aborted) return null;
     const ids = indices.map((i) => this.idOf(i));
     const indexOfId = new Map(ids.map((id, k) => [id, indices[k] as number]));
-    const outcome = await raceAbort(this.pool.nodePower(stat, ids), signal);
+    const outcome = await raceAbort(this.pool.nodePower(stat, ids, options), signal);
     if (outcome === ABORTED) return null;
     if (outcome.status === "superseded")
       throw new EngineError("The build changed while node power was calculated");
@@ -93,6 +99,22 @@ export class PoolEvaluator implements Evaluator {
       if (index !== undefined && value !== null) power.set(index, value);
     }
     return { base: outcome.value.base, power, attributes: outcome.value.attributes };
+  }
+
+  /**
+   * The nodes `nodePower` would calculate by default for the tree on screen, grouped by equal effect (api.lua
+   * `powerGroups`), as graph indices; nodes the graph does not have are left out. Null when the signal aborts.
+   */
+  async powerGroups(signal?: AbortSignal): Promise<number[][] | null> {
+    if (signal?.aborted) return null;
+    const outcome = await raceAbort(this.pool.powerGroups(), signal);
+    if (outcome === ABORTED) return null;
+    if (outcome.status === "superseded")
+      throw new EngineError("The build changed while node groups were calculated");
+    const indexById = new Map(this.graph.nodes.map((n, i) => [n.id, i]));
+    return outcome.value
+      .map((group) => group.flatMap((id) => (indexById.has(id) ? [indexById.get(id) as number] : [])))
+      .filter((group) => group.length > 0);
   }
 }
 

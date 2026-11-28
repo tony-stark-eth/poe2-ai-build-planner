@@ -615,13 +615,40 @@ function engine_api.evaluateMany(text)
   return '{"results":[' .. table.concat(results, ",") .. '],"errors":[' .. table.concat(errors, ",") .. "]}"
 end
 
--- {"stat":"TotalDPS","nodeIds":[...]?} -> {"base":{stats},"power":{"<id>":number}}. The value of a node is the stat of the build
+-- The nodes nodePower calculates when it gets no list: every node of the normal tree and of the build's own ascendancy that is
+-- not a start node, ascending by id.
+local function defaultPowerNodes()
+  local nodes = {}
+  local ascendancy = build.spec.curAscendClassName
+  for _, node in pairs(build.spec.nodes) do
+    local own = node.ascendancyName == nil or node.ascendancyName == ascendancy
+    if own and node.type ~= "ClassStart" and node.type ~= "AscendClassStart" then nodes[#nodes + 1] = node end
+  end
+  table.sort(nodes, function(a, b) return a.id < b.id end)
+  return nodes
+end
+
+-- PoB2's filter for the heat map (CalcsTab.lua PowerBuilder) plus the kinds evaluate refuses: unallocated, has mods, not granted,
+-- not behind an ascendancy node that is not taken.
+local function hasPower(node, grantedPassives)
+  if build.spec.allocNodes[node.id] or node.modKey == "" or grantedPassives[node.id] or UNSUPPORTED[node.type] then
+    return false
+  end
+  for _, unlockId in ipairs(node.unlockConstraint and node.unlockConstraint.nodes or {}) do
+    local unlock = build.spec.nodes[unlockId]
+    if unlock and unlock.ascendancyName and not unlock.alloc then return false end
+  end
+  return true
+end
+
+-- {"stat":"TotalDPS","nodeIds":[...]?,"attributes":false?} -> {"base":{stats},"power":{"<id>":number}}. The value of a node is the stat of the build
 -- with that single node added minus the stat of the build, read as PoB2 reads it for its heat map (data.powerStatList
 -- GetFromOutput: player and minion damage added for the damage stats). `stat` is one of the stat keys, or "FullDPS" (then the
 -- roll-up over all skills is calculated). No path to the node is added. Without nodeIds: every unallocated node of the normal
 -- tree and of the build's own ascendancy. Left out of the answer: nodes without mods, nodes the build already holds or gets
 -- granted, nodes behind an ascendancy node not taken (PoB2's own filter, CalcsTab.lua PowerBuilder), and the kinds in
--- UNSUPPORTED. "attributes" is the power of taking one attribute node with each choice (null when none is free). Nodes with the same mod text are calculated once. Unknown ids are an error.
+-- UNSUPPORTED. "attributes" is the power of taking one attribute node with each choice (null when none is free, or when the request says
+-- "attributes": false). Nodes with the same mod text are calculated once. Unknown ids are an error.
 function engine_api.nodePower(text)
   json = json or require("dkjson")
   local calcFunc, calcBase = calculator()
@@ -634,31 +661,20 @@ function engine_api.nodePower(text)
   local getFromOutput = data.powerStatList.GetFromOutput
   local baseValue = getFromOutput(calcBase, entry)
 
-  local nodes = {}
+  local nodes
   if req.nodeIds ~= nil then
     local _, list = nodeSet(req.nodeIds, "nodeIds")
     nodes = list
+    table.sort(nodes, function(a, b) return a.id < b.id end)
   else
-    local ascendancy = build.spec.curAscendClassName
-    for _, node in pairs(build.spec.nodes) do
-      local own = node.ascendancyName == nil or node.ascendancyName == ascendancy
-      if own and node.type ~= "ClassStart" and node.type ~= "AscendClassStart" then nodes[#nodes + 1] = node end
-    end
+    nodes = defaultPowerNodes()
   end
-  table.sort(nodes, function(a, b) return a.id < b.id end)
 
   local grantedPassives = build.calcsTab.mainEnv.grantedPassives
   local values, cache, power = {}, {}, {}
   withCalcsView(function()
     for _, node in ipairs(nodes) do
-      local eligible = not build.spec.allocNodes[node.id] and node.modKey ~= "" and not grantedPassives[node.id]
-        and not UNSUPPORTED[node.type]
-      if eligible and node.unlockConstraint then
-        for _, unlockId in ipairs(node.unlockConstraint.nodes) do
-          local unlock = build.spec.nodes[unlockId]
-          if unlock and unlock.ascendancyName and not unlock.alloc then eligible = false end
-        end
-      end
+      local eligible = hasPower(node, grantedPassives)
       if eligible then
         local key = node.modKey
         if cache[key] == nil then
@@ -672,7 +688,7 @@ function engine_api.nodePower(text)
   end)
   -- one unallocated attribute node stands for all of them (they share the same three options; the engine test checks it)
   local representative
-  for _, node in pairs(build.spec.nodes) do
+  for _, node in pairs(req.attributes == false and {} or build.spec.nodes) do
     if node.isAttribute and not build.spec.allocNodes[node.id] and (not representative or node.id < representative.id) then
       representative = node
     end
@@ -690,4 +706,27 @@ function engine_api.nodePower(text)
     attributes = "{" .. table.concat(parts, ",") .. "}"
   end
   return '{"base":' .. report.json(calcBase, report.stats) .. ',"power":{' .. table.concat(power, ",") .. '},"attributes":' .. attributes .. "}"
+end
+
+-- No calculation: {"groups":[[id,...],...]}, the nodes nodePower calculates from its default list (same filter) grouped by their
+-- mod text (`modKey`), so that nodes of one group have the same power. Ids ascending inside a group, groups ordered by their
+-- first id. Attribute nodes have no mods and are not in it.
+function engine_api.powerGroups()
+  checkHealthy()
+  local grantedPassives = build.calcsTab.mainEnv.grantedPassives
+  local byKey, groups = {}, {}
+  for _, node in ipairs(defaultPowerNodes()) do
+    if hasPower(node, grantedPassives) then
+      local group = byKey[node.modKey]
+      if not group then
+        group = {}
+        byKey[node.modKey] = group
+        groups[#groups + 1] = group
+      end
+      group[#group + 1] = node.id
+    end
+  end
+  local out = {}
+  for i, group in ipairs(groups) do out[i] = "[" .. table.concat(group, ",") .. "]" end
+  return '{"groups":[' .. table.concat(out, ",") .. "]}"
 end
