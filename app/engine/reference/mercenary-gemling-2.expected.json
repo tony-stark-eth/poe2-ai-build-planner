@@ -1,0 +1,15 @@
+{
+  "commit": "601768bd105869618c3d6581b883e5d7aeec91b2",
+  "numbers": {
+    "TotalDPS": 2343113.7625194751,
+    "AverageDamage": 1249660.6733437201,
+    "Life": 1761,
+    "Mana": 908,
+    "EnergyShield": 4307,
+    "Evasion": 6986,
+    "Armour": 3071,
+    "Str": 148,
+    "Dex": 117,
+    "Int": 183
+  }
+}
