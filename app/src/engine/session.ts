@@ -328,7 +328,13 @@ export function createSession(deps: SessionDeps) {
     if (key === syncedKey) return Promise.resolve();
     syncedKey = key;
     const mine = ++seq;
-    const spec = treeSpecOf(g, h.present, extraNodes.peek());
+    const sets = weaponSetNodes.peek();
+    // setTree keeps the weapon set of nodes that stay in the tree only: a node taken out and put back (an Undo) would
+    // come back without its set, so the sets of the import go along every time, as long as the build still derives from it.
+    const spec: TreeSpec = {
+      ...treeSpecOf(g, h.present, extraNodes.peek()),
+      ...(active.peek() && Object.keys(sets).length > 0 && { weaponSetNodes: sets }),
+    };
     engine.value = { kind: "calculating" };
     const p = pool;
     const run = (async () => {

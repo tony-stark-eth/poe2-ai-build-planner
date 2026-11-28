@@ -262,6 +262,35 @@ describe("import mapping", () => {
     expect(t.pool.trees[0]?.nodes).toEqual([10, 11, 81, 999]);
   });
 
+  it("sends the weapon sets of the import with every setTree, so that an Undo gives a node its set back", async () => {
+    const t = setup();
+    t.pool.build = info({ nodes: [10, 11, 81], weaponSetNodes: { "1": [10], "2": [11] } });
+    await (await t.session.importCode(await code())).done;
+    edit(t.history, IDS.keystone);
+    await vi.advanceTimersByTimeAsync(60);
+    await t.session.settled();
+    expect(t.pool.trees.at(-1)?.weaponSetNodes).toEqual({ "1": [10], "2": [11] });
+    t.history.value = undo(t.history.value as History<BuildState>);
+    await vi.advanceTimersByTimeAsync(60);
+    await t.session.settled();
+    expect(t.pool.trees.at(-1)?.weaponSetNodes).toEqual({ "1": [10], "2": [11] });
+
+    // a build that no longer derives from the import (class change, Reset) does not claim the sets
+    t.detachedActive.value = false;
+    await vi.advanceTimersByTimeAsync(60);
+    await t.session.settled();
+    expect(t.pool.trees.at(-1)?.weaponSetNodes).toBeUndefined();
+  });
+
+  it("sends no weapon sets when the build has none", async () => {
+    const t = setup();
+    await (await t.session.importCode(await code())).done;
+    edit(t.history, IDS.keystone);
+    await vi.advanceTimersByTimeAsync(60);
+    await t.session.settled();
+    expect(t.pool.trees.at(-1)).not.toHaveProperty("weaponSetNodes");
+  });
+
   it("says so when the ascendancy or the class is not in the tree", () => {
     const m = mapBuildInfo(graph, info({ ascendancyName: "Nobody" }));
     expect("error" in m ? [] : m.warnings).toEqual(["The ascendancy Nobody is not available in this tree."]);
