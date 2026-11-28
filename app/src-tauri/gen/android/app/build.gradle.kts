@@ -25,8 +25,22 @@ android {
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
     }
+    // Fixed preview key, so that a new APK installs over the previous one.
+    // Without the environment variables the default debug key is used.
+    val previewKeystore = System.getenv("ANDROID_PREVIEW_KEYSTORE")
+    signingConfigs {
+        if (!previewKeystore.isNullOrEmpty()) {
+            create("preview") {
+                storeFile = file(previewKeystore)
+                storePassword = System.getenv("ANDROID_PREVIEW_KEYSTORE_PASSWORD")
+                keyAlias = "preview"
+                keyPassword = System.getenv("ANDROID_PREVIEW_KEYSTORE_PASSWORD")
+            }
+        }
+    }
     buildTypes {
         getByName("debug") {
+            signingConfigs.findByName("preview")?.let { signingConfig = it }
             manifestPlaceholders["usesCleartextTraffic"] = "true"
             isDebuggable = true
             isJniDebuggable = true

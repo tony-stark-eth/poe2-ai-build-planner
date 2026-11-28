@@ -66,4 +66,6 @@ M0 abgeschlossen am 28. November (Pull Request 3, alle fünf Prüfungen grün):
 - Das Format des Exports ist geklärt und steht im M1-Plan (Bögen, Kennzeichen, Atlas-Format).
 - Abweichungen vom Plan: App-Kennung mit Bindestrichen. Die Actions in der Pipeline sind über Versionsnamen eingebunden, nicht über feste Commits; das ist nachzuholen.
 
+Fester Vorschau-Schlüssel für Android am 28. November (Wunsch des Auftraggebers, aus M4 vorgezogen): Schlüssel und Passwort liegen auf dem Entwicklungsrechner in `~/.config/poe2-planner/` und als Secrets `ANDROID_PREVIEW_KEYSTORE_B64` und `ANDROID_PREVIEW_KEYSTORE_PASSWORD` im Repository. Die Pipeline signiert damit jede APK gleich. Es ist kein Schlüssel für Veröffentlichungen.
+
 M1 begonnen am 28. November: Logik-Schicht (Modell, Build-Zustand, Pfade, Suche) auf dem Zweig `m1/tree-logic`.
