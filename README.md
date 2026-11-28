@@ -86,6 +86,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
+- **28 Nov** · Fixed: after removing a passive node that belongs to a weapon set, Undo brought the node back but not its weapon set, so the numbers were slightly off. Undo now restores the numbers exactly ([#29](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/29)).
 - **28 Nov** · Optimise: with a build loaded, the planner now proposes a better passive tree for damage, defence or both. It spends your free points and may move up to 20 placed ones; every tree it tries is calculated by Path of Building 2. On two ladder builds, moving 10 points gave 13 % and 37 % more damage; the proposal shows what it costs elsewhere before you apply it ([#28](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/28)).
 - **28 Nov** · Node value on the tree: switch on Damage or Defence and every node you do not have yet glows green, brighter the more it adds; the node details show the gain in percent. On a ladder build the whole tree is calculated in about 10 s on a desktop, nearest nodes first, while the tree stays smooth ([#26](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/26)).
 - **28 Nov** · The engine can now try a changed tree in about 10 ms instead of 0.3 to 0.5 s, without touching the build, and tell how much each single node would add. The numbers match the slow way to the last digit. Heat map and optimizer build on this ([#23](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/23)).
@@ -93,7 +94,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **28 Nov** · The memory leak fix from the last change did not take effect: Path of Building 2 replaced it while starting. It is now put in place at the right moment, with a test that cannot pass by chance. Engine start measured on the phone: 5.9 s, down from 17.3 s ([#21](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/21)).
 - **28 Nov** · Faster engine start (3.9 to 2.6 s on desktop) with a progress line while it loads, Runic Ward in the stats bar, and the import button in reach on phones. A memory leak that could fill the engine after a few build loads is fixed, and an engine error now stops the calculation instead of showing stale numbers ([#20](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/20)).
 - **28 Nov** · The search core of the optimizer: goals, moves over whole branches, a greedy baseline, local search with restarts. It runs against a stand-in engine for now; the app does not use it yet ([#19](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/19)).
-- **28 Nov** · A watcher checks the official passive tree export every three hours, so the 1.0 tree is noticed and tested within hours of its release ([#16](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/16)).
 
 ## For developers
 
