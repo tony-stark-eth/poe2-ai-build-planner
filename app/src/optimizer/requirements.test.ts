@@ -6,7 +6,7 @@ import { indexOf, statsOf } from "./fake";
 import { createGoal } from "./goal";
 import type { SearchSpace } from "./moves";
 import { orderPoints } from "./order";
-import { attributeGaps, meetRequirements } from "./requirements";
+import { attributeGaps, meetRequirements, relabelAttributes } from "./requirements";
 import type { Candidate, Evaluator } from "./types";
 
 // Class start 1. Arm A: small 101, attribute nodes 102, 103, 104. Arm B: attribute nodes 201, 202. Arm C: attribute 301.
@@ -193,6 +193,94 @@ describe("meetRequirements", () => {
     const taken = order.passive.flatMap((step) => step.nodes);
     expect(idsOf(taken)).toEqual(idsOf(to.allocated));
     expect(new Set(taken).size).toBe(taken.length);
+  });
+});
+
+describe("relabelAttributes", () => {
+  const added = allocateNodes(graph, base, [ix(201), ix(202), ix(301), ix(101), ix(102)]);
+  const statsFor = async (need: Need, state = added, ignore = false) =>
+    (await new AttributeEvaluator(need, ignore).evaluate([candidateOfState(state)]))[0] as ReturnType<
+      typeof statsOf
+    >;
+  // the added nodes as a candidate relative to `base`
+  function candidateOfState(state: typeof added): Candidate {
+    return {
+      add: [...state.allocated].sort((a, b) => a - b),
+      remove: [],
+      attributes: Object.fromEntries(state.attributes),
+    };
+  }
+
+  it("gives the added attribute nodes the attribute with the largest gap, lowest node id first", async () => {
+    const need = { str: 0, dex: 0, int: 25 };
+    const r = await relabelAttributes({
+      graph,
+      base,
+      state: added,
+      stats: await statsFor(need),
+      evaluator: new AttributeEvaluator(need),
+    });
+    // 102, 201, 202, 301 are attribute nodes; the default choice is strength; Int 10 needs 25: three nodes
+    expect(r.chosen).toEqual({ str: 0, dex: 0, int: 3 });
+    for (const id of [102, 201, 202]) expect(r.state.attributes.get(ix(id))).toBe("intelligence");
+    expect(r.state.attributes.get(ix(301))).toBe("strength");
+    expect(attributeGaps(r.stats)).toEqual({ str: 0, dex: 0, int: 0 });
+    expect(r.evaluations).toBe(3);
+  });
+
+  it("leaves the attribute nodes of the base build alone", async () => {
+    const held = allocateNodes(graph, createBuild(0, 30), [ix(201)]);
+    const state = allocateNodes(graph, held, [ix(202)]);
+    const need = { str: 0, dex: 0, int: 30 };
+    const evaluator = new AttributeEvaluator(need);
+    const stats = (
+      await evaluator.evaluate([{ add: [ix(202)], remove: [], attributes: { [ix(202)]: "strength" } }])
+    )[0];
+    const r = await relabelAttributes({
+      graph,
+      base: held,
+      state,
+      stats: stats as NonNullable<typeof stats>,
+      evaluator,
+    });
+    expect(r.state.attributes.get(ix(201))).toBe(held.attributes.get(ix(201)));
+    expect(r.state.attributes.get(ix(202))).toBe("intelligence");
+  });
+
+  it("undoes a step that does not shrink the gap and ends", async () => {
+    const need = { str: 0, dex: 0, int: 25 };
+    const r = await relabelAttributes({
+      graph,
+      base,
+      state: added,
+      stats: await statsFor(need, added, true),
+      evaluator: new AttributeEvaluator(need, true),
+    });
+    expect(r.state).toBe(added);
+    expect(r.chosen).toEqual({ str: 0, dex: 0, int: 0 });
+    expect(r.evaluations).toBe(1);
+  });
+
+  it("does nothing when nothing is missing, and skips the nodes it is told to", async () => {
+    const met = await statsFor({ str: 5, dex: 0, int: 5 });
+    const none = await relabelAttributes({
+      graph,
+      base,
+      state: added,
+      stats: met,
+      evaluator: new AttributeEvaluator({ str: 5, dex: 0, int: 5 }),
+    });
+    expect(none.evaluations).toBe(0);
+    const need = { str: 0, dex: 0, int: 25 };
+    const skipped = await relabelAttributes({
+      graph,
+      base,
+      state: added,
+      stats: await statsFor(need),
+      evaluator: new AttributeEvaluator(need),
+      skip: new Set([ix(102)]),
+    });
+    expect(skipped.state.attributes.get(ix(102))).toBe("strength");
   });
 });
 

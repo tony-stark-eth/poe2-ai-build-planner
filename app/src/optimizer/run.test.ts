@@ -51,6 +51,8 @@ class FakePool implements EvaluationPool {
   ehpFollowsLoss = false;
   /** Strength the skill needs; Strength is 10 plus 5 for each attribute node chosen as strength. 0: no requirement. */
   needStr = 0;
+  /** The same for Intelligence. */
+  needInt = 0;
   /** When set, nodePower waits for it. */
   gate: Promise<void> | null = null;
 
@@ -68,6 +70,8 @@ class FakePool implements EvaluationPool {
           TotalEHP: this.ehpFollowsLoss ? 100 - Math.max(0, gain) : 100,
           Str: 10 + 5 * Object.values(c.attributes ?? {}).filter((a) => a === "strength").length,
           ReqStr: this.needStr,
+          Int: 10 + 5 * Object.values(c.attributes ?? {}).filter((a) => a === "intelligence").length,
+          ReqInt: this.needInt,
         });
       }),
     };
@@ -427,71 +431,71 @@ describe("optimiser run", () => {
     expect(doneKept.result.state.allocated.size).toBe(0);
   });
 
-  describe("requirements first", () => {
-    const strength = (pool: FakePool) => {
-      pool.attributes = { strength: 0, dexterity: 0, intelligence: 0 };
-      return pool;
+  describe("requirements by choosing attributes", () => {
+    const pool = (needInt: number) => {
+      const p = new FakePool();
+      p.attributes = { strength: 0, dexterity: 0, intelligence: 0 };
+      p.needInt = needInt;
+      return p;
     };
     const finished = (seen: RunState[]) => {
       const last = seen[seen.length - 1];
       if (last?.kind !== "done") throw new Error(`run ended as ${last?.kind}`);
       return last.result;
     };
+    const zero = { str: 0, dex: 0, int: 0 };
 
-    it("spends points on attribute nodes first and reports where they went", async () => {
-      const pool = strength(new FakePool());
-      pool.needStr = 20;
-      const { run, seen } = setup(pool);
+    it("gives the attribute nodes the search adds the needed choice, with no phase and no extra node", async () => {
+      const plainPool = pool(20);
+      const plain = setup(plainPool);
+      await plain.run.start(base, options);
+      const withPool = pool(20);
+      const { run, seen } = setup(withPool);
       await run.start(base, { ...options, meetRequirements: true });
       const result = finished(seen);
-      expect(result.requirements).toEqual({
-        spent: { str: 2, dex: 0, int: 0 },
-        missing: { str: 0, dex: 0, int: 0 },
-      });
-      expect(result.state.allocated.has(index(101))).toBe(true);
-      expect(result.state.allocated.has(index(201))).toBe(true);
-      expect(result.state.attributes.get(index(101))).toBe("strength");
-      // the gain compares with the build on screen
-      expect(result.baseStats.Str).toBe(10);
-      expect(result.stats.Str).toBeGreaterThanOrEqual(20);
+      expect(result.requirements).toEqual({ chosen: { str: 0, dex: 0, int: 2 }, missing: zero });
+      // the same nodes as without the option, only their choices differ
+      expect([...result.state.allocated].sort()).toEqual([...finished(plain.seen).state.allocated].sort());
+      expect(result.state.attributes.get(index(101))).toBe("intelligence");
+      expect(result.state.attributes.get(index(201))).toBe("intelligence");
+      expect(result.stats.Int).toBe(20);
+      expect(result.baseStats.Int).toBe(10);
     });
 
-    it("says what is still missing when the points or nodes run out", async () => {
-      const pool = strength(new FakePool());
-      pool.needStr = 30;
-      const { run, seen } = setup(pool);
+    it("leaves the choices of attribute nodes the build already holds alone", async () => {
+      const held = allocateNodes(graph, base, [index(101)]);
+      const { run, seen } = setup(pool(20));
+      await run.start(held, { ...options, meetRequirements: true });
+      const result = finished(seen);
+      expect(result.state.attributes.get(index(101))).toBe(held.attributes.get(index(101)));
+      expect(result.state.attributes.get(index(201))).toBe("intelligence");
+    });
+
+    it("falls back to the phase when the attribute nodes of the proposal are not enough, and says what is missing", async () => {
+      const fake = pool(40);
+      const { run, seen } = setup(fake);
       await run.start(base, { ...options, meetRequirements: true });
-      expect(finished(seen).requirements).toEqual({
-        spent: { str: 2, dex: 0, int: 0 },
-        missing: { str: 10, dex: 0, int: 0 },
-      });
+      const result = finished(seen);
+      // the tree holds two attribute nodes: 20 of the 30 needed
+      expect(result.requirements?.missing).toEqual({ str: 0, dex: 0, int: 20 });
+      expect(result.requirements?.chosen.int).toBe(2);
     });
 
-    it("keeps a met requirement met through the whole search", async () => {
-      const pool = strength(new FakePool());
-      pool.needStr = 20;
-      const { run, seen } = setup(pool);
-      await run.start(base, { ...options, meetRequirements: true, redistributable: 5 });
-      for (const batch of pool.batches.slice(1)) {
-        for (const c of batch) expect(c.remove.includes(101) && c.remove.includes(201)).toBe(false);
-      }
-      expect(finished(seen).requirements?.missing).toEqual({ str: 0, dex: 0, int: 0 });
-    });
-
-    it("reports all zeros when nothing is missing, and nothing without the option", async () => {
-      const pool = strength(new FakePool());
-      pool.needStr = 5;
-      const on = setup(pool);
+    it("reports zeros when nothing is missing, and nothing without the option", async () => {
+      const on = setup(pool(5));
       await on.run.start(base, { ...options, meetRequirements: true });
-      expect(finished(on.seen).requirements).toEqual({
-        spent: { str: 0, dex: 0, int: 0 },
-        missing: { str: 0, dex: 0, int: 0 },
-      });
-      const offPool = strength(new FakePool());
-      offPool.needStr = 20;
-      const off = setup(offPool);
+      expect(finished(on.seen).requirements).toEqual({ chosen: zero, missing: zero });
+      const off = setup(pool(20));
       await off.run.start(base, options);
       expect(finished(off.seen).requirements).toBeUndefined();
+    });
+
+    it("gives the same result twice", async () => {
+      const a = setup(pool(20));
+      await a.run.start(base, { ...options, meetRequirements: true });
+      const b = setup(pool(20));
+      await b.run.start(base, { ...options, meetRequirements: true });
+      expect([...finished(a.seen).state.attributes]).toEqual([...finished(b.seen).state.attributes]);
     });
   });
 });
