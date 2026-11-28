@@ -969,8 +969,7 @@ local function weaponChoice(effect, level, oneHandedOnly)
   return best
 end
 
--- Whether PoB2 disables the skill without a shield: the skill type, or a stat set flagged shieldAttack (the cause the type
--- alone missed: the three skills carry the flag).
+-- Whether PoB2 disables the skill without a shield: the skill type, or a stat set flagged shieldAttack.
 local function requiresShield(effect)
   if effect.skillTypes and effect.skillTypes[SkillType.RequiresShield] then return true end
   for _, set in ipairs(effect.statSets or {}) do
