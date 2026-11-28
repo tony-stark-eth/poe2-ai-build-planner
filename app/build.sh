@@ -81,9 +81,17 @@ case "$MODE" in
     # LuaJIT against WebAssembly. Usage: build.sh engine-compare <PoB2 clone> [build.xml ...]
     shift
     bash engine/compare.sh "$@" ;;
+  engine-ids)
+    # Writes the node ids of the reference builds (engine/reference/*.nodes.json). Usage: build.sh engine-ids <PoB2 clone>
+    bash engine/node.sh "${2:?path of the PoB2 clone}" -- ids.mjs /app/src/engine/pob-manifest.json ;;
+  engine-roundtrip)
+    # XML read against XML written, and timings of the commands. Usage: build.sh engine-roundtrip <PoB2 clone> [build.xml ...]
+    CLONE="${2:?path of the PoB2 clone}"; shift 2
+    [ $# -gt 0 ] || set -- engine/reference/*.xml
+    bash engine/node.sh "$CLONE" "$@" -- roundtrip.mjs /app/src/engine/pob-manifest.json ;;
   engine-manifest)
     # Rewrites src/engine/pob-manifest.json. Usage: build.sh engine-manifest <PoB2 clone> [build.xml ...]
     shift
     bash engine/make-manifest.sh "$@" ;;
-  *) echo "usage: $0 web|lint|test|e2e|linux|android|image|engine|engine-test|engine-compare|engine-manifest" >&2; exit 2 ;;
+  *) echo "usage: $0 web|lint|test|e2e|linux|android|image|engine|engine-test|engine-compare|engine-ids|engine-roundtrip|engine-manifest" >&2; exit 2 ;;
 esac

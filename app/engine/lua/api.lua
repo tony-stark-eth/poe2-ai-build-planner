@@ -21,11 +21,201 @@ function engine_api.start()
   return string.format('{"startMs":%.0f}', wasm_now() - t0)
 end
 
--- Loads a build from XML, calculates, and returns the headline numbers as JSON.
+-- ---- JSON text for the replies (numbers with %.17g, so that nothing is lost) ----
+
+local function jstr(s)
+  return '"' .. tostring(s):gsub('[%c"\\]', function(c)
+    return c == '"' and '\\"' or c == "\\" and "\\\\" or string.format("\\u%04x", c:byte())
+  end) .. '"'
+end
+
+local function jlist(t)
+  local out = {}
+  for i, v in ipairs(t) do out[i] = type(v) == "number" and string.format("%.17g", v) or jstr(v) end
+  return "[" .. table.concat(out, ",") .. "]"
+end
+
+local function sortedKeys(t)
+  local keys = {}
+  for k in pairs(t) do keys[#keys + 1] = k end
+  table.sort(keys)
+  return keys
+end
+
+local function stats() return report.json(build.calcsTab.mainOutput, report.stats) end
+
+-- ---- reading the state of the build ----
+
+local REPLACED_FIELDS = { "overlay", "icon", "dn", "sd", "mods", "modKey", "modList", "keystoneMod", "activeEffectImage",
+  "reminderText" }
+local ATTRIBUTES = { "strength", "dexterity", "intelligence" }
+local ATTRIBUTE_BY_NAME = { Strength = "strength", Dexterity = "dexterity", Intelligence = "intelligence" }
+
+-- Node ids as the "nodes" attribute of a saved build lists them (granted free nodes are left out), sorted.
+local function allocatedNodes(spec)
+  local ids = {}
+  for id, node in pairs(spec.allocNodes) do
+    if not (node.isGrantedPassive and node.isFreeAllocate) then ids[#ids + 1] = id end
+  end
+  table.sort(ids)
+  return ids
+end
+
+-- {"1":[ids],"2":[ids]}: the passive points of each weapon set.
+local function weaponSets(spec)
+  local sets = {}
+  for id, node in pairs(spec.allocNodes) do
+    local mode = node.allocMode
+    if mode and mode ~= 0 and not (node.isGrantedPassive and node.isFreeAllocate) then
+      sets[mode] = sets[mode] or {}
+      table.insert(sets[mode], id)
+    end
+  end
+  local out = {}
+  for _, mode in ipairs(sortedKeys(sets)) do
+    table.sort(sets[mode])
+    out[#out + 1] = string.format('"%d":%s', mode, jlist(sets[mode]))
+  end
+  return "{" .. table.concat(out, ",") .. "}", sets
+end
+
+-- {"nodeId":"strength",...}: the attribute chosen on each attribute node.
+local function attributeChoices(spec)
+  local out = {}
+  for _, id in ipairs(sortedKeys(spec.hashOverrides)) do
+    local node = spec.hashOverrides[id]
+    local name = node.isAttribute and ATTRIBUTE_BY_NAME[node.dn]
+    if name then out[#out + 1] = string.format('"%d":"%s"', id, name) end
+  end
+  return "{" .. table.concat(out, ",") .. "}"
+end
+
+local function skillGroups()
+  local out = {}
+  local calcs = build.calcsTab.calcs
+  for i, group in ipairs(build.skillsTab.socketGroupList) do
+    local skills = {}
+    for _, active in ipairs(group.displaySkillList or {}) do
+      local ok, name = pcall(calcs.getActiveSkillDisplayName, active)
+      skills[#skills + 1] = ok and name or "?"
+    end
+    out[#out + 1] = string.format('{"index":%d,"label":%s,"enabled":%s,"skills":%s}', i,
+      jstr(group.displayLabel or group.label or ""), group.enabled and "true" or "false", jlist(skills))
+  end
+  return "[" .. table.concat(out, ",") .. "]"
+end
+
+local function ascendancyName(spec)
+  local name = spec.curAscendClassName
+  return (name == nil or name == "None") and "" or name
+end
+
+local function describe()
+  local spec = build.spec
+  return string.format(
+    '{"className":%s,"ascendancyName":%s,"level":%d,"nodes":%s,"weaponSetNodes":%s,"attributeChoices":%s,"skillGroups":%s,"mainSkillGroup":%d,"stats":%s}',
+    jstr(spec.curClassName), jstr(ascendancyName(spec)), build.characterLevel, jlist(allocatedNodes(spec)),
+    (weaponSets(spec)), attributeChoices(spec), skillGroups(), build.mainSocketGroup or 1, stats())
+end
+
+-- ---- commands ----
+
+-- Loads a build from XML, calculates, and returns what the build holds: class, ascendancy, level, passive nodes (also
+-- per weapon set), attribute choices, skill groups, the main skill group and the stats.
 function engine_api.loadBuild(xml)
   loadBuildFromXML(xml, "engine")
   recalculate()
-  return report.json(build.calcsTab.mainOutput)
+  return describe()
+end
+
+local json -- dkjson, from PoB2's runtime
+
+-- Replaces the passive tree: {className, ascendancyName, level, nodes, attributeChoices, weaponSetNodes?}. Items, skills
+-- and configuration stay. Weapon-set points of nodes that are still in the list stay as they were, unless
+-- weaponSetNodes ({"1":[ids],"2":[ids]}) says otherwise. A level turns the automatic level off.
+-- Returns {"stats":...,"unknownNodes":[ids PoB2's tree does not have]}.
+function engine_api.setTree(text)
+  json = json or require("dkjson")
+  local req = assert(json.decode(text))
+  local spec = build.spec
+  local tree = spec.tree
+
+  local classId = tree.classNameMap[req.className]
+  if not classId then error("unknown class: " .. tostring(req.className), 0) end
+  local ascendClassId = 0
+  local ascendName = req.ascendancyName
+  if ascendName and ascendName ~= "" and ascendName ~= "None" then
+    ascendClassId = nil
+    for id, ascend in pairs(tree.classes[classId].classes) do
+      if id ~= 0 and ascend.name == ascendName then ascendClassId = id end
+    end
+    if not ascendClassId then error("unknown ascendancy: " .. tostring(ascendName), 0) end
+  end
+
+  local weaponSetOf = {}
+  if req.weaponSetNodes then
+    for set, ids in pairs(req.weaponSetNodes) do
+      for _, id in ipairs(ids) do weaponSetOf[id] = tonumber(set) end
+    end
+  else
+    for id, node in pairs(spec.allocNodes) do
+      if node.allocMode and node.allocMode ~= 0 then weaponSetOf[id] = node.allocMode end
+    end
+  end
+
+  -- attribute nodes back to their plain state, then the chosen ones switched
+  local choices = {}
+  for id, name in pairs(req.attributeChoices or {}) do choices[tonumber(id)] = name end
+  for id in pairs(spec.hashOverrides) do
+    local node = spec.nodes[id]
+    if node then
+      -- ReplaceNode wrote these onto the node; without them the node shows the tree's own values again
+      for _, field in ipairs(REPLACED_FIELDS) do rawset(node, field, nil) end
+    end
+  end
+  spec.hashOverrides = {}
+  for id, name in pairs(choices) do
+    local index
+    for i, a in ipairs(ATTRIBUTES) do if a == name then index = i end end
+    if not index then error("unknown attribute: " .. tostring(name), 0) end
+    spec:SwitchAttributeNode(id, index)
+  end
+
+  local hashList, unknown = {}, {}
+  for _, id in ipairs(req.nodes or {}) do
+    hashList[#hashList + 1] = id
+    if not spec.nodes[id] then unknown[#unknown + 1] = id end
+  end
+  local masteries = {}
+  for id, effect in pairs(spec.masterySelections) do masteries[id] = effect end
+  spec.allocSubgraphNodes = {}
+  spec:ImportFromNodeList(nil, classId, ascendClassId, spec.curSecondaryAscendClassId or 0, hashList, weaponSetOf,
+    spec.hashOverrides, masteries)
+  spec.allocSubgraphNodes = {}
+
+  if req.level then
+    build.characterLevel = math.max(1, math.min(100, math.floor(req.level)))
+    build.characterLevelAutoMode = false
+  end
+  recalculate()
+  return '{"stats":' .. stats() .. ',"unknownNodes":' .. jlist(unknown) .. "}"
+end
+
+-- Chooses the skill group the numbers refer to (1-based, as in the skill groups of loadBuild).
+function engine_api.setMainSkill(text)
+  local index = tonumber(text)
+  local count = #build.skillsTab.socketGroupList
+  if not index or index < 1 or index > count or index ~= math.floor(index) then
+    error("no skill group " .. tostring(text) .. " (the build has " .. count .. ")", 0)
+  end
+  build.mainSocketGroup = index
+  recalculate()
+  return '{"stats":' .. stats() .. "}"
+end
+
+-- The build as PoB2 saves it (XML text).
+function engine_api.exportBuild()
+  return assert(build:SaveDB("engine"))
 end
 
 -- Same numbers as "CHECK Key=value" lines, for the comparison with LuaJIT.

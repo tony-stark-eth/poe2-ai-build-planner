@@ -1,5 +1,6 @@
 // Runs the Lua engine and PoB2 on it. Independent of the environment: the Web Worker and the Node scripts under
-// app/engine/ use this file. No imports on purpose, so that Node can run it directly.
+// app/engine/ use this file. Imports only types, so that Node can run it directly.
+import type { BuildInfo, Stats, TreeResult, TreeSpec } from "./protocol";
 
 /** The part of the Emscripten file system that is used here. */
 export interface EmFS {
@@ -146,8 +147,14 @@ export function writeShims(engine: LuaEngine, shims: Shims): void {
 export interface PobEngine {
   readonly engine: LuaEngine;
   readonly startMs: number;
-  /** Loads a build (XML) and returns the headline numbers. */
-  loadBuild(xml: string): Record<string, number | null>;
+  /** Loads a build (XML), calculates it and returns what PoB2 holds for it. */
+  loadBuild(xml: string): BuildInfo;
+  /** Puts a passive tree into the loaded build and calculates. */
+  setTree(tree: TreeSpec): TreeResult;
+  /** Chooses the skill group (1-based) the numbers refer to. */
+  setMainSkill(index: number): Stats;
+  /** The build as PoB2 saves it. */
+  exportBuild(): string;
 }
 
 /**
@@ -161,6 +168,10 @@ export function startPob(engine: LuaEngine): PobEngine {
   return {
     engine,
     startMs: started.startMs,
-    loadBuild: (xml) => JSON.parse(engine.call("loadBuild", xml)) as Record<string, number | null>,
+    loadBuild: (xml) => JSON.parse(engine.call("loadBuild", xml)) as BuildInfo,
+    setTree: (tree) => JSON.parse(engine.call("setTree", JSON.stringify(tree))) as TreeResult,
+    setMainSkill: (index) =>
+      (JSON.parse(engine.call("setMainSkill", String(index))) as { stats: Stats }).stats,
+    exportBuild: () => engine.call("exportBuild"),
   };
 }

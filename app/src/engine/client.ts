@@ -1,4 +1,4 @@
-import type { Reply, Request, RequestMap, RequestType, ResultMap } from "./protocol";
+import type { Reply, Request, RequestMap, RequestType, ResultMap, TreeSpec } from "./protocol";
 
 /** The part of Worker that the client uses; tests pass a fake. */
 export interface WorkerLike {
@@ -46,6 +46,18 @@ export class EngineClient {
 
   loadBuild(xml: string) {
     return this.request("loadBuild", { xml });
+  }
+
+  setTree(tree: TreeSpec) {
+    return this.request("setTree", { tree });
+  }
+
+  setMainSkill(index: number) {
+    return this.request("setMainSkill", { index });
+  }
+
+  exportBuild() {
+    return this.request("exportBuild", {});
   }
 
   terminate(): void {

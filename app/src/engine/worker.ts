@@ -12,7 +12,7 @@ import {
   writePobFiles,
   writeShims,
 } from "./host";
-import type { Reply, Request, RequestMap, ResultMap } from "./protocol";
+import type { Measure, Reply, Request, RequestMap, ResultMap } from "./protocol";
 
 let pob: PobEngine | undefined;
 
@@ -40,26 +40,59 @@ async function init(req: RequestMap["init"]): Promise<ResultMap["init"]> {
   };
 }
 
-function loadBuild(req: RequestMap["loadBuild"]): ResultMap["loadBuild"] {
+function ready(): PobEngine {
   if (!pob) throw new Error("The engine is not started");
+  return pob;
+}
+
+/** Runs a command and adds time and memory to its result. */
+function measured<T extends object>(run: (p: PobEngine) => T): T & Measure {
+  const p = ready();
   const t0 = performance.now();
-  const numbers = pob.loadBuild(req.xml);
+  const result = run(p);
   return {
-    numbers,
+    ...result,
     calcMs: performance.now() - t0,
-    memoryBytes: pob.engine.memoryBytes(),
-    luaKb: pob.engine.luaKb(),
+    memoryBytes: p.engine.memoryBytes(),
+    luaKb: p.engine.luaKb(),
   };
+}
+
+async function handle(req: Request): Promise<Reply> {
+  switch (req.type) {
+    case "init":
+      return { id: req.id, ok: true, type: "init", result: await init(req) };
+    case "loadBuild":
+      return {
+        id: req.id,
+        ok: true,
+        type: "loadBuild",
+        result: measured((p) => ({ build: p.loadBuild(req.xml) })),
+      };
+    case "setTree":
+      return { id: req.id, ok: true, type: "setTree", result: measured((p) => p.setTree(req.tree)) };
+    case "setMainSkill":
+      return {
+        id: req.id,
+        ok: true,
+        type: "setMainSkill",
+        result: measured((p) => ({ stats: p.setMainSkill(req.index) })),
+      };
+    case "exportBuild":
+      return {
+        id: req.id,
+        ok: true,
+        type: "exportBuild",
+        result: measured((p) => ({ xml: p.exportBuild() })),
+      };
+  }
 }
 
 self.onmessage = async (event: MessageEvent<Request>) => {
   const req = event.data;
   let reply: Reply;
   try {
-    reply =
-      req.type === "init"
-        ? { id: req.id, ok: true, type: "init", result: await init(req) }
-        : { id: req.id, ok: true, type: "loadBuild", result: loadBuild(req) };
+    reply = await handle(req);
   } catch (e) {
     reply = { id: req.id, ok: false, type: req.type, error: e instanceof Error ? e.message : String(e) };
   }

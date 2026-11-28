@@ -18,15 +18,15 @@ describe("EngineClient", () => {
   it("numbers the requests and matches replies by id, in any order", async () => {
     const { worker, sent, reply } = fakeWorker();
     const client = new EngineClient(worker);
-    const first = client.loadBuild("<a/>");
-    const second = client.loadBuild("<b/>");
+    const first = client.exportBuild();
+    const second = client.exportBuild();
     expect(sent.map((m) => m.id)).toEqual([1, 2]);
-    expect(sent[1]).toMatchObject({ type: "loadBuild", xml: "<b/>" });
-    const result = (n: number) => ({ numbers: { Life: n }, calcMs: 1, memoryBytes: 2, luaKb: 3 });
-    reply({ id: 2, ok: true, type: "loadBuild", result: result(2) });
-    reply({ id: 1, ok: true, type: "loadBuild", result: result(1) });
-    expect((await second).numbers.Life).toBe(2);
-    expect((await first).numbers.Life).toBe(1);
+    expect(sent[1]).toMatchObject({ type: "exportBuild" });
+    const result = (n: number) => ({ xml: `<${n}/>`, calcMs: 1, memoryBytes: 2, luaKb: 3 });
+    reply({ id: 2, ok: true, type: "exportBuild", result: result(2) });
+    reply({ id: 1, ok: true, type: "exportBuild", result: result(1) });
+    expect((await second).xml).toBe("<2/>");
+    expect((await first).xml).toBe("<1/>");
   });
 
   it("turns an error reply into a rejection", async () => {

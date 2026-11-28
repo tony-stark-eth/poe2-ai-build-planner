@@ -1,0 +1,149 @@
+// Tests of the commands in lua/api.lua on the WebAssembly engine under Node (see engine/test.sh), on the three
+// reference builds: loadBuild, setTree, setMainSkill and exportBuild against the numbers PoB2 gives under LuaJIT.
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { before, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { pobEngine } from "../node/load.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const app = join(here, "..", "..");
+const reference = join(app, "engine", "reference");
+const clone = process.env.POB2_CLONE;
+const names = readdirSync(reference)
+  .filter((f) => f.endsWith(".xml"))
+  .map((f) => f.slice(0, -4));
+
+const read = (name) => readFileSync(join(reference, `${name}.xml`), "utf8");
+const expected = (name) => JSON.parse(readFileSync(join(reference, `${name}.expected.json`), "utf8")).numbers;
+const ten = (stats) => Object.fromEntries(Object.keys(expected(names[0])).map((k) => [k, stats[k]]));
+const treeOf = (b) => ({
+  className: b.className,
+  ascendancyName: b.ascendancyName,
+  level: b.level,
+  nodes: b.nodes,
+  attributeChoices: b.attributeChoices,
+});
+
+// Lowest id of an allocated node of the main tree that hangs on exactly one other allocated node and sits in no
+// weapon set: taking it away leaves a connected tree.
+const LEAF = `
+function leaf()
+  local best
+  for id, node in pairs(build.spec.allocNodes) do
+    local plain = node.type ~= "ClassStart" and node.type ~= "AscendClassStart" and node.type ~= "Mastery"
+      and node.type ~= "Socket" and not node.ascendancyName and not node.isGrantedPassive
+    if plain and node.allocMode == 0 and (not best or id < best) then
+      local n = 0
+      for _, l in ipairs(node.linked) do if l.alloc then n = n + 1 end end
+      if n == 1 then best = id end
+    end
+  end
+  return tostring(best)
+end`;
+
+describe("engine commands", { skip: !clone && "POB2_CLONE is not set" }, () => {
+  let pob;
+  before(async () => {
+    const manifest = JSON.parse(readFileSync(join(app, "src", "engine", "pob-manifest.json"), "utf8"));
+    ({ pob } = await pobEngine({ clone, manifest }));
+    pob.engine.run(LEAF, "=leaf");
+  });
+
+  for (const name of names) {
+    describe(name, () => {
+      let loaded;
+      before(() => {
+        loaded = pob.loadBuild(read(name));
+      });
+
+      it("loadBuild gives the numbers of PoB2 under LuaJIT", () => {
+        assert.deepEqual(ten(loaded.stats), expected(name));
+        assert.deepEqual(Object.keys(loaded.stats).length, 17);
+      });
+
+      it("loadBuild describes the build", () => {
+        assert.ok(loaded.className.length > 0);
+        assert.equal(loaded.level, 100);
+        assert.ok(loaded.nodes.length > 50);
+        assert.deepEqual(
+          loaded.nodes,
+          [...loaded.nodes].sort((a, b) => a - b),
+        );
+        assert.ok(loaded.skillGroups.length >= 1);
+        assert.ok(loaded.mainSkillGroup >= 1 && loaded.mainSkillGroup <= loaded.skillGroups.length);
+        for (const [i, g] of loaded.skillGroups.entries()) assert.equal(g.index, i + 1);
+        for (const set of Object.values(loaded.weaponSetNodes))
+          for (const id of set) assert.ok(loaded.nodes.includes(id), `weapon set node ${id} is allocated`);
+      });
+
+      it("setTree with the nodes just loaded changes nothing", () => {
+        const r = pob.setTree(treeOf(loaded));
+        assert.deepEqual(r.stats, loaded.stats);
+        assert.deepEqual(r.unknownNodes, []);
+        const again = pob.loadBuild(read(name));
+        assert.deepEqual(again.weaponSetNodes, loaded.weaponSetNodes);
+        assert.deepEqual(again.attributeChoices, loaded.attributeChoices);
+      });
+
+      it("setTree keeps the weapon sets and attribute choices", () => {
+        pob.setTree(treeOf(loaded));
+        // the state setTree left, not a fresh load: export it, read it back, compare the passive part
+        const exported = pob.exportBuild();
+        const reloaded = pob.loadBuild(exported);
+        assert.deepEqual(reloaded.weaponSetNodes, loaded.weaponSetNodes);
+        assert.deepEqual(reloaded.attributeChoices, loaded.attributeChoices);
+        assert.deepEqual(reloaded.nodes, loaded.nodes);
+      });
+
+      it("taking a leaf node away and putting it back restores the numbers exactly", () => {
+        pob.loadBuild(read(name));
+        const leaf = Number(pob.engine.run("return leaf()", "=leaf"));
+        assert.ok(Number.isInteger(leaf), `a leaf node was found (${leaf})`);
+        const without = pob.setTree({ ...treeOf(loaded), nodes: loaded.nodes.filter((n) => n !== leaf) });
+        assert.notDeepEqual(without.stats, loaded.stats, "the leaf matters to some number");
+        const back = pob.setTree(treeOf(loaded));
+        assert.deepEqual(back.stats, loaded.stats);
+      });
+
+      it("exportBuild then loadBuild gives the same build and numbers", () => {
+        pob.loadBuild(read(name));
+        const xml = pob.exportBuild();
+        assert.match(xml, /^<\?xml|^<PathOfBuilding2/);
+        const again = pob.loadBuild(xml);
+        assert.deepEqual(again, loaded);
+      });
+    });
+  }
+
+  it("setMainSkill changes the damage on a build with several skill groups, and back", () => {
+    let tried = 0;
+    for (const name of names) {
+      const loaded = pob.loadBuild(read(name));
+      if (loaded.skillGroups.length < 2) continue;
+      tried++;
+      const other = loaded.skillGroups.find(
+        (g) => g.index !== loaded.mainSkillGroup && g.enabled && g.skills.length > 0,
+      );
+      if (!other) continue;
+      const changed = pob.setMainSkill(other.index);
+      assert.notEqual(changed.TotalDPS, loaded.stats.TotalDPS, `${name}: group ${other.index}`);
+      const restored = pob.setMainSkill(loaded.mainSkillGroup);
+      assert.deepEqual(restored, loaded.stats);
+      return;
+    }
+    assert.fail(`no build with a second usable skill group (${tried} builds had several groups)`);
+  });
+
+  it("setMainSkill refuses a group that does not exist", () => {
+    pob.loadBuild(read(names[0]));
+    assert.throws(() => pob.setMainSkill(0), /no skill group/);
+    assert.throws(() => pob.setMainSkill(999), /no skill group/);
+  });
+
+  it("setTree refuses an unknown class", () => {
+    const b = pob.loadBuild(read(names[0]));
+    assert.throws(() => pob.setTree({ ...treeOf(b), className: "Nobody" }), /unknown class/);
+  });
+});
