@@ -2,6 +2,7 @@ import { useEffect, useRef } from "preact/hooks";
 import { session } from "../engine/app-session";
 import type { SkillGroup, Stats } from "../engine/protocol";
 import { startText, startTextWidth } from "./progress-text";
+import { missingAttributes, requirementText } from "./requirements";
 import { formatNumber, PAIRS } from "./stat-pairs";
 
 /** Name of a skill group: its label, or its skills joined when it has none. */
@@ -167,6 +168,7 @@ export function StatsBar() {
   const notice = session.notice.value;
   const fallback = session.fallbackCode.value;
   const assumed = session.assumedGear.value;
+  const requirement = requirementText(missingAttributes(stats));
   return (
     <>
       <div class="stats-wrap" ref={wrap} data-more="false">
@@ -189,6 +191,11 @@ export function StatsBar() {
       {assumed && (
         <p class="stats-notice gear-note" data-testid="gear-note">
           {`Numbers assume typical rare gear for level ${assumed.level}.`}
+        </p>
+      )}
+      {requirement && (
+        <p class="stats-notice requirement-note" role="status" data-testid="requirement-note">
+          {requirement}
         </p>
       )}
       {fallback !== "" && (

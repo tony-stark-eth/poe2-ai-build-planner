@@ -889,3 +889,7 @@ footer > * {
   font-size: 0.8rem;
   color: var(--muted);
 }
+.requirement-note {
+  color: var(--error);
+  border-left-color: var(--error);
+}
