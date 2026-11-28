@@ -1,0 +1,229 @@
+import { deflateSync } from "node:zlib";
+import { expect, type Page } from "@playwright/test";
+
+// Everything here is invented: no game data and no game art enter the repository.
+
+export const DATA_URL = "https://raw.githubusercontent.com/grindinggear/poe2-skilltree-export/**/data.json";
+export const ATLAS_URL = "https://raw.githubusercontent.com/grindinggear/poe2-skilltree-export/**/assets/**";
+const cors = { "access-control-allow-origin": "*" };
+
+interface Spec {
+  id: number;
+  name: string;
+  x: number;
+  y: number;
+  kind?: "notable" | "keystone";
+  start?: number[];
+  stats?: string[];
+}
+
+/**
+ *            S (start, class 0)
+ *           / \
+ *         A1   B1
+ *         |     |
+ *         A2   B2
+ *          \    |
+ *           \  B3
+ *            \  |
+ *             T (notable)     K (keystone) hangs off B3
+ *
+ * Shortest path to T: A1, A2, T (3 points). The B route costs 4.
+ * Class 1 starts at R, far to the right.
+ */
+export const N = {
+  S: 100,
+  A1: 101,
+  A2: 102,
+  B1: 103,
+  B2: 104,
+  B3: 105,
+  T: 106,
+  K: 107,
+  R: 200,
+  R1: 201,
+} as const;
+
+const specs: Spec[] = [
+  { id: N.S, name: "TESTER", x: 0, y: 0, start: [0] },
+  { id: N.A1, name: "Left One", x: -300, y: 300, stats: ["+1 to Widgets"] },
+  { id: N.A2, name: "Left Two", x: -300, y: 700, stats: ["+2 to Widgets"] },
+  { id: N.B1, name: "Right One", x: 300, y: 300 },
+  { id: N.B2, name: "Right Two", x: 300, y: 650 },
+  { id: N.B3, name: "Right Three", x: 300, y: 1000 },
+  { id: N.T, name: "Target Notable", x: 0, y: 1300, kind: "notable", stats: ["10% more Gizmos"] },
+  { id: N.K, name: "Odd Keystone", x: 800, y: 1100, kind: "keystone", stats: ["Gizmos are Odd"] },
+  { id: N.R, name: "MOCKER", x: 3000, y: 0, start: [1] },
+  { id: N.R1, name: "Mock Node", x: 3000, y: 400 },
+];
+
+const links: [number, number][] = [
+  [N.S, N.A1],
+  [N.A1, N.A2],
+  [N.A2, N.T],
+  [N.S, N.B1],
+  [N.B1, N.B2],
+  [N.B2, N.B3],
+  [N.B3, N.T],
+  [N.B3, N.K],
+  [N.R, N.R1],
+];
+
+export function fixtureTree(): string {
+  const nodes: Record<string, unknown> = {
+    root: { group: 0, orbit: 0, orbitIndex: 0, out: [], in: [], edges: [] },
+  };
+  for (const s of specs) {
+    nodes[String(s.id)] = {
+      id: `fixture_${s.id}`,
+      skill: s.id,
+      name: s.name,
+      icon: "Art/Fixture/icon.png",
+      stats: s.stats ?? [],
+      group: 1,
+      orbit: 0,
+      orbitIndex: 0,
+      x: s.x,
+      y: s.y,
+      out: links.filter(([a]) => a === s.id).map(([, b]) => String(b)),
+      in: links.filter(([, b]) => b === s.id).map(([a]) => String(a)),
+      edges: [],
+      ...(s.kind === "notable" ? { isNotable: true } : {}),
+      ...(s.kind === "keystone" ? { isKeystone: true } : {}),
+      ...(s.start ? { classStartIndex: s.start } : {}),
+    };
+  }
+  const edges = links.map(([from, to]) =>
+    // One arc, centred so that both ends are on the circle.
+    from === N.B2 && to === N.B3 ? { from, to, orbit: 2, orbitX: 475, orbitY: 825 } : { from, to },
+  );
+  return JSON.stringify({
+    tree: "Fixture",
+    classes: [
+      { name: "Tester", base_str: 10, base_dex: 10, base_int: 10, ascendancies: [] },
+      { name: "Mocker", base_str: 5, base_dex: 5, base_int: 20, ascendancies: [] },
+    ],
+    groups: { "1": { x: 0, y: 0, orbits: [0], nodes: specs.map((s) => String(s.id)) } },
+    nodes,
+    edges,
+    jewelSlots: [],
+    min_x: -500,
+    min_y: -200,
+    max_x: 3200,
+    max_y: 1500,
+  });
+}
+
+// ----- invented atlas: a 64x32 PNG with plain coloured squares -----
+
+function crc32(buf: Buffer): number {
+  let c = ~0;
+  for (const byte of buf) {
+    c ^= byte;
+    for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
+  }
+  return ~c >>> 0;
+}
+
+function chunk(type: string, data: Buffer): Buffer {
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(data.length);
+  const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(body));
+  return Buffer.concat([len, body, crc]);
+}
+
+/** RGBA PNG; `pixel(x, y)` returns [r, g, b, a]. */
+export function png(width: number, height: number, pixel: (x: number, y: number) => number[]): Buffer {
+  const raw = Buffer.alloc((width * 4 + 1) * height);
+  for (let y = 0; y < height; y++) {
+    raw[y * (width * 4 + 1)] = 0;
+    for (let x = 0; x < width; x++) raw.set(pixel(x, y), y * (width * 4 + 1) + 1 + x * 4);
+  }
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr.set([8, 6, 0, 0, 0], 8);
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", deflateSync(raw)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+/** Ring in the left square, disc in the right one. */
+const sheet = png(64, 32, (x, y) => {
+  const left = x < 32;
+  const dx = (left ? x : x - 32) - 15.5;
+  const dy = y - 15.5;
+  const d = Math.hypot(dx, dy);
+  if (left) return d < 16 && d > 11 ? [220, 220, 220, 255] : [0, 0, 0, 0];
+  return d < 10 ? [90, 160, 230, 255] : [0, 0, 0, 0];
+});
+
+const frameNames = [
+  "PSSkillFrame",
+  "PSSkillFrameHighlighted",
+  "PSSkillFrameActive",
+  ...["Notable", "Keystone", "Jewel", "AscendancyFrameNormal", "AscendancyFrameNotable"].flatMap((k) =>
+    ["Unallocated", "CanAllocate", "Allocated"].map((s) =>
+      k.startsWith("Asc") ? `${k}${s}` : `${k}Frame${s}`,
+    ),
+  ),
+  "AscendancyStartNode",
+];
+
+function atlasJson(name: string): string {
+  const frames: Record<string, unknown> = {};
+  if (name === "frame") {
+    for (const f of frameNames) frames[`frame:${f}`] = { frame: { x: 0, y: 0, w: 32, h: 32 } };
+  } else {
+    for (const p of ["normalActive", "notableActive", "keystoneActive"]) {
+      frames[`${p}:Art/Fixture/icon.png`] = { frame: { x: 32, y: 0, w: 32, h: 32 } };
+    }
+  }
+  return JSON.stringify({ frames, meta: { image: `${name}.webp`, scale: "0.5", size: { w: 64, h: 32 } } });
+}
+
+/** Serves the fixture tree and the invented atlas (or fails the atlas when `atlas` is false). */
+export async function serveFixture(
+  page: Page,
+  options: { atlas?: boolean; tree?: string } = {},
+): Promise<void> {
+  const body = options.tree ?? fixtureTree();
+  await page.route(DATA_URL, (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", headers: cors, body }),
+  );
+  await page.route(ATLAS_URL, (route) => {
+    if (options.atlas === false) return route.fulfill({ status: 404, headers: cors, body: "" });
+    const url = route.request().url();
+    const name = url.split("/").pop() ?? "";
+    if (name.endsWith(".json")) {
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        headers: cors,
+        body: atlasJson(name.replace(".json", "")),
+      });
+    }
+    return route.fulfill({ status: 200, contentType: "image/png", headers: cors, body: sheet });
+  });
+}
+
+/** Waits for the scene and the debug hook. */
+export async function ready(page: Page): Promise<void> {
+  await expect(page.getByTestId("canvas-host")).toHaveAttribute("data-state", "ready");
+  await page.waitForFunction(() => window.__planner !== undefined);
+}
+
+export async function nodePoint(page: Page, id: number): Promise<{ x: number; y: number }> {
+  const p = await page.evaluate((nodeId) => window.__planner?.nodeScreen(nodeId) ?? null, id);
+  if (!p) throw new Error(`node ${id} has no screen position`);
+  return p;
+}
+
+export async function allocatedIds(page: Page): Promise<number[]> {
+  return page.evaluate(() => window.__planner?.build()?.allocated ?? []);
+}

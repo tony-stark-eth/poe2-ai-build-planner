@@ -1,26 +1,43 @@
-import { useEffect } from "preact/hooks";
-import { TreeCanvas } from "../tree/TreeCanvas";
+import { useEffect, useState } from "preact/hooks";
+import { DebugPanel } from "./DebugPanel";
+import { Header } from "./Header";
 import { load, status } from "./state";
+import { sceneSignal, TreeView } from "./TreeView";
 
 const number = new Intl.NumberFormat("en-US");
 
-function Stat(props: { label: string; value: number; testId: string }) {
+function DataLine() {
+  const s = status.value;
+  if (s.kind !== "ready") return null;
+  const { counts, data } = s;
   return (
-    <div class="stat">
-      <dt>{props.label}</dt>
-      <dd data-testid={props.testId}>{number.format(props.value)}</dd>
-    </div>
+    <p class="data-state" data-testid="data-state" data-origin={data.origin}>
+      <span data-testid="node-count">{number.format(counts.nodes)}</span> nodes,{" "}
+      <span data-testid="edge-count">{number.format(counts.edges)}</span> connections,{" "}
+      <span data-testid="class-count">{number.format(counts.classes)}</span> classes. Data{" "}
+      <span data-testid="data-version">{data.version}</span> (
+      <code data-testid="data-commit">{data.commit.slice(0, 7)}</code>
+      ), loaded{" "}
+      <time data-testid="data-loaded-at" dateTime={data.loadedAt}>
+        {new Date(data.loadedAt).toLocaleString("en-GB")}
+      </time>{" "}
+      from <span data-testid="data-origin">{data.origin === "network" ? "network" : "stored copy"}</span>.
+    </p>
   );
 }
 
 function Content() {
   const s = status.value;
   if (s.kind === "loading") {
-    return <p data-testid="loading">Loading skill tree data...</p>;
+    return (
+      <p class="message" data-testid="loading">
+        Loading skill tree data...
+      </p>
+    );
   }
   if (s.kind === "error") {
     return (
-      <div class="error" role="alert">
+      <div class="message error" role="alert">
         <p data-testid="error-message">{s.message}</p>
         <button type="button" data-testid="retry" onClick={() => void load()}>
           Retry
@@ -28,39 +45,33 @@ function Content() {
       </div>
     );
   }
-  const { counts, data } = s;
   return (
     <>
-      <dl class="stats">
-        <Stat label="nodes" value={counts.nodes} testId="node-count" />
-        <Stat label="connections" value={counts.edges} testId="edge-count" />
-        <Stat label="classes" value={counts.classes} testId="class-count" />
-      </dl>
-      <p class="data-state" data-testid="data-state" data-origin={data.origin}>
-        Data version <span data-testid="data-version">{data.version}</span> (commit{" "}
-        <code data-testid="data-commit">{data.commit.slice(0, 7)}</code>), loaded{" "}
-        <time data-testid="data-loaded-at" dateTime={data.loadedAt}>
-          {new Date(data.loadedAt).toLocaleString("en-GB")}
-        </time>{" "}
-        from <span data-testid="data-origin">{data.origin === "network" ? "network" : "stored copy"}</span>.
-      </p>
+      <Header />
+      <TreeView />
     </>
   );
 }
 
 export function App() {
+  const [debug, setDebug] = useState(false);
   useEffect(() => {
     void load();
   }, []);
 
   return (
-    <main>
-      <h1>PoE2 Build Planner</h1>
+    <div class="app">
       <Content />
-      <TreeCanvas />
+      {debug && <DebugPanel onClose={() => setDebug(false)} />}
       <footer>
         <p data-testid="disclaimer">Not affiliated with or endorsed by Grinding Gear Games.</p>
+        <DataLine />
+        {sceneSignal.value && (
+          <button type="button" class="link" data-testid="debug-toggle" onClick={() => setDebug((d) => !d)}>
+            Debug
+          </button>
+        )}
       </footer>
-    </main>
+    </div>
   );
 }
