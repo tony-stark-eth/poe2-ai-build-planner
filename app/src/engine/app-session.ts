@@ -242,10 +242,13 @@ export const optimise = createOptimise({
   },
 });
 
-/** The proposal shows on the tree like a path to allocate and a removal. */
+/** The proposal (or the selected step of its order) shows on the tree like a path to allocate and a removal. */
 effect(() => {
   const p = optimise.proposal.value;
-  proposalPreview.value = p && !p.empty ? { add: p.added, remove: p.removed } : null;
+  const step = optimise.selectedNodes.value;
+  // A selected step of the order shows alone; otherwise the whole proposal.
+  proposalPreview.value =
+    p && !p.empty ? (step ? { add: step, remove: [] } : { add: p.added, remove: p.removed }) : null;
 });
 
 /** The heat map of node value: the mode the player chose and the values as far as they are calculated. */

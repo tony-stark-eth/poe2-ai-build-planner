@@ -1,7 +1,9 @@
 import { freePassivePoints, optimise } from "../engine/app-session";
 import type { RunGoal, RunState } from "../optimizer";
-import { MOVABLE_CHOICES, type Proposal, TIME_LIMIT_MS } from "./optimise";
+import { MOVABLE_CHOICES, type Proposal, stepsOf, TIME_LIMIT_MS } from "./optimise";
+import { gainText, pointsLabel, stepCost, stepGain, stepTitle } from "./order-rows";
 import { changedRows } from "./stat-pairs";
+import { graph } from "./state";
 
 const GOALS: readonly { goal: RunGoal; label: string }[] = [
   { goal: "damage", label: "Damage" },
@@ -182,6 +184,95 @@ function Running(props: { run: RunState }) {
   );
 }
 
+/** "Show the order": the new nodes as numbered steps, strongest gain per point first. */
+function OrderSection(props: { proposal: Proposal }) {
+  const { proposal } = props;
+  const state = optimise.order.value;
+  const g = graph.value;
+  if (state.phase === "working") {
+    return (
+      <p class="optimise-line" role="status" data-testid="optimise-order-working">
+        {`Working out the order: ${state.done} of ${state.total}`}
+      </p>
+    );
+  }
+  if (state.phase !== "ready" || !g) {
+    return (
+      <>
+        {state.phase === "failed" && (
+          <p class="optimise-failed" role="alert" data-testid="optimise-order-failed">
+            {state.message}
+          </p>
+        )}
+        <div class="optimise-buttons optimise-order-button">
+          <button
+            type="button"
+            class="secondary"
+            data-testid="optimise-order"
+            onClick={() => optimise.showOrder()}
+          >
+            Show the order
+          </button>
+        </div>
+      </>
+    );
+  }
+  const { result } = state;
+  const steps = stepsOf(result);
+  const damageKey = proposal.result.baseStats.CombinedDPS ? "CombinedDPS" : "TotalDPS";
+  const selected = optimise.selectedStep.value;
+  let previous = proposal.result.baseStats;
+  const items = steps.map((step, index) => {
+    const ascendancy = index >= result.passive.length;
+    const gain = stepGain(proposal.goal, previous, step.stats, damageKey);
+    previous = step.stats;
+    const title = stepTitle(g, step);
+    return { step, index, ascendancy, gain, title };
+  });
+  const row = (item: (typeof items)[number]) => (
+    <li key={item.index}>
+      <button
+        type="button"
+        class="optimise-step"
+        data-testid="optimise-order-step"
+        aria-pressed={selected === item.index}
+        onClick={() => {
+          optimise.selectedStep.value = selected === item.index ? null : item.index;
+        }}
+      >
+        <span class="optimise-step-points">
+          {pointsLabel(item.step, stepCost(g, item.step), item.ascendancy)}
+        </span>
+        <span class="optimise-step-name">
+          {item.title.name}
+          {item.title.onTheWay > 0 && (
+            <span class="optimise-step-way">{` + ${item.title.onTheWay} on the way`}</span>
+          )}
+        </span>
+        <span class={`optimise-change ${item.gain !== null && item.gain < 0 ? "loss" : "gain"}`}>
+          {gainText(item.gain)}
+        </span>
+      </button>
+    </li>
+  );
+  const passive = items.filter((i) => !i.ascendancy);
+  const ascendancy = items.filter((i) => i.ascendancy);
+  return (
+    <div class="optimise-order">
+      <p class="optimise-help">You get about one point per level, and more from quests.</p>
+      <div class="optimise-order-list" data-testid="optimise-order-list">
+        <ol>{passive.map(row)}</ol>
+        {ascendancy.length > 0 && (
+          <>
+            <p class="optimise-order-heading">Ascendancy</p>
+            <ol>{ascendancy.map(row)}</ol>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function ProposalView(props: { proposal: Proposal }) {
   const { proposal } = props;
   if (proposal.empty) {
@@ -218,7 +309,8 @@ function ProposalView(props: { proposal: Proposal }) {
           ))}
         </tbody>
       </table>
-      <div class="optimise-buttons">
+      <OrderSection proposal={proposal} />
+      <div class="optimise-buttons optimise-sticky">
         <button type="button" data-testid="optimise-apply" onClick={() => optimise.applyProposal()}>
           Apply
         </button>
