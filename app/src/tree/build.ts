@@ -149,8 +149,12 @@ export function chosenOption(graph: TreeGraph, state: BuildState, parent: number
   return -1;
 }
 
-export function points(graph: TreeGraph, state: BuildState): Points {
-  return pointsOf(graph, state);
+export function points(
+  graph: TreeGraph,
+  state: BuildState,
+  weaponSets: readonly ReadonlySet<number>[] = [],
+): Points {
+  return pointsOf(graph, state, weaponSets);
 }
 
 /**
