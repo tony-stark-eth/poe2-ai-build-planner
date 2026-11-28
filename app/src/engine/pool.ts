@@ -3,12 +3,16 @@
 // first. A worker that does not answer in time is stopped and replaced; a worker that has done many calculations, or
 // grown too large, is replaced by one that is ready before the old one ends.
 import { EngineClient, EngineError, EngineWorkerError, type WorkerLike } from "./client";
+import { encodePobCode } from "./pob-code";
 import type {
   BuildInfo,
+  CreateBuildRequest,
+  GearItem,
   NodeChange,
   PowerStat,
   RequestMap,
   ResultMap,
+  SkillInfo,
   Stats,
   TreeResult,
   TreeSpec,
@@ -16,6 +20,13 @@ import type {
 
 /** Answer of `nodePower`: see ResultMap["nodePower"]. */
 export type NodePowerResult = Pick<ResultMap["nodePower"], "base" | "power" | "attributes">;
+
+/** A build made from nothing, as a PoB code that is imported like a pasted one. */
+export interface NewBuildCode {
+  code: string;
+  gear: GearItem[];
+  skillDisabled: string | null;
+}
 
 export class EngineTimeoutError extends EngineError {
   constructor(message: string) {
@@ -139,6 +150,8 @@ export class EnginePool {
   private inFlight: object | null = null;
   private pumpQueued = false;
   private disposed = false;
+  private skillList: Promise<SkillInfo[]> | null = null;
+  private newBuildSeq = 0;
 
   private constructor(options: PoolOptions) {
     this.opts = {
@@ -238,6 +251,48 @@ export class EnginePool {
       await this.catchUp(slot, true);
       await this.ensureWorker(slot);
       return (await this.call(slot, "exportBuild", {}, this.opts.calcTimeoutMs)).xml;
+    });
+  }
+
+  /** The skills to choose from, asked of worker 0 once and kept for the life of the pool. The build is not touched. */
+  listSkills(): Promise<SkillInfo[]> {
+    this.assertOpen();
+    this.skillList ??= this.exclusive(this.slots[0] as Slot, async () => {
+      const slot = this.slots[0] as Slot;
+      await this.ensureWorker(slot);
+      return (await this.call(slot, "listSkills", {}, this.opts.calcTimeoutMs)).skills;
+    }).catch((e: unknown) => {
+      this.skillList = null;
+      throw e;
+    });
+    return this.skillList;
+  }
+
+  /**
+   * Makes a build from nothing on worker 0 and returns it as a PoB code. The state the pool wants is not changed: the caller
+   * imports the code like a pasted one. Worker 0 holds the new build until its next display command, which first brings it
+   * back to the current state. Superseded when a newer call came before this one started.
+   */
+  async createBuildCode(request: CreateBuildRequest): Promise<Outcome<NewBuildCode>> {
+    this.assertOpen();
+    const seq = ++this.newBuildSeq;
+    const slot = this.slots[0] as Slot;
+    return this.exclusive(slot, async () => {
+      if (seq !== this.newBuildSeq) return SUPERSEDED;
+      await this.ensureWorker(slot);
+      try {
+        const { build } = await this.call(slot, "createBuild", request, this.opts.loadTimeoutMs);
+        const { xml } = await this.call(slot, "exportBuild", {}, this.opts.calcTimeoutMs);
+        const value = {
+          code: await encodePobCode(xml),
+          gear: build.gear,
+          skillDisabled: build.skillDisabled,
+        };
+        return { status: "ok", value } as const;
+      } finally {
+        // the worker no longer holds what the pool wants; the catch-up reloads it
+        if (slot.client) slot.applied = emptyState();
+      }
     });
   }
 

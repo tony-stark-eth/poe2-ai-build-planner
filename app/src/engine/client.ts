@@ -1,4 +1,5 @@
 import type {
+  CreateBuildRequest,
   NodeChange,
   PowerStat,
   Reply,
@@ -68,6 +69,14 @@ export class EngineClient {
 
   loadBuild(xml: string) {
     return this.request("loadBuild", { xml });
+  }
+
+  listSkills() {
+    return this.request("listSkills", {});
+  }
+
+  createBuild(request: CreateBuildRequest) {
+    return this.request("createBuild", request);
   }
 
   setTree(tree: TreeSpec) {

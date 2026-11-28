@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EngineError, EngineWorkerError, type WorkerLike } from "./client";
+import { decodePobCode } from "./pob-code";
 import { EnginePool, EngineTimeoutError, type Outcome, type PoolOptions, poolSize } from "./pool";
 import type { BuildInfo, Reply, Request, Stats, TreeSpec } from "./protocol";
 import { STAT_KEYS } from "./protocol";
@@ -179,6 +180,49 @@ class FakeWorker implements WorkerLike {
           },
         });
         break;
+      case "listSkills":
+        reply({
+          id: m.id,
+          ok: true,
+          type: "listSkills",
+          result: {
+            ...measure,
+            skills: [
+              {
+                id: "g1",
+                name: "Skill",
+                gemType: "Spell",
+                tags: [],
+                weaponTypes: [],
+                minLevel: 0,
+                attribute: null,
+              },
+            ],
+          },
+        });
+        break;
+      case "createBuild": {
+        // the worker now holds a build of one node
+        this.nodes = 1;
+        this.index = 1;
+        const build = {
+          className: m.className,
+          ascendancyName: m.ascendancyName ?? "",
+          level: m.level,
+          nodes: [1],
+          weaponSetNodes: {},
+          attributeChoices: {},
+          skillGroups: [],
+          mainSkillGroup: 1,
+          stats: statsOf(this.nodes * 100 + this.index),
+          points: { extra: 0, freeNodes: [] },
+          gear: [{ slot: "Weapon 1", name: "Gear", base: "Base", mods: ["a mod"] }],
+          skillDisabled: null,
+          untemplated: [],
+        };
+        reply({ id: m.id, ok: true, type: "createBuild", result: { ...measure, build } });
+        break;
+      }
       case "powerGroups":
         reply({
           id: m.id,
@@ -749,6 +793,110 @@ describe("EnginePool", () => {
       await expect(pool.powerGroups()).rejects.toThrow(/No build is loaded/);
       await expect(pool.evaluateMany([])).rejects.toThrow(/No build is loaded/);
       await expect(pool.nodePower("Life")).rejects.toThrow(/No build is loaded/);
+      pool.dispose();
+    });
+  });
+
+  describe("a build made from nothing", () => {
+    const request = { className: "Witch", level: 50, skill: "g1" };
+
+    it("lists the skills once and keeps the answer", async () => {
+      const { workers, start } = setup();
+      const pool = await start();
+      const first = await pool.listSkills();
+      const second = await pool.listSkills();
+      expect(second).toBe(first);
+      expect(first[0]?.name).toBe("Skill");
+      expect((workers[0] as FakeWorker).types().filter((t) => t === "listSkills")).toHaveLength(1);
+      pool.dispose();
+    });
+
+    it("asks again after a failed listing", async () => {
+      const { workers, start } = setup();
+      const pool = await start();
+      const w = workers[0] as FakeWorker;
+      w.failTypes.add("listSkills");
+      await expect(pool.listSkills()).rejects.toThrow(/fake listSkills failed/);
+      w.failTypes.clear();
+      await expect(pool.listSkills()).resolves.toHaveLength(1);
+      pool.dispose();
+    });
+
+    it("returns the build as a code with its gear, and leaves the wanted state alone", async () => {
+      const { workers, start } = setup();
+      const pool = await start();
+      await pool.loadBuild("<x/>");
+      await pool.setTree(tree(7));
+      const version = pool.version;
+      const made = ok(await pool.createBuildCode(request));
+      expect(await decodePobCode(made.code)).toBe('<build nodes="1"/>');
+      expect(made.gear).toEqual([{ slot: "Weapon 1", name: "Gear", base: "Base", mods: ["a mod"] }]);
+      expect(made.skillDisabled).toBeNull();
+      expect(pool.version).toBe(version);
+      expect((workers[0] as FakeWorker).types().slice(-2)).toEqual(["createBuild", "exportBuild"]);
+      pool.dispose();
+    });
+
+    it("brings worker 0 back to the current state before the next display command", async () => {
+      const { workers, start } = setup();
+      const pool = await start();
+      await pool.loadBuild("<x/>");
+      await pool.setTree(tree(7));
+      ok(await pool.createBuildCode(request));
+      const w = workers[0] as FakeWorker;
+      expect(w.nodes).toBe(1);
+      const stats = ok(await pool.setMainSkill(2));
+      // the build, the tree and the main skill were put back, in this order, before the new main skill counted
+      expect(w.types().slice(-5)).toEqual([
+        "createBuild",
+        "exportBuild",
+        "loadBuild",
+        "setTree",
+        "setMainSkill",
+      ]);
+      expect(stats.Life).toBe(7 * 100 + 2);
+      expect(await pool.exportBuild()).toBe('<build nodes="7"/>');
+      pool.dispose();
+    });
+
+    it("restores the state for an export too", async () => {
+      const { start } = setup();
+      const pool = await start();
+      await pool.loadBuild("<x/>");
+      await pool.setTree(tree(4));
+      ok(await pool.createBuildCode(request));
+      expect(await pool.exportBuild()).toBe('<build nodes="4"/>');
+      pool.dispose();
+    });
+
+    it("works before any build is loaded, and does not make the pool want one", async () => {
+      const { start } = setup();
+      const pool = await start();
+      ok(await pool.createBuildCode(request));
+      expect(pool.version).toBe(0);
+      await expect(pool.exportBuild()).rejects.toThrow(/No build is loaded/);
+      pool.dispose();
+    });
+
+    it("lets the newest call win", async () => {
+      const { start } = setup();
+      const pool = await start();
+      const first = pool.createBuildCode(request);
+      const second = pool.createBuildCode({ ...request, level: 60 });
+      expect(await first).toEqual({ status: "superseded" });
+      expect(ok(await second).code).not.toBe("");
+      pool.dispose();
+    });
+
+    it("passes an error of the engine on and still restores the state", async () => {
+      const { workers, start } = setup();
+      const pool = await start();
+      await pool.loadBuild("<x/>");
+      await pool.setTree(tree(7));
+      (workers[0] as FakeWorker).failTypes.add("createBuild");
+      await expect(pool.createBuildCode(request)).rejects.toThrow(/fake createBuild failed/);
+      (workers[0] as FakeWorker).failTypes.clear();
+      expect(await pool.exportBuild()).toBe('<build nodes="7"/>');
       pool.dispose();
     });
   });

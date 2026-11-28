@@ -3,9 +3,12 @@
 import type {
   Attribute,
   BuildInfo,
+  CreateBuildRequest,
   EvaluationError,
+  NewBuildInfo,
   NodeChange,
   PowerStat,
+  SkillInfo,
   Stats,
   TreeResult,
   TreeSpec,
@@ -175,6 +178,10 @@ export interface PobEngine {
   compileTimes(): CompileTimes;
   /** Loads a build (XML), calculates it and returns what PoB2 holds for it. */
   loadBuild(xml: string): BuildInfo;
+  /** The skills a player can choose as the main skill (api.lua `listSkills`). */
+  listSkills(): SkillInfo[];
+  /** Replaces the build by a new one made from nothing (api.lua `createBuild`). */
+  createBuild(request: CreateBuildRequest): NewBuildInfo;
   /** Puts a passive tree into the loaded build and calculates. */
   setTree(tree: TreeSpec): TreeResult;
   /** Chooses the skill group (1-based) the numbers refer to. */
@@ -222,6 +229,8 @@ export function startPob(engine: LuaEngine): PobEngine {
     },
     compileTimes: () => JSON.parse(engine.call("compileTimes")) as CompileTimes,
     loadBuild: (xml) => JSON.parse(engine.call("loadBuild", xml)) as BuildInfo,
+    listSkills: () => JSON.parse(engine.call("listSkills")) as SkillInfo[],
+    createBuild: (request) => JSON.parse(engine.call("createBuild", JSON.stringify(request))) as NewBuildInfo,
     setTree: (tree) => JSON.parse(engine.call("setTree", JSON.stringify(tree))) as TreeResult,
     setMainSkill: (index) =>
       (JSON.parse(engine.call("setMainSkill", String(index))) as { stats: Stats }).stats,
