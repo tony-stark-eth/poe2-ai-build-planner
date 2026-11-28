@@ -137,7 +137,7 @@ jobs:
               echo
             fi
             echo "Changed files (first 25):"
-            echo "$files"
+            echo "${files:-- (none listed; the new commit may be older than the pinned one)}"
             echo
             echo "To do: set \`version\` and \`commit\` in \`app/src/data/sources.ts\`, adapt \`app/src/data/tree-format.ts\` if the format changed, update the counts in \`app/src/tree/real.test.ts\`, run the checks."
             echo
