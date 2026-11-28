@@ -1,31 +1,8 @@
 import { useEffect, useRef } from "preact/hooks";
 import { session } from "../engine/app-session";
-import type { SkillGroup, StatKey, Stats } from "../engine/protocol";
+import type { SkillGroup, Stats } from "../engine/protocol";
 import { startText, startTextWidth } from "./progress-text";
-
-const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
-
-/** The numbers in the order they are shown. DPS first (on a phone the skill and the DPS stay in view). */
-const PAIRS: ReadonlyArray<{ key: StatKey; label: string; unit?: string; onlyAboveZero?: boolean }> = [
-  { key: "TotalDPS", label: "DPS" },
-  { key: "Life", label: "Life" },
-  { key: "Mana", label: "Mana" },
-  { key: "EnergyShield", label: "Energy Shield", onlyAboveZero: true },
-  { key: "Ward", label: "Runic Ward", onlyAboveZero: true },
-  { key: "Spirit", label: "Spirit" },
-  { key: "TotalEHP", label: "EHP" },
-  { key: "Armour", label: "Armour" },
-  { key: "Evasion", label: "Evasion" },
-  { key: "FireResist", label: "Fire", unit: "%" },
-  { key: "ColdResist", label: "Cold", unit: "%" },
-  { key: "LightningResist", label: "Lightning", unit: "%" },
-  { key: "ChaosResist", label: "Chaos", unit: "%" },
-];
-
-/** A value of the engine for display: thousands separators, no decimals; a dash where PoB2 gave none. */
-export function formatNumber(value: number | null | undefined): string {
-  return value === null || value === undefined || !Number.isFinite(value) ? "-" : number.format(value);
-}
+import { formatNumber, PAIRS } from "./stat-pairs";
 
 /** Name of a skill group: its label, or its skills joined when it has none. */
 export function skillGroupName(g: SkillGroup): string {
