@@ -414,6 +414,64 @@ describe("optimiser run", () => {
     });
   });
 
+  describe("on a slow device", () => {
+    // 30 arms of a small node and a notable: the prior has 30 nodes to ask for.
+    const arms = Array.from({ length: 30 }, (_, k) => k + 1);
+    const slowGraph = buildGraph(
+      makeTree({
+        nodes: [
+          { id: 1, start: [0], name: "START" },
+          ...arms.flatMap((k) => [{ id: 1000 + k }, { id: 2000 + k, kind: "notable" as const }]),
+        ],
+        edges: arms.flatMap((k): [number, number][] => [
+          [1, 1000 + k],
+          [1000 + k, 2000 + k],
+        ]),
+      }),
+    );
+
+    class SlowPool extends FakePool {
+      constructor(
+        private readonly time: { now: number },
+        private readonly evaluationMs: number,
+        private readonly nodeMs: number,
+      ) {
+        super();
+      }
+      override async evaluateMany(candidates: readonly NodeChange[]) {
+        this.time.now += this.evaluationMs * candidates.length;
+        return super.evaluateMany(candidates);
+      }
+      override async nodePower(stat: PowerStat, nodeIds?: readonly number[]) {
+        this.time.now += this.nodeMs * (nodeIds?.length ?? 0);
+        return super.nodePower(stat, nodeIds);
+      }
+    }
+
+    it("hands over the proposal at most 3 s after the limit, the prior included", async () => {
+      // a phone: 70 ms per candidate, 1.2 s per node of the prior (two figures for the balanced goal)
+      const time = { now: 0 };
+      const pool = new SlowPool(time, 70, 1200);
+      const run = createOptimiserRun({ pool, graph: slowGraph, clock: () => time.now });
+      await run.start(createBuild(0, 10), { goal: "balanced", timeLimitMs: 30_000, meetRequirements: true });
+      const end = run.state.value;
+      expect(end.kind).toBe("done");
+      expect(time.now).toBeLessThanOrEqual(33_000);
+      // the prior stopped when its share was used: not every node was asked for
+      const asked = new Set(pool.powerRequests.flatMap((r) => r.nodeIds ?? []));
+      expect(asked.size).toBeLessThan(30);
+      expect(asked.size).toBeGreaterThan(0);
+    });
+
+    it("asks every node of the prior when the device is fast", async () => {
+      const time = { now: 0 };
+      const pool = new SlowPool(time, 1, 1);
+      const run = createOptimiserRun({ pool, graph: slowGraph, clock: () => time.now });
+      await run.start(createBuild(0, 10), { goal: "balanced", timeLimitMs: 30_000, maxEvaluations: 100 });
+      expect(new Set(pool.powerRequests.flatMap((r) => r.nodeIds ?? [])).size).toBe(30);
+    });
+  });
+
   it("passes keep on to the goal: a gain that costs too much defence is not taken", async () => {
     const free = new FakePool();
     free.ehpFollowsLoss = true;
