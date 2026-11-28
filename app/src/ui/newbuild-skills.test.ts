@@ -9,6 +9,7 @@ import {
   needsText,
   newBuildClasses,
   offeredSkills,
+  pickable,
   rowTags,
   sortSkills,
   visibleSkills,
@@ -185,5 +186,33 @@ describe("skills that fit the class", () => {
       "C Str locked",
       "F Dex locked",
     ]);
+  });
+});
+
+describe("which skills can be picked", () => {
+  const attack = skill("Hit", { gemType: "Attack", minLevel: 5 });
+  const minion = skill("Raise", { gemType: "Minion" });
+  const aura = skill("Glow", { gemType: "Buff" });
+
+  it("lets the level decide until the engine has answered", () => {
+    expect(pickable(attack, 5, null)).toBe(true);
+    expect(pickable(attack, 4, null)).toBe(false);
+  });
+
+  it("needs the skill's id in the set and the level when the engine has answered", () => {
+    const ids = new Set([attack.id, minion.id]);
+    expect(pickable(attack, 5, ids)).toBe(true);
+    expect(pickable(attack, 4, ids)).toBe(false);
+    expect(pickable(skill("Other"), 99, ids)).toBe(false);
+    expect(pickable(minion, 1, ids)).toBe(true);
+  });
+
+  it("offers a minion only once the engine says it gives a figure, and keeps attacks that give none, greyed", () => {
+    const all = [attack, minion, aura];
+    expect(offeredSkills(all).map((s) => s.name)).toEqual(["Hit"]);
+    const ids = new Set([minion.id]);
+    expect(offeredSkills(all, ids).map((s) => s.name)).toEqual(["Hit", "Raise"]);
+    // the one that gives no figure sorts after the usable ones
+    expect(visibleSkills(all, "", 10, new Set(), ids).shown.map((s) => s.name)).toEqual(["Raise", "Hit"]);
   });
 });

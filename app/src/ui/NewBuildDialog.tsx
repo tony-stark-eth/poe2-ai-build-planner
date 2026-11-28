@@ -5,7 +5,9 @@ import {
   mainAttributes,
   needsText,
   newBuildClasses,
+  pickable,
   rowTags,
+  type UsableIds,
   usable,
   visibleSkills,
 } from "./newbuild-skills";
@@ -30,6 +32,9 @@ export function NewBuildDialog() {
   const [skills, setSkills] = useState<SkillsState>({ kind: "loading" });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // Which skills give a figure: unknown (null) until the engine has said; an error leaves it unknown.
+  const [usableIds, setUsableIds] = useState<UsableIds>(null);
+  const [checking, setChecking] = useState(false);
 
   const load = () => {
     setSkills({ kind: "loading" });
@@ -56,6 +61,12 @@ export function NewBuildDialog() {
       setError("");
       el.showModal();
       load();
+      setUsableIds(null);
+      setChecking(true);
+      void session.usableSkills().then((r) => {
+        setUsableIds("ids" in r ? r.ids : null);
+        setChecking(false);
+      });
     } else if (!open && el.open) el.close();
   }, [open]);
 
@@ -65,8 +76,8 @@ export function NewBuildDialog() {
   const validLevel = Number.isFinite(level) && level >= 1 && level <= 100;
   const all = skills.kind === "ready" ? skills.skills : [];
   const mains = mainAttributes(cls);
-  const shown = visibleSkills(all, filter, level, mains);
-  const chosen = all.find((s) => s.id === skillId && usable(s, level)) ?? null;
+  const shown = visibleSkills(all, filter, level, mains, usableIds);
+  const chosen = all.find((s) => s.id === skillId && pickable(s, level, usableIds)) ?? null;
 
   const focusOption = (from: number, step: 1 | -1) => {
     const options = [...(list.current?.querySelectorAll<HTMLButtonElement>("button:not([disabled])") ?? [])];
@@ -209,7 +220,8 @@ export function NewBuildDialog() {
                 onKeyDown={onListKey}
               >
                 {shown.shown.map((s) => {
-                  const ok = usable(s, level);
+                  const ok = pickable(s, level, usableIds);
+                  const levelOk = usable(s, level);
                   const tags = rowTags(s);
                   const needs = needsText(s, mains);
                   return (
@@ -227,7 +239,9 @@ export function NewBuildDialog() {
                       <span class="newbuild-skill-name">{s.name}</span>
                       <span class="newbuild-skill-meta">
                         {[
-                          ...(ok ? [s.gemType, ...tags] : [`from level ${s.minLevel}`]),
+                          ...(ok
+                            ? [s.gemType, ...tags]
+                            : [levelOk ? "cannot be a main skill" : `from level ${s.minLevel}`]),
                           ...(needs ? [needs] : []),
                         ].join(" · ")}
                       </span>
@@ -245,9 +259,14 @@ export function NewBuildDialog() {
             </>
           )}
         </div>
+        {checking && (
+          <p class="newbuild-hint" role="status" data-testid="newbuild-checking">
+            Checking which skills can be a main skill…
+          </p>
+        )}
         <p class="newbuild-hint" data-testid="newbuild-hint">
-          Skills of other classes work too; they cost a few extra points. Minions, totems and buffs as the
-          main skill come later.
+          Skills of other classes work too; they cost a few extra points. Auras, curses and other buffs cannot
+          be the main skill.
         </p>
         <p id="newbuild-error" class="import-error" data-testid="newbuild-error" role="alert">
           {error}

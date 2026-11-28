@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "preact/hooks";
 import { session } from "../engine/app-session";
 import type { SkillGroup, Stats } from "../engine/protocol";
+import { listNames } from "./list-names";
 import { startText, startTextWidth } from "./progress-text";
 import { missingAttributes, requirementText } from "./requirements";
 import { formatNumber, PAIRS } from "./stat-pairs";
@@ -191,6 +192,8 @@ export function StatsBar() {
       {assumed && (
         <p class="stats-notice gear-note" data-testid="gear-note">
           {`Numbers assume typical rare gear for level ${assumed.level}.`}
+          {assumed.supports.length > 0 &&
+            ` Support gems: ${listNames(assumed.supports.map((s) => s.name))}. They are picked by calculated damage. Some only pay off under conditions the calculation does not check.`}
         </p>
       )}
       {requirement && (
