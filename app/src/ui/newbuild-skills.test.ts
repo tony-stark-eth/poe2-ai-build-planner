@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { SkillInfo } from "../engine/protocol";
-import { capRows, filterSkills, offeredSkills, rowTags, sortSkills, visibleSkills } from "./newbuild-skills";
+import type { TreeGraph } from "../tree/model";
+import {
+  capRows,
+  filterSkills,
+  newBuildClasses,
+  offeredSkills,
+  rowTags,
+  sortSkills,
+  visibleSkills,
+} from "./newbuild-skills";
 
 const skill = (name: string, over: Partial<SkillInfo> = {}): SkillInfo => ({
   id: name,
@@ -66,5 +75,37 @@ describe("new build skills", () => {
     expect(filterSkills([s], "area damage")).toHaveLength(1);
     expect(filterSkills([s], "area")).toHaveLength(1);
     expect(filterSkills([s], "grants")).toHaveLength(0);
+  });
+});
+
+describe("new build classes", () => {
+  const graphOf = (classes: { startNode: number; ascendancies: number[] }[], released: boolean[]) =>
+    ({
+      classes: classes.map((c, index) => ({ index, name: `C${index}`, ...c })),
+      ascendancies: released.map((r) => ({ released: r })),
+    }) as unknown as TreeGraph;
+
+  it("offers only classes with a start node and a released ascendancy when the tree has such", () => {
+    const g = graphOf(
+      [
+        { startNode: 1, ascendancies: [] },
+        { startNode: 2, ascendancies: [0] },
+        { startNode: -1, ascendancies: [1] },
+        { startNode: 4, ascendancies: [2] },
+      ],
+      [true, true, false],
+    );
+    expect(newBuildClasses(g).map((c) => c.index)).toEqual([1]);
+  });
+
+  it("offers every class with a start node when none has an ascendancy", () => {
+    const g = graphOf(
+      [
+        { startNode: 1, ascendancies: [] },
+        { startNode: -1, ascendancies: [] },
+      ],
+      [],
+    );
+    expect(newBuildClasses(g).map((c) => c.index)).toEqual([0]);
   });
 });
