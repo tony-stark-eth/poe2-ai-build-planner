@@ -3,7 +3,7 @@
  * it needs the real tree export, a PoB2 clone and minutes of time.
  *
  *   MEASURE_SEARCH=1 TREE_EXPORT=<data.json> POB2_CLONE=<clone> MEASURE_OUT=<file.jsonl> \
- *   [MEASURE_BUILD=<name>] [MEASURE_LIMITS=20000,60000] [MEASURE_SCENARIOS=a,b] [MEASURE_GOALS=damage,defence] \
+ *   [MEASURE_BUILD=<name>] [MEASURE_LIMITS=20000,60000] [MEASURE_SCENARIOS=a,b] [MEASURE_GOALS=damage,defence] [MEASURE_KEEP=0.9] \
  *   node --stack-size=4000 node_modules/vitest/vitest.mjs run --pool=forks \
  *     --poolOptions.forks.execArgv=--stack-size=4000 --testTimeout=3600000 src/optimizer/search-measure.test.ts
  *
@@ -39,6 +39,7 @@ const limits = (env.MEASURE_LIMITS ?? "20000,60000").split(",").map(Number);
 const scenarios = (env.MEASURE_SCENARIOS ?? "a,b").split(",");
 const goals = (env.MEASURE_GOALS ?? "damage,defence").split(",") as GoalKind[];
 const MOVE = 15;
+const keep = env.MEASURE_KEEP ? Number(env.MEASURE_KEEP) : undefined;
 
 const out = (row: Record<string, unknown>): void => {
   const line = JSON.stringify(row);
@@ -58,6 +59,8 @@ interface Loaded {
   weaponSetNodes: Record<string, number[]>;
   pobFree: number;
   figure: (stats: Stats) => number;
+  /** The figure of the other side: defence for a damage goal, damage for a defence goal. */
+  other: (stats: Stats) => number;
 }
 
 describe.skipIf(!enabled)("the optimiser run on the real engine", () => {
@@ -150,7 +153,8 @@ describe.skipIf(!enabled)("the optimiser run on the real engine", () => {
     const state = setLevel(mapped.state, level);
     const damageKey = (info.stats.CombinedDPS ?? 0) > 0 ? "CombinedDPS" : "TotalDPS";
     const figure = (stats: Stats): number => (goal === "defence" ? stats.TotalEHP : stats[damageKey]) ?? 0;
-    return { pob, info, state, extras, locked, weaponSetNodes, pobFree, figure };
+    const other = (stats: Stats): number => (goal === "defence" ? stats[damageKey] : stats.TotalEHP) ?? 0;
+    return { pob, info, state, extras, locked, weaponSetNodes, pobFree, figure, other };
   }
 
   const specOf = (l: Loaded, state: BuildState): TreeSpec => {
@@ -290,6 +294,7 @@ describe.skipIf(!enabled)("the optimiser run on the real engine", () => {
                 redistributable: scenario === "a" ? MOVE : 0,
                 locked: l.locked,
                 seed: 1,
+                ...(keep !== undefined && { keep }),
               });
               stop();
               const end = run.state.value;
@@ -327,6 +332,8 @@ describe.skipIf(!enabled)("the optimiser run on the real engine", () => {
                 greedyPercent: percent(l.figure(result.baselineStats), baseF),
                 endFigure: l.figure(result.stats),
                 endPercent: percent(l.figure(result.stats), baseF),
+                otherEndPercent: percent(l.other(result.stats), l.other(result.baseStats)),
+                keep,
                 endVsOriginalPercent:
                   scenario === "b" ? percent(l.figure(result.stats), originalFigure) : undefined,
                 evaluations: result.evaluations,
