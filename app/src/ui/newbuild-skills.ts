@@ -8,12 +8,34 @@ export function offeredSkills(skills: readonly SkillInfo[]): SkillInfo[] {
   return skills.filter((s) => s.gemType === "Attack" || s.gemType === "Spell");
 }
 
-/** Skills where every word of the query occurs in the name or in a tag, ignoring case. */
+/** Tags that say nothing to a player: the engine's marker for gems that grant a skill, and the attribute names. */
+const HIDDEN_TAGS = new Set([
+  "grants_active_skill",
+  "strength",
+  "dexterity",
+  "intelligence",
+  "str",
+  "dex",
+  "int",
+]);
+
+/** The tags of a skill for display: without the hidden ones and the one that repeats the kind, capitalised, spaces for underscores. */
+export function cleanTags(skill: SkillInfo): string[] {
+  const kind = skill.gemType?.toLowerCase();
+  return skill.tags
+    .filter((t) => !HIDDEN_TAGS.has(t.toLowerCase()) && t.toLowerCase() !== kind)
+    .map((t) => {
+      const words = t.replace(/_/g, " ").trim();
+      return words.charAt(0).toUpperCase() + words.slice(1);
+    });
+}
+
+/** Skills where every word of the query occurs in the name, the kind or a shown tag, ignoring case. */
 export function filterSkills(skills: readonly SkillInfo[], query: string): SkillInfo[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length === 0) return [...skills];
   return skills.filter((s) => {
-    const hay = [s.name, ...s.tags].map((t) => t.toLowerCase());
+    const hay = [s.name, s.gemType ?? "", ...cleanTags(s)].map((t) => t.toLowerCase());
     return words.every((w) => hay.some((h) => h.includes(w)));
   });
 }
@@ -38,7 +60,7 @@ export function visibleSkills(skills: readonly SkillInfo[], query: string, level
   return capRows(sortSkills(filterSkills(offeredSkills(skills), query), level));
 }
 
-/** Up to three tags for the small text of a row, without the kind (it is shown already). */
+/** Up to three tags for the small text of a row. */
 export function rowTags(skill: SkillInfo): string[] {
-  return skill.tags.filter((t) => t !== skill.gemType).slice(0, 3);
+  return cleanTags(skill).slice(0, 3);
 }

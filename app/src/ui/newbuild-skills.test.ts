@@ -49,7 +49,22 @@ describe("new build skills", () => {
     expect(v.more).toBe(10);
   });
 
-  it("shows up to three tags without the kind", () => {
-    expect(rowTags(skill("X", { tags: ["Spell", "A", "B", "C", "D"] }))).toEqual(["A", "B", "C"]);
+  it("shows up to three tags, without markers, attributes and the kind, readable", () => {
+    expect(
+      rowTags(
+        skill("X", {
+          tags: ["spell", "grants_active_skill", "intelligence", "chaining", "area_damage", "fire", "cold"],
+        }),
+      ),
+    ).toEqual(["Chaining", "Area damage", "Fire"]);
+    expect(rowTags(skill("Y", { gemType: "Attack", tags: ["attack", "dexterity"] }))).toEqual([]);
+  });
+
+  it("the filter finds the kind and shown tags but not hidden ones", () => {
+    const s = skill("Q", { tags: ["spell", "grants_active_skill", "area_damage"] });
+    expect(filterSkills([s], "spell")).toHaveLength(1);
+    expect(filterSkills([s], "area damage")).toHaveLength(1);
+    expect(filterSkills([s], "area")).toHaveLength(1);
+    expect(filterSkills([s], "grants")).toHaveLength(0);
   });
 });
