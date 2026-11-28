@@ -1054,11 +1054,13 @@ local function classAttribute(class)
   return attribute
 end
 
--- Assumed support sockets of a typical character, by character level.
+-- Assumed support sockets of a typical character, by character level. Ladder characters at level 100 hold up to five
+-- supports on their main skills.
 local function supportSockets(level)
   if level < 30 then return 2 end
   if level < 65 then return 3 end
-  return 4
+  if level < 85 then return 4 end
+  return 5
 end
 
 -- Assumed support gem tier a typical character has found, by character level: the highest `Tier` of a support gem offered.

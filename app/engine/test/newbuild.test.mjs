@@ -273,7 +273,7 @@ describe("a build from nothing", { skip: !clone && "POB2_CLONE is not set" }, ()
   });
 
   describe("support gems", () => {
-    const sockets = (level) => (level < 30 ? 2 : level < 65 ? 3 : 4);
+    const sockets = (level) => (level < 30 ? 2 : level < 65 ? 3 : level < 85 ? 4 : 5);
     const tierCap = (level) => (level < 14 ? 1 : level < 30 ? 2 : level < 45 ? 3 : level < 65 ? 4 : 5);
     const withFigure = (cls, level, gemType) => pick(cls, level, gemType);
 
