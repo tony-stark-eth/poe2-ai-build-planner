@@ -1,0 +1,311 @@
+// Tests of listSkills and createBuild (a build from nothing) on the WebAssembly engine under Node, against PoB2's own tables.
+// Classes and skills come from the engine's answers; nothing of the game's data is written down here.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { before, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { pobEngine } from "../node/load.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const app = join(here, "..", "..");
+const clone = process.env.POB2_CLONE;
+
+// The classes of the tree with their base attributes, one per line "name,str,dex,int,ascendancy;ascendancy...", and a
+// connected path of plain nodes of the given length from the class start (for the setTree and evaluate checks).
+const HELPERS = `
+function classList()
+  local out = {}
+  for id, c in pairs(build.spec.tree.classes) do
+    local asc = {}
+    for aid, a in pairs(c.classes or {}) do if aid ~= 0 then asc[#asc + 1] = a.name end end
+    table.sort(asc)
+    out[#out + 1] = string.format("%s,%d,%d,%d,%s", c.name, c.base_str or 0, c.base_dex or 0, c.base_int or 0, table.concat(asc, ";"))
+  end
+  table.sort(out)
+  return table.concat(out, "\\n")
+end
+function firstSupport()
+  local best
+  for id, gem in pairs(data.gems) do
+    local effect = gem.grantedEffect
+    if effect and effect.support and effect.levels and effect.levels[1] and (effect.levels[1].levelRequirement or 0) <= 1
+      and (not best or id < best) then best = id end
+  end
+  return best
+end
+function gemIdExists(id) return tostring(data.gems[id] ~= nil) end
+function pathFromStart(length)
+  local start
+  for id, node in pairs(build.spec.allocNodes) do if node.type == "ClassStart" then start = node end end
+  local path, seen, cur = {}, { [start.id] = true }, start
+  while #path < length do
+    local next
+    for _, l in ipairs(cur.linked) do
+      if not seen[l.id] and not l.alloc and not l.ascendancyName and (l.type == "Normal" or l.type == "Notable") and not l.isAttribute
+        and (not next or l.id < next.id) then next = l end
+    end
+    if not next then break end
+    seen[next.id] = true
+    path[#path + 1] = next.id
+    cur = next
+  end
+  return table.concat(path, ",")
+end
+function itemRequirements()
+  local out = {}
+  for slot, control in pairs(build.itemsTab.slots) do
+    local item = build.itemsTab.items[control.selItemId]
+    if item then out[#out + 1] = slot .. "=" .. tostring(item.requirements.level) end
+  end
+  table.sort(out)
+  return table.concat(out, ",")
+end
+`;
+
+const ATTRIBUTES = ["str", "dex", "int"];
+const stats = (b) => b.stats;
+const damage = (b) => Math.max(b.stats.TotalDPS ?? 0, b.stats.CombinedDPS ?? 0);
+const LEVELS = [1, 20, 50, 90];
+
+describe("a build from nothing", { skip: !clone && "POB2_CLONE is not set" }, () => {
+  let pob;
+  let skills;
+  let classes;
+  const create = (request) => JSON.parse(pob.engine.call("createBuild", JSON.stringify(request)));
+  const call = (name, request) => JSON.parse(pob.engine.call(name, JSON.stringify(request)));
+
+  before(async () => {
+    const manifest = JSON.parse(readFileSync(join(app, "src", "engine", "pob-manifest.json"), "utf8"));
+    ({ pob } = await pobEngine({ clone, manifest }));
+    pob.engine.run(HELPERS, "=helpers");
+    const t0 = performance.now();
+    skills = JSON.parse(pob.engine.call("listSkills"));
+    console.log(`listSkills: ${skills.length} skills, ${(performance.now() - t0).toFixed(0)} ms`);
+    classes = pob.engine
+      .run("return classList()", "=classes")
+      .split("\n")
+      .map((line) => {
+        const [name, str, dex, int, asc] = line.split(",");
+        return { name, str: +str, dex: +dex, int: +int, ascendancies: asc ? asc.split(";") : [] };
+      });
+  });
+
+  // The first skill of the kind (by minLevel, then name) that fits the class's main attribute and the level and is a plain
+  // damage skill: not a buff, minion, totem, curse and so on.
+  const UTILITY = [
+    "buff",
+    "minion",
+    "totem",
+    "curse",
+    "trigger",
+    "payoff",
+    "meta",
+    "aura",
+    "mark",
+    "duration",
+    "persistent",
+    "travel",
+    "warcry",
+  ];
+  const pick = (cls, level, gemType) => {
+    const plain = skills
+      .filter((s) => s.gemType === gemType && s.minLevel <= level && !s.tags.some((t) => UTILITY.includes(t)))
+      .sort((a, b) => a.minLevel - b.minLevel || a.name.localeCompare(b.name));
+    // a skill of the class's main attribute; a class without one for the kind (a dexterity class has no plain spell) takes any
+    const fits = plain.filter(
+      (s) => s.attribute === null || cls[s.attribute] === Math.max(cls.str, cls.dex, cls.int),
+    );
+    return (fits.length > 0 ? fits : plain)[0];
+  };
+
+  describe("listSkills", () => {
+    it("lists more than a hundred active skills with known ids and no supports", () => {
+      assert.ok(skills.length > 100);
+      const ids = new Set();
+      for (const s of skills) {
+        assert.ok(s.name && s.id);
+        assert.equal(pob.engine.run(`return gemIdExists(${JSON.stringify(s.id)})`, "=exists"), "true");
+        assert.ok(!s.tags.includes("support"), `${s.name} is a support`);
+        assert.ok(Number.isInteger(s.minLevel) && s.minLevel >= 0);
+        assert.ok(s.attribute === null || ATTRIBUTES.includes(s.attribute));
+        assert.ok(!ids.has(s.id));
+        ids.add(s.id);
+      }
+    });
+
+    it("is sorted by name", () => {
+      const names = skills.map((s) => s.name);
+      assert.deepEqual(
+        names,
+        [...names].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+      );
+    });
+  });
+
+  describe("every class at several levels", () => {
+    it("finds the classes", () => assert.ok(classes.length >= 8));
+    const rows = [];
+    it("creates a working build with typical gear", () => {
+      for (const cls of classes) {
+        for (const level of LEVELS) {
+          for (const gemType of ["Attack", "Spell"]) {
+            const skill = pick(cls, level, gemType);
+            assert.ok(skill, `no ${gemType} skill for ${cls.name} at level ${level}`);
+            const ascendancyName = cls.ascendancies[0];
+            const b = create({ className: cls.name, ascendancyName, level, skill: skill.id });
+            const where = `${cls.name} ${level} ${skill.name}`;
+            assert.equal(b.className, cls.name, where);
+            assert.equal(b.ascendancyName, ascendancyName ?? "", where);
+            assert.equal(b.level, level, where);
+            assert.equal(b.skillDisabled, null, `${where}: ${b.skillDisabled}`);
+            assert.ok(damage(b) > 0, `${where}: no damage`);
+            assert.ok(b.stats.Life > 0, `${where}: no life`);
+            if (skill.weaponTypes.some((t) => t !== "None")) {
+              assert.ok(
+                b.gear.some((g) => g.slot === "Weapon 1"),
+                `${where}: no weapon`,
+              );
+            }
+            assert.ok(
+              b.gear.some((g) => g.slot.startsWith("Weapon")),
+              `${where}: nothing in the hands`,
+            );
+            const levels = pob.engine.run("return itemRequirements()", "=req");
+            for (const part of levels.split(",").filter(Boolean)) {
+              const [slot, req] = part.split("=");
+              assert.ok(+req <= level, `${where}: ${slot} needs level ${req}`);
+            }
+            rows.push(
+              [
+                cls.name,
+                level,
+                gemType,
+                skill.name,
+                b.gear.find((g) => g.slot === "Weapon 1")?.base ?? "-",
+                b.gear.find((g) => g.slot === "Body Armour")?.base ?? "-",
+                Math.round(damage(b)),
+                Math.round(b.stats.Life),
+                b.untemplated.join("/") || "-",
+              ].join(" | "),
+            );
+          }
+        }
+      }
+      console.log(
+        `class | level | kind | skill | weapon | body | damage | life | no template\n${rows.join("\n")}`,
+      );
+    });
+  });
+
+  describe("one build in detail", () => {
+    const request = (cls, level = 50) => {
+      const skill = pick(cls, level, "Attack");
+      return { className: cls.name, level, skill: skill.id };
+    };
+
+    it("round-trips through exportBuild and loadBuild", () => {
+      const created = create(request(classes[0]));
+      const xml = pob.engine.call("exportBuild");
+      const loaded = JSON.parse(pob.engine.call("loadBuild", xml));
+      assert.deepEqual(stats(loaded), stats(created));
+      assert.equal(loaded.level, created.level);
+    });
+
+    it("takes setTree and evaluate like a loaded build", () => {
+      const cls = classes[0];
+      const created = create(request(cls));
+      const path = pob.engine.run("return pathFromStart(4)", "=path").split(",").map(Number);
+      assert.equal(path.length, 4);
+      const change = { add: path, remove: [] };
+      const evaluated = call("evaluate", change).stats;
+      const tree = call("setTree", {
+        className: created.className,
+        ascendancyName: created.ascendancyName,
+        level: created.level,
+        nodes: [...created.nodes, ...path],
+        attributeChoices: {},
+      });
+      assert.deepEqual(evaluated, tree.stats);
+      assert.notDeepEqual(tree.stats, created.stats, "the passive nodes changed nothing");
+    });
+
+    it("gives the same gear and numbers for the same request", () => {
+      const r = request(classes[1], 70);
+      const first = create(r);
+      const second = create(r);
+      assert.deepEqual(second.gear, first.gear);
+      assert.deepEqual(second.stats, first.stats);
+    });
+
+    it("makes a build without gear, and says why an attack skill is disabled", () => {
+      const cls = classes[0];
+      const level = 50;
+      const needsWeapon = skills.find(
+        (s) =>
+          s.gemType === "Attack" &&
+          s.minLevel <= level &&
+          s.weaponTypes.length > 0 &&
+          !s.weaponTypes.includes("None"),
+      );
+      assert.ok(needsWeapon);
+      const b = create({ className: cls.name, level, skill: needsWeapon.id, gear: false });
+      assert.deepEqual(b.gear, []);
+      assert.ok(typeof b.skillDisabled === "string" && b.skillDisabled.length > 0);
+      assert.ok(/weapon/i.test(b.skillDisabled), b.skillDisabled);
+    });
+
+    it("takes support gems into the skill group", () => {
+      const support = pob.engine.run("return firstSupport()", "=support");
+      // without gear: a wand can grant a skill of its own, which export lists as another gem
+      const b = create({ ...request(classes[0]), supports: [support], gear: false });
+      assert.equal(b.skillGroups[0].skills.length, 1);
+      assert.equal(b.mainSkillGroup, 1);
+      const gems = pob.engine.call("exportBuild").match(/<Gem /g) ?? [];
+      assert.equal(gems.length, 2);
+    });
+
+    it("refuses what it cannot make, and keeps the build it held", () => {
+      const cls = classes[0];
+      const ok = request(cls);
+      const before = create(ok);
+      const fails = (change, pattern) =>
+        assert.throws(
+          () => create({ ...ok, ...change }),
+          (e) => pattern.test(String(e.message)),
+        );
+      fails({ className: "Nobody" }, /unknown class/);
+      fails({ ascendancyName: "Nothing" }, /unknown ascendancy/);
+      fails({ skill: "no such gem" }, /unknown skill gem/);
+      fails({ level: 0 }, /level/);
+      fails({ level: 101 }, /level/);
+      fails({ level: 12.5 }, /level/);
+      fails({ supports: ["no such gem"] }, /unknown support gem/);
+      fails({ supports: [ok.skill] }, /not a support gem/);
+      const after = JSON.parse(pob.engine.call("loadBuild", pob.engine.call("exportBuild")));
+      assert.deepEqual(stats(after), stats(before));
+    });
+  });
+
+  describe("cost", () => {
+    it("measures createBuild and the memory over ten calls", () => {
+      const cls = classes[0];
+      const r = { className: cls.name, level: 60, skill: pick(cls, 60, "Attack").id };
+      for (let i = 0; i < 3; i++) create(r);
+      pob.engine.run("collectgarbage() collectgarbage()", "=gc");
+      const before = { wasm: pob.engine.memoryBytes(), lua: pob.engine.luaKb() };
+      const times = [];
+      for (let i = 0; i < 10; i++) {
+        const t0 = performance.now();
+        create(r);
+        times.push(performance.now() - t0);
+      }
+      pob.engine.run("collectgarbage() collectgarbage()", "=gc");
+      const after = { wasm: pob.engine.memoryBytes(), lua: pob.engine.luaKb() };
+      const mb = (n) => (n / 1048576).toFixed(0);
+      console.log(
+        `createBuild with gear: ${(times.reduce((a, b) => a + b) / times.length).toFixed(0)} ms mean, ${Math.min(...times).toFixed(0)} to ${Math.max(...times).toFixed(0)} ms; wasm memory ${mb(before.wasm)} MB before, ${mb(after.wasm)} MB after ten calls; lua heap after a full collection ${(before.lua / 1024).toFixed(0)} MB before, ${(after.lua / 1024).toFixed(0)} MB after`,
+      );
+    });
+  });
+});

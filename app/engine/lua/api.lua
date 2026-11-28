@@ -218,6 +218,21 @@ end
 
 local json -- dkjson, from PoB2's runtime
 
+-- Class and ascendancy names of a request to the ids of PoB2's tree (the ascendancy id is 0 for none). Errors name what is unknown.
+local function resolveClass(tree, className, ascendName)
+  local classId = tree.classNameMap[className]
+  if not classId then error("unknown class: " .. tostring(className), 0) end
+  local ascendClassId = 0
+  if ascendName and ascendName ~= "" and ascendName ~= "None" then
+    ascendClassId = nil
+    for id, ascend in pairs(tree.classes[classId].classes) do
+      if id ~= 0 and ascend.name == ascendName then ascendClassId = id end
+    end
+    if not ascendClassId then error("unknown ascendancy: " .. tostring(ascendName), 0) end
+  end
+  return classId, ascendClassId
+end
+
 -- Replaces the passive tree: {className, ascendancyName, level, nodes, attributeChoices, weaponSetNodes?}. Items, skills
 -- and configuration stay. Weapon-set points of nodes that are still in the list stay as they were, unless
 -- weaponSetNodes ({"1":[ids],"2":[ids]}) says otherwise. A level turns the automatic level off.
@@ -229,17 +244,7 @@ function engine_api.setTree(text)
   local spec = build.spec
   local tree = spec.tree
 
-  local classId = tree.classNameMap[req.className]
-  if not classId then error("unknown class: " .. tostring(req.className), 0) end
-  local ascendClassId = 0
-  local ascendName = req.ascendancyName
-  if ascendName and ascendName ~= "" and ascendName ~= "None" then
-    ascendClassId = nil
-    for id, ascend in pairs(tree.classes[classId].classes) do
-      if id ~= 0 and ascend.name == ascendName then ascendClassId = id end
-    end
-    if not ascendClassId then error("unknown ascendancy: " .. tostring(ascendName), 0) end
-  end
+  local classId, ascendClassId = resolveClass(tree, req.className, req.ascendancyName)
 
   local weaponSetOf = {}
   if req.weaponSetNodes then
@@ -729,4 +734,342 @@ function engine_api.powerGroups()
   local out = {}
   for i, group in ipairs(groups) do out[i] = "[" .. table.concat(group, ",") .. "]" end
   return '{"groups":[' .. table.concat(out, ",") .. "]}"
+end
+
+-- ---- a build from nothing: listSkills and createBuild ----
+-- Everything here reads PoB2's own tables at run time (data.gems, data.itemBases, data.itemMods, data.rares); nothing of them is
+-- copied into this file.
+
+local ATTRIBUTE_ORDER = { "str", "dex", "int" }
+local ATTRIBUTE_KEY = { strength = "str", dexterity = "dex", intelligence = "int" }
+
+-- The skill gems a player can choose as a main skill: active (not support), not a default attack (Tier 0: granted by
+-- weapons and items) and not hidden from the skill list. Each entry also keeps the gem and its granted effect. Sorted by name,
+-- then id. Static for the loaded data, so computed once.
+local playerSkillList
+local function playerSkills()
+  if playerSkillList then return playerSkillList end
+  local list = {}
+  for id, gem in pairs(data.gems) do
+    local effect = gem.grantedEffect
+    if effect and effect.levels and next(effect.levels) and not effect.support and not (gem.tags and gem.tags.support)
+      and gem.Tier ~= 0 and not effect.hideFromSideBar then
+      local firstLevel
+      for level in pairs(effect.levels) do
+        if not firstLevel or level < firstLevel then firstLevel = level end
+      end
+      local attribute, best = nil, 0
+      for _, a in ipairs(ATTRIBUTE_ORDER) do
+        local weight = gem["req" .. a:sub(1, 1):upper() .. a:sub(2)] or 0
+        if weight > best then attribute, best = a, weight end
+      end
+      local weaponTypes = {}
+      for name in pairs(effect.weaponTypes or {}) do weaponTypes[#weaponTypes + 1] = name end
+      table.sort(weaponTypes)
+      list[#list + 1] = { id = id, gem = gem, effect = effect, name = gem.name, tags = sortedKeys(gem.tags or {}),
+        weaponTypes = weaponTypes, minLevel = effect.levels[firstLevel].levelRequirement or 0, attribute = attribute }
+    end
+  end
+  table.sort(list, function(a, b)
+    if a.name ~= b.name then return a.name < b.name end
+    return a.id < b.id
+  end)
+  playerSkillList = list
+  return list
+end
+
+-- [{id,name,gemType,tags,weaponTypes,minLevel,attribute}]: `id` is the key of PoB2's gem table, `minLevel` the character level
+-- the gem's first level needs, `attribute` its main attribute ("str", "dex", "int") or null.
+function engine_api.listSkills()
+  checkHealthy()
+  local out = {}
+  for i, s in ipairs(playerSkills()) do
+    out[i] = string.format('{"id":%s,"name":%s,"gemType":%s,"tags":%s,"weaponTypes":%s,"minLevel":%d,"attribute":%s}',
+      jstr(s.id), jstr(s.name), s.gem.gemType and jstr(s.gem.gemType) or "null", jlist(s.tags), jlist(s.weaponTypes), s.minLevel,
+      s.attribute and jstr(s.attribute) or "null")
+  end
+  return "[" .. table.concat(out, ",") .. "]"
+end
+
+-- The highest level of a gem whose requirement the character level meets, within the gem's natural maximum (the rule of
+-- PoB2's "character level" gem level mode, SkillsTab:ProcessGemLevel, without switching the mode). A character level below
+-- the first level's requirement gets the first level.
+local function gemLevelFor(gem, effect, characterLevel)
+  local maxLevel = gem.naturalMaxLevel or math.huge
+  local first, best
+  for level, data_ in pairs(effect.levels) do
+    if not first or level < first then first = level end
+    if level <= maxLevel and (data_.levelRequirement or 0) <= characterLevel and (not best or level > best) then best = level end
+  end
+  return best or first
+end
+
+local function entryOfGem(id, what)
+  local gem = type(id) == "string" and data.gems[id]
+  if not gem then error("unknown " .. what .. " gem: " .. tostring(id), 0) end
+  return gem, gem.grantedEffect
+end
+
+-- ---- typical gear ----
+
+local ARMOUR_BY_ATTRIBUTE = { str = "Armour", dex = "Evasion", int = "Energy Shield" }
+local ARMOUR_SLOTS = { { "Helmet", "Helmet" }, { "Body Armour", "Body Armour" }, { "Gloves", "Gloves" }, { "Boots", "Boots" } }
+local JEWELLERY_SLOTS = { { "Amulet", "Amulet" }, { "Ring 1", "Ring" }, { "Ring 2", "Ring" }, { "Belt", "Belt" } }
+local ELEMENTS = { fire = true, cold = true, lightning = true, chaos = true, physical = true }
+
+-- A base a player can find as a plain item: no runes in it (runeforged, runemastered), not marked not_for_sale or demigods, and
+-- for jewellery none that changes the number of modifiers or grants a skill.
+local function plainBase(name, base, allowSkill)
+  if base.tags.runeforged or base.tags.not_for_sale or base.tags.demigods or name:find("^Runemastered") then return false end
+  local implicit = base.implicit or ""
+  if implicit:find("Modifiers? allowed") or (not allowSkill and implicit:find("Grants Skill")) then return false end
+  return true
+end
+
+-- The base of `baseType` (optionally of `subType`) with the highest level requirement up to `level`; equal ones: the
+-- alphabetically first.
+local function bestBase(baseType, level, subType, allowSkill)
+  local bestName, best
+  for name, base in pairs(data.itemBases) do
+    if base.type == baseType and (not subType or base.subType == subType) and (base.req.level or 0) <= level
+      and plainBase(name, base, allowSkill) then
+      local req = base.req.level or 0
+      if not best or req > best or (req == best and name < bestName) then bestName, best = name, req end
+    end
+  end
+  return bestName, best
+end
+
+-- The affix tiers of a mod group: group name -> mods of that group, in an affix table (cached per table).
+local groupsOfAffixes = setmetatable({}, { __mode = "k" })
+local function modsByGroup(affixes)
+  local index = groupsOfAffixes[affixes]
+  if not index then
+    index = {}
+    for id, mod in pairs(affixes) do
+      if mod.group and (mod.type == "Prefix" or mod.type == "Suffix") then
+        index[mod.group] = index[mod.group] or {}
+        table.insert(index[mod.group], { id = id, mod = mod })
+      end
+    end
+    groupsOfAffixes[affixes] = index
+  end
+  return index
+end
+
+-- The text of the rare templates (Data/Rares.lua) that fit a base: same base type and sub type, not a magic item. Each
+-- is {name, lines of affix ids}. Parsed once.
+local rareTemplateList
+local function rareTemplates()
+  if rareTemplateList then return rareTemplateList end
+  rareTemplateList = {}
+  for _, raw in ipairs(data.rares) do
+    local lines = {}
+    for line in raw:gmatch("[^\n]+") do lines[#lines + 1] = line end
+    local base = data.itemBases[lines[2] or ""]
+    if base then
+      local affixes = {}
+      for i = 3, #lines do
+        local kind, id = lines[i]:match("^(%a+): (%S+)$")
+        if (kind == "Prefix" or kind == "Suffix") and id ~= "None" then affixes[#affixes + 1] = { kind = kind, id = id } end
+      end
+      table.insert(rareTemplateList, { name = lines[1], baseType = base.type, subType = base.subType, affixes = affixes })
+    end
+  end
+  return rareTemplateList
+end
+
+-- The template for a base: the one whose name shares most words with the skill's damage types ("elemental" counts for fire,
+-- cold and lightning); equal ones: the first in the file.
+local function templateFor(base, skillTags)
+  local best, bestScore
+  for _, template in ipairs(rareTemplates()) do
+    if template.baseType == base.type and template.subType == base.subType then
+      local score = 0
+      for word in template.name:lower():gmatch("%a+") do
+        if skillTags[word] and ELEMENTS[word] then score = score + 1 end
+        if word == "elemental" and (skillTags.fire or skillTags.cold or skillTags.lightning) then score = score + 1 end
+      end
+      if not bestScore or score > bestScore then best, bestScore = template, score end
+    end
+  end
+  return best
+end
+
+-- A rare item for a base at a character level: the affix groups of the matching template, each at its highest tier that an
+-- item of this level can have (mod level up to level / 0.8) and the base can spawn, rolled in the middle, at most three
+-- prefixes and three suffixes; the base's implicit as the loader of PoB2's own rare list adds it. Returns the item and, when
+-- no template matched, the base type.
+local function makeRare(slotName, baseName, level, skillTags)
+  local base = data.itemBases[baseName]
+  local head = "Gear " .. slotName .. "\n" .. baseName .. "\nCrafted: true\n"
+  local probe = new("Item"):Item(head, "RARE", true)
+  local template = templateFor(base, skillTags)
+  local lines, counts = {}, { Prefix = 0, Suffix = 0 }
+  local maxModLevel = math.floor(level / 0.8)
+  for _, affix in ipairs(template and template.affixes or {}) do
+    local mod = probe.affixes[affix.id]
+    if mod and counts[mod.type] < 3 then
+      local pick
+      for _, candidate in ipairs(modsByGroup(probe.affixes)[mod.group] or {}) do
+        local m = candidate.mod
+        if m.type == mod.type and m.level <= maxModLevel and probe:GetModSpawnWeight(m) > 0
+          and (not pick or m.level > pick.mod.level or (m.level == pick.mod.level and candidate.id < pick.id)) then
+          pick = candidate
+        end
+      end
+      if pick then
+        counts[mod.type] = counts[mod.type] + 1
+        lines[#lines + 1] = mod.type .. ": {range:0.5}" .. pick.id
+      end
+    end
+  end
+  local item = new("Item"):Item(head .. table.concat(lines, "\n") .. (#lines > 0 and "\n" or ""), "RARE", true)
+  if not item.base then error("PoB2 did not accept the item base " .. baseName, 0) end
+  if item.base.implicit and #item.implicitModLines == 0 then
+    local index = 1
+    for line in item.base.implicit:gmatch("[^\n]+") do
+      table.insert(item.implicitModLines, { line = line, modTags = item.base.implicitModTypes and item.base.implicitModTypes[index] or {} })
+      index = index + 1
+    end
+  end
+  item:Craft()
+  return item, template == nil and base.type or nil
+end
+
+-- The weapon types of the skill that exist as bases, from the skill's weaponTypes, minus "None"; or nil when the skill needs
+-- no weapon of its own.
+local function weaponChoice(effect, level)
+  local wanted = {}
+  for name in pairs(effect.weaponTypes or {}) do
+    if name ~= "None" then wanted[#wanted + 1] = name end
+  end
+  table.sort(wanted)
+  local best
+  for _, typeName in ipairs(wanted) do
+    local twoHanded = data.weaponTypeInfo[typeName] and not data.weaponTypeInfo[typeName].oneHand
+    -- "Staff" bases are both quarterstaves (sub type Warstaff) and caster staves; the skills mean the quarterstaff
+    local baseName, req = bestBase(typeName, level, typeName == "Staff" and "Warstaff" or nil, true)
+    if baseName and (not best or (twoHanded and not best.twoHanded) or (twoHanded == best.twoHanded and req > best.req)) then
+      best = { baseName = baseName, req = req, twoHanded = twoHanded }
+    end
+  end
+  return best
+end
+
+-- Equips typical gear and returns the list of what was put where, plus the base types that had no template.
+local function equipGear(level, effect, skillTags, attribute)
+  local items, untemplated = {}, {}
+  local function equip(slotName, baseName)
+    local item, missing = makeRare(slotName, baseName, level, skillTags)
+    build.itemsTab:AddItem(item, true)
+    build.itemsTab.slots[slotName]:SetSelItemId(item.id)
+    item.plannerSlot = slotName
+    items[#items + 1] = item
+    if missing then untemplated[#untemplated + 1] = missing end
+    return item
+  end
+  local armourType = ARMOUR_BY_ATTRIBUTE[attribute]
+  local weapon = weaponChoice(effect, level)
+  if effect.skillTypes and effect.skillTypes[SkillType.RequiresShield] then
+    -- a shield skill: a shield in the off hand, the main hand stays empty
+    local shield = bestBase("Shield", level, armourType) or bestBase("Shield", level)
+    if shield then equip("Weapon 2", shield) end
+  elseif weapon then
+    equip("Weapon 1", weapon.baseName)
+  elseif next(effect.weaponTypes or {}) == nil then
+    -- a spell or another skill without a weapon restriction: a wand and a focus
+    local wand = bestBase("Wand", level, nil, true)
+    if wand then equip("Weapon 1", wand) end
+    local focus = bestBase("Focus", level)
+    if focus then equip("Weapon 2", focus) end
+  end
+  for _, slot in ipairs(ARMOUR_SLOTS) do
+    local baseName = bestBase(slot[2], level, armourType)
+    if baseName then equip(slot[1], baseName) end
+  end
+  for _, slot in ipairs(JEWELLERY_SLOTS) do
+    local baseName = bestBase(slot[2], level)
+    if baseName then equip(slot[1], baseName) end
+  end
+  return items, untemplated
+end
+
+-- The class's main attribute: the highest base attribute, a tie going to strength, then dexterity.
+local function classAttribute(class)
+  local best, attribute = 0, "str"
+  for _, a in ipairs(ATTRIBUTE_ORDER) do
+    local value = class["base_" .. a] or 0
+    if value > best then best, attribute = value, a end
+  end
+  return attribute
+end
+
+-- Makes a build from nothing: {className, ascendancyName?, level, skill, supports?, gear?}. A new build of the newest tree with
+-- the class and ascendancy and no passive points, the level fixed, one skill group (the skill and its supports at the
+-- highest gem level the character level allows) as the main skill, and with `gear` (default true) typical rare gear.
+-- Replies like loadBuild, plus "gear" ([{slot,name,base,mods}]), "skillDisabled" (PoB2's reason when the main skill cannot
+-- be used, or null) and "untemplated" (base types that got no explicit modifiers). The request is checked before the
+-- build is touched.
+function engine_api.createBuild(text)
+  checkHealthy()
+  json = json or require("dkjson")
+  local req = assert(json.decode(text))
+  local tree = build.spec.tree
+  local classId, ascendClassId = resolveClass(tree, req.className, req.ascendancyName)
+  local level = req.level
+  if type(level) ~= "number" or level ~= math.floor(level) or level < 1 or level > 100 then
+    error("level must be a whole number from 1 to 100: " .. tostring(level), 0)
+  end
+  local skillGem, skillEffect = entryOfGem(req.skill, "skill")
+  if skillEffect.support or not skillEffect.levels then error("not an active skill gem: " .. tostring(req.skill), 0) end
+  local supports = {}
+  for _, id in ipairs(req.supports or {}) do
+    local gem, effect = entryOfGem(id, "support")
+    if not effect.support then error("not a support gem: " .. tostring(id), 0) end
+    supports[#supports + 1] = { id = id, gem = gem, effect = effect }
+  end
+
+  newBuild()
+  local spec = build.spec
+  spec.allocSubgraphNodes = {}
+  spec:ImportFromNodeList(nil, classId, ascendClassId, 0, {}, {}, {}, {})
+  spec.allocSubgraphNodes = {}
+  build.characterLevel = level
+  build.characterLevelAutoMode = false
+
+  local gemList = {}
+  local function addGem(id, gem, effect)
+    gemList[#gemList + 1] = { gemId = id, nameSpec = gem.name, level = gemLevelFor(gem, effect, level), quality = 0, enabled = true,
+      count = 1, enableGlobal1 = true, enableGlobal2 = true }
+  end
+  addGem(req.skill, skillGem, skillEffect)
+  for _, support in ipairs(supports) do addGem(support.id, support.gem, support.effect) end
+  -- PoB2 starts a new build with one empty group; the build gets exactly the one group
+  local groups = build.skillsTab.socketGroupList
+  for i = #groups, 1, -1 do groups[i] = nil end
+  groups[1] = { label = "", enabled = true, gemList = gemList }
+  build.skillsTab:ProcessSocketGroup(groups[1])
+  build.mainSocketGroup = 1
+
+  local items, untemplated = {}, {}
+  if req.gear ~= false then
+    items, untemplated = equipGear(level, skillEffect, skillGem.tags or {}, classAttribute(tree.classes[classId]))
+  end
+  recalculate()
+
+  local gear = {}
+  for i, item in ipairs(items) do
+    local mods = {}
+    for _, line in ipairs(item.explicitModLines) do mods[#mods + 1] = line.line end
+    gear[i] = string.format('{"slot":%s,"name":%s,"base":%s,"mods":%s}', jstr(item.plannerSlot), jstr(item.title or item.name),
+      jstr(item.baseName), jlist(mods))
+  end
+  local main = build.calcsTab.mainEnv and build.calcsTab.mainEnv.player and build.calcsTab.mainEnv.player.mainSkill
+  local effect = main and main.activeEffect
+  local flags = effect and ((effect.statSetCalcs and effect.statSetCalcs.skillFlags) or (effect.statSet and effect.statSet.skillFlags))
+  local disabled = flags and flags.disable and (main.disableReason or "the main skill is disabled")
+  local reply = describe()
+  return reply:sub(1, -2) .. string.format(',"gear":[%s],"skillDisabled":%s,"untemplated":%s}', table.concat(gear, ","),
+    disabled and jstr(disabled) or "null", jlist(untemplated))
 end
