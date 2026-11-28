@@ -149,3 +149,9 @@ M2, dritter Schritt fertig am 28. November (Zahlenleiste und Build-Import in der
 - Offen in M2: Wärmebild, Hinweis auf nicht unterstützte Zeilen, Messknopf, Speichergrenzen, Start auf dem Telefon, Bearbeiten der Knoten ohne Verbindung.
 
 Wächter für den Baum-Export am 28. November (Wunsch des Auftraggebers; Data Mining aus Spieldateien bewusst verworfen: kaum Zeitgewinn gegenüber GGGs eigenem Export und gegen die Regel, keine Spieldateien zu lesen): `.github/workflows/watch-tree-export.yml` vergleicht alle drei Stunden den Hauptzweig von `grindinggear/poe2-skilltree-export` mit dem Commit in `app/src/data/sources.ts`. Bei einem neuen Stand lädt er `data.json`, lässt die Tests gegen den echten Export laufen und öffnet ein Issue mit Ergebnis, geänderten Dateien und den nötigen Schritten; je Commit nur ein Issue. Im Pull Request beweist er sich selbst mit einem älteren Stand als angeblich neuem, ohne ein Issue zu öffnen. Vom Export wird nichts gespeichert.
+
+Gerätetest des Build-Imports am 28. November (fünf Bildschirmfotos des Auftraggebers, „Hat geklappt denke ich"): Auf dem Telefon (APK `d2a85e6`) startet PoB2 aus der Zahlenleiste, ein eingefügter PoB-Code (Witch / Infernalist, Level 100) wird geladen: Zähler 124/123 und 8/8, 14 Knoten ohne Verbindung, Haupt-Skill wählbar, Schaden 2.569.843. Damit arbeiten die Packfunktionen des Browsers (`DecompressionStream`) auch im WebView von Android.
+
+- Noch zu prüfen: Die Leiste zeigt Leben 1 und Energieschild 0. Das kann stimmen (Chaos Inoculation setzt das Leben auf 1), der Energieschild 0 passt dazu aber nicht. Ohne den Code lässt sich das nicht gegen PoB2 prüfen; Code beim Auftraggeber erfragt.
+- Wunsch des Auftraggebers: später Feinschliff der Bedienung. Die Mängel aus den Bildschirmfotos stehen als Aufgabe in M4.
+

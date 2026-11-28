@@ -89,6 +89,7 @@ Fertig, wenn: der Optimierer auf drei Vergleichs-Builds in höchstens 60 Sekunde
 - [x] Wächter für GGGs Baum-Export: prüft alle drei Stunden auf einen neuen Stand, lässt die Baum-Tests dagegen laufen und öffnet ein Issue mit dem Ergebnis (`.github/workflows/watch-tree-export.yml`)
 - [ ] 1.0-Baum einspielen, Format anpassen (Juwelenplätze in den Gruppen)
 - [ ] Baum-Modus ohne Rechenkern, deutlich gekennzeichnet
+- [ ] Feinschliff der Oberfläche vor dem Start (Wunsch des Auftraggebers nach dem Gerätetest vom 28. November). Liste aus den Bildschirmfotos: „Import PoB code" liegt auf dem Telefon außerhalb des Sichtbereichs der Zahlenleiste; die Leiste ist rechts abgeschnitten, ohne Hinweis aufs Verschieben; gesperrte Knöpfe „Undo" und „Redo" wirken hervorgehoben; leerer Streifen über der Kopfzeile; Kopfzeile bricht je nach Aszendenz verschieden um; Fußzeile nimmt viel Platz; auffällige Werte (Leben 1) ohne Erklärung
 - [ ] Export als `.build` für den Build Planner im Spiel (Schema beschaffen)
 - [ ] Hinweis „nicht mit GGG verbunden"; Installer für Windows, AppImage für Linux; Update-Weg
 - [ ] Android-APK als Vorschau. Fester Vorschau-Schlüssel seit 28. November in der Pipeline; den endgültigen Schlüssel für Veröffentlichungen legt der Auftraggeber fest und verwahrt ihn
