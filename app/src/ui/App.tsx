@@ -1,7 +1,8 @@
 import { useEffect, useState } from "preact/hooks";
 import { DebugPanel } from "./DebugPanel";
 import { Header } from "./Header";
-import { load, status } from "./state";
+import { focusSearch } from "./Search";
+import { clearSearch, load, searchQuery, selected, status } from "./state";
 import { sceneSignal, TreeView } from "./TreeView";
 
 const number = new Intl.NumberFormat("en-US");
@@ -57,6 +58,25 @@ export function App() {
   const [debug, setDebug] = useState(false);
   useEffect(() => {
     void load();
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target;
+      const typing =
+        el instanceof HTMLInputElement ||
+        el instanceof HTMLTextAreaElement ||
+        el instanceof HTMLSelectElement;
+      if (e.key === "Escape" && !typing) {
+        if (searchQuery.peek() !== "") clearSearch();
+        else selected.value = -1;
+      } else if ((e.key === "/" || (e.key === "f" && (e.ctrlKey || e.metaKey))) && !typing) {
+        e.preventDefault();
+        focusSearch();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, []);
 
   return (

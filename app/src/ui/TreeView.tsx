@@ -6,6 +6,7 @@ import { UNREACHED } from "../tree/path";
 import { FOCUS_SCALE } from "../tree/render/camera";
 import { attachInput } from "../tree/render/input";
 import { TreeScene } from "../tree/render/scene";
+import { DIM } from "../tree/render/states";
 import { formatTour } from "../tree/render/tour";
 import { SelectionBar, Tooltip } from "./NodeDetails";
 import {
@@ -14,6 +15,7 @@ import {
   focusInfo,
   graph,
   hovered,
+  jump,
   looks,
   pointer,
   reach,
@@ -47,6 +49,8 @@ export interface PlannerHook {
   /** Skill id of the main-tree notable that is cheapest to reach from the current build. */
   cheapestNotable(): number | null;
   tour(ms: number): Promise<string>;
+  /** Number of nodes drawn dimmed by the search. */
+  dimmedNodes(): number;
 }
 
 declare global {
@@ -103,6 +107,12 @@ function installHook(scene: TreeScene): void {
         if (best < 0 || c < (r.cost[best] as number)) best = i;
       });
       return g.nodes[best]?.id ?? null;
+    },
+    dimmedNodes() {
+      const nodes = looks.peek()?.nodes;
+      let n = 0;
+      if (nodes) for (const v of nodes) if ((v & DIM) !== 0) n++;
+      return n;
     },
     async tour(ms) {
       const result = await scene.tour(ms);
@@ -177,6 +187,15 @@ export function TreeView() {
             const b = build.peek();
             const i = b ? (g.classes[b.classIndex]?.startNode ?? -1) : -1;
             if (i >= 0) created.focus(i, FOCUS_SCALE / 2);
+          }),
+        );
+        let lastSeq = jump.peek().seq;
+        cleanups.push(
+          effect(() => {
+            const j = jump.value;
+            if (j.seq === lastSeq) return;
+            lastSeq = j.seq;
+            created.focus(j.node);
           }),
         );
         installHook(created);

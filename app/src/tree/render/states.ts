@@ -18,6 +18,16 @@ export const NodeLook = {
 } as const;
 export type NodeLook = (typeof NodeLook)[keyof typeof NodeLook];
 
+/**
+ * Flags kept in the look bytes next to the look itself (low three bits): the search is active
+ * and the node does not match (dimmed), or it matches.
+ */
+export const DIM = 8;
+export const HIT = 16;
+const LOOK_MASK = 7;
+/** The look without the search flags. */
+export const lookOf = (value: number): NodeLook => (value & LOOK_MASK) as NodeLook;
+
 export const EdgeLook = {
   normal: 0,
   allocated: 1,
@@ -26,13 +36,28 @@ export const EdgeLook = {
 } as const;
 export type EdgeLook = (typeof EdgeLook)[keyof typeof EdgeLook];
 
-/** Premultiplied RGBA bytes per edge look. */
+/** Premultiplied RGBA bytes per edge look. See `edgeColor` for the dimmed ones. */
 export const EDGE_COLORS: readonly (readonly [number, number, number, number])[] = [
   premultiply(0x5c, 0x58, 0x4c, 0.85),
   premultiply(0xe2, 0xb8, 0x50, 1),
   premultiply(0x7c, 0xc4, 0xff, 1),
   premultiply(0xe0, 0x68, 0x5a, 1),
 ];
+
+type Rgba = readonly [number, number, number, number];
+
+/** Share of the colour that stays when a connection is dimmed by the search. */
+const EDGE_DIM = 0.22;
+const EDGE_COLORS_DIMMED: readonly Rgba[] = EDGE_COLORS.map(
+  ([r, g, b, a]) => [r, g, b, a].map((c) => Math.round(c * EDGE_DIM)) as unknown as Rgba,
+);
+
+/** Colour of an edge look byte, dimmed when the DIM flag is set. */
+export function edgeColor(value: number): Rgba {
+  const look = value & LOOK_MASK;
+  const table = (value & DIM) === 0 ? EDGE_COLORS : EDGE_COLORS_DIMMED;
+  return table[look] ?? (EDGE_COLORS[0] as Rgba);
+}
 
 function premultiply(r: number, g: number, b: number, a: number): [number, number, number, number] {
   return [Math.round(r * a), Math.round(g * a), Math.round(b * a), Math.round(a * 255)];
@@ -54,13 +79,16 @@ export interface Looks {
 
 /**
  * `reachCost` is the cost per node from `computeReach` for the build (optional); nodes with cost
- * 1 that touch the build are shown as allocatable.
+ * 1 that touch the build are shown as allocatable. `hits` is the search mask (1 per match), or
+ * null when no search is active: then non-matching nodes get the DIM flag, matching ones HIT, and
+ * a connection is dimmed unless one of its ends matches.
  */
 export function computeLooks(
   graph: TreeGraph,
   state: BuildState,
   preview: Preview,
   reachCost?: Int32Array,
+  hits: Uint8Array | null = null,
 ): Looks {
   const n = graph.count;
   const owned = new Uint8Array(n);
@@ -79,6 +107,10 @@ export function computeLooks(
     else if (reachCost && reachCost[i] === 1 && touches(graph, i, owned)) nodes[i] = NodeLook.canAllocate;
   }
 
+  if (hits) {
+    for (let i = 0; i < n; i++) nodes[i] = (nodes[i] as number) | (hits[i] === 1 ? HIT : DIM);
+  }
+
   const edges = new Uint8Array(graph.edges.length);
   graph.edges.forEach((e, k) => {
     const a = e.from;
@@ -92,6 +124,7 @@ export function computeLooks(
     } else if (ownA && ownB && sameRegion(graph, a, b)) {
       edges[k] = EdgeLook.allocated;
     }
+    if (hits && hits[a] !== 1 && hits[b] !== 1) edges[k] = (edges[k] as number) | DIM;
   });
   return { nodes, edges };
 }

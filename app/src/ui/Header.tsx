@@ -1,4 +1,5 @@
 import type { PointCount } from "../tree/rules";
+import { Search } from "./Search";
 import {
   build,
   changeLevel,
@@ -84,6 +85,7 @@ export function Header() {
       </label>
       <Counter label="Passive" count={p.passive} testId="points-passive" />
       <Counter label="Ascendancy" count={p.ascendancy} testId="points-ascendancy" />
+      <Search />
       <div class="actions">
         <button type="button" data-testid="undo" disabled={!undoable.value} onClick={undoBuild} title="Undo">
           Undo

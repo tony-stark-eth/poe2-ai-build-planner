@@ -34,7 +34,7 @@ import { buildEdgeMesh, type EdgeMesh, paintEdge } from "./edges";
 import { createHitGrid, type HitGrid, hitTest } from "./hit-grid";
 import { detailFor } from "./lod";
 import { frameKey, iconKeys, iconTint, RADIUS, SHAPE_COLORS, type Shape, shapeOf } from "./looks";
-import { EDGE_COLORS, EdgeLook, type Looks, NodeLook } from "./states";
+import { DIM, EdgeLook, edgeColor, type Looks, lookOf, NodeLook } from "./states";
 import { runTour, type TourResult } from "./tour";
 
 /** Half width of a connection in tree units, and its minimum half width in CSS pixels. */
@@ -42,7 +42,9 @@ const EDGE_HALF_WIDTH = 9;
 const EDGE_MIN_HALF_PX = 0.8;
 /** Side of a culling chunk in tree units. */
 const CHUNK = 3000;
-const NORMAL_EDGE = EDGE_COLORS[EdgeLook.normal] as readonly [number, number, number, number];
+/** Opacity of nodes that the search does not match: owned ones and all others. */
+const DIM_ALPHA_OWNED = 0.45;
+const DIM_ALPHA = 0.16;
 /** Minimum hit radius in CSS pixels: 44 px targets for touch, smaller for a mouse. */
 export const TOUCH_HIT_RADIUS_PX = 22;
 export const MOUSE_HIT_RADIUS_PX = 8;
@@ -173,7 +175,7 @@ export class TreeScene {
         !hiddenIds.has(b.id)
       );
     });
-    for (let e = 0; e < graph.edges.length; e++) paintEdge(this.mesh, e, NORMAL_EDGE);
+    for (let e = 0; e < graph.edges.length; e++) paintEdge(this.mesh, e, edgeColor(EdgeLook.normal));
     this.colorBuffer = new Buffer({
       data: this.mesh.colors,
       usage: BufferUsage.VERTEX | BufferUsage.COPY_DST,
@@ -307,7 +309,7 @@ export class TreeScene {
     for (let e = 0; e < looks.edges.length; e++) {
       const look = looks.edges[e] as number;
       if (previous && previous.edges[e] === look) continue;
-      if (paintEdge(this.mesh, e, EDGE_COLORS[look] ?? NORMAL_EDGE)) edgesChanged = true;
+      if (paintEdge(this.mesh, e, edgeColor(look))) edgesChanged = true;
     }
     if (edgesChanged) this.colorBuffer.update();
     this.paintNodes(looks, previous);
@@ -318,8 +320,9 @@ export class TreeScene {
     for (let i = 0; i < this.sprites.length; i++) {
       const s = this.sprites[i];
       if (!s) continue;
-      const look = (looks.nodes[i] ?? 0) as NodeLook;
-      if (previous && previous.nodes[i] === look) continue;
+      const value = looks.nodes[i] ?? 0;
+      if (previous && previous.nodes[i] === value) continue;
+      const look = lookOf(value);
       const key = frameKey(s.shape, look);
       const tex = key ? this.textures.get(key) : undefined;
       if (tex) {
@@ -333,7 +336,13 @@ export class TreeScene {
         s.frame.width = s.frame.height = RADIUS[s.shape] * 2;
         s.frame.tint = SHAPE_COLORS[look];
       }
-      if (s.icon) s.icon.tint = iconTint(look);
+      // Dimmed by the search: owned nodes stay easier to see than the rest.
+      const alpha = (value & DIM) === 0 ? 1 : look === NodeLook.allocated ? DIM_ALPHA_OWNED : DIM_ALPHA;
+      s.frame.alpha = alpha;
+      if (s.icon) {
+        s.icon.tint = iconTint(look);
+        s.icon.alpha = alpha;
+      }
     }
   }
 
