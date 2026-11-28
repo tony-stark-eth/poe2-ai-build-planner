@@ -7,7 +7,7 @@ import { statsOf } from "../optimizer/fake";
 import type { EvaluationPool } from "../optimizer/pool-evaluator";
 import { allocateNodes, type BuildState, createBuild } from "../tree/build";
 import { buildGraph } from "../tree/model";
-import { createOptimise, plainMessage } from "./optimise";
+import { createOptimise, plainMessage, stepsOf } from "./optimise";
 
 const chain = Array.from({ length: 6 }, (_, k) => 301 + k);
 const graph = buildGraph(
@@ -352,5 +352,93 @@ describe("optimise controller", () => {
     expect(optimise.notice.value).toBe("The search failed: candidate 1: node 7777 is already allocated");
     expect(plainMessage("a b stack traceback: x")).toBe("a b");
     expect(plainMessage("one\ntwo")).toBe("one");
+  });
+});
+
+describe("levelling order of a proposal", () => {
+  async function proposalFor() {
+    const t = setup();
+    t.optimise.open();
+    t.optimise.start();
+    await reaches(t.optimise, "proposal");
+    return t;
+  }
+  const orderPhase = (t: Awaited<ReturnType<typeof proposalFor>>) => t.optimise.order.value.phase;
+
+  it("is not asked for until Show the order, and an empty proposal has none", async () => {
+    const t = await proposalFor();
+    expect(orderPhase(t)).toBe("idle");
+    expect(t.optimise.selectedNodes.value).toBeNull();
+    const pool = new FakePool();
+    pool.evaluateMany = async (c) => ({
+      status: "ok",
+      value: c.map(() => statsOf({ TotalDPS: 100, CombinedDPS: 100 })),
+    });
+    const empty = setup({ pool });
+    empty.optimise.start();
+    await reaches(empty.optimise, "proposal");
+    empty.optimise.showOrder();
+    expect(empty.optimise.order.value.phase).toBe("idle");
+  });
+
+  it("works, then is ready with steps that take every added node once, and keeps the heat map waiting while it works", async () => {
+    const t = await proposalFor();
+    const seenBusy: boolean[] = [];
+    t.optimise.busy.subscribe((b) => seenBusy.push(b));
+    t.optimise.showOrder();
+    expect(orderPhase(t)).toBe("working");
+    expect(t.optimise.busy.value).toBe(true);
+    await vi.waitFor(() => expect(orderPhase(t)).toBe("ready"), { timeout: 3000 });
+    expect(t.optimise.busy.value).toBe(false);
+    const state = t.optimise.order.value;
+    if (state.phase !== "ready") return;
+    const taken = [...state.result.passive, ...state.result.ascendancy]
+      .flatMap((s) => [...s.nodes])
+      .sort((a, b) => a - b);
+    expect(taken).toEqual([...(t.optimise.proposal.value?.added ?? [])]);
+    expect(stepsOf(state.result)).toHaveLength(state.result.passive.length + state.result.ascendancy.length);
+  });
+
+  it("selects a step, shows its nodes, and selects nothing again", async () => {
+    const t = await proposalFor();
+    t.optimise.showOrder();
+    await vi.waitFor(() => expect(orderPhase(t)).toBe("ready"), { timeout: 3000 });
+    const state = t.optimise.order.value;
+    if (state.phase !== "ready") return;
+    t.optimise.selectedStep.value = 0;
+    expect(t.optimise.selectedNodes.value).toEqual(stepsOf(state.result)[0]?.nodes);
+    t.optimise.selectedStep.value = null;
+    expect(t.optimise.selectedNodes.value).toBeNull();
+  });
+
+  it("is aborted by Discard, by Apply and by a foreign change of the build, and forgotten with the proposal", async () => {
+    for (const end of ["discard", "apply", "foreign", "close"] as const) {
+      const pool = new FakePool();
+      const t = setup({ pool });
+      t.optimise.start();
+      await reaches(t.optimise, "proposal");
+      pool.gate = new Promise(() => {});
+      t.optimise.showOrder();
+      expect(orderPhase(t)).toBe("working");
+      if (end === "discard") t.optimise.discard();
+      else if (end === "apply") t.optimise.applyProposal();
+      else if (end === "foreign") t.build.value = createBuild(0, 12);
+      else t.optimise.close();
+      expect(orderPhase(t)).toBe("idle");
+      expect(t.optimise.busy.value).toBe(false);
+      expect(t.optimise.selectedStep.value).toBeNull();
+    }
+  });
+
+  it("says what went wrong and offers the order again", async () => {
+    const t = await proposalFor();
+    (t.pool as FakePool).fail = "boom\nstack traceback:\n\t[C]";
+    t.optimise.showOrder();
+    await vi.waitFor(() => expect(orderPhase(t)).toBe("failed"), { timeout: 3000 });
+    const state = t.optimise.order.value;
+    expect(state.phase === "failed" && state.message).toBe("boom");
+    (t.pool as FakePool).fail = null;
+    t.optimise.showOrder();
+    await vi.waitFor(() => expect(orderPhase(t)).toBe("ready"), { timeout: 3000 });
   });
 });
