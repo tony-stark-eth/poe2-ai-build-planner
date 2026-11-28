@@ -1,0 +1,438 @@
+import { signal } from "@preact/signals";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { IDS, ix, makeWorld } from "../../tests/helpers/world";
+import { createMemoryStore } from "../data/kv";
+import { allocate, type BuildState, createBuild } from "../tree/build";
+import { createHistory, type History, undo } from "../tree/history";
+import { decodePobCode, encodePobCode } from "./pob-code";
+import type { Outcome } from "./pool";
+import { type BuildInfo, STAT_KEYS, type Stats, type TreeResult, type TreeSpec } from "./protocol";
+import { createSession, LAST_IMPORT_KEY, mapBuildInfo, type PoolLike, treeSpecOf } from "./session";
+
+const graph = makeWorld();
+const statsOf = (dps: number): Stats =>
+  Object.fromEntries(STAT_KEYS.map((k) => [k, k === "TotalDPS" ? dps : 0])) as Stats;
+
+const info = (over: Partial<BuildInfo> = {}): BuildInfo => ({
+  className: "Alpha",
+  ascendancyName: "",
+  level: 50,
+  nodes: [10, 11, 13],
+  weaponSetNodes: {},
+  attributeChoices: {},
+  skillGroups: [
+    { index: 1, label: "Fireball", enabled: true, skills: ["Fireball"] },
+    { index: 2, label: "", enabled: true, skills: ["Frost", "Ice"] },
+    { index: 3, label: "Off", enabled: false, skills: ["Nope"] },
+  ],
+  mainSkillGroup: 1,
+  stats: statsOf(1000),
+  ...over,
+});
+
+/** A pool that answers by script; `hold` keeps answers back until `release`. */
+class FakePool implements PoolLike {
+  loads: string[] = [];
+  trees: TreeSpec[] = [];
+  mains: number[] = [];
+  exports = 0;
+  build = info();
+  failNext: string | null = null;
+  unknown: number[] = [];
+  private held: Array<() => void> = [];
+  hold = false;
+  private gate(): Promise<void> {
+    if (!this.hold) return Promise.resolve();
+    return new Promise((resolve) => this.held.push(resolve));
+  }
+  release(): void {
+    for (const f of this.held.splice(0)) f();
+  }
+  async loadBuild(xml: string): Promise<Outcome<BuildInfo>> {
+    this.loads.push(xml);
+    await this.gate();
+    return { status: "ok", value: this.build };
+  }
+  async setTree(tree: TreeSpec): Promise<Outcome<TreeResult>> {
+    this.trees.push(tree);
+    const n = this.trees.length;
+    await this.gate();
+    if (this.failNext) {
+      const m = this.failNext;
+      this.failNext = null;
+      throw new Error(m);
+    }
+    // an older request is superseded when a newer one came in while it was held
+    if (n !== this.trees.length) return { status: "superseded" };
+    return { status: "ok", value: { stats: statsOf(tree.nodes.length * 100), unknownNodes: this.unknown } };
+  }
+  async setMainSkill(index: number): Promise<Outcome<Stats>> {
+    this.mains.push(index);
+    await this.gate();
+    return { status: "ok", value: statsOf(index * 7) };
+  }
+  async exportBuild(): Promise<string> {
+    this.exports++;
+    return `<PathOfBuilding2 exported="${this.exports}"/>`;
+  }
+}
+
+const XML = "<PathOfBuilding2><Build/></PathOfBuilding2>";
+
+function setup(options: { clipboard?: { writeText(t: string): Promise<void> } | undefined } = {}) {
+  const pool = new FakePool();
+  const history = signal<History<BuildState> | null>(createHistory(createBuild(0, 100)));
+  const weaponSets = signal<readonly ReadonlySet<number>[]>([]);
+  const store = createMemoryStore();
+  const starts: Array<(p: { done: number; total: number } | "start") => void> = [];
+  let started = 0;
+  const startPool = vi.fn(async (onProgress: (p: { done: number; total: number } | "start") => void) => {
+    started++;
+    starts.push(onProgress);
+    onProgress({ done: 2, total: 5 });
+    onProgress("start");
+    return pool;
+  });
+  const session = createSession({
+    graph: signal(graph),
+    history,
+    startPool,
+    store: () => store,
+    weaponSets,
+    clipboard: options.clipboard,
+    debounceMs: 60,
+  });
+  return { pool, history, weaponSets, store, session, startPool, started: () => started };
+}
+
+const code = () => encodePobCode(XML);
+const present = (h: ReturnType<typeof setup>["history"]) => (h.value as History<BuildState>).present;
+const edit = (h: ReturnType<typeof setup>["history"], id: number) => {
+  const cur = h.value as History<BuildState>;
+  h.value = {
+    past: [...cur.past, cur.present],
+    present: allocate(graph, cur.present, ix(graph, id)),
+    future: [],
+  };
+};
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
+
+describe("states", () => {
+  it("is idle and starts nothing until the first import", async () => {
+    const t = setup();
+    expect(t.session.engine.value.kind).toBe("idle");
+    expect(t.startPool).not.toHaveBeenCalled();
+    expect(t.session.stats.value).toBeNull();
+  });
+
+  it("goes idle, starting, calculating, ready; the numbers are the engine's", async () => {
+    const t = setup();
+    const seen: string[] = [];
+    const stop = t.session.engine.subscribe((s) => {
+      if (seen.at(-1) !== s.kind) seen.push(s.kind);
+    });
+    t.pool.hold = true;
+    const result = await t.session.importCode(await code());
+    expect(result.error).toBeNull();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.session.engine.value.kind).toBe("calculating");
+    t.pool.release();
+    await result.done;
+    stop();
+    expect(seen).toEqual(["idle", "starting", "calculating", "ready"]);
+    expect(t.session.stats.value?.TotalDPS).toBe(1000);
+    expect(t.pool.loads).toEqual([XML]);
+  });
+
+  it("reports download progress and then the start", async () => {
+    const t = setup();
+    const kinds: string[] = [];
+    t.session.engine.subscribe((s) => {
+      if (s.kind === "starting") kinds.push(`${s.stage}:${s.done}/${s.total}`);
+    });
+    await (await t.session.importCode(await code())).done;
+    expect(kinds).toEqual(["download:0/0", "download:2/5", "start:0/0"]);
+  });
+
+  it("shows a start failure with a retry that tries again", async () => {
+    const t = setup();
+    t.startPool.mockRejectedValueOnce(new Error("offline"));
+    await (await t.session.importCode(await code())).done;
+    expect(t.session.engine.value).toEqual({ kind: "error", message: "offline" });
+    expect(t.session.notice.value).toContain("offline");
+    t.session.retryLast();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.session.engine.value.kind).toBe("ready");
+    expect(t.session.stats.value).not.toBeNull();
+  });
+
+  it("returns an error for a damaged code and stays idle", async () => {
+    const t = setup();
+    const r = await t.session.importCode("not a code!");
+    expect(r.error).toMatch(/Base64|code/i);
+    expect(t.session.engine.value.kind).toBe("idle");
+    expect((await t.session.importCode("   ")).error).toMatch(/Paste/);
+    expect(t.startPool).not.toHaveBeenCalled();
+  });
+});
+
+describe("import mapping", () => {
+  it("maps class, level, ids to indices and attribute choices; starts a fresh history", async () => {
+    const t = setup();
+    edit(t.history, IDS.a);
+    t.pool.build = info({ nodes: [10, 11, 13, 14], attributeChoices: { "14": "intelligence" } });
+    await (await t.session.importCode(await code())).done;
+    const b = present(t.history);
+    expect(b.level).toBe(50);
+    expect([...b.allocated].map((i) => graph.nodes[i]?.id).sort((x, y) => (x ?? 0) - (y ?? 0))).toEqual([
+      10, 11, 13, 14,
+    ]);
+    expect(b.attributes.get(ix(graph, 14))).toBe("intelligence");
+    expect((t.history.value as History<BuildState>).past).toEqual([]);
+    expect(t.session.extraNodes.value).toEqual([]);
+    expect(t.session.notice.value).toBe("");
+  });
+
+  it("keeps unknown and unallocatable nodes as extra nodes, with one notice line", async () => {
+    const t = setup();
+    // 999: not in the tree; 60: mastery; 40: ascendancy start (implied, not extra); 81: behind a placeholder
+    t.pool.build = info({ nodes: [10, 11, 999, 60, 40, 81] });
+    await (await t.session.importCode(await code())).done;
+    expect(t.session.extraNodes.value).toEqual([60, 81, 999]);
+    expect(t.session.notice.value).toBe("3 nodes of this build are not shown on the tree.");
+    expect(t.pool.trees).toEqual([]);
+  });
+
+  it("sends the extra nodes along with every setTree", async () => {
+    const t = setup();
+    t.pool.build = info({ nodes: [10, 999] });
+    await (await t.session.importCode(await code())).done;
+    edit(t.history, IDS.b);
+    await vi.advanceTimersByTimeAsync(60);
+    await t.session.settled();
+    expect(t.pool.trees).toHaveLength(1);
+    expect(t.pool.trees[0]?.nodes).toEqual([10, 11, 999]);
+  });
+
+  it("says so when the ascendancy or the class is not in the tree", () => {
+    const m = mapBuildInfo(graph, info({ ascendancyName: "Nobody" }));
+    expect("error" in m ? [] : m.warnings).toEqual(["The ascendancy Nobody is not available in this tree."]);
+    expect(mapBuildInfo(graph, info({ className: "Nobody" }))).toHaveProperty("error");
+  });
+
+  it("maps the weapon sets to indices for the point counter and carries the ids unchanged", async () => {
+    const t = setup();
+    t.pool.build = info({ nodes: [10, 11, 13], weaponSetNodes: { "1": [10, 11], "2": [13, 999] } });
+    await (await t.session.importCode(await code())).done;
+    expect(t.session.weaponSetNodes.value).toEqual({ "1": [10, 11], "2": [13, 999] });
+    expect(t.weaponSets.value.map((s) => [...s].map((i) => graph.nodes[i]?.id))).toEqual([[10, 11], [13]]);
+  });
+});
+
+describe("sync", () => {
+  it("sends no setTree right after the import", async () => {
+    const t = setup();
+    await (await t.session.importCode(await code())).done;
+    await vi.advanceTimersByTimeAsync(500);
+    expect(t.pool.trees).toEqual([]);
+    expect(t.session.stats.value?.TotalDPS).toBe(1000);
+  });
+
+  it("debounces changes by 60 ms and sends the newest tree only", async () => {
+    const t = setup();
+    await (await t.session.importCode(await code())).done;
+    edit(t.history, IDS.keystone);
+    await vi.advanceTimersByTimeAsync(40);
+    edit(t.history, IDS.attribute);
+    await vi.advanceTimersByTimeAsync(40);
+    expect(t.pool.trees).toEqual([]);
+    await vi.advanceTimersByTimeAsync(30);
+    await t.session.settled();
+    expect(t.pool.trees).toHaveLength(1);
+    expect(t.pool.trees[0]?.nodes).toEqual([10, 11, 12, 13, 14]);
+    expect(t.pool.trees[0]?.className).toBe("Alpha");
+    expect(t.session.stats.value?.TotalDPS).toBe(500);
+    expect(t.session.engine.value.kind).toBe("ready");
+  });
+
+  it("dims (calculating) while the engine works and keeps the old numbers", async () => {
+    const t = setup();
+    await (await t.session.importCode(await code())).done;
+    t.pool.hold = true;
+    edit(t.history, IDS.keystone);
+    await vi.advanceTimersByTimeAsync(60);
+    expect(t.session.engine.value.kind).toBe("calculating");
+    expect(t.session.stats.value?.TotalDPS).toBe(1000);
+    t.pool.hold = false;
+    t.pool.release();
+    await t.session.settled();
+    expect(t.session.engine.value.kind).toBe("ready");
+  });
+
+  it("ignores an answer that a newer request superseded; the newest counts", async () => {
+    const t = setup();
+    await (await t.session.importCode(await code())).done;
+    t.pool.hold = true;
+    edit(t.history, IDS.keystone);
+    await vi.advanceTimersByTimeAsync(60);
+    edit(t.history, IDS.attribute);
+    await vi.advanceTimersByTimeAsync(60);
+    expect(t.pool.trees).toHaveLength(2);
+    t.pool.release();
+    await t.session.settled();
+    expect(t.session.stats.value?.TotalDPS).toBe(500);
+  });
+
+  it("sends the original tree again after undo, and counts unknown nodes in the notice", async () => {
+    const t = setup();
+    await (await t.session.importCode(await code())).done;
+    edit(t.history, IDS.keystone);
+    await vi.advanceTimersByTimeAsync(60);
+    await t.session.settled();
+    t.pool.unknown = [5, 6];
+    t.history.value = undo(t.history.value as History<BuildState>);
+    await vi.advanceTimersByTimeAsync(60);
+    await t.session.settled();
+    expect(t.pool.trees).toHaveLength(2);
+    expect(t.pool.trees[1]?.nodes).toEqual([10, 11, 13]);
+    expect(t.session.notice.value).toBe("2 nodes are unknown to Path of Building 2.");
+  });
+
+  it("shows a failed calculation in the notice, keeps the old numbers, and retries", async () => {
+    const t = setup();
+    await (await t.session.importCode(await code())).done;
+    t.pool.failNext = "calculation timed out";
+    edit(t.history, IDS.keystone);
+    await vi.advanceTimersByTimeAsync(60);
+    await t.session.settled();
+    expect(t.session.engine.value).toEqual({ kind: "error", message: "calculation timed out" });
+    expect(t.session.notice.value).toContain("calculation timed out");
+    expect(t.session.stats.value?.TotalDPS).toBe(1000);
+    t.session.retryLast();
+    await vi.advanceTimersByTimeAsync(0);
+    await t.session.settled();
+    expect(t.session.engine.value.kind).toBe("ready");
+    expect(t.session.stats.value?.TotalDPS).toBe(400);
+  });
+
+  it("changes the main skill through the engine", async () => {
+    const t = setup();
+    await (await t.session.importCode(await code())).done;
+    await t.session.chooseMainSkill(2);
+    expect(t.pool.mains).toEqual([2]);
+    expect(t.session.mainSkill.value).toBe(2);
+    expect(t.session.stats.value?.TotalDPS).toBe(14);
+    expect(t.session.edited.value).toBe(true);
+  });
+});
+
+describe("copy code", () => {
+  const clip = () => {
+    const written: string[] = [];
+    return { written, writeText: async (s: string) => void written.push(s) };
+  };
+
+  it("copies the code as pasted when nothing was edited", async () => {
+    const c = clip();
+    const t = setup({ clipboard: c });
+    const original = await code();
+    await (await t.session.importCode(` ${original}\n`)).done;
+    expect(t.session.edited.value).toBe(false);
+    await t.session.copyCode();
+    expect(c.written).toEqual([original]);
+    expect(t.pool.exports).toBe(0);
+    expect(t.session.copyState.value).toBe("copied");
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(t.session.copyState.value).toBe("idle");
+  });
+
+  it("copies what the engine exports after an edit, sending a pending change first", async () => {
+    const c = clip();
+    const t = setup({ clipboard: c });
+    await (await t.session.importCode(await code())).done;
+    edit(t.history, IDS.keystone);
+    expect(t.session.edited.value).toBe(true);
+    await t.session.copyCode();
+    expect(t.pool.trees).toHaveLength(1);
+    expect(t.pool.exports).toBe(1);
+    expect(await decodePobCode(c.written[0] as string)).toBe('<PathOfBuilding2 exported="1"/>');
+  });
+
+  it("treats an edit that was undone as unedited", async () => {
+    const t = setup({ clipboard: clip() });
+    await (await t.session.importCode(await code())).done;
+    edit(t.history, IDS.keystone);
+    t.history.value = undo(t.history.value as History<BuildState>);
+    expect(t.session.edited.value).toBe(false);
+  });
+
+  it("shows the code in a read-only box when the clipboard refuses", async () => {
+    const t = setup({
+      clipboard: {
+        writeText: async () => {
+          throw new Error("denied");
+        },
+      },
+    });
+    const original = await code();
+    await (await t.session.importCode(original)).done;
+    await t.session.copyCode();
+    expect(t.session.copyState.value).toBe("fallback");
+    expect(t.session.fallbackCode.value).toBe(original);
+    t.session.closeFallback();
+    expect(t.session.fallbackCode.value).toBe("");
+  });
+});
+
+describe("resume", () => {
+  it("does nothing without a stored import, so nothing starts", async () => {
+    const t = setup();
+    await t.session.resume();
+    expect(t.startPool).not.toHaveBeenCalled();
+  });
+
+  it("remembers the import and loads it on the next start, keeping the saved build", async () => {
+    const first = setup();
+    const original = await code();
+    await (await first.session.importCode(original)).done;
+    const stored = await first.store.get<{ xml: string; code: string }>(LAST_IMPORT_KEY);
+    expect(stored).toMatchObject({ xml: XML, code: original });
+
+    // next start: the app restored a build that the user edited after the import
+    const next = setup();
+    await next.store.put(LAST_IMPORT_KEY, stored);
+    next.history.value = createHistory(allocate(graph, createBuild(0, 50), ix(graph, IDS.keystone)));
+    await next.session.resume();
+    await vi.advanceTimersByTimeAsync(60);
+    await next.session.settled();
+    expect(next.pool.loads).toEqual([XML]);
+    expect(next.pool.trees).toHaveLength(1);
+    expect(next.pool.trees[0]?.nodes).toEqual([10, 11, 12]);
+    expect(next.session.edited.value).toBe(true);
+  });
+
+  it("adopts the imported build when nothing is allocated", async () => {
+    const t = setup();
+    await t.store.put(LAST_IMPORT_KEY, { version: 1, xml: XML, code: "c" });
+    await t.session.resume();
+    expect(present(t.history).allocated.size).toBe(3);
+    expect(t.pool.trees).toEqual([]);
+  });
+});
+
+describe("tree spec", () => {
+  it("lists ids sorted, then extra nodes, with attribute choices by id", () => {
+    let b = allocate(graph, createBuild(0, 77), ix(graph, IDS.attribute));
+    b = { ...b, attributes: new Map([[ix(graph, IDS.attribute), "dexterity"]]) };
+    const spec = treeSpecOf(graph, b, [999]);
+    expect(spec).toEqual({
+      className: "Alpha",
+      ascendancyName: "",
+      level: 77,
+      nodes: [10, 11, 13, 14, 999],
+      attributeChoices: { "14": "dexterity" },
+    });
+  });
+});

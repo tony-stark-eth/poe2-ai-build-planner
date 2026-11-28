@@ -69,10 +69,13 @@ export const reach = computed<Reach | null>(() => {
   return g && b ? computeReach(g, b) : null;
 });
 
+/** Graph indices of the nodes in each weapon set of the imported build (set by the engine session). */
+export const weaponSetIndices = signal<readonly ReadonlySet<number>[]>([]);
+
 export const points = computed<Points | null>(() => {
   const g = graph.value;
   const b = build.value;
-  return g && b ? pointsOf(g, b) : null;
+  return g && b ? pointsOf(g, b, weaponSetIndices.value) : null;
 });
 
 /** Nodes marked as targets, in the order they were marked. Targets that join the build drop out of `pending`. */
