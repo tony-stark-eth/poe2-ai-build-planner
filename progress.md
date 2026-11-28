@@ -12,10 +12,9 @@
 - Stand der Daten: GGGs Baum-Export steht auf 0.5.5 (4. September). Einen Export für 1.0 gibt es noch nicht.
 - Repository angelegt, Meilensteinplan in `task_plan.md` zur Freigabe.
 
-Offene Entscheidungen des Auftraggebers:
+Offene Entscheidung des Auftraggebers: Lizenztext bestätigen. Der Auftraggeber will kommerzielle Nutzung ausschließen, um sich den Weg offen zu halten. Vorschlag: PolyForm Noncommercial 1.0.0 statt MIT.
 
-1. MIT als Lizenz (Vorschlag).
-2. Kann der Auftraggeber Windows-Pakete testen? Entwickelt wird nur unter Linux.
+Zugesagt am 28. November: Der Auftraggeber testet Windows-Pakete.
 
 Freigegeben am 28. November („Ja gebe ich frei"): die Meilensteine in `task_plan.md`, Tauri 2 als Hülle und WebAssembly als Rechenkern für alle Plattformen. Die Android-Vorschau zum Start ist Teil der freigegebenen Meilensteine.
 

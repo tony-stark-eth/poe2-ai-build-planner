@@ -15,7 +15,7 @@ Grundlage ist der Bericht `reports/PoE2 KI Build Planner Marktanalyse.md` und di
 | PoB2-Fork | `tony-stark-eth/PathOfBuilding-PoE2`. Zweig `dev` bleibt Spiegel des Originals, Zweig `planner` ist Original plus kleine Einzel-Commits, die als Pull Request zurückgehen. Vorrang hat ein Shim von außen; in den Fork kommt nur, was anders nicht geht. Die App zeigt Basis-Commit und eigene Patches an | angelegt am 28. November, noch ohne Änderungen |
 | Daten | GGGs Baum-Export und PoB2-Daten werden zur Laufzeit geladen und nicht mitgeliefert | Vorschlag |
 | KI | Das Sprachmodell rechnet nie. Es übersetzt Ziele und erklärt Ergebnisse. Die App funktioniert auch ohne | Vorschlag |
-| Lizenz | MIT, wie PoB2 und die Browser-Portierungen | offen, Freigabe nötig |
+| Lizenz | Quelloffen, aber ohne kommerzielle Nutzung durch Dritte. Vorschlag: PolyForm Noncommercial 1.0.0. Beiträge von außen nur mit Zustimmung zu späterer Umlizenzierung. Der PoB2-Fork bleibt MIT, sonst gehen Patches nicht zurück | Richtung vom Auftraggeber am 28. November vorgegeben; Lizenztext wartet auf Bestätigung |
 | Einnahmen | Keine. GGGs Richtlinie erlaubt sie grundsätzlich nicht | gesetzt |
 
 ## Äußere Termine
@@ -33,7 +33,7 @@ Grundlage ist der Bericht `reports/PoE2 KI Build Planner Marktanalyse.md` und di
 ### M0 Fundament (bis 29. November)
 
 - [x] Hülle entschieden: Tauri 2 (28. November)
-- [ ] Lizenz entschieden (Vorschlag MIT, Antwort des Auftraggebers steht aus)
+- [ ] Lizenz entschieden (Richtung: keine kommerzielle Nutzung; Vorschlag PolyForm Noncommercial 1.0.0, Bestätigung steht aus)
 - [ ] Gerüst: Tauri 2, Vite, TypeScript, PixiJS 8; Tests und Lint
 - [ ] GitHub Actions baut für Linux, Windows und Android
 - [ ] Datenlader: Baum-Export 0.5.5 von GitHub laden, lokal ablegen, Datenstand anzeigen
@@ -125,7 +125,7 @@ Budget mit Marktpreisen, Zielregler, Charakterimport über GGGs API, Browser-Fas
 |---|---|---|
 | 1.0-Baum kommt später als am 8. Dezember oder in geändertem Format | M4 rutscht auf den Starttag | Lader gegen 0.5.5 bauen, Format-Annahmen an einer Stelle bündeln |
 | PoB2 braucht nach dem Start Tage für Gems und Unikate | Zahlen fehlen oder sind unvollständig | Baum-Modus; Datenstand und Lücken anzeigen |
-| Nur ein Linux-Rechner zur Entwicklung | Fehler unter Windows fallen spät auf | Windows-Paket ab M0 aus der Pipeline; Test durch den Auftraggeber |
+| Nur ein Linux-Rechner zur Entwicklung | Fehler unter Windows fallen spät auf | Windows-Paket ab M0 aus der Pipeline; Test durch den Auftraggeber (zugesagt am 28. November) |
 | Echte Endgame-Builds rechnen langsamer als das Test-Build | Suche dauert länger als 60 Sekunden | In M2 mit echten Builds messen, Suchraum eingrenzen |
 | `.build`-Schema nicht dokumentiert | Export fehlt zum Start | Früh aus PoB2 und dem Forum-Konverter ableiten |
 | Lizenz des Baum-Exports fehlt | rechtliche Grauzone | Daten nur nachladen, nichts davon ins Repository |
