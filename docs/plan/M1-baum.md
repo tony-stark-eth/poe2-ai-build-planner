@@ -62,6 +62,7 @@ Folgen für M1:
 - Tooltip: Name, Art, Stat-Texte, Punktekosten des Pfads, bei Entfernen die Zahl der mitentfernten Knoten.
 - Kopfzeile: Klasse, Aszendenz, Level, Punkte verbraucht und frei, Rückgängig, Wiederholen, Zurücksetzen.
 - Mehrere Ziele: Knoten als Ziel markieren, Kosten sehen, alle zusammen zuweisen.
+- Android: Systemleisten dunkel färben und Randabstände des Geräts beachten (im M0-Test blieb unten ein heller Streifen).
 
 ## Suche (`src/tree/search.ts`)
 
