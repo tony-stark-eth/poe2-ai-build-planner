@@ -1,0 +1,115 @@
+# M3 Optimierer: Detailplan
+
+Termin: 8. Dezember 2026. Meilensteinplan: `task_plan.md`. Voraussetzung: M2 (Befehle an PoB2, Gruppe von Workern, Zahlenleiste). Grundlage: eine Lesestudie von PoB2s Knotenstärke am 28. November (Fundstellen unten) und die Messungen aus `progress.md`.
+
+## Abnahme
+
+1. Auf den drei Vergleichs-Builds liefert der Optimierer in höchstens 60 Sekunden am Desktop ein besseres Ergebnis als die gierige Wahl nach PoB2s Knotenstärke, bei gleicher Punktzahl.
+2. Das Ergebnis lässt sich als PoB-Code ausgeben; PoB2 unter LuaJIT zeigt dafür dieselben Zahlen wie die App.
+3. Der Start von null liefert für jede der Klassen einen gültigen Baum (zusammenhängend, Punktzahl eingehalten).
+4. Die Suche lässt sich jederzeit abbrechen; das bis dahin beste Ergebnis bleibt.
+
+## Grundsätze
+
+- Jede Zahl kommt aus PoB2. Der Optimierer vergleicht nur PoB2s Zahlen und wählt aus; er rechnet keine Spielwerte selbst.
+- Ob ein Baum gültig ist (Zusammenhang, Punkte, Aszendenz), entscheidet die App mit dem Code aus M1 (`app/src/tree/`). PoB2s Rechenweg prüft das nicht.
+- Die Suche ist wiederholbar: Zufall nur über einen Startwert, der im Ergebnis steht.
+- Erst messen, dann bauen. Schritt 1 entscheidet, wie viele Bewertungen in 60 Sekunden möglich sind; danach richtet sich der Suchraum.
+
+## Neue Befehle an PoB2 (`app/engine/lua/api.lua`)
+
+PoB2 hat für sein Wärmebild einen billigeren Rechenweg: `calcs.getMiscCalculator` (`src/Modules/Calcs.lua`, Zeilen 92 bis 147 im festgelegten Commit). Er liefert eine Funktion, die den Build mit zusätzlichen oder entfernten Knoten bewertet, ohne den Build zu ändern. Sie baut die Rechenumgebung je Aufruf neu, spart aber Aufschlüsselungen und Oberfläche. Der Spike maß auf diesem Weg 95 ms je Schritt am Desktop und 191 ms auf dem Telefon; `setTree` braucht 0,3 bis 0,4 s.
+
+- `evaluate(addNodes, removeNodes)`: gibt dieselben Kennzahlen wie `setTree` zurück, der Build bleibt unverändert. Damit ist jeder Kandidat ein Unterschied zum geladenen Build, und jeder Worker kann jeden Kandidaten rechnen.
+- `evaluateMany(Liste)`: mehrere Kandidaten in einer Nachricht, damit die Nachrichten nicht die Zeit bestimmen.
+- `nodePower(stat, nodeIds?)`: Unterschied der gewählten Kennzahl je Knoten gegenüber dem Stand des Builds, wie PoB2s `CalculatePowerStat` (`src/Classes/CalcsTab.lua`, Zeile 711). Knoten mit gleicher Wirkung werden nur einmal gerechnet. PoB2s eigene Schleife (`PowerBuilder`) läuft als Koroutine und wird umgangen.
+
+Bekannte Fallen aus der Lesestudie, jede bekommt einen Test:
+
+- Die Tabellen `addNodes` und `removeNodes` erwarten Knoten-Objekte, nicht Nummern, und werden beschrieben: je Aufruf frisch anlegen.
+- PoB2 setzt bei hinzugefügten Knoten `allocMode = 0`: nach dem Aufruf zurücksetzen.
+- Die Funktion veraltet nach `setTree` und `loadBuild`: jedes Mal neu holen.
+- `removeNodes` entfernt keine abhängigen Knoten; das stellt die App sicher.
+- `build.viewMode` steht auf „TREE" und erzwingt die Gesamtrechnung über alle Skills. Prüfen, ob „CALCS" schneller ist und dieselben Zahlen gibt.
+- Der schnellere Zweig mit `skipEHP` kommt nur in Frage, wenn er nachweislich dieselben Zahlen liefert, und nie für Verteidigungsziele.
+- Offen: Attributknoten (Wahl von Stärke, Geschick, Intelligenz) und Meisterschaften über diesen Weg.
+
+Prüfung: `evaluate` mit den Knoten eines Kandidaten ergibt dieselben Zahlen wie `setTree` auf denselben Baum, auf die letzte Stelle, für alle drei Vergleichs-Builds. Ohne diese Gleichheit wird nicht weitergebaut.
+
+## Ziel und Nebenbedingungen (`app/src/optimizer/goal.ts`)
+
+- Ziele: Schaden (`TotalDPS`, bei Builds mit Gesamtschaden `FullDPS`), Verteidigung (`TotalEHP`), ausgewogen (Produkt aus beiden Verhältnissen zum Ausgangsstand, also gleich gewichtete relative Gewinne).
+- Harte Bedingungen: Attributanforderungen erfüllt (PoB2s `Str` gegen `ReqStr` und so weiter), Spirit nicht überzogen, kein Widerstand fällt unter den Ausgangswert, wenn er dort am Maximum lag. Ein Kandidat, der eine Bedingung verletzt, scheidet aus.
+- Die Bedingungen brauchen zusätzliche Kennzahlen in der Antwort (`ReqStr`, `ReqDex`, `ReqInt`, unreservierter Spirit). Runic Ward kommt in dieselbe Liste.
+- Das Ziel ist eine reine Funktion über PoB2s Kennzahlen. Die Oberfläche zeigt immer die Kennzahlen selbst, nie den Zielwert als Spielwert.
+
+## Suchraum (`app/src/optimizer/moves.ts`)
+
+- Fest bleiben: Klassenstart, Knoten ohne Verbindung (Juwelen im Umkreis), Juwelenplätze mit Juwel, Punkte in Waffensets (erste Fassung), vom Nutzer gesperrte Knoten.
+- Frei sind: die freien Punkte (Level und Quest-Punkte minus Belegung) und, wenn gewünscht, eine Zahl von Punkten, die umverteilt werden dürfen.
+- Ein Zug nimmt einen Ast oder gibt einen auf: „bedeutenden Knoten X über den kürzesten Weg nehmen" (Kosten gleich Weglänge), „Blatt-Ast entfernen", „Tausch" aus beidem. Kleine Knoten zählen als Weg oder als Füllung am Ende.
+- Vorauswahl: `nodePower` für alle erreichbaren bedeutenden Knoten, dazu die Stärke des ganzen Wegs. Weiter kommen die besten nach Gewinn je Punkt; die Zahl richtet sich nach der Messung aus Schritt 1.
+- Aszendenz: eigene Punktzahl (8), dieselben Züge innerhalb der gewählten Aszendenz.
+- Attributknoten: erst die Anforderungen erfüllen, sonst die beste der drei Wahlen nach Bewertung.
+
+## Suche (`app/src/optimizer/search.ts`)
+
+1. Vergleichsmaß: gierige Wahl. Wiederholt den Ast mit dem höchsten Gewinn je Punkt nehmen, bis die Punkte verbraucht sind. Das ist die Messlatte aus der Abnahme und zugleich der Startpunkt.
+2. Lokale Suche: Tauschzüge vom Startpunkt aus; ein Zug gilt, wenn das Ziel steigt und die Bedingungen halten. Die Kandidaten einer Runde laufen gleichzeitig über die Gruppe von Workern.
+3. Neustarts: Wenn kein Zug mehr hilft, einen Teil der Äste zufällig aufgeben und neu füllen. Das beste Ergebnis bleibt.
+4. Ende: Zeitlimit (Vorgabe 60 s), Abbruch durch den Nutzer oder keine Verbesserung über mehrere Neustarts.
+
+Rechenhaushalt bei 95 ms je Bewertung: vier Worker am Desktop schaffen rund 2.500 Bewertungen je Minute, zwei Worker auf dem Telefon rund 600. Die Vorauswahl muss den Suchraum darauf zuschneiden; auf dem Telefon gilt ein längeres Zeitlimit oder ein kleinerer Suchraum.
+
+Speicher: Der Verbrauch wächst je Bewertung. Die Grenze für den Austausch eines Workers wird in Schritt 1 gemessen (offene Aufgabe aus M2) und gilt auch während der Suche; ein ausgetauschter Worker lädt den Build neu.
+
+## Zwei Einstiege
+
+- Mit vorhandenem Build: Build übernehmen (Import aus M2), Level festlegen, freie und umverteilbare Punkte wählen, Ziel wählen.
+- Von null: Klasse, Aszendenz, Level und Haupt-Skill wählen. Der Baum beginnt leer. Braucht einen neuen Befehl, der einen leeren Build mit einem Skill anlegt; die Skill-Liste kommt zur Laufzeit aus PoB2.
+- Ausrüstung beim Start von null ist die offene Frage dieses Plans. Vorlagen dürfen nicht als Spieldaten im Repository liegen. Weg: Gegenstände zur Laufzeit aus PoB2s Daten erzeugen (Basis und Modifikatoren nach Stufe). Vorher prüfen, ob PoB2 das ohne Oberfläche kann. Rückfall: Start von null ohne Ausrüstung, mit deutlichem Hinweis, dass die Zahlen nur den Baum vergleichen.
+
+## Ergebnis in der Oberfläche
+
+- Unterschied auf dem Baum: neue Knoten und entfernte Knoten in zwei Farben; die Zahlenleiste zeigt vorher und nachher.
+- Annehmen und Ablehnen je Ast; nach jeder Entscheidung rechnet PoB2 den Stand neu.
+- Zahl je Ast: Was der Build ohne diesen Ast verlöre (eine Bewertung je Ast).
+- Mehrere Kandidaten: je einer für Schaden, Verteidigung und ausgewogen, statt eines „besten" Builds.
+- Reihenfolge je Level: die neuen Punkte gierig nach Gewinn ordnen, wobei jeder Zwischenstand zusammenhängend bleibt.
+- Fortschritt: Zahl der Bewertungen, bester Stand, Restzeit; Knopf zum Abbrechen.
+- Wärmebild (offene Aufgabe aus M2): `nodePower` färbt die erreichbaren Knoten. Es fällt aus Schritt 1 mit ab.
+
+## Tests
+
+- Suche mit nachgestelltem Rechenkern: erfundene Bäume mit bekannter bester Lösung, auch mit Wechselwirkung zwischen Ästen; gleicher Startwert ergibt gleiches Ergebnis.
+- Jedes Ergebnis ist ein gültiger Baum; die Punktzahl ist eingehalten; feste Knoten bleiben.
+- Echter Rechenkern unter Node: `evaluate` gleich `setTree` auf die letzte Stelle; Optimierer mindestens so gut wie die gierige Wahl auf den drei Vergleichs-Builds; der ausgegebene Code ergibt unter LuaJIT dieselben Zahlen.
+- Im Browser: Suche starten, Fortschritt sehen, abbrechen, Ergebnis annehmen.
+
+## Schritte
+
+| Schritt | Inhalt | Bis |
+|---|---|---|
+| 1 | Befehle `evaluate`, `evaluateMany`, `nodePower` mit Gleichheitstest; Zeit und Speicher messen (Desktop, Telefon); Wärmebild; Runic Ward und Anforderungen in den Kennzahlen | 30. November |
+| 2 | Ziel, Züge, gierige Wahl und lokale Suche mit nachgestelltem Rechenkern | 2. Dezember |
+| 3 | Suche über die Gruppe von Workern: gleichzeitig, Fortschritt, Abbruch; Messung gegen die gierige Wahl auf den Vergleichs-Builds | 4. Dezember |
+| 4 | Oberfläche: Einstieg mit vorhandenem Build, Ziele, Ergebnis als Unterschied, Annehmen und Ablehnen | 6. Dezember |
+| 5 | Start von null (Befehl für leeren Build mit Skill; Entscheidung zur Ausrüstung), mehrere Kandidaten, Reihenfolge je Level | 7. Dezember |
+| 6 | Abnahme am Desktop und auf dem Telefon | 8. Dezember |
+
+## Streichreihenfolge innerhalb von M3
+
+1. Reihenfolge je Level
+2. Mehrere Kandidaten (dann nur das gewählte Ziel)
+3. Ausrüstung beim Start von null (dann Rückfall mit Hinweis)
+4. Umverteilen vorhandener Punkte (dann nur freie Punkte)
+
+## Risiken
+
+| Risiko | Folge | Gegenmaßnahme |
+|---|---|---|
+| `evaluate` weicht von `setTree` ab | Ergebnis stimmt nicht mit PoB2 überein | Gleichheitstest in Schritt 1; sonst Suche über `setTree` mit kleinerem Suchraum |
+| Zu wenige Bewertungen je Minute, vor allem auf dem Telefon | schwache Ergebnisse | Vorauswahl nach Knotenstärke, längeres Zeitlimit auf dem Telefon, LuaJIT am Desktop (M4) |
+| Speicher wächst während der Suche | Worker stürzt ab | gemessene Grenze, Austausch während der Suche |
+| Gegenstände lassen sich ohne Oberfläche nicht erzeugen | Start von null ohne Ausrüstung | Rückfall mit Hinweis; Vorlagen später |
+| Gierige Wahl ist schon nahe am Besten | Abnahme 1 knapp | Tauschzüge über Äste mit Wechselwirkung; Abnahme misst auf allen drei Builds |
