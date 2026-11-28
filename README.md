@@ -41,17 +41,16 @@ Every number comes from the calculation engine of [Path of Building 2](https://g
 
 ### What works today
 
-- The whole passive tree, smooth on a phone: zoom, pan, pick class and ascendancy, allocate and remove nodes.
-- Search by name or stat text. Everything that does not match is dimmed.
-- Tap a far-away node and see the shortest path and what it costs. Pick several targets and the planner connects them as cheaply as it can.
-- Undo and redo, running point totals, attribute choices.
-- Paste a build code from Path of Building 2 and see its damage, life, energy shield, Runic Ward, defences and resistances. Change the tree and the numbers follow; pick which skill the damage refers to; copy the build back out as a code.
-- Node value: switch on Damage or Defence and every node you do not have yet glows green, brighter the more it would add to your build. Tap a node to see the gain in percent. Nodes near your build are calculated first, and the tree stays usable meanwhile.
-- Optimise: with a build loaded, press Optimise and choose damage, defence or both. The planner spends your free points and, if you allow it, moves up to 20 of the points you already placed. Every tree it tries is calculated by the Path of Building 2 engine. The proposal shows on the tree with the numbers before and after; one tap applies it, and undo brings the old tree back.
-- New build: no build code needed. Pick a class, a level and a skill (attacks and spells for now); the planner makes the character with typical rare gear for that level, and Optimise fills the passive tree. The numbers are Path of Building 2's for that assumed gear, and the app says so.
-- Skills that fit your class come first in the list; the others work too and say which attribute they need. When your skill and gear need more Strength, Dexterity or Intelligence than the build has, the app says how much is missing, because in the game you could not use them.
-- Levelling order: in a proposal, press Show the order. The planner lists the new points step by step, strongest gain per point first, and every step keeps the tree connected. Tap a step to see it on the tree.
-- The Path of Building 2 engine runs inside the app and gives the same numbers as Path of Building 2 itself, checked to the last digit on three ladder builds.
+- **New build from nothing.** Pick a class, a level and a skill; the planner creates the character with typical gear and fills the passive tree.
+- **Optimise.** One tap proposes a better tree for damage, defence or both. It never trades away more than a tenth of the other side.
+- **Levelling order.** A proposal tells you which points to take first.
+- **Node value.** Every node you do not have yet glows by how much it would add to your build.
+- **Import and export.** Paste a Path of Building 2 code, see damage, life and defences, change the tree, copy the build back out.
+- **Warnings that matter in the game.** The app says when skill and gear need more Strength, Dexterity or Intelligence than you have.
+- **The whole passive tree, smooth on a phone.** Search, shortest paths to far-away nodes, undo and redo.
+- **Numbers you can trust.** All of them come from the Path of Building 2 engine, equal to the last digit on three ladder builds.
+
+The details of each feature are under [Recent changes](#recent-changes).
 
 | Search: 272 nodes match "energy shield", the rest is dimmed | Three targets, connected for 44 points |
 |---|---|
@@ -59,7 +58,8 @@ Every number comes from the calculation engine of [Path of Building 2](https://g
 
 ### What comes next
 
-- Start from nothing, refined: skills that fit your class first, support gems, and minions, totems and buffs as the main skill.
+- Start from nothing, refined: support gems, and minions, totems and buffs as the main skill.
+- A proposal that meets the attribute requirements of your skill and gear by itself.
 - Accept or reject single branches of a proposal.
 - After the launch: "make this skill work".
 - The 1.0 passive tree as soon as Grinding Gear Games publishes it.
@@ -89,6 +89,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
+- **28 Nov** · Optimise no longer trades one side away: a proposal for damage keeps at least 90 % of your defence, and the other way round. Before, a search for defence could cost up to 45 % of the damage. On three ladder builds, moving 15 points now raises damage by 11 to 47 % while defence falls by at most 0.6 %. The search also stopped wasting up to 30 % of its tries on trees the engine refuses ([#35](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/35)).
 - **28 Nov** · Fixed: the three skills that need a shield came out unusable in a new build, because the typical gear had no shield. They now get a shield and a one-handed weapon, and every skill on the list gives a usable build ([#34](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/34)).
 - **28 Nov** · New build: skills that fit your class come first, the others say which attribute they need. A red line now tells you when skill and gear need more Strength, Dexterity or Intelligence than the build has, and how much. Path of Building 2 only reports this; in the game you could not use them ([#33](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/33)).
 - **28 Nov** · Long searches need less memory: each helper of the optimizer now settles at about 667 MB instead of 763 to 859 MB, and no helper is restarted in the middle of a search. A repeatable measurement on three ladder builds backs the optimizer: moving 15 points raised damage by 14 to 67 %, and every result matched Path of Building 2 to the last digit ([#32](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/32)).
@@ -96,7 +97,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **28 Nov** · New build: start without a build code. Pick a class, a level and a skill; the planner creates the character with typical rare gear for the level in under a second and opens the optimizer, which fills the tree in 6 to 10 s on a desktop ([#30](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/30)).
 - **28 Nov** · Fixed: after removing a passive node that belongs to a weapon set, Undo brought the node back but not its weapon set, so the numbers were slightly off. Undo now restores the numbers exactly ([#29](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/29)).
 - **28 Nov** · Optimise: with a build loaded, the planner now proposes a better passive tree for damage, defence or both. It spends your free points and may move up to 20 placed ones; every tree it tries is calculated by Path of Building 2. On two ladder builds, moving 10 points gave 13 % and 37 % more damage; the proposal shows what it costs elsewhere before you apply it ([#28](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/28)).
-- **28 Nov** · Node value on the tree: switch on Damage or Defence and every node you do not have yet glows green, brighter the more it adds; the node details show the gain in percent. On a ladder build the whole tree is calculated in about 10 s on a desktop, nearest nodes first, while the tree stays smooth ([#26](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/26)).
 
 ## For developers
 
