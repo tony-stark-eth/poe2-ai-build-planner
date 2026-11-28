@@ -496,3 +496,117 @@ describe("goal note", () => {
     expect(GOAL_NOTE.balanced).toBe("Raises damage and defence together.");
   });
 });
+
+describe("branches of a proposal", () => {
+  const idOf = (i: number) => graph.nodes[i]?.id as number;
+  const sum = (nodes: Iterable<number>) => [...nodes].reduce((a, i) => a + idOf(i), 0);
+
+  async function proposalWith(options: Parameters<typeof setup>[0] = {}) {
+    const t = setup(options);
+    t.optimise.start();
+    await reaches(t.optimise, "proposal");
+    await vi.waitFor(() => expect(t.optimise.composition.value?.answered).toBe(true), { timeout: 3000 });
+    return t;
+  }
+
+  it("splits the proposal into branches, every one accepted, with the engine's answer for the whole", async () => {
+    const t = await proposalWith();
+    const p = t.optimise.proposal.value;
+    const list = t.optimise.branches.value;
+    expect(list.length).toBeGreaterThan(0);
+    expect(
+      list
+        .filter((b) => b.kind === "added")
+        .flatMap((b) => [...b.nodes])
+        .sort(),
+    ).toEqual([...(p?.added ?? [])].sort());
+    expect(t.optimise.rejected.value.size).toBe(0);
+    expect(t.optimise.composed.value).toBe(p?.result.state);
+    const comp = t.optimise.composition.value;
+    expect(comp?.computing).toBe(false);
+    expect(comp?.totals.TotalDPS).toBe(p?.result.stats.TotalDPS);
+    for (const b of list) expect(comp?.figures.get(`${b.kind}:${b.nodes[0]}`)?.goal).not.toBeUndefined();
+  });
+
+  it("composes without a rejected added branch, takes its numbers from the engine and drops the stale answer", async () => {
+    const t = await proposalWith();
+    const list = t.optimise.branches.value;
+    const first = list.find((b) => b.kind === "added");
+    if (!first) return;
+    const key = `${first.kind}:${first.nodes[0]}`;
+    t.optimise.toggleBranch(key);
+    expect(t.optimise.rejected.value.has(key)).toBe(true);
+    for (const i of first.nodes) expect(t.optimise.shown.value.added).not.toContain(i);
+    expect(t.optimise.composition.value?.computing).toBe(true);
+    expect(t.optimise.busy.value).toBe(true);
+    await vi.waitFor(() => expect(t.optimise.composition.value?.computing).toBe(false), { timeout: 3000 });
+    const added = t.optimise.shown.value.added;
+    expect(t.optimise.composition.value?.totals.TotalDPS).toBeCloseTo(100 + sum(added) / 10);
+    // switching it on again gives the proposal back
+    t.optimise.toggleBranch(key);
+    await vi.waitFor(() => expect(t.optimise.composition.value?.computing).toBe(false), { timeout: 3000 });
+    expect(t.optimise.composed.value).toBe(t.optimise.proposal.value?.result.state);
+    expect(t.optimise.busy.value).toBe(false);
+  });
+
+  it("applies exactly the composed tree, and the order follows it", async () => {
+    const t = await proposalWith();
+    const first = t.optimise.branches.value.find((b) => b.kind === "added");
+    if (!first) return;
+    t.optimise.toggleBranch(`${first.kind}:${first.nodes[0]}`);
+    const tree = t.optimise.composed.value;
+    t.optimise.showOrder();
+    await vi.waitFor(() => expect(t.optimise.order.value.phase).toBe("ready"), { timeout: 3000 });
+    const order = t.optimise.order.value;
+    if (order.phase === "ready") {
+      const taken = stepsOf(order.result).flatMap((s) => [...s.nodes]);
+      for (const i of first.nodes) expect(taken).not.toContain(i);
+    }
+    t.optimise.applyProposal();
+    expect(t.applied).toHaveLength(1);
+    expect(t.applied[0]?.allocated).toEqual(tree?.allocated);
+  });
+
+  it("forgets the switches when a new search starts", async () => {
+    const t = await proposalWith();
+    const first = t.optimise.branches.value[0];
+    if (!first) return;
+    t.optimise.toggleBranch(`${first.kind}:${first.nodes[0]}`);
+    t.optimise.discard();
+    t.optimise.open();
+    t.optimise.start();
+    await reaches(t.optimise, "proposal");
+    expect(t.optimise.rejected.value.size).toBe(0);
+  });
+
+  it("warns when rejecting a removed branch needs more points than there are, and does not apply", async () => {
+    const pool = new FakePool();
+    const value = (id: number) => (id === 101 || id === 102 ? 50 : id >= 301 && id <= 303 ? 1 : 0);
+    pool.evaluateMany = async (candidates) => ({
+      status: "ok",
+      value: candidates.map((c) => {
+        const gain = c.add.reduce((a, id) => a + value(id), 0) - c.remove.reduce((a, id) => a + value(id), 0);
+        return statsOf({ CombinedDPS: 100 + gain, TotalDPS: 100 + gain, TotalEHP: 100 });
+      }),
+    });
+    const start = allocateNodes(
+      graph,
+      createBuild(0, 10),
+      [301, 302, 303].map((id) => graph.indexById.get(id) as number),
+    );
+    const t = await proposalWith({ pool, free: 0, build: start });
+    t.optimise.movable.value = 5;
+    const removed = t.optimise.branches.value.filter((b) => b.kind === "removed");
+    expect(removed.length).toBeGreaterThan(0);
+    expect(t.optimise.pointsLine.value?.over).toBe(0);
+    for (const b of removed) t.optimise.toggleBranch(`${b.kind}:${b.nodes[0]}`);
+    const line = t.optimise.pointsLine.value;
+    expect(line?.over).toBeGreaterThan(0);
+    t.optimise.applyProposal();
+    expect(t.applied).toEqual([]);
+    expect(t.optimise.phase.value).toBe("proposal");
+    // letting the old branch go again brings the points back within the limit
+    for (const b of removed) t.optimise.toggleBranch(`${b.kind}:${b.nodes[0]}`);
+    expect(t.optimise.pointsLine.value?.over).toBe(0);
+  });
+});
