@@ -255,9 +255,10 @@ export const optimise = createOptimise({
 effect(() => {
   const p = optimise.proposal.value;
   const step = optimise.selectedNodes.value;
-  // A selected step of the order shows alone; otherwise the whole proposal.
+  const shown = optimise.shown.value;
+  // A selected step of the order shows alone; otherwise the proposal as the branch switches make it.
   proposalPreview.value =
-    p && !p.empty ? (step ? { add: step, remove: [] } : { add: p.added, remove: p.removed }) : null;
+    p && !p.empty ? (step ? { add: step, remove: [] } : { add: shown.added, remove: shown.removed }) : null;
 });
 
 /** The heat map of node value: the mode the player chose and the values as far as they are calculated. */

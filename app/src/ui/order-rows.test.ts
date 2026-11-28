@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { statsOf } from "../optimizer/fake";
-import { gainText, gainTone, pointsLabel, stepGain, takebackRow } from "./order-rows";
+import {
+  branchFigureText,
+  gainText,
+  gainTone,
+  pointsLabel,
+  pointsLineText,
+  pointsWord,
+  stepGain,
+  takebackRow,
+} from "./order-rows";
 
 const step = (pointsSpent: number) => ({ nodes: [1], stats: statsOf({}), pointsSpent });
 
@@ -53,5 +62,22 @@ describe("order rows", () => {
       tone: "same",
     });
     expect(takebackRow(2, "damage", base, null, "TotalDPS")?.gain).toBe("");
+  });
+
+  it("writes a branch figure with the goal's word and the other side only when it moves", () => {
+    expect(branchFigureText("damage", { goal: 4.24, other: 0.2 })).toBe("+4.2 % damage");
+    expect(branchFigureText("damage", { goal: 4.24, other: -1.26 })).toBe("+4.2 % damage, defence -1.3 %");
+    expect(branchFigureText("defence", { goal: 2, other: 0.5 })).toBe("+2.0 % defence, damage +0.5 %");
+    expect(branchFigureText("balanced", { goal: 3, other: 9 })).toBe("+3.0 % damage and defence");
+    expect(branchFigureText("damage", null)).toBe("…");
+    expect(branchFigureText("damage", { goal: null, other: null })).toBe("…");
+  });
+
+  it("writes the points line and its warning", () => {
+    expect(pointsWord(1)).toBe("1 point");
+    expect(pointsLineText({ used: 12, limit: 24, over: 0 })).toBe("12 of 24 points used");
+    expect(pointsLineText({ used: 26, limit: 24, over: 2 })).toBe(
+      "2 points too many. Switch off an added branch or let one more old branch go.",
+    );
   });
 });

@@ -906,3 +906,75 @@ footer > * {
   font-size: 0.85rem;
   color: var(--muted);
 }
+
+/* ---- branches of a proposal ---- */
+.optimise-branches {
+  margin-bottom: 0.7rem;
+}
+.optimise-branches ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.optimise-branch {
+  display: grid;
+  grid-template-columns: 44px 1fr auto;
+  grid-template-areas:
+    "switch name points"
+    "switch figure figure";
+  align-items: center;
+  column-gap: 0.4rem;
+  padding: 0.1rem 0.5rem 0.2rem 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.85rem;
+}
+.optimise-branch:last-child {
+  border-bottom: 0;
+}
+.optimise-switch {
+  grid-area: switch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-height: 44px;
+}
+.optimise-switch-input {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.optimise-branch-name {
+  grid-area: name;
+  min-height: 40px;
+  padding: 0.2rem 0;
+  text-align: left;
+  font-size: 0.85rem;
+  background: transparent;
+  color: var(--fg);
+  border: 0;
+  border-radius: 0;
+}
+.optimise-branch-points {
+  grid-area: points;
+  color: var(--muted);
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+.optimise-branch-figure {
+  grid-area: figure;
+  color: #8ee6b0;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+.optimise-branches[aria-busy="true"] .optimise-branch-figure,
+.optimise-table[data-dimmed="true"] {
+  opacity: 0.5;
+}
+.optimise-branches .optimise-help,
+.optimise-branches .optimise-short {
+  margin: 0.4rem 0 0;
+}
