@@ -72,10 +72,13 @@ export const reach = computed<Reach | null>(() => {
 /** Graph indices of the nodes in each weapon set of the imported build (set by the engine session). */
 export const weaponSetIndices = signal<readonly ReadonlySet<number>[]>([]);
 
+/** Graph indices of the nodes the imported build holds without a connection to the tree (jewel effects). */
+export const detachedIndices = signal<ReadonlySet<number>>(new Set());
+
 export const points = computed<Points | null>(() => {
   const g = graph.value;
   const b = build.value;
-  return g && b ? pointsOf(g, b, weaponSetIndices.value) : null;
+  return g && b ? pointsOf(g, b, weaponSetIndices.value, detachedIndices.value) : null;
 });
 
 /** Nodes marked as targets, in the order they were marked. Targets that join the build drop out of `pending`. */
@@ -162,6 +165,8 @@ export interface NodeInfo {
   readonly canTarget: boolean;
 }
 
+export const DETACHED_REASON = "Allocated without a connection (jewel effect); it cannot be edited yet";
+
 const NO_TARGETS: ReadonlySet<number> = new Set();
 
 const KIND_LABEL: Record<string, string> = {
@@ -179,6 +184,7 @@ export function nodeInfo(
   r: Reach | null,
   i: number,
   marked: ReadonlySet<number> = NO_TARGETS,
+  detached: ReadonlySet<number> = NO_TARGETS,
 ): NodeInfo | null {
   const node = g.nodes[i];
   if (!node) return null;
@@ -211,6 +217,17 @@ export function nodeInfo(
       canTarget: false,
     };
   }
+  if (detached.has(i) && !b.allocated.has(i)) {
+    return {
+      ...base,
+      allocated: true,
+      action: "none",
+      nodes: [],
+      cost: 0,
+      reason: DETACHED_REASON,
+      canTarget: false,
+    };
+  }
   if (b.allocated.has(i)) {
     const removed = [...deallocationPreview(g, b, i)];
     return {
@@ -239,7 +256,7 @@ export const focusInfo = computed(() => {
   const g = graph.value;
   const b = build.value;
   const i = focusNode.value;
-  return g && b && i >= 0 ? nodeInfo(g, b, reach.value, i, targetSet.value) : null;
+  return g && b && i >= 0 ? nodeInfo(g, b, reach.value, i, targetSet.value, detachedIndices.value) : null;
 });
 
 export const preview = computed<Preview>(() => {
@@ -312,7 +329,14 @@ export const looks = computed<Looks | null>(() => {
   const g = graph.value;
   const b = build.value;
   return g && b
-    ? computeLooks(g, b, preview.value, reach.value?.cost, searchResult.value?.mask ?? null)
+    ? computeLooks(
+        g,
+        b,
+        preview.value,
+        reach.value?.cost,
+        searchResult.value?.mask ?? null,
+        detachedIndices.value,
+      )
     : null;
 });
 
@@ -365,7 +389,7 @@ export function allocatePlan(): void {
 function focusInfoFor(i: number): NodeInfo | null {
   const g = graph.value;
   const b = build.value;
-  return g && b ? nodeInfo(g, b, reach.value, i, targetSet.value) : null;
+  return g && b ? nodeInfo(g, b, reach.value, i, targetSet.value, detachedIndices.value) : null;
 }
 
 export function chooseClass(classIndex: number): void {

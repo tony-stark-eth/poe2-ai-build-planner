@@ -12,6 +12,7 @@ import { SelectionBar, TargetBar, Tooltip } from "./NodeDetails";
 import {
   build,
   classJump,
+  detachedIndices,
   focusInfo,
   graph,
   hovered,
@@ -19,6 +20,7 @@ import {
   looks,
   pending,
   pointer,
+  points,
   reach,
   selected,
   status,
@@ -42,6 +44,8 @@ export interface PlannerHook {
     allocated: number[];
     passive: { used: number; max: number };
     ascendancyPoints: { used: number; max: number };
+    /** Skill ids of nodes held without a connection (jewel effects). */
+    detached: number[];
   } | null;
   idOf(name: string): number | null;
   atlas(): string;
@@ -52,6 +56,8 @@ export interface PlannerHook {
   tour(ms: number): Promise<string>;
   /** Width in CSS pixels of the frame of the node with this skill id. */
   frameWidth(id: number): number;
+  /** Look of a node by skill id (NodeLook), -1 when unknown. */
+  lookOf(id: number): number;
   /** Names drawn near the nodes right now. */
   labels(): string[];
   /** Skill ids of allocated main-tree nodes that can be removed on their own (nothing else hangs off them). */
@@ -85,7 +91,7 @@ function installHook(scene: TreeScene): void {
     build() {
       const b = build.value;
       if (!b) return null;
-      const p = pointsOf(g, b);
+      const p = points.peek() ?? pointsOf(g, b);
       return {
         className: g.classes[b.classIndex]?.name ?? "",
         ascendancy: g.ascendancies[b.ascendancyIndex]?.name ?? null,
@@ -93,6 +99,7 @@ function installHook(scene: TreeScene): void {
         allocated: [...b.allocated].map((i) => g.nodes[i]?.id ?? -1).sort((x, y) => x - y),
         passive: p.passive,
         ascendancyPoints: p.ascendancy,
+        detached: [...detachedIndices.peek()].map((i) => g.nodes[i]?.id ?? -1).sort((x, y) => x - y),
       };
     },
     idOf(name) {
@@ -114,6 +121,10 @@ function installHook(scene: TreeScene): void {
         if (best < 0 || c < (r.cost[best] as number)) best = i;
       });
       return g.nodes[best]?.id ?? null;
+    },
+    lookOf(id) {
+      const i = g.indexById.get(id);
+      return i === undefined ? -1 : (looks.peek()?.nodes[i] ?? 0) & 7;
     },
     labels: () => scene.visibleLabels(),
     removableLeaves() {

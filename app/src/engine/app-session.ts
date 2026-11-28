@@ -1,5 +1,13 @@
 import { appStore } from "../data/kv";
-import { classJump, clearTargets, graph, history, selected, weaponSetIndices } from "../ui/state";
+import {
+  classJump,
+  clearTargets,
+  detachedIndices,
+  graph,
+  history,
+  selected,
+  weaponSetIndices,
+} from "../ui/state";
 import { loadPobFiles } from "./files";
 import { detectPoolSize, EnginePool } from "./pool";
 import { createSession, type PoolLike, type StartProgress } from "./session";
@@ -26,6 +34,7 @@ export const session = createSession({
   startPool: startRealPool,
   store: appStore,
   weaponSets: weaponSetIndices,
+  detached: detachedIndices,
   clipboard: typeof navigator === "undefined" ? undefined : navigator.clipboard,
   onImported: () => {
     selected.value = -1;

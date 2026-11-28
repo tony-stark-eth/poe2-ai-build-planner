@@ -38,6 +38,17 @@ describe("looks", () => {
     expect(looks.edges.every((v) => (v & DIM) === 0)).toBe(true);
   });
 
+  it("draws detached nodes as allocated, and the connection between two of them", () => {
+    const b = createBuild(0);
+    const detached = new Set([ix(graph, 20), ix(graph, 21)]);
+    const looks = computeLooks(graph, b, NO_PREVIEW, undefined, null, detached);
+    expect(looks.nodes[ix(graph, 20)]).toBe(NodeLook.allocated);
+    expect(looks.nodes[ix(graph, 21)]).toBe(NodeLook.allocated);
+    expect(looks.edges[edgeIndex(20, 21)]).toBe(EdgeLook.allocated);
+    expect(looks.nodes[ix(graph, IDS.a)]).toBe(NodeLook.normal);
+    expect(computeLooks(graph, b, NO_PREVIEW).nodes[ix(graph, 20)]).toBe(NodeLook.normal);
+  });
+
   it("marks the start, allocated nodes and the connections between them", () => {
     const b = allocate(graph, createBuild(0), ix(graph, IDS.b));
     const looks = computeLooks(graph, b, NO_PREVIEW);
