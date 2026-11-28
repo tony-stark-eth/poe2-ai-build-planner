@@ -79,7 +79,17 @@ class FakeWorker implements WorkerLike {
           id: m.id,
           ok: true,
           type: "init",
-          result: { instantiateMs: 1, startupMs: 1, luaStartMs: 1, memoryBytes: 1, luaKb: 1 },
+          result: {
+            instantiateMs: 1,
+            startupMs: 1,
+            writeMs: 1,
+            luaStartMs: 1,
+            translateMs: 0,
+            compileMs: 0,
+            luaFiles: 0,
+            memoryBytes: 1,
+            luaKb: 1,
+          },
         });
         break;
       case "loadBuild": {

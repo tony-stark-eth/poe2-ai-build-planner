@@ -105,6 +105,10 @@ export interface SlotStatus {
   version: number;
   calcs: number;
   memoryBytes: number;
+  /** How the start-up of the worker went (phases in ms). */
+  startInfo?: ResultMap["init"];
+  /** Measure of the first loadBuild the worker did. */
+  firstLoad?: Omit<ResultMap["loadBuild"], "build">;
 }
 
 const SUPERSEDED: Outcome<never> = { status: "superseded" };
@@ -175,6 +179,8 @@ export class EnginePool {
       version: s.applied.version,
       calcs: s.calcs,
       memoryBytes: s.memoryBytes,
+      startInfo: s.client?.startInfo,
+      firstLoad: s.client?.firstLoad,
     }));
   }
 

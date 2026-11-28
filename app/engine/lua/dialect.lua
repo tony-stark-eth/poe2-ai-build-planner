@@ -429,11 +429,22 @@ function M.prepare(text)
   return text
 end
 
+-- Time spent so far in translating and in compiling (ms, summed over all files) and the number of files, for the
+-- start-up measurement (api.lua `start`, `compileTimes`). The clock is the host's; without one the times stay 0.
+local now = wasm_now or function() return 0 end
+M.time = { translateMs = 0, compileMs = 0, files = 0 }
+
 function M.compile(text, chunkname)
+  local t0 = now()
   text = M.prepare(text)
   local ok, out = pcall(M.transform, text, chunkname:sub(2))
+  local t1 = now()
+  M.time.translateMs = M.time.translateMs + (t1 - t0)
   if not ok then return nil, out end
-  return load(out, chunkname)
+  local f, err = load(out, chunkname)
+  M.time.compileMs = M.time.compileMs + (now() - t1)
+  M.time.files = M.time.files + 1
+  return f, err
 end
 
 return M

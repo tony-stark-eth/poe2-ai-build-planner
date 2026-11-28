@@ -144,9 +144,22 @@ export function writeShims(engine: LuaEngine, shims: Shims): void {
   fs.writeFile("/engine/api.lua", shims.api);
 }
 
+/** Time spent in the Lua files of PoB2 so far, ms (api.lua `compileTimes`). */
+export interface CompileTimes {
+  /** Translating PoB2's syntax (dialect.lua), summed over the files. */
+  translateMs: number;
+  /** Compiling the translated text to Lua functions (`load`), summed over the files. */
+  compileMs: number;
+  files: number;
+}
+
 export interface PobEngine {
   readonly engine: LuaEngine;
   readonly startMs: number;
+  /** Of the start-up: how much of `startMs` went into translating and compiling. */
+  readonly startTimes: CompileTimes;
+  /** Translate and compile times since the start of the start-up. */
+  compileTimes(): CompileTimes;
   /** Loads a build (XML), calculates it and returns what PoB2 holds for it. */
   loadBuild(xml: string): BuildInfo;
   /** Puts a passive tree into the loaded build and calculates. */
@@ -164,10 +177,12 @@ export interface PobEngine {
 export function startPob(engine: LuaEngine): PobEngine {
   engine.module.FS.chdir(`${POB_ROOT}/src`);
   engine.run('dofile("/engine/api.lua")', "=api");
-  const started = JSON.parse(engine.call("start")) as { startMs: number };
+  const started = JSON.parse(engine.call("start")) as { startMs: number } & CompileTimes;
   return {
     engine,
     startMs: started.startMs,
+    startTimes: { translateMs: started.translateMs, compileMs: started.compileMs, files: started.files },
+    compileTimes: () => JSON.parse(engine.call("compileTimes")) as CompileTimes,
     loadBuild: (xml) => JSON.parse(engine.call("loadBuild", xml)) as BuildInfo,
     setTree: (tree) => JSON.parse(engine.call("setTree", JSON.stringify(tree))) as TreeResult,
     setMainSkill: (index) =>
