@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { session } from "../engine/app-session";
 import type { SkillInfo } from "../engine/protocol";
-import { rowTags, usable, visibleSkills } from "./newbuild-skills";
+import { newBuildClasses, rowTags, usable, visibleSkills } from "./newbuild-skills";
 import { startText } from "./progress-text";
 import { build, graph } from "./state";
 
@@ -38,8 +38,9 @@ export function NewBuildDialog() {
     if (!el) return;
     if (open && !el.open) {
       const b = build.peek();
-      const first = g?.classes.find((c) => c.startNode >= 0)?.index ?? 0;
-      setClassIndex(b && (g?.classes[b.classIndex]?.startNode ?? -1) >= 0 ? b.classIndex : first);
+      const choices = g ? newBuildClasses(g) : [];
+      const first = choices[0]?.index ?? 0;
+      setClassIndex(b && choices.some((c) => c.index === b.classIndex) ? b.classIndex : first);
       setAscendancy(-1);
       // the level on screen only means something once a build with numbers is loaded
       setLevel(b && session.hasBuild.peek() ? b.level : 1);
@@ -120,13 +121,11 @@ export function NewBuildDialog() {
                 setAscendancy(-1);
               }}
             >
-              {g.classes
-                .filter((c) => c.startNode >= 0)
-                .map((c) => (
-                  <option key={c.index} value={String(c.index)}>
-                    {c.name}
-                  </option>
-                ))}
+              {newBuildClasses(g).map((c) => (
+                <option key={c.index} value={String(c.index)}>
+                  {c.name}
+                </option>
+              ))}
             </select>
           </label>
           <label class="field">

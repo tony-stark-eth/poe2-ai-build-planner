@@ -1,4 +1,5 @@
 import type { SkillInfo } from "../engine/protocol";
+import type { GraphClass, TreeGraph } from "../tree/model";
 
 /** Rows shown in the skill list; the rest is reached by typing in the filter. */
 export const MAX_ROWS = 50;
@@ -63,4 +64,16 @@ export function visibleSkills(skills: readonly SkillInfo[], query: string, level
 /** Up to three tags for the small text of a row. */
 export function rowTags(skill: SkillInfo): string[] {
   return cleanTags(skill).slice(0, 3);
+}
+
+/**
+ * The classes a new build can start with: those with a start node. The tree export also holds classes of the older game
+ * (no ascendancy) that Path of Building 2 does not know; when the tree has classes with released ascendancies, only
+ * those are offered.
+ */
+export function newBuildClasses(graph: TreeGraph): GraphClass[] {
+  const withStart = graph.classes.filter((c) => c.startNode >= 0);
+  const released = (c: GraphClass) => c.ascendancies.some((i) => graph.ascendancies[i]?.released === true);
+  const known = withStart.filter(released);
+  return known.length > 0 ? known : withStart;
 }

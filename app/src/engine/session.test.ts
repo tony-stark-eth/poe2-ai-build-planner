@@ -654,7 +654,7 @@ describe("new build", () => {
 
   it("reports an engine error and imports nothing", async () => {
     const t = setup();
-    t.pool.newBuildError = "no gem";
+    t.pool.newBuildError = "no gem\nstack traceback:\n\t[C]: in function 'error'";
     t.session.newBuildOpen.value = true;
     const result = await t.session.createBuild(request);
     expect(result.error).toBe("no gem");

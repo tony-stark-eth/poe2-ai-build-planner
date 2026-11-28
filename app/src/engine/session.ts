@@ -439,7 +439,8 @@ export function createSession(deps: SessionDeps) {
       made = await p.createBuildCode(request);
     } catch (e) {
       settle();
-      return failed(message(e));
+      // the engine's errors carry a Lua stack trace; the first line is the reason
+      return failed(message(e).split("\n")[0] ?? "");
     }
     settle();
     if (made.status !== "ok") return failed("Another build was requested meanwhile.");
