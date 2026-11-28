@@ -72,8 +72,18 @@ export interface RunDeps {
 /** How far past `maxTakeCost` a key node may be and still be asked for its power (paths get shorter as the tree grows). */
 const PRIOR_REACH_MARGIN = 4;
 const PROGRESS_INTERVAL_MS = 100;
-/** The least time the fallback search gets. */
+/** The least time the fallback search gets; without that much time left it does not run. */
 const MIN_FALLBACK_MS = 5000;
+/** Share of the time limit the node power for the prior may use; nodes not asked for have no estimate. */
+const PRIOR_SHARE = 0.35;
+/** Time kept for what follows the search (the relabelling pass), taken out of the search's limit. */
+const AFTER_SEARCH_MS = 2000;
+/** The relabelling pass may run this long past the limit. */
+const OVERRUN_MS = 2000;
+/** Nodes in the first part of the prior; later parts are sized to take about `PRIOR_PART_MS`. */
+const FIRST_PRIOR_PART = 8;
+const PRIOR_PART_MS = 1000;
+const MAX_PRIOR_PART = 96;
 const CHOICES: readonly Attribute[] = ["strength", "dexterity", "intelligence"];
 
 interface Attempt {
@@ -209,26 +219,60 @@ export function createOptimiserRun(deps: RunDeps): {
         );
       });
 
+      // The limit counts from the start of the run: the prior is asked for in parts, nearest nodes first, and ends when its share
+      // of the limit is used; the search gets what is left.
+      const runStarted = clock();
+      const timeLimit = options.timeLimitMs ?? 60_000;
+      const deadline = runStarted + timeLimit;
       const asker = new PoolEvaluator(pool, graph);
-      const ask = async (stat: "CombinedDPS" | "TotalDPS" | "TotalEHP"): Promise<PowerPart | null> => {
-        const answer = await asker.nodePower(stat, near, controller.signal);
+      const order = [...near].sort((a, b) => (reach.cost[a] as number) - (reach.cost[b] as number) || a - b);
+      let damageKey: "CombinedDPS" | "TotalDPS" = "CombinedDPS";
+      const powers = new Map<
+        string,
+        { base: number | null; power: Map<number, number>; attributes: PowerPart["attributes"] }
+      >();
+      const merge = (stat: string, part: PowerPart): void => {
+        const held = powers.get(stat) ?? {
+          base: part.base,
+          power: new Map<number, number>(),
+          attributes: part.attributes,
+        };
+        for (const [i, v] of part.power) held.power.set(i, v);
+        powers.set(stat, held);
+      };
+      const askPart = async (
+        stat: "CombinedDPS" | "TotalDPS" | "TotalEHP",
+        nodes: readonly number[],
+        first: boolean,
+      ): Promise<PowerPart | null> => {
+        const answer = await asker.nodePower(stat, nodes, controller.signal, { attributes: first });
         return answer && { base: answer.base[stat], power: answer.power, attributes: answer.attributes };
       };
-      let damageKey: "CombinedDPS" | "TotalDPS" = "CombinedDPS";
-      const parts: PowerPart[] = [];
-      if (options.goal !== "defence") {
-        let part = await ask("CombinedDPS");
-        if (part && !part.base) {
-          damageKey = "TotalDPS";
-          part = await ask("TotalDPS");
+      let taken = 0;
+      let size = FIRST_PRIOR_PART;
+      while (taken < order.length && !controller.signal.aborted) {
+        const slice = order.slice(taken, taken + size);
+        const first = taken === 0;
+        const partStarted = clock();
+        if (options.goal !== "defence") {
+          let part = await askPart(damageKey, slice, first);
+          if (part && first && !part.base && damageKey === "CombinedDPS") {
+            damageKey = "TotalDPS";
+            part = await askPart("TotalDPS", slice, true);
+          }
+          if (part) merge(damageKey, part);
         }
-        if (part) parts.push(part);
-      }
-      if (options.goal !== "damage" && !controller.signal.aborted) {
-        const part = await ask("TotalEHP");
-        if (part) parts.push(part);
+        if (options.goal !== "damage" && !controller.signal.aborted) {
+          const part = await askPart("TotalEHP", slice, first);
+          if (part) merge("TotalEHP", part);
+        }
+        taken += slice.length;
+        const perNode = Math.max(1, clock() - partStarted) / slice.length;
+        size = Math.max(4, Math.min(MAX_PRIOR_PART, Math.round(PRIOR_PART_MS / perNode)));
+        if (clock() - runStarted >= timeLimit * PRIOR_SHARE) break;
       }
       if (controller.signal.aborted || !live()) return;
+      const parts: PowerPart[] = [...powers.values()];
       if (parts.length === 0) throw new Error("The engine gave no node power.");
 
       const prior = new Map<number, number>();
@@ -258,7 +302,6 @@ export function createOptimiserRun(deps: RunDeps): {
         damageKey,
         ...(options.keep !== undefined && { keep: options.keep }),
       };
-      const timeLimit = options.timeLimitMs ?? 60_000;
       let evaluations = 0;
 
       /** One search from the build on screen, or from the tree of the fallback phase. */
@@ -321,7 +364,7 @@ export function createOptimiserRun(deps: RunDeps): {
           stats: found.stats,
           evaluator: new PoolEvaluator(pool, graph, attribute),
           skip: own,
-          cancelled: () => !live(),
+          cancelled: () => !live() || clock() > deadline + OVERRUN_MS,
         });
         evaluations += pass.evaluations;
         const goal = createGoal(goalOptions, found.baseStats, found.baselineStats);
@@ -342,9 +385,9 @@ export function createOptimiserRun(deps: RunDeps): {
         };
       };
 
-      const searchStarted = clock();
       let attempt: Attempt;
-      const first = await searchFrom(null, timeLimit);
+      // What the prior used is out of the limit, and so is the time the relabelling pass needs afterwards.
+      const first = await searchFrom(null, Math.max(1, deadline - clock() - AFTER_SEARCH_MS));
       // A cancel has dropped `active`; an abort alone is a finish and keeps the best result.
       if (!live()) return;
       attempt = options.meetRequirements ? await relabelled(first, null) : { result: first };
@@ -352,14 +395,16 @@ export function createOptimiserRun(deps: RunDeps): {
 
       // Fallback: the attribute nodes of the proposal were not enough, so free points go into attribute nodes first.
       const missing = attempt.result.requirements?.missing;
+      // It runs only when the limit leaves it the time; a search that used the limit leaves none.
+      const left = deadline - clock() - AFTER_SEARCH_MS;
       if (
+        left >= MIN_FALLBACK_MS &&
         options.meetRequirements &&
         missing &&
         totalGap(missing) > 0 &&
         !controller.signal.aborted &&
         freePoints(space, base).passive > 0
       ) {
-        const left = Math.max(MIN_FALLBACK_MS, timeLimit - (clock() - searchStarted));
         const phase = await meetRequirements({
           space,
           evaluator: new PoolEvaluator(pool, graph, attribute),
