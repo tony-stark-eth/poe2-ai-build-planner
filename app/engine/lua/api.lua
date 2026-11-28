@@ -537,8 +537,8 @@ local function candidateNodes(c)
     end
   end
 
-  -- completeness of the removal
-  if #removeList > 0 then
+  -- completeness of the removal, and the connection of what is added
+  if #removeList > 0 or #addBase > 0 then
     local before, after = {}, {}
     for id, node in pairs(allocated) do
       before[id] = node
@@ -546,6 +546,16 @@ local function candidateNodes(c)
     end
     for _, node in ipairs(addBase) do after[node.id] = node end
     local reachedBefore, reachedAfter = reachedFrom(before), reachedFrom(after)
+    -- setTree drops a node that no walk from the start reaches (one that hangs on a node held without a connection, or on a
+    -- weapon-set node, which conducts only within its own set); the calculator would count it
+    local loose = {}
+    for _, node in ipairs(addBase) do
+      if not reachedAfter[node.id] then loose[#loose + 1] = node.id end
+    end
+    table.sort(loose)
+    if #loose > 0 and not refusal then
+      refusal = "added nodes are not connected to the start (setTree would drop them): " .. table.concat(loose, ",")
+    end
     local missing, seen = {}, {}
     local function need(node)
       if not seen[node] and not removeSet[node] and not reachedAfter[node.id] then
@@ -582,11 +592,26 @@ end
 -- Candidate classes the calculator does not model like setTree: nil when the candidate can be evaluated, else the reason.
 -- The test engine/test/evaluate.test.mjs holds the evidence for each entry (the report of the evaluate step names the keys).
 local UNSUPPORTED = {}
+
+-- A node that grants a skill ("Grants Skill: Summon Infernal Hound"). The skill's group is made in the base calculation, so the
+-- calculator keeps its damage and effects when the node is removed and has none when the node is added; setTree has them as the
+-- tree says (measured: TotalDPS 3.20 M against 2.59 M on a build whose proposal removed such a node).
+local function grantsSkill(node)
+  if node.grantedSkills and #node.grantedSkills > 0 then return true end
+  for _, line in ipairs(node.sd or {}) do
+    if tostring(line):find("^Grants Skill") then return true end
+  end
+  return false
+end
+
 local function unsupported(addList, removeList)
   for _, list in ipairs({ addList, removeList }) do
     for _, node in ipairs(list) do
       local why = UNSUPPORTED[node.type]
       if why then return why end
+      if grantsSkill(node) then
+        return "node " .. node.id .. " grants a skill; the calculator does not add or take away the skill (use setTree)"
+      end
     end
   end
   -- A node whose mods let other nodes be allocated without a connection (Entwined Realities): taking it away makes setTree drop
@@ -607,9 +632,10 @@ end
 
 -- {"add":[ids],"remove":[ids]} -> {"stats":{...}}. The build, its tree and its numbers are as before. `remove` must be complete:
 -- the calculator does not take nodes away that only hang on the removed ones, so the caller lists them too (PoB2 does the same
--- with `node.depends`); an incomplete list is refused with the missing ids. Connectivity of the nodes added and the point
--- budget are not checked (setTree drops an added node that is not connected; here it counts). Added nodes sit in no weapon
--- set. Unknown ids, a node added that is allocated and a node removed that is not are errors.
+-- with `node.depends`); an incomplete list is refused with the missing ids. An added node that no walk from the start reaches
+-- (through nodes outside the weapon sets) is refused, as is a node that grants a skill, added or removed. The point budget is
+-- not checked. Added nodes sit in no weapon set. Unknown ids, a node added that is allocated and a node removed that is not
+-- are errors.
 function engine_api.evaluate(text)
   json = json or require("dkjson")
   local calcFunc = calculator()
@@ -669,7 +695,13 @@ end
 -- PoB2's filter for the heat map (CalcsTab.lua PowerBuilder) plus the kinds evaluate refuses: unallocated, has mods, not granted,
 -- not behind an ascendancy node that is not taken.
 local function hasPower(node, grantedPassives)
-  if build.spec.allocNodes[node.id] or node.modKey == "" or grantedPassives[node.id] or UNSUPPORTED[node.type] then
+  if
+    build.spec.allocNodes[node.id]
+    or node.modKey == ""
+    or grantedPassives[node.id]
+    or UNSUPPORTED[node.type]
+    or grantsSkill(node)
+  then
     return false
   end
   for _, unlockId in ipairs(node.unlockConstraint and node.unlockConstraint.nodes or {}) do
