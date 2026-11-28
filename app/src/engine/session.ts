@@ -14,6 +14,7 @@ import {
 } from "../tree/build";
 import { createHistory, type History } from "../tree/history";
 import type { TreeGraph } from "../tree/model";
+import { finishApply, recordImport, recordNewBuild } from "../ui/timings";
 import { decodePobCode, encodePobCode } from "./pob-code";
 import type { NewBuildCode, Outcome } from "./pool";
 import type {
@@ -282,7 +283,12 @@ export function createSession(deps: SessionDeps) {
   }
 
   /** Loads the XML into the engine and puts the build on the tree. `resume`: keep a build the user already has. */
-  async function runImport(next: Imported, resume: boolean): Promise<void> {
+  async function runImport(
+    next: Imported,
+    resume: boolean,
+    /** When the player started it (`performance.now()`), and the level for a build made from nothing; for the Debug panel. */
+    measure?: { t0: number; newBuildLevel?: number },
+  ): Promise<void> {
     const g = deps.graph.value;
     if (!g) return;
     const mine = ++seq;
@@ -326,6 +332,10 @@ export function createSession(deps: SessionDeps) {
         if (!keep) deps.history.value = createHistory(mapped.state);
       });
       if (!keep) deps.onImported?.();
+      if (measure) {
+        if (measure.newBuildLevel === undefined) recordImport(measure.t0);
+        else recordNewBuild(measure.t0, measure.newBuildLevel);
+      }
       engine.value = { kind: "ready" };
       retry = null;
       await deps
@@ -366,6 +376,7 @@ export function createSession(deps: SessionDeps) {
         pointsInfo.value = outcome.value.points;
         if (mine !== seq) return;
         stats.value = outcome.value.stats;
+        finishApply();
         engine.value = { kind: "ready" };
         retry = null;
       } catch (e) {
@@ -391,6 +402,7 @@ export function createSession(deps: SessionDeps) {
   });
 
   async function importCode(code: string): Promise<{ error: string | null; done: Promise<void> }> {
+    const t0 = performance.now();
     const trimmed = code.trim();
     if (trimmed === "") return { error: "Paste a Path of Building 2 code first.", done: Promise.resolve() };
     let xml: string;
@@ -401,7 +413,7 @@ export function createSession(deps: SessionDeps) {
     }
     if (!deps.graph.peek()) return { error: "The passive tree is not loaded yet.", done: Promise.resolve() };
     importOpen.value = false;
-    return { error: null, done: runImport({ xml, code: trimmed }, false) };
+    return { error: null, done: runImport({ xml, code: trimmed }, false, { t0 }) };
   }
 
   /** Brings the engine state back from "starting" after work that did not end in an import. */
@@ -427,6 +439,7 @@ export function createSession(deps: SessionDeps) {
   async function createBuild(
     request: CreateBuildRequest,
   ): Promise<{ error: string | null; done: Promise<void> }> {
+    const t0 = performance.now();
     const failed = (error: string) => ({ error, done: Promise.resolve() });
     if (!deps.graph.peek()) return failed("The passive tree is not loaded yet.");
     let made: Outcome<NewBuildCode>;
@@ -455,7 +468,10 @@ export function createSession(deps: SessionDeps) {
     newBuildOpen.value = false;
     return {
       error: null,
-      done: runImport({ xml, code: made.value.code, assumed: { level: request.level } }, false).then(() => {
+      done: runImport({ xml, code: made.value.code, assumed: { level: request.level } }, false, {
+        t0,
+        newBuildLevel: request.level,
+      }).then(() => {
         if (assumedGear.peek() !== null && engine.peek().kind === "ready") deps.onBuildCreated?.();
       }),
     };
