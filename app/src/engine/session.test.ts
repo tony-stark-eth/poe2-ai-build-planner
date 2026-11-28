@@ -5,10 +5,12 @@ import { createMemoryStore } from "../data/kv";
 import { allocate, type BuildState, createBuild } from "../tree/build";
 import { createHistory, type History, undo } from "../tree/history";
 import { decodePobCode, encodePobCode } from "./pob-code";
-import type { Outcome } from "./pool";
+import type { NewBuildCode, Outcome } from "./pool";
 import {
   type BuildInfo,
+  type CreateBuildRequest,
   type PointsInfo,
+  type SkillInfo,
   STAT_KEYS,
   type Stats,
   type TreeResult,
@@ -86,6 +88,29 @@ class FakePool implements PoolLike {
   async exportBuild(): Promise<string> {
     this.exports++;
     return `<PathOfBuilding2 exported="${this.exports}"/>`;
+  }
+  skillList: SkillInfo[] = [
+    {
+      id: "a",
+      name: "Alpha Strike",
+      gemType: "Attack",
+      tags: ["Melee"],
+      weaponTypes: [],
+      minLevel: 1,
+      attribute: "str",
+    },
+  ];
+  created: CreateBuildRequest[] = [];
+  newCode: Promise<string> = encodePobCode(`<PathOfBuilding2><Build created="1"/></PathOfBuilding2>`);
+  newBuildError: string | null = null;
+  skillDisabled: string | null = null;
+  async listSkills(): Promise<SkillInfo[]> {
+    return this.skillList;
+  }
+  async createBuildCode(request: CreateBuildRequest): Promise<Outcome<NewBuildCode>> {
+    this.created.push(request);
+    if (this.newBuildError) throw new Error(this.newBuildError);
+    return { status: "ok", value: { code: await this.newCode, gear: [], skillDisabled: this.skillDisabled } };
   }
 }
 
@@ -584,5 +609,65 @@ describe("tree spec", () => {
       nodes: [10, 11, 13, 14, 999],
       attributeChoices: { "14": "dexterity" },
     });
+  });
+});
+
+describe("new build", () => {
+  const request: CreateBuildRequest = { className: "Alpha", level: 42, skill: "a" };
+
+  it("lists the skills, starting the engine; an engine without the method says so", async () => {
+    const t = setup();
+    expect(await t.session.skills()).toEqual({ skills: t.pool.skillList });
+    expect(t.started()).toBe(1);
+    expect(t.session.engine.value.kind).toBe("idle");
+    const bare = setup();
+    (bare.pool as { listSkills?: unknown }).listSkills = undefined;
+    expect(await bare.session.skills()).toEqual({ error: "This engine cannot list skills." });
+  });
+
+  it("imports the made build, closes the dialog and remembers the assumed gear", async () => {
+    const t = setup();
+    t.session.newBuildOpen.value = true;
+    const result = await t.session.createBuild(request);
+    expect(result.error).toBeNull();
+    await result.done;
+    expect(t.pool.created).toEqual([request]);
+    expect(t.pool.loads).toEqual([`<PathOfBuilding2><Build created="1"/></PathOfBuilding2>`]);
+    expect(t.session.newBuildOpen.value).toBe(false);
+    expect(t.session.hasBuild.value).toBe(true);
+    expect(t.session.assumedGear.value).toEqual({ level: 42 });
+    expect(await t.store.get(LAST_IMPORT_KEY)).toMatchObject({ assumed: { level: 42 } });
+  });
+
+  it("keeps the assumed gear over a resume, and a pasted import clears it", async () => {
+    const first = setup();
+    await (await first.session.createBuild(request)).done;
+    const stored = await first.store.get(LAST_IMPORT_KEY);
+    const next = setup();
+    await next.store.put(LAST_IMPORT_KEY, stored);
+    await next.session.resume();
+    expect(next.session.assumedGear.value).toEqual({ level: 42 });
+    await (await next.session.importCode(await code())).done;
+    expect(next.session.assumedGear.value).toBeNull();
+    expect(await next.store.get(LAST_IMPORT_KEY)).not.toHaveProperty("assumed");
+  });
+
+  it("reports an engine error and imports nothing", async () => {
+    const t = setup();
+    t.pool.newBuildError = "no gem";
+    t.session.newBuildOpen.value = true;
+    const result = await t.session.createBuild(request);
+    expect(result.error).toBe("no gem");
+    expect(t.pool.loads).toEqual([]);
+    expect(t.session.newBuildOpen.value).toBe(true);
+    expect(t.session.assumedGear.value).toBeNull();
+  });
+
+  it("reports a skill the engine could not enable and imports nothing", async () => {
+    const t = setup();
+    t.pool.skillDisabled = "needs a bow";
+    const result = await t.session.createBuild(request);
+    expect(result.error).toBe("This skill cannot be used: needs a bow");
+    expect(t.pool.loads).toEqual([]);
   });
 });
