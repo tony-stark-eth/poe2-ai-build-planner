@@ -14,11 +14,10 @@
 
 Offene Entscheidungen des Auftraggebers:
 
-1. Meilensteine in `task_plan.md` freigeben (Stand nach dem Spike).
-2. Tauri 2 als Hülle und WebAssembly als Rechenkern für alle Plattformen (Vorschlag nach dem Spike; ersetzt den Vorschlag Electron).
-3. MIT als Lizenz (Vorschlag).
-4. Kann der Auftraggeber Windows-Pakete testen? Entwickelt wird nur unter Linux.
-5. Android: Vorschau-APK schon zum Start, Feinschliff danach (Vorschlag).
+1. MIT als Lizenz (Vorschlag).
+2. Kann der Auftraggeber Windows-Pakete testen? Entwickelt wird nur unter Linux.
+
+Freigegeben am 28. November („Ja gebe ich frei"): die Meilensteine in `task_plan.md`, Tauri 2 als Hülle und WebAssembly als Rechenkern für alle Plattformen. Die Android-Vorschau zum Start ist Teil der freigegebenen Meilensteine.
 
 Entschieden am 28. November: Eigene Pull Requests in diesem Repository merge ich selbst, wenn die Prüfungen grün sind. Direkte Pushes auf `main` verbietet ein Hook.
 
@@ -52,4 +51,4 @@ PoB2-Fork angelegt (Vorschlag des Auftraggebers): https://github.com/tony-stark-
 
 Abgleich des Forks automatisiert: `.github/workflows/sync-pob2-fork.yml` läuft alle sechs Stunden und von Hand. Er zieht `dev` auf den Stand des Originals nach, setzt `planner` neu auf das Original, lässt danach PoB2s eigene Tests laufen und öffnet bei Konflikt oder Testfehler ein Issue. Schreibzugriff über einen Deploy-Key am Fork; der private Teil liegt nur als Secret `POB2_FORK_DEPLOY_KEY` in diesem Repository.
 
-Nächster Schritt nach der Freigabe: Detailplan für M0 und M1 in `docs/plan/`, danach Umsetzung. Vereinbarte Reihenfolge: Meilensteine, Detailplanung, Umsetzung.
+Detailpläne geschrieben am 28. November: `docs/plan/M0-fundament.md` und `docs/plan/M1-baum.md`. Umsetzung von M0 begonnen.
