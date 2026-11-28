@@ -708,3 +708,117 @@ footer > * {
     padding-bottom: calc(0.75rem + var(--safe-bottom));
   }
 }
+
+/* ---- new build ---- */
+.gear-note {
+  border-left-color: var(--line);
+}
+.newbuild-dialog {
+  width: min(40rem, calc(100vw - 1.5rem));
+  padding: 1rem;
+  background: var(--panel);
+  color: var(--fg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.newbuild-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.6);
+}
+.newbuild-dialog h2 {
+  margin: 0 0 0.6rem;
+  font-size: 1.05rem;
+}
+.newbuild-dialog form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+.newbuild-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+.newbuild-dialog .field input[type="search"] {
+  min-height: 40px;
+}
+.newbuild-list-area {
+  min-height: 12rem;
+  max-height: 18rem;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  overflow: hidden;
+}
+.newbuild-list {
+  overflow-y: auto;
+  flex: 1;
+}
+.newbuild-skill {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.3rem 0.7rem;
+  text-align: left;
+  background: transparent;
+  color: var(--fg);
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+.newbuild-skill[aria-selected="true"] {
+  background: #ffe08a;
+  color: #14161b;
+}
+.newbuild-skill:disabled {
+  opacity: 0.5;
+}
+.newbuild-skill-meta {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+.newbuild-skill[aria-selected="true"] .newbuild-skill-meta {
+  color: #3a3520;
+}
+.newbuild-message {
+  margin: 0;
+  padding: 0.7rem;
+  color: var(--muted);
+}
+.newbuild-more,
+.newbuild-hint {
+  margin: 0;
+  padding: 0.3rem 0.7rem;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.newbuild-hint {
+  padding: 0;
+}
+@media (max-width: 640px) {
+  .newbuild-dialog {
+    width: 100vw;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    padding-bottom: calc(1rem + var(--safe-bottom));
+  }
+  .newbuild-dialog form {
+    height: 100%;
+  }
+  .newbuild-list-area {
+    flex: 1;
+    max-height: none;
+    min-height: 8rem;
+  }
+  .gear-note {
+    white-space: nowrap;
+    overflow-x: auto;
+  }
+}

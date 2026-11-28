@@ -37,6 +37,21 @@ function ImportButton(props: { label: string; secondary?: boolean }) {
   );
 }
 
+function NewBuildButton(props: { secondary?: boolean }) {
+  return (
+    <button
+      type="button"
+      class={props.secondary ? "secondary" : undefined}
+      data-testid="newbuild-open"
+      onClick={() => {
+        session.newBuildOpen.value = true;
+      }}
+    >
+      New build
+    </button>
+  );
+}
+
 export function StatsBar() {
   const state = session.engine.value;
   const stats = session.stats.value;
@@ -65,6 +80,7 @@ export function StatsBar() {
         </p>
         <div class="stats-buttons">
           <ImportButton label="Import PoB code" />
+          <NewBuildButton secondary />
         </div>
       </>
     );
@@ -90,6 +106,7 @@ export function StatsBar() {
             </button>
           )}
           {state.kind === "error" && <ImportButton label="Import" secondary />}
+          {state.kind === "error" && <NewBuildButton secondary />}
         </div>
       </>
     );
@@ -140,6 +157,7 @@ export function StatsBar() {
           >
             {session.copyState.value === "copied" ? "Copied" : "Copy code"}
           </button>
+          <NewBuildButton secondary />
           <ImportButton label="Import" secondary />
         </div>
       </>
@@ -148,6 +166,7 @@ export function StatsBar() {
 
   const notice = session.notice.value;
   const fallback = session.fallbackCode.value;
+  const assumed = session.assumedGear.value;
   return (
     <>
       <div class="stats-wrap" ref={wrap} data-more="false">
@@ -165,6 +184,11 @@ export function StatsBar() {
       {notice !== "" && (
         <p class="stats-notice" data-testid="stats-notice" role="status">
           {notice}
+        </p>
+      )}
+      {assumed && (
+        <p class="stats-notice gear-note" data-testid="gear-note">
+          {`Numbers assume typical rare gear for level ${assumed.level}. Import your own build for exact numbers.`}
         </p>
       )}
       {fallback !== "" && (

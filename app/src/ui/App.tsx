@@ -3,6 +3,7 @@ import { session } from "../engine/app-session";
 import { DebugPanel } from "./DebugPanel";
 import { Header } from "./Header";
 import { ImportDialog } from "./ImportDialog";
+import { NewBuildDialog } from "./NewBuildDialog";
 import { focusSearch } from "./Search";
 import { StatsBar } from "./StatsBar";
 import { clearSearch, focusNode, load, searchQuery, selected, status, toggleTarget } from "./state";
@@ -55,6 +56,7 @@ function Content() {
       <StatsBar />
       <TreeView />
       <ImportDialog />
+      <NewBuildDialog />
     </>
   );
 }

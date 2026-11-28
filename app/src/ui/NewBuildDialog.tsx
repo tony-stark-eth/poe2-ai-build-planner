@@ -1,0 +1,258 @@
+import { useEffect, useRef, useState } from "preact/hooks";
+import { session } from "../engine/app-session";
+import type { SkillInfo } from "../engine/protocol";
+import { rowTags, usable, visibleSkills } from "./newbuild-skills";
+import { startText } from "./progress-text";
+import { build, graph } from "./state";
+
+type SkillsState =
+  | { kind: "loading" }
+  | { kind: "ready"; skills: SkillInfo[] }
+  | { kind: "error"; message: string };
+
+export function NewBuildDialog() {
+  const open = session.newBuildOpen.value;
+  const g = graph.value;
+  const dialog = useRef<HTMLDialogElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const [classIndex, setClassIndex] = useState(0);
+  const [ascendancy, setAscendancy] = useState(-1);
+  const [level, setLevel] = useState(1);
+  const [filter, setFilter] = useState("");
+  const [skillId, setSkillId] = useState("");
+  const [skills, setSkills] = useState<SkillsState>({ kind: "loading" });
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const load = () => {
+    setSkills({ kind: "loading" });
+    void session
+      .skills()
+      .then((r) =>
+        setSkills("error" in r ? { kind: "error", message: r.error } : { kind: "ready", skills: r.skills }),
+      );
+  };
+
+  useEffect(() => {
+    const el = dialog.current;
+    if (!el) return;
+    if (open && !el.open) {
+      const b = build.peek();
+      const first = g?.classes.find((c) => c.startNode >= 0)?.index ?? 0;
+      setClassIndex(b && (g?.classes[b.classIndex]?.startNode ?? -1) >= 0 ? b.classIndex : first);
+      setAscendancy(-1);
+      setLevel(b?.level ?? 1);
+      setFilter("");
+      setSkillId("");
+      setError("");
+      el.showModal();
+      load();
+    } else if (!open && el.open) el.close();
+  }, [open]);
+
+  if (!g) return null;
+  const cls = g.classes[classIndex];
+  const ascendancies = g.ascendancies.filter((a) => a.classIndex === classIndex && a.released);
+  const validLevel = Number.isFinite(level) && level >= 1 && level <= 100;
+  const all = skills.kind === "ready" ? skills.skills : [];
+  const shown = visibleSkills(all, filter, level);
+  const chosen = all.find((s) => s.id === skillId && usable(s, level)) ?? null;
+
+  const focusOption = (from: number, step: 1 | -1) => {
+    const options = [...(list.current?.querySelectorAll<HTMLButtonElement>("button:not([disabled])") ?? [])];
+    options[Math.min(options.length - 1, Math.max(0, from + step))]?.focus();
+  };
+  const onListKey = (e: KeyboardEvent) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    const options = [...(list.current?.querySelectorAll<HTMLButtonElement>("button:not([disabled])") ?? [])];
+    const at = options.indexOf(document.activeElement as HTMLButtonElement);
+    focusOption(at, e.key === "ArrowDown" ? 1 : -1);
+  };
+
+  const create = async () => {
+    if (busy || !chosen || !cls || !validLevel) return;
+    setBusy(true);
+    setError("");
+    try {
+      const ascName = g.ascendancies[ascendancy]?.name;
+      const result = await session.createBuild({
+        className: cls.name,
+        ...(ascName ? { ascendancyName: ascName } : {}),
+        level,
+        skill: chosen.id,
+      });
+      if (result.error) setError(result.error);
+      else await result.done;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const engineState = session.engine.value;
+  return (
+    <dialog
+      ref={dialog}
+      class="newbuild-dialog"
+      data-testid="newbuild-dialog"
+      aria-labelledby="newbuild-title"
+      onClose={() => {
+        session.newBuildOpen.value = false;
+      }}
+    >
+      <form
+        method="dialog"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void create();
+        }}
+      >
+        <h2 id="newbuild-title">Start a new build</h2>
+        <div class="newbuild-pick">
+          <label class="field">
+            <span>Class</span>
+            <select
+              data-testid="newbuild-class"
+              value={String(classIndex)}
+              onChange={(e) => {
+                setClassIndex(Number(e.currentTarget.value));
+                setAscendancy(-1);
+              }}
+            >
+              {g.classes
+                .filter((c) => c.startNode >= 0)
+                .map((c) => (
+                  <option key={c.index} value={String(c.index)}>
+                    {c.name}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <label class="field">
+            <span>Ascendancy</span>
+            <select
+              data-testid="newbuild-ascendancy"
+              value={String(ascendancy)}
+              disabled={ascendancies.length === 0}
+              onChange={(e) => setAscendancy(Number(e.currentTarget.value))}
+            >
+              <option value="-1">None</option>
+              {ascendancies.map((a) => (
+                <option key={a.index} value={String(a.index)}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label class="field level">
+            <span>Level</span>
+            <input
+              data-testid="newbuild-level"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={100}
+              value={Number.isFinite(level) ? level : ""}
+              onInput={(e) =>
+                setLevel(e.currentTarget.value === "" ? Number.NaN : Number(e.currentTarget.value))
+              }
+            />
+          </label>
+        </div>
+        <label class="field newbuild-filter">
+          <span>Skill</span>
+          <input
+            type="search"
+            data-testid="newbuild-skill-filter"
+            placeholder="Search skills, for example fire or bow"
+            autocomplete="off"
+            value={filter}
+            onInput={(e) => setFilter(e.currentTarget.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") e.preventDefault();
+              else if (e.key === "ArrowDown") {
+                e.preventDefault();
+                focusOption(-1, 1);
+              }
+            }}
+          />
+        </label>
+        <div class="newbuild-list-area" ref={list}>
+          {skills.kind === "loading" && (
+            <p class="newbuild-message" role="status" data-testid="newbuild-loading">
+              {engineState.kind === "starting" ? startText(engineState) : "Loading skills…"}
+            </p>
+          )}
+          {skills.kind === "error" && (
+            <div class="newbuild-message" data-testid="newbuild-skills-error">
+              <p>{skills.message}</p>
+              <button type="button" class="secondary" data-testid="newbuild-retry" onClick={load}>
+                Try again
+              </button>
+            </div>
+          )}
+          {skills.kind === "ready" && (
+            <>
+              <div
+                class="newbuild-list"
+                role="listbox"
+                aria-label="Skills"
+                data-testid="newbuild-skill-list"
+                onKeyDown={onListKey}
+              >
+                {shown.shown.map((s) => {
+                  const ok = usable(s, level);
+                  const tags = rowTags(s);
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      role="option"
+                      class="newbuild-skill"
+                      data-testid="newbuild-skill"
+                      data-skill-id={s.id}
+                      aria-selected={chosen?.id === s.id}
+                      disabled={!ok}
+                      onClick={() => setSkillId(s.id)}
+                    >
+                      <span class="newbuild-skill-name">{s.name}</span>
+                      <span class="newbuild-skill-meta">
+                        {ok ? [s.gemType, ...tags].join(" · ") : `from level ${s.minLevel}`}
+                      </span>
+                    </button>
+                  );
+                })}
+                {shown.shown.length === 0 && <p class="newbuild-message">No skill matches.</p>}
+              </div>
+              {shown.more > 0 && (
+                <p
+                  class="newbuild-more"
+                  data-testid="newbuild-more"
+                >{`${shown.more} more: type to narrow the list.`}</p>
+              )}
+            </>
+          )}
+        </div>
+        <p class="newbuild-hint">Minions, totems and buffs as the main skill come later.</p>
+        <p id="newbuild-error" class="import-error" data-testid="newbuild-error" role="alert">
+          {error}
+        </p>
+        <div class="dialog-buttons">
+          <button type="submit" data-testid="newbuild-create" disabled={busy || !chosen || !validLevel}>
+            {busy ? "Creating" : "Create build"}
+          </button>
+          <button
+            type="button"
+            class="secondary"
+            data-testid="newbuild-cancel"
+            onClick={() => {
+              session.newBuildOpen.value = false;
+            }}
+          >
+            Cancel
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
+}

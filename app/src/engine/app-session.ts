@@ -84,6 +84,9 @@ export const session = createSession({
   detachedActive,
   points: enginePoints,
   clipboard: typeof navigator === "undefined" ? undefined : navigator.clipboard,
+  onBuildCreated: () => {
+    if (optimiseAvailable.peek()) optimise.open();
+  },
   onImported: () => {
     selected.value = -1;
     clearTargets();
