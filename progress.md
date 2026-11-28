@@ -111,3 +111,15 @@ Vergleichs-Builds am 28. November: Der Auftraggeber hat drei PoB-Codes geliefert
 Gerätetest der Suche am 28. November (Bildschirmfoto des Auftraggebers, „Geht"): Suche, Sprung zum Treffer und Details stimmen. Zwei Mängel daraus behoben: Die Kopfzeile brauchte auf dem Telefon fünf Zeilen, jetzt drei (Suchfeld mit Zählung und drei Symbolknöpfen in einer Zeile, der Suchknopf neben Rückgängig). Der erste Treffer lag in einer fremden Aszendenz; solche Treffer kommen jetzt zuletzt. Rückgängig, Wiederholen und Zurücksetzen sind auf Touch-Geräten 44 Pixel hoch.
 
 M1 abgenommen am 28. November: Kamerafahrt aus der Fehlersuche-Ansicht auf dem Telefon des Auftraggebers (Mali-G715, WebGL, Pixelverhältnis 3, 448 × 560 CSS-Pixel, 5.152 Knoten, 6.069 Verbindungen): 119,5 Bilder pro Sekunde im Mittel, 79,4 im langsamsten Prozent, längstes Bild 25,1 ms, Skriptzeit je Bild 4,89 ms im Mittel und 21 ms höchstens, 1.196 Bilder in 10 Sekunden. Das Ziel von 60 Bildern pro Sekunde ist erfüllt. Offen bleibt die Messung am Rechner.
+
+M2, erster Schritt fertig am 28. November (Rechenkern in der App), selbst nachgeprüft: Lint sauber, 187 Tests, 17 feste und 3 Live-End-to-End-Tests, 98 Übersetzer-Tests grün.
+
+- Lua 5.2.4 mit LuaBitOp und luautf8 als WebAssembly (`app/build.sh engine`, 383 KB). Quellen und Emscripten-Abbild sind über Prüfsummen festgelegt; ein frischer Bau ergibt bitgleich die eingecheckten Dateien.
+- Übersetzung von PoB2s Schreibweisen über Token (`app/engine/lua/dialect.lua`): Alle 1.082 Lua-Dateien des festgelegten Commits lassen sich laden, bis auf eine Datei für Lua 5.3, die nie geladen wird. 22 Dateien nutzen die Sonderformen.
+- Festgelegter Commit des Forks: `601768bd` (gleich dem Stand des Originals, keine eigenen Änderungen). Dateiliste: 197 Dateien, 24,1 MB, dazu 119 nur abgefragte Bildpfade.
+- Lader mit Zwischenspeicher in IndexedDB: acht Anfragen gleichzeitig, Wiederholung je Datei, Prüfsumme je Datei. Schlüssel ist die Prüfsumme, damit ein neuer Commit nur geänderte Dateien lädt.
+- Ein Web Worker startet PoB2 und rechnet einen Build; Anzeige in der Fehlersuche-Ansicht. Gemessen im Browser ohne Bildschirm: Start 4,0 bis 4,6 s, erste Rechnung 0,4 bis 0,5 s, Speicher 330 bis 397 MB nach dem Start und 476 MB nach der Rechnung.
+- Vergleich LuaJIT gegen WebAssembly: Die drei Vergleichs-Builds und der erfundene Build stimmen in allen zehn Kennzahlen auf die letzte Stelle. Sollzahlen liegen neben den Builds; die Pipeline prüft sie (neuer Job `engine`).
+- Fehler gefunden und behoben: Der Druid-Build brach unter WebAssembly ab, weil `%d` dort nur 32 Bit fasst. Die Zwischenschicht wiederholt solche Formatierungen mit `%.0f`; betroffen ist nur Text, keine Zahl.
+- Inhaltsrichtlinie: `script-src 'self' 'wasm-unsafe-eval'` ergänzt; ohne den Eintrag startet der Rechenkern nicht.
+- Offen: Der Job `engine` lief noch nie auf einem Runner. Die Prüfsummenfunktion des Browsers ist im WebView von Android und Linux ungetestet. Befehlsschicht, Gruppe mit Zeitlimit, PoB-Code und Zahlenleiste folgen.
