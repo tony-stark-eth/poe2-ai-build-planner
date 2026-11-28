@@ -29,6 +29,7 @@ jobs:
       pull-requests: read
     outputs:
       app: ${{ steps.filter.outputs.app }}
+      engine: ${{ steps.filter.outputs.engine }}
     steps:
       - uses: actions/checkout@v4
       - id: filter
@@ -37,6 +38,12 @@ jobs:
           filters: |
             app:
               - 'app/**'
+              - '.github/workflows/ci.yml'
+            engine:
+              - 'app/engine/**'
+              - 'app/public/engine/**'
+              - 'app/src/engine/pob-manifest.json'
+              - 'app/src/engine/host.ts'
               - '.github/workflows/ci.yml'
 
   check:
@@ -67,6 +74,38 @@ jobs:
           name: playwright-output
           path: app/test-results
           if-no-files-found: ignore
+
+  # Translator tests and the LuaJIT against WebAssembly comparison, on the pinned PoB2 commit of the manifest.
+  engine:
+    needs: changes
+    if: needs.changes.outputs.engine == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Clone PoB2 at the pinned commit
+        working-directory: .
+        run: |
+          commit=$(node -p "require('./app/src/engine/pob-manifest.json').commit")
+          repo=$(node -p "require('./app/src/engine/pob-manifest.json').repo")
+          git init -q "$RUNNER_TEMP/pob2"
+          git -C "$RUNNER_TEMP/pob2" fetch -q --depth 1 "https://github.com/$repo" "$commit"
+          git -C "$RUNNER_TEMP/pob2" checkout -q FETCH_HEAD
+          echo "POB2_CLONE=$RUNNER_TEMP/pob2" >> "$GITHUB_ENV"
+      - name: Translator tests (WebAssembly engine under Node)
+        run: POB2_CLONE="$POB2_CLONE" node --stack-size=4000 --test "engine/test/*.test.mjs"
+      - name: Pull the PoB2 test image (LuaJIT)
+        run: docker pull ghcr.io/pathofbuildingcommunity/pathofbuilding-tests:latest
+      - name: Compare LuaJIT and WebAssembly on the reference builds
+        env:
+          ENGINE_NODE: host
+        run: bash engine/compare.sh "$POB2_CLONE"
+      - name: The committed engine build matches a fresh build
+        run: |
+          bash engine/build.sh "$RUNNER_TEMP/engine-out"
+          diff -r "$RUNNER_TEMP/engine-out" public/engine
 
   build-linux:
     needs: changes
