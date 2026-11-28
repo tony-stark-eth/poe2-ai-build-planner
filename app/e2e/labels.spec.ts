@@ -1,7 +1,8 @@
 import { expect, type Page, test } from "@playwright/test";
 import { N, ready, serveFixture } from "./support";
 
-test.use({ viewport: { width: 1200, height: 800 } });
+// 900 high: the stats bar takes room from the canvas, and the labels need the notable 650 units below on screen.
+test.use({ viewport: { width: 1200, height: 900 } });
 
 const labels = (page: Page) => page.evaluate(() => window.__planner?.labels() ?? []);
 
