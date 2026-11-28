@@ -123,3 +123,15 @@ M2, erster Schritt fertig am 28. November (Rechenkern in der App), selbst nachge
 - Fehler gefunden und behoben: Der Druid-Build brach unter WebAssembly ab, weil `%d` dort nur 32 Bit fasst. Die Zwischenschicht wiederholt solche Formatierungen mit `%.0f`; betroffen ist nur Text, keine Zahl.
 - Inhaltsrichtlinie: `script-src 'self' 'wasm-unsafe-eval'` ergänzt; ohne den Eintrag startet der Rechenkern nicht.
 - Offen: Der Job `engine` lief noch nie auf einem Runner. Die Prüfsummenfunktion des Browsers ist im WebView von Android und Linux ungetestet. Befehlsschicht, Gruppe mit Zeitlimit, PoB-Code und Zahlenleiste folgen.
+
+Gerätetest des Rechenkerns am 28. November (Bildschirmfotos des Auftraggebers, „Geht"): Auf dem Telefon (Android-WebView, Chrome 157, Mali-G715) startet PoB2 in 17,25 s (WebAssembly 42 ms, Speicher 330,5 MB). Der Build Druid / Oracle ergibt TotalDPS 314659,80000000005, auf die letzte Stelle gleich wie LuaJIT; Laden plus erste Rechnung dauern 3,8 s. Die Prüfsummenfunktion des Browsers arbeitet im WebView. Folgerung: Die ersten Läufe sind auf dem Telefon vier- bis achtmal langsamer als am Desktop; neue Aufgabe in M2.
+
+M2, zweiter Schritt fertig am 28. November, selbst nachgeprüft: Lint sauber, 255 Tests, 32 feste und 4 Live-End-to-End-Tests, 119 Tests des Rechenkerns unter Node, Vergleich der vier Builds identisch.
+
+- Befehle an PoB2 (`app/engine/lua/api.lua`): `loadBuild`, `setTree`, `setMainSkill`, `exportBuild`. Jede Antwort trägt dieselben 17 Kennzahlen; alle 17 gibt es in PoB2. `setTree` meldet Knoten, die PoB2 nicht kennt.
+- Gruppe von Workern (`app/src/engine/pool.ts`): Größe nach Gerät, Stand des Builds je Worker, bei der Anzeige gewinnt die neueste Anfrage, Zeitlimit (Start 60 s, Laden 30 s, Rechnung 5 s) mit Neustart, Austausch nach 300 Rechnungen oder 1 GiB (geschätzt, noch nicht gemessen). Mit nachgestellten Workern getestet.
+- PoB-Code (`app/src/engine/pob-code.ts`): Einlesen und Ausgeben über die Packfunktionen des Browsers; beide Base64-Schreibweisen, klare Fehlermeldungen.
+- Alle Knoten der drei Vergleichs-Builds (134, 157, 135) gibt es im Baum der App. Der Baumteil des XML übersteht Laden und Ausgeben bytegleich; Skill-Gruppen ordnet PoB2 beim ersten Laden neu (aus 11 werden 9). Eine unveränderte Rundreise braucht deshalb den aufbewahrten Originalcode.
+- Gemessen unter Node: `setTree` 281 bis 434 ms, `setMainSkill` 112 bis 363 ms; Speicher bis 763 MB im Browser nach vier geladenen Builds.
+- Auffällig in PoB2: Ein Build nur mit Punkten im zweiten Waffenset verlöre sie beim Speichern. Die Vergleichs-Builds trifft das nicht; Kandidat für einen Pull Request an das Original.
+- Offen: Oberfläche (Zahlenleiste, Skill-Auswahl, Code einfügen und kopieren), Messung der Neustart-Grenzen, schnellerer Start auf dem Telefon.
