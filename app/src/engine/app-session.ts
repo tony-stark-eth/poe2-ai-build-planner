@@ -11,6 +11,7 @@ import {
   detachedActive,
   detachedIndices,
   enginePoints,
+  extraPoints,
   forgetDetachedClear,
   graph,
   history,
@@ -89,6 +90,7 @@ export const session = createSession({
   detached: importedDetached,
   detachedActive,
   points: enginePoints,
+  extraPoints,
   clipboard: typeof navigator === "undefined" ? undefined : navigator.clipboard,
   onBuildCreated: () => {
     if (optimiseAvailable.peek()) optimise.open();

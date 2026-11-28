@@ -22,7 +22,15 @@ import { canRedo, canUndo, createHistory, type History, record, redo, undo } fro
 import { buildGraph, type TreeGraph } from "../tree/model";
 import { type Connection, computeReach, pathTo, type Reach, UNREACHED } from "../tree/path";
 import { computeLooks, type Looks, NO_PREVIEW, type Preview } from "../tree/render/states";
-import { MAX_LEVEL, nodeCost, type Points, pointsOf, poolOf } from "../tree/rules";
+import {
+  type ExtraPoints,
+  MAX_LEVEL,
+  NO_EXTRA_POINTS,
+  nodeCost,
+  type Points,
+  pointsOf,
+  poolOf,
+} from "../tree/rules";
 import { createSearchIndex, type SearchResult, searchNodes } from "../tree/search";
 import {
   approximatePlan,
@@ -109,6 +117,9 @@ function discardingAllocation(act: () => void): void {
   if (after && after !== before && detachedActive.peek()) detachedClearedTo.value = after;
 }
 
+/** Points the imported build holds beyond the maximum; kept through level and class changes, replaced by the next import. */
+export const extraPoints = signal<ExtraPoints>(NO_EXTRA_POINTS);
+
 export const points = computed<Points | null>(() => {
   const g = graph.value;
   const b = build.value;
@@ -117,7 +128,9 @@ export const points = computed<Points | null>(() => {
     g && info
       ? { extra: info.extra, free: new Set(info.freeNodes.flatMap((id) => g.indexById.get(id) ?? [])) }
       : undefined;
-  return g && b ? pointsOf(g, b, weaponSetIndices.value, detachedIndices.value, engine) : null;
+  return g && b
+    ? pointsOf(g, b, weaponSetIndices.value, detachedIndices.value, engine, extraPoints.value)
+    : null;
 });
 
 /** Nodes marked as targets, in the order they were marked. Targets that join the build drop out of `pending`. */
