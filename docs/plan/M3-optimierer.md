@@ -40,6 +40,8 @@ Prüfung: `evaluate` mit den Knoten eines Kandidaten ergibt dieselben Zahlen wie
 
 Stand 28. November: Die drei Befehle sind da. Gleichheit mit `setTree` auf alle 22 Kennzahlen: 33 von 36, 37 von 38 und 36 von 37 Kandidaten je Vergleichs-Build, der Rest wird mit Begründung abgelehnt. Gemessen unter Node am Desktop: `evaluate` 8,5 bis 17,6 ms je Kandidat, `setTree` 280 bis 470 ms; `nodePower` über alle freien Knoten 12 bis 25 s auf einem Worker (3.261 bis 3.450 Knoten), also über die Worker verteilen und die nächsten Knoten zuerst rechnen. Belegt bleiben nach 2.000 Bewertungen 115 bis 129 MB; der WebAssembly-Speicher wächst bis 571 bis 859 MB, weil PoB2 den Lua-Speicher weit ausschwingen lässt. Der Zweig mit `skipEHP` ist nicht schneller und wird nicht benutzt. Die Messung auf dem Telefon steht aus.
 
+Bezugsbaum (Entscheidung vom 28. November): Kandidaten und Knotenstärke beziehen sich auf den Baum auf dem Bildschirm, nicht auf den Baum des geladenen Builds. Die Gruppe bringt einen Helfer vor jeder Rechnung mit `setTree` auf diesen Stand; `setTree` bleibt damit der Maßstab, und Sonderfälle wie Klassenwechsel, Waffensets oder lose Knoten brauchen keinen eigenen Weg. `powerGroups` liefert die Knoten nach gleicher Wirkung gruppiert (rund 1.500 Gruppen statt 3.300 Knoten).
+
 ## Ziel und Nebenbedingungen (`app/src/optimizer/goal.ts`)
 
 - Ziele: Schaden (`TotalDPS`, bei Builds mit Gesamtschaden `FullDPS`), Verteidigung (`TotalEHP`), ausgewogen (Produkt aus beiden Verhältnissen zum Ausgangsstand, also gleich gewichtete relative Gewinne).
