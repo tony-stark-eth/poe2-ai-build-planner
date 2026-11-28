@@ -57,6 +57,17 @@ function rawTree(addId)
 end
 `;
 
+const attachableCache = new WeakMap();
+/** A node next to a node of the build outside the weapon sets: evaluate accepts it as an addition. */
+function attachableIn(nodes, n) {
+  let byId = attachableCache.get(nodes);
+  if (!byId) {
+    byId = new Map(nodes.map((m) => [m.id, m]));
+    attachableCache.set(nodes, byId);
+  }
+  return !!n && !n.alloc && !n.asc && n.links.some((l) => byId.get(l)?.alloc && !byId.get(l).mode && !byId.get(l).asc);
+}
+
 function graph(info) {
   const byId = new Map(info.map((n) => [n.id, n]));
   return { info, byId };
@@ -386,11 +397,12 @@ describe("evaluate: contract", { skip: !clone && "POB2_CLONE is not set" }, () =
   });
   const run = (code) => pob.engine.run(code, "=t");
   const byId = (id) => nodes.find((n) => n.id === id);
+  const attachable = (n) => attachableIn(nodes, n);
   const pick = () => {
     const cands = candidates(nodes, loaded);
     return {
       single: cands.find((c) => c.cls === "single notable") ?? cands.find((c) => c.cls === "single small"),
-      leaf: cands.find((c) => c.cls === "remove leaf"),
+      leaf: cands.find((c) => c.cls === "remove leaf" && c.remove.length === 1) ?? cands.find((c) => c.cls === "remove leaf"),
     };
   };
 
@@ -480,10 +492,14 @@ describe("evaluate: contract", { skip: !clone && "POB2_CLONE is not set" }, () =
       attributeChoices: loaded.attributeChoices,
       weaponSetNodes: loaded.weaponSetNodes,
     });
-    // take the leaf away with setTree; evaluating the leaf back must give the numbers of the whole build
+    // take the leaf away with setTree; an addition next to the tree is then calculated on the tree without the leaf
     const without = pob.setTree(tree(loaded.nodes.filter((n) => !leaf.remove.includes(n))));
     assert.notDeepEqual(without.stats, loaded.stats);
-    assert.deepEqual(pob.evaluate({ add: leaf.remove, remove: [] }), loaded.stats);
+    const next = nodes.find((n) => n.mods && !n.attr && attachable(n));
+    assert.ok(next, "a node next to the tree");
+    const added = pob.evaluate({ add: [next.id], remove: [] });
+    const reference = pob.setTree(tree([...loaded.nodes.filter((n) => !leaf.remove.includes(n)), next.id].sort((x, y) => x - y)));
+    assert.deepEqual(added, reference.stats);
     pob.setTree(tree(loaded.nodes));
     assert.deepEqual(pob.evaluate({ add: [], remove: leaf.remove }), without.stats);
     // another build: nodes of the first are unknown or allocated there, and the numbers are the new build's
@@ -557,10 +573,20 @@ describe("evaluate: contract", { skip: !clone && "POB2_CLONE is not set" }, () =
     }
     assert.ok(own > 0, "nodes of the own ascendancy are included");
     assert.ok(ids.some((id) => r.power[id] > 0) && ids.some((id) => r.power[id] === 0));
-    // spot check against evaluate
-    for (const id of ids.filter((_, i) => i % 97 === 0)) {
-      assert.equal(r.power[id], pob.evaluate({ add: [id], remove: [] }).TotalDPS - loaded.stats.TotalDPS);
+    // spot check against evaluate, on the nodes that evaluate accepts (the ones that hang on the tree)
+    let compared = 0;
+    for (const id of ids.filter((id) => attachable(byId(id))).slice(0, 40)) {
+      let e;
+      try {
+        e = pob.evaluate({ add: [id], remove: [] });
+      } catch (err) {
+        if (/not connected to the start/.test(err.message)) continue; // next to a node the build holds without a connection
+        throw err;
+      }
+      assert.equal(r.power[id], e.TotalDPS - loaded.stats.TotalDPS);
+      compared++;
     }
+    assert.ok(compared >= 5, `${compared} nodes compared`);
   });
 });
 
@@ -571,6 +597,7 @@ describe("evaluate: attribute nodes and weapon-set dependents", {
   let loaded;
   let nodes;
   const name = "mercenary-gemling-1";
+  const attachable = (n) => attachableIn(nodes, n);
   before(async () => {
     const manifest = JSON.parse(readFileSync(join(app, "src", "engine", "pob-manifest.json"), "utf8"));
     ({ pob } = await pobEngine({ clone, manifest }));
@@ -652,7 +679,7 @@ describe("evaluate: attribute nodes and weapon-set dependents", {
   });
 
   it("the cached private nodes follow a new build", () => {
-    const attr = nodes.find((n) => n.attr && !n.alloc && !n.asc);
+    const attr = nodes.find((n) => n.attr && attachable(n));
     const c = { add: [attr.id], remove: [], attributes: { [attr.id]: "dexterity" } };
     const first = pob.evaluate(c);
     pob.loadBuild(read(names[2]));
@@ -667,7 +694,8 @@ describe("evaluate: attribute nodes and weapon-set dependents", {
     assert.equal(pob.engine.run("return optionSignatures()", "=o"), "1");
     const r = pob.nodePower("TotalDPS", []);
     assert.deepEqual(Object.keys(r.attributes), ["strength", "dexterity", "intelligence"]);
-    const rep = Math.min(...nodes.filter((n) => n.attr && !n.alloc).map((n) => n.id));
+    // the power is the same for every attribute node: compared on the lowest one that hangs on the tree
+    const rep = Math.min(...nodes.filter((n) => n.attr && attachable(n)).map((n) => n.id));
     for (const choice of ["strength", "dexterity", "intelligence"]) {
       const e = pob.evaluate({ add: [rep], remove: [], attributes: { [rep]: choice } });
       assert.equal(r.attributes[choice], e.TotalDPS - loaded.stats.TotalDPS, choice);
@@ -788,13 +816,98 @@ describe("powerGroups", { skip: !clone && "POB2_CLONE is not set" }, () => {
       let checked = 0;
       for (let i = 0; i < multi.length && checked < 30; i += step, checked++) {
         const g = multi[i];
-        const values = [g[0], g.at(-1)].map((id) => {
-          const e = pob.evaluate({ add: [id], remove: [] });
-          return [e.TotalDPS, e.Life, e.EnergyShield, e.TotalEHP, e.Armour, e.Evasion];
-        });
+        const values = [g[0], g.at(-1)].map((id) =>
+          ["TotalDPS", "Life", "EnergyShield", "TotalEHP", "Armour", "Evasion"].map(
+            (stat) => pob.nodePower(stat, [id], false).power[id],
+          ),
+        );
         assert.deepEqual(values[1], values[0], `group of ${g.length} starting at ${g[0]}`);
       }
       assert.equal(checked, 30);
     });
   }
+});
+
+// Classes the sweep over the reference builds found where evaluate and setTree differ: the commands refuse them.
+describe("evaluate: what it refuses because setTree gives other numbers", { skip: !clone && "POB2_CLONE is not set" }, () => {
+  let pob;
+  before(async () => {
+    const manifest = JSON.parse(readFileSync(join(app, "src", "engine", "pob-manifest.json"), "utf8"));
+    ({ pob } = await pobEngine({ clone, manifest }));
+    pob.engine.run(HELPERS, "=helpers");
+    pob.engine.run(
+      `function granters(allocated)
+         local out = {}
+         for id, n in pairs(build.spec.nodes) do
+           local grants = false
+           for _, line in ipairs(n.sd or {}) do if tostring(line):find("^Grants Skill") then grants = true end end
+           if grants and (build.spec.allocNodes[id] ~= nil) == allocated then out[#out + 1] = id end
+         end
+         table.sort(out)
+         return table.concat(out, ",")
+       end`,
+      "=granters",
+    );
+  });
+  const ids = (text) => (text ? text.split(",").map(Number) : []);
+
+  for (const name of ["mercenary-gemling-1", "mercenary-gemling-2"]) {
+    it(`${name}: a node that grants a skill is refused when it is removed, and the skill's damage is the reason`, () => {
+      const loaded = pob.loadBuild(read(name));
+      const held = ids(pob.engine.run("return granters(true)", "=g"));
+      assert.ok(held.length > 0, "the build holds a node that grants a skill");
+      let remove = [held[0]];
+      let message = "";
+      for (let round = 0; round < 8; round++) {
+        try {
+          pob.evaluate({ add: [], remove });
+          assert.fail("evaluate answered");
+        } catch (e) {
+          message = e.message;
+          const more = /must be removed too: ([\d,]+)/.exec(message);
+          if (!more) break;
+          remove = [...new Set([...remove, ...more[1].split(",").map(Number)])];
+        }
+      }
+      assert.match(message, /grants a skill/, message);
+      const many = pob.evaluateMany([{ add: [], remove }, { add: [], remove: [] }]);
+      assert.equal(many.results[0], null);
+      assert.deepEqual(many.results[1], loaded.stats);
+    });
+
+    it(`${name}: nodePower gives a node that grants a skill no value`, () => {
+      pob.loadBuild(read(name));
+      const free = ids(pob.engine.run("return granters(false)", "=g"));
+      if (free.length === 0) return;
+      assert.deepEqual(pob.nodePower("TotalDPS", free.slice(0, 5), false).power, {});
+    });
+  }
+
+  it("mercenary-gemling-2: a node that hangs only on a node held without a connection is refused", () => {
+    const loaded = pob.loadBuild(read("mercenary-gemling-2"));
+    // 32340 (12 % increased Cold Damage) sits next to the notable 24721, which the build holds detached: setTree drops it
+    assert.ok(loaded.nodes.includes(24721));
+    assert.throws(() => pob.evaluate({ add: [32340], remove: [] }), /not connected to the start/);
+    const many = pob.evaluateMany([{ add: [32340], remove: [] }, { add: [], remove: [] }]);
+    assert.equal(many.results[0], null);
+    assert.match(many.errors[0].message, /not connected/);
+    assert.deepEqual(many.results[1], loaded.stats);
+  });
+
+  it("a node that hangs on a weapon-set node is refused too", () => {
+    const loaded = pob.loadBuild(read("mercenary-gemling-1"));
+    const info = JSON.parse(pob.engine.run("return nodeInfo()", "=n"));
+    const byId = new Map(info.map((n) => [n.id, n]));
+    const onSetOnly = info.find(
+      (n) =>
+        !n.alloc &&
+        !n.asc &&
+        n.type !== "ClassStart" &&
+        n.links.some((l) => byId.get(l)?.alloc && byId.get(l).mode > 0) &&
+        !n.links.some((l) => byId.get(l)?.alloc && !byId.get(l).mode),
+    );
+    assert.ok(onSetOnly, "a node that touches weapon-set nodes only exists");
+    assert.throws(() => pob.evaluate({ add: [onSetOnly.id], remove: [], ...(onSetOnly.attr && { attributes: { [onSetOnly.id]: "strength" } }) }), /not connected to the start/);
+    assert.deepEqual(pob.evaluate({ add: [], remove: [] }), loaded.stats);
+  });
 });
