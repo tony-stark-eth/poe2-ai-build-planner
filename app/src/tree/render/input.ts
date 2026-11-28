@@ -12,7 +12,9 @@ export interface InputHandlers {
   /** Mouse moved over the canvas; node is -1 when nothing is under it. */
   hover(node: number, x: number, y: number): void;
   /** A click or a tap that did not move. */
-  tap(node: number, kind: PointerKind, x: number, y: number): void;
+  tap(node: number, kind: PointerKind, x: number, y: number, shift: boolean): void;
+  /** Secondary click (right button) on a node: look at it without changing the build. */
+  select?(node: number): void;
   /** The camera was moved by the user. */
   moved(): void;
 }
@@ -97,7 +99,7 @@ export function attachInput(scene: TreeScene, handlers: InputHandlers): () => vo
     if (presses.size === 0 && !dragging && !gesture) {
       const p = local(e);
       const kind = kindOf(e);
-      handlers.tap(scene.hitTest(p.x, p.y, hitRadiusPx(kind)), kind, p.x, p.y);
+      handlers.tap(scene.hitTest(p.x, p.y, hitRadiusPx(kind)), kind, p.x, p.y, e.shiftKey);
     }
     if (presses.size === 0) {
       dragging = false;
@@ -131,7 +133,11 @@ export function attachInput(scene: TreeScene, handlers: InputHandlers): () => vo
   el.addEventListener("pointercancel", cancel);
   el.addEventListener("pointerleave", leave);
   el.addEventListener("wheel", wheel, { passive: false });
-  const block = (e: Event) => e.preventDefault();
+  const block = (e: MouseEvent) => {
+    e.preventDefault();
+    const p = local(e as PointerEvent);
+    handlers.select?.(scene.hitTest(p.x, p.y, hitRadiusPx("mouse")));
+  };
   el.addEventListener("contextmenu", block);
   return () => {
     el.removeEventListener("pointerdown", down);

@@ -5,6 +5,7 @@ import { allocate, createBuild, deallocate, invariantProblems, points, setAscend
 import { buildGraph, type TreeGraph } from "./model";
 import { computeReach, connectTargets, connectTargetsExact, UNREACHED } from "./path";
 import { createSearchIndex, searchNodes } from "./search";
+import { approximatePlan, requestFor, solveExact } from "./targets";
 
 /** Runs only with `TREE_EXPORT=/path/to/data.json`; CI has no game data. */
 const file = process.env.TREE_EXPORT;
@@ -95,6 +96,37 @@ describe.skipIf(!file)("real tree export", () => {
     const ms = (performance.now() - start) / runs;
     console.log(`computeReach on the full tree: ${ms.toFixed(3)} ms (${state.allocated.size} allocated)`);
     expect(ms).toBeLessThan(5);
+  });
+
+  it("plans eight spread-out targets: approximation at once, exact in a bounded time", () => {
+    const state = createBuild(0, 100);
+    const reach = computeReach(graph, state);
+    const notables = graph.nodes.filter(
+      (n) => n.kind === "notable" && n.ascendancy < 0 && n.walkable && reach.cost[n.index] !== UNREACHED,
+    );
+    const targets = Array.from(
+      { length: 8 },
+      (_, k) => notables[Math.floor((k * notables.length) / 8)]?.index ?? 0,
+    );
+    const t0 = performance.now();
+    const fast = approximatePlan(graph, state, targets);
+    const t1 = performance.now();
+    const exact = solveExact(graph, requestFor(1, state, targets));
+    const t2 = performance.now();
+    console.log(
+      `8 spread targets: approximation ${(t1 - t0).toFixed(1)} ms cost ${fast?.cost}, exact ${(t2 - t1).toFixed(0)} ms cost ${exact?.cost}`,
+    );
+    expect(fast).not.toBeNull();
+    expect(exact?.cost ?? Infinity).toBeLessThanOrEqual(fast?.cost ?? 0);
+    expect(t1 - t0).toBeLessThan(2000);
+  });
+
+  it("finds stat text through the cleaned markup", () => {
+    const result = searchNodes(createSearchIndex(graph), "energy shield");
+    const raw = graph.nodes.filter((n) => n.stats.some((s) => /\[EnergyShield\|/.test(s))).length;
+    console.log(`"energy shield": ${result.count} hits; ${raw} nodes carry the markup [EnergyShield|...]`);
+    expect(result.count).toBeGreaterThanOrEqual(raw);
+    expect(raw).toBeGreaterThan(0);
   });
 
   it("searches all nodes quickly", () => {

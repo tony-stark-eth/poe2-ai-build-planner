@@ -289,3 +289,28 @@ footer > * {
     min-width: 44px;
   }
 }
+
+.target-bar {
+  position: absolute;
+  top: 0.5rem;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem 0.75rem;
+  max-width: calc(100% - 1rem);
+  padding: 0.4rem 0.7rem;
+  background: rgba(16, 18, 23, 0.95);
+  border: 1px solid #ff9d3c;
+  border-radius: 6px;
+  z-index: 2;
+}
+.target-warning {
+  color: var(--error);
+}
+.node-target {
+  color: #ff9d3c;
+  font-size: 0.8rem;
+}

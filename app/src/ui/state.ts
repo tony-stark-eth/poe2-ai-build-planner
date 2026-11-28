@@ -4,6 +4,7 @@ import { type DataState, loadTree } from "../data/loader";
 import { countTree, type TreeCounts } from "../data/tree-format";
 import {
   allocate,
+  allocateNodes,
   type BuildState,
   createBuild,
   deallocate,
@@ -12,12 +13,21 @@ import {
   setClass,
   setLevel,
 } from "../tree/build";
+import { ExactSolver } from "../tree/connect-client";
 import { canRedo, canUndo, createHistory, type History, record, redo, undo } from "../tree/history";
 import { buildGraph, type TreeGraph } from "../tree/model";
-import { computeReach, pathTo, type Reach, UNREACHED } from "../tree/path";
+import { type Connection, computeReach, pathTo, type Reach, UNREACHED } from "../tree/path";
 import { computeLooks, type Looks, NO_PREVIEW, type Preview } from "../tree/render/states";
 import { MAX_LEVEL, nodeCost, type Points, pointsOf, poolOf } from "../tree/rules";
 import { createSearchIndex, type SearchResult, searchNodes } from "../tree/search";
+import {
+  approximatePlan,
+  exactApplies,
+  improvePlan,
+  type Plan,
+  pendingTargets,
+  requestFor,
+} from "../tree/targets";
 import { restoreBuild, saveBuild } from "./saved-build";
 
 export type Status =
@@ -62,6 +72,64 @@ export const points = computed<Points | null>(() => {
   return g && b ? pointsOf(g, b) : null;
 });
 
+/** Nodes marked as targets, in the order they were marked. Targets that join the build drop out of `pending`. */
+export const targets = signal<readonly number[]>([]);
+const targetSet = computed<ReadonlySet<number>>(() => new Set(targets.value));
+
+/** Targets that are not in the build yet. */
+export const pending = computed<readonly number[]>(() => {
+  const g = graph.value;
+  const b = build.value;
+  return g && b ? pendingTargets(g, b, targets.value) : [];
+});
+
+/** The cheapest connection of all pending targets found so far; null when there is none to show. */
+export const plan = computed<Plan | null>(() => {
+  const g = graph.value;
+  const b = build.value;
+  const open = pending.value;
+  if (!g || !b || open.length === 0) return null;
+  const approx = approximatePlan(g, b, open);
+  const exact = exactResult.value;
+  if (!approx || exact === null || exact.token !== solveToken.value) return approx;
+  return improvePlan(g, approx, exact.result);
+});
+
+/** True when at least one pending target cannot be connected to the build. */
+export const planBlocked = computed(() => pending.value.length > 0 && plan.value === null);
+
+/** Result of the exact search for the targets and build of request `token`. */
+const exactResult = signal<{ token: number; result: Connection | null } | null>(null);
+/** Number of the latest request for an exact search; older answers are ignored. */
+const solveToken = signal(0);
+let solver: { graph: TreeGraph; solver: ExactSolver } | null = null;
+let requests = 0;
+
+function solverFor(g: TreeGraph): ExactSolver {
+  if (solver?.graph !== g) {
+    solver?.solver.dispose();
+    solver = { graph: g, solver: new ExactSolver(g) };
+  }
+  return solver.solver;
+}
+
+/** Starts the exact search in the worker whenever the build or the targets change. */
+effect(() => {
+  const g = graph.value;
+  const b = build.value;
+  const open = pending.value;
+  const token = ++requests;
+  solveToken.value = token;
+  exactResult.value = null;
+  if (!g || !b || !exactApplies(open.length)) return;
+  solverFor(g)
+    .solve(requestFor(token, b, open))
+    .then((result) => {
+      if (token === requests) exactResult.value = { token, result };
+    })
+    .catch(() => {});
+});
+
 /** The node the preview is about: the selection wins over the hover. */
 export const focusNode = computed(() => (selected.value >= 0 ? selected.value : hovered.value));
 
@@ -80,7 +148,13 @@ export interface NodeInfo {
   readonly cost: number;
   readonly pool: "passive" | "ascendancy";
   readonly reason: string | null;
+  /** Marked as a target to connect. */
+  readonly target: boolean;
+  /** A target can be marked (or, if it is one, unmarked). */
+  readonly canTarget: boolean;
 }
+
+const NO_TARGETS: ReadonlySet<number> = new Set();
 
 const KIND_LABEL: Record<string, string> = {
   classStart: "Class start",
@@ -91,7 +165,13 @@ const KIND_LABEL: Record<string, string> = {
   mastery: "Mastery",
 };
 
-export function nodeInfo(g: TreeGraph, b: BuildState, r: Reach | null, i: number): NodeInfo | null {
+export function nodeInfo(
+  g: TreeGraph,
+  b: BuildState,
+  r: Reach | null,
+  i: number,
+  marked: ReadonlySet<number> = NO_TARGETS,
+): NodeInfo | null {
   const node = g.nodes[i];
   if (!node) return null;
   let kind = KIND_LABEL[node.kind] ?? node.kind;
@@ -105,15 +185,32 @@ export function nodeInfo(g: TreeGraph, b: BuildState, r: Reach | null, i: number
     kind,
     stats: node.stats,
     pool: poolOf(g, i),
+    target: marked.has(i),
   };
   const isRoot =
     g.classes[b.classIndex]?.startNode === i || g.ascendancies[b.ascendancyIndex]?.startNode === i;
   if (isRoot) {
-    return { ...base, allocated: true, action: "none", nodes: [], cost: 0, reason: "Start of the build" };
+    return {
+      ...base,
+      allocated: true,
+      action: "none",
+      nodes: [],
+      cost: 0,
+      reason: "Start of the build",
+      canTarget: false,
+    };
   }
   if (b.allocated.has(i)) {
     const removed = [...deallocationPreview(g, b, i)];
-    return { ...base, allocated: true, action: "remove", nodes: removed, cost: 0, reason: null };
+    return {
+      ...base,
+      allocated: true,
+      action: "remove",
+      nodes: removed,
+      cost: 0,
+      reason: null,
+      canTarget: false,
+    };
   }
   const path = r && (r.cost[i] ?? UNREACHED) !== UNREACHED ? pathTo(r, i) : null;
   if (!path || path.length === 0) {
@@ -121,25 +218,25 @@ export function nodeInfo(g: TreeGraph, b: BuildState, r: Reach | null, i: number
     if (node.ascendancy >= 0 && node.ascendancy !== b.ascendancyIndex)
       reason = "Belongs to another ascendancy";
     if (node.kind === "classStart" || node.ascendancyStart) reason = "Start of another class or ascendancy";
-    return { ...base, allocated: false, action: "none", nodes: [], cost: 0, reason };
+    return { ...base, allocated: false, action: "none", nodes: [], cost: 0, reason, canTarget: base.target };
   }
   const cost = path.reduce((sum, n) => sum + nodeCost(g, n), 0);
-  return { ...base, allocated: false, action: "allocate", nodes: path, cost, reason: null };
+  return { ...base, allocated: false, action: "allocate", nodes: path, cost, reason: null, canTarget: true };
 }
 
 export const focusInfo = computed(() => {
   const g = graph.value;
   const b = build.value;
   const i = focusNode.value;
-  return g && b && i >= 0 ? nodeInfo(g, b, reach.value, i) : null;
+  return g && b && i >= 0 ? nodeInfo(g, b, reach.value, i, targetSet.value) : null;
 });
 
 export const preview = computed<Preview>(() => {
   const info = focusInfo.value;
-  if (!info) return NO_PREVIEW;
-  if (info.action === "allocate") return { add: info.nodes, remove: [] };
-  if (info.action === "remove") return { add: [], remove: info.nodes };
-  return NO_PREVIEW;
+  const planned = plan.value?.nodes ?? [];
+  if (info?.action === "remove") return { add: [], remove: info.nodes };
+  const add = info?.action === "allocate" ? [...planned, ...info.nodes] : planned;
+  return add.length === 0 ? NO_PREVIEW : { add, remove: [] };
 });
 
 const searchIndex = computed(() => {
@@ -213,15 +310,37 @@ export function toggleNode(i: number): void {
   else if (info.action === "remove") change((g, b) => deallocate(g, b, i));
 }
 
+/** Marks the node as a target, or unmarks it. Nodes that cannot be connected cannot be marked. */
+export function toggleTarget(i: number): void {
+  if (targets.value.includes(i)) {
+    targets.value = targets.value.filter((t) => t !== i);
+    return;
+  }
+  if (focusInfoFor(i)?.canTarget) targets.value = [...targets.value, i];
+}
+
+export function clearTargets(): void {
+  targets.value = [];
+}
+
+/** Allocates the whole connection of all pending targets as one undo step. */
+export function allocatePlan(): void {
+  const p = plan.value;
+  if (!p || p.nodes.length === 0) return;
+  change((g, b) => allocateNodes(g, b, p.nodes));
+  targets.value = [];
+}
+
 function focusInfoFor(i: number): NodeInfo | null {
   const g = graph.value;
   const b = build.value;
-  return g && b ? nodeInfo(g, b, reach.value, i) : null;
+  return g && b ? nodeInfo(g, b, reach.value, i, targetSet.value) : null;
 }
 
 export function chooseClass(classIndex: number): void {
   change((g, b) => setClass(g, b, classIndex));
   selected.value = -1;
+  targets.value = [];
   classJump.value++;
 }
 
@@ -282,6 +401,7 @@ export async function load(): Promise<void> {
     history.value = createHistory(saved ?? createBuild(firstClass, MAX_LEVEL));
     hovered.value = -1;
     selected.value = -1;
+    targets.value = [];
     status.value = { kind: "ready", counts: countTree(data), data: state, graph: g, hiddenIds };
   } catch (e) {
     status.value = { kind: "error", message: e instanceof Error ? e.message : String(e) };
