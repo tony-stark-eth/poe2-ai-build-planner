@@ -23,6 +23,10 @@ export interface TreeAscendancy {
 
 export interface TreeClass {
   name: string;
+  /** Base attributes of the class (all three present in export 0.5.5; the fixtures may omit them). */
+  base_str?: number;
+  base_dex?: number;
+  base_int?: number;
   ascendancies: TreeAscendancy[];
 }
 
@@ -156,6 +160,9 @@ export function parseTreeExport(raw: unknown): TreeExport {
   classes.forEach((c, i) => {
     const cls = object(c, `classes[${i}]`);
     str(cls.name, `classes[${i}].name`);
+    for (const key of ["base_str", "base_dex", "base_int"]) {
+      if (cls[key] !== undefined) num(cls[key], `classes[${i}].${key}`);
+    }
     array(cls.ascendancies, `classes[${i}].ascendancies`).forEach((a, j) => {
       const asc = object(a, `classes[${i}].ascendancies[${j}]`);
       str(asc.id, `classes[${i}].ascendancies[${j}].id`);
@@ -284,8 +291,16 @@ export interface NormalizedAscendancy {
   startId: number | null;
 }
 
+export interface BaseAttributes {
+  strength: number;
+  dexterity: number;
+  intelligence: number;
+}
+
 export interface NormalizedClass {
   name: string;
+  /** Null when the export carries no base attributes for the class. */
+  baseAttributes: BaseAttributes | null;
   startId: number | null;
   ascendancies: NormalizedAscendancy[];
 }
@@ -375,6 +390,10 @@ export function normalizeTree(data: TreeExport): NormalizedTree {
   }
   const classes: NormalizedClass[] = data.classes.map((c, i) => ({
     name: c.name,
+    baseAttributes:
+      c.base_str !== undefined && c.base_dex !== undefined && c.base_int !== undefined
+        ? { strength: c.base_str, dexterity: c.base_dex, intelligence: c.base_int }
+        : null,
     startId: classStart.get(i) ?? null,
     ascendancies: c.ascendancies.map((a) => ({
       id: a.id,

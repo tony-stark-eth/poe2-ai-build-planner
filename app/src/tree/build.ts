@@ -5,6 +5,18 @@ import { MAX_LEVEL, MIN_LEVEL, type Points, pointsOf } from "./rules";
 export type Attribute = "strength" | "dexterity" | "intelligence";
 
 /**
+ * The attribute a new attribute node starts with: the highest base attribute of the class, ties
+ * resolved as strength, then dexterity, then intelligence. Strength when the export has no base
+ * attributes for the class.
+ */
+export function defaultAttribute(graph: TreeGraph, classIndex: number): Attribute {
+  const base = graph.classes[classIndex]?.baseAttributes;
+  if (!base) return "strength";
+  if (base.strength >= base.dexterity && base.strength >= base.intelligence) return "strength";
+  return base.dexterity >= base.intelligence ? "dexterity" : "intelligence";
+}
+
+/**
  * Immutable state of a build. Node numbers are graph indices. `allocated` never contains the
  * start nodes; they are implied by the class and the ascendancy.
  */
@@ -60,7 +72,9 @@ function normalise(graph: TreeGraph, state: BuildState, nodes: Iterable<number>)
   const allocated = connectedAllocated(graph, state.classIndex, state.ascendancyIndex, new Set(nodes));
   const attributes = new Map<number, Attribute>();
   for (const i of allocated) {
-    if (graph.nodes[i]?.attribute) attributes.set(i, state.attributes.get(i) ?? "strength");
+    if (graph.nodes[i]?.attribute) {
+      attributes.set(i, state.attributes.get(i) ?? defaultAttribute(graph, state.classIndex));
+    }
   }
   return { ...state, allocated, attributes };
 }

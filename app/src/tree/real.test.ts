@@ -1,7 +1,15 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { parseTreeExport } from "../data/tree-format";
-import { allocate, createBuild, deallocate, invariantProblems, points, setAscendancy } from "./build";
+import {
+  allocate,
+  createBuild,
+  deallocate,
+  defaultAttribute,
+  invariantProblems,
+  points,
+  setAscendancy,
+} from "./build";
 import { buildGraph, type TreeGraph } from "./model";
 import { computeReach, connectTargets, connectTargetsExact, UNREACHED } from "./path";
 import { createSearchIndex, searchNodes } from "./search";
@@ -127,6 +135,48 @@ describe.skipIf(!file)("real tree export", () => {
     console.log(`"energy shield": ${result.count} hits; ${raw} nodes carry the markup [EnergyShield|...]`);
     expect(result.count).toBeGreaterThanOrEqual(raw);
     expect(raw).toBeGreaterThan(0);
+  });
+
+  it("has base attributes for every class; the default attribute is the highest", () => {
+    const table = graph.classes.map(
+      (c) => `${c.name} ${JSON.stringify(c.baseAttributes)} -> ${defaultAttribute(graph, c.index)}`,
+    );
+    console.log(`default attribute per class:\n${table.join("\n")}`);
+    for (const c of graph.classes) expect(c.baseAttributes, c.name).not.toBeNull();
+    const byName = (name: string) =>
+      defaultAttribute(
+        graph,
+        graph.classes.findIndex((c) => c.name === name),
+      );
+    expect(byName("Marauder")).toBe("strength");
+    expect(byName("Ranger")).toBe("dexterity");
+    expect(byName("Witch")).toBe("intelligence");
+    // 11/11/7 and 11/7/11 tie between two attributes: strength wins; 7/11/11: dexterity.
+    expect(byName("Duelist")).toBe("strength");
+    expect(byName("Templar")).toBe("strength");
+    expect(byName("Shadow")).toBe("dexterity");
+  });
+
+  it("masteries: every one has connections (to notables), almost all have an icon", () => {
+    const masteries = graph.nodes.filter((n) => n.kind === "mastery");
+    const touching = graph.edges.filter(
+      (e) => graph.nodes[e.from]?.kind === "mastery" || graph.nodes[e.to]?.kind === "mastery",
+    );
+    const connected = masteries.filter((m) => graph.adjStart[m.index + 1] !== graph.adjStart[m.index]);
+    const neighbourKinds = new Map<string, number>();
+    for (const e of touching) {
+      const other = graph.nodes[graph.nodes[e.from]?.kind === "mastery" ? e.to : e.from];
+      if (other?.kind !== "mastery")
+        neighbourKinds.set(other?.kind ?? "?", (neighbourKinds.get(other?.kind ?? "?") ?? 0) + 1);
+    }
+    console.log(
+      `masteries: ${masteries.length}, with a connection ${connected.length}, connections touching them ${touching.length}, with icon ${masteries.filter((m) => m.icon !== "").length}, neighbours ${JSON.stringify(Object.fromEntries(neighbourKinds))}`,
+    );
+    expect(masteries).toHaveLength(368);
+    // The decision "masteries stay unwalkable and undrawn" rests on this: revisit it if it changes.
+    expect(connected.length).toBe(368);
+    expect(touching.length).toBeGreaterThan(600);
+    expect(masteries.every((m) => !m.walkable)).toBe(true);
   });
 
   it("searches all nodes quickly", () => {

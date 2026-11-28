@@ -310,6 +310,20 @@ footer > * {
 .target-warning {
   color: var(--error);
 }
+.node-attribute {
+  color: #c9c5b8;
+  font-size: 0.8rem;
+}
+.attribute-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.4rem;
+}
+.attribute-choice button {
+  min-height: 44px;
+  min-width: 44px;
+}
 .node-target {
   color: #ff9d3c;
   font-size: 0.8rem;
