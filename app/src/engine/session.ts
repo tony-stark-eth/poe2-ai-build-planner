@@ -2,7 +2,7 @@
 // tree on screen is kept in step with it. No JSX here. The signals are read by StatsBar and ImportDialog.
 //
 // Every number comes from the engine (Path of Building 2); nothing is computed here.
-import { computed, effect, type ReadonlySignal, type Signal, signal } from "@preact/signals";
+import { batch, computed, effect, type ReadonlySignal, type Signal, signal } from "@preact/signals";
 import type { KeyValueStore } from "../data/kv";
 import {
   type Attribute,
@@ -16,7 +16,7 @@ import { createHistory, type History } from "../tree/history";
 import type { TreeGraph } from "../tree/model";
 import { decodePobCode, encodePobCode } from "./pob-code";
 import type { Outcome } from "./pool";
-import type { BuildInfo, SkillGroup, Stats, TreeResult, TreeSpec } from "./protocol";
+import type { BuildInfo, PointsInfo, SkillGroup, Stats, TreeResult, TreeSpec } from "./protocol";
 
 /** The part of EnginePool the session uses (a fake in tests). */
 export interface PoolLike {
@@ -133,6 +133,10 @@ export interface SessionDeps {
   weaponSets?: Signal<readonly ReadonlySet<number>[]>;
   /** Detached nodes of the imported build as graph indices, for the tree and the point counter. */
   detached?: Signal<ReadonlySet<number>>;
+  /** False once a class change or Reset has dropped the detached nodes (and with them the hidden ones). */
+  detachedActive?: ReadonlySignal<boolean>;
+  /** What PoB2's own point count needs, from the engine's latest answer. */
+  points?: Signal<PointsInfo | null>;
   clipboard?: { writeText(text: string): Promise<void> } | undefined;
   /** Pause after the last change of the build before it is sent, ms. Default 60. */
   debounceMs?: number;
@@ -163,7 +167,9 @@ export function createSession(deps: SessionDeps) {
   const hiddenNodes = signal<readonly number[]>([]);
   const detachedSet = deps.detached ?? signal<ReadonlySet<number>>(new Set());
   /** Everything the tree cannot edit; sent along on every setTree. */
-  const extraNodes = computed(() => [...detachedNodes.value, ...hiddenNodes.value]);
+  const active = deps.detachedActive ?? signal(true);
+  const pointsInfo = deps.points ?? signal<PointsInfo | null>(null);
+  const extraNodes = computed(() => (active.value ? [...detachedNodes.value, ...hiddenNodes.value] : []));
   const unknownNodes = signal(0);
   const warnings = signal<readonly string[]>([]);
   /** Weapon-set points as the build has them (PoB2 ids), carried unchanged. */
@@ -203,17 +209,17 @@ export function createSession(deps: SessionDeps) {
   /** One line under the strip, empty when there is nothing to say. */
   const notice = computed(() => {
     const parts: string[] = [];
-    const detached = detachedNodes.value.length;
+    const detached = active.value ? detachedNodes.value.length : 0;
     if (detached > 0)
       parts.push(
         `${plural(detached, "node", "nodes")} ${detached === 1 ? "is" : "are"} allocated without a connection and cannot be edited yet.`,
       );
-    const hidden = hiddenNodes.value.length;
+    const hidden = active.value ? hiddenNodes.value.length : 0;
     if (hidden > 0)
       parts.push(
         `${plural(hidden, "node", "nodes")} of this build ${hidden === 1 ? "is" : "are"} not shown on the tree.`,
       );
-    const unknown = unknownNodes.value;
+    const unknown = active.value ? unknownNodes.value : 0;
     if (unknown > 0)
       parts.push(
         `${plural(unknown, "node", "nodes")} ${unknown === 1 ? "is" : "are"} unknown to Path of Building 2.`,
@@ -268,26 +274,34 @@ export function createSession(deps: SessionDeps) {
       const mapped = mapBuildInfo(g, info);
       if ("error" in mapped) throw new Error(mapped.error);
 
-      imported = next;
-      detachedNodes.value = mapped.detached.map((i) => g.nodes[i]?.id ?? -1);
-      hiddenNodes.value = mapped.hidden;
-      detachedSet.value = new Set(mapped.detached);
-      warnings.value = mapped.warnings;
-      unknownNodes.value = 0;
-      weaponSetNodes.value = info.weaponSetNodes;
-      weaponSets.value = mapped.weaponSets;
-      skillGroups.value = info.skillGroups;
-      mainSkill.value = info.mainSkillGroup;
-      importedMain.value = info.mainSkillGroup;
-      importedKey.value = JSON.stringify(treeSpecOf(g, mapped.state, extraNodes.peek()));
-      stats.value = info.stats;
-      syncedKey = importedKey.value;
-
+      const detachedIds = mapped.detached.map((i) => g.nodes[i]?.id ?? -1);
       const keep = resume && (deps.history.peek()?.present.allocated.size ?? 0) > 0;
-      if (!keep) {
-        deps.history.value = createHistory(mapped.state);
-        deps.onImported?.();
-      }
+      // A build restored from the last session is the imported one only while class and ascendancy are the same;
+      // otherwise the detached nodes were dropped by a class change and are not shown again.
+      const now = deps.history.peek()?.present;
+      const sameBuild =
+        !keep ||
+        (now?.classIndex === mapped.state.classIndex &&
+          now?.ascendancyIndex === mapped.state.ascendancyIndex);
+      importedKey.value = JSON.stringify(treeSpecOf(g, mapped.state, [...detachedIds, ...mapped.hidden]));
+      syncedKey = importedKey.value;
+      imported = next;
+      batch(() => {
+        detachedNodes.value = sameBuild ? detachedIds : [];
+        hiddenNodes.value = sameBuild ? mapped.hidden : [];
+        detachedSet.value = new Set(sameBuild ? mapped.detached : []);
+        warnings.value = mapped.warnings;
+        unknownNodes.value = 0;
+        weaponSetNodes.value = info.weaponSetNodes;
+        weaponSets.value = mapped.weaponSets;
+        skillGroups.value = info.skillGroups;
+        mainSkill.value = info.mainSkillGroup;
+        importedMain.value = info.mainSkillGroup;
+        stats.value = info.stats;
+        pointsInfo.value = info.points;
+        if (!keep) deps.history.value = createHistory(mapped.state);
+      });
+      if (!keep) deps.onImported?.();
       engine.value = { kind: "ready" };
       retry = null;
       await deps
@@ -319,6 +333,7 @@ export function createSession(deps: SessionDeps) {
         const outcome = await p.setTree(spec);
         if (outcome.status !== "ok") return;
         unknownNodes.value = outcome.value.unknownNodes.length;
+        pointsInfo.value = outcome.value.points;
         if (mine !== seq) return;
         stats.value = outcome.value.stats;
         engine.value = { kind: "ready" };

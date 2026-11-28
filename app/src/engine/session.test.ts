@@ -6,7 +6,14 @@ import { allocate, type BuildState, createBuild } from "../tree/build";
 import { createHistory, type History, undo } from "../tree/history";
 import { decodePobCode, encodePobCode } from "./pob-code";
 import type { Outcome } from "./pool";
-import { type BuildInfo, STAT_KEYS, type Stats, type TreeResult, type TreeSpec } from "./protocol";
+import {
+  type BuildInfo,
+  type PointsInfo,
+  STAT_KEYS,
+  type Stats,
+  type TreeResult,
+  type TreeSpec,
+} from "./protocol";
 import { createSession, LAST_IMPORT_KEY, mapBuildInfo, type PoolLike, treeSpecOf } from "./session";
 
 const graph = makeWorld();
@@ -27,6 +34,7 @@ const info = (over: Partial<BuildInfo> = {}): BuildInfo => ({
   ],
   mainSkillGroup: 1,
   stats: statsOf(1000),
+  points: { extra: 0, freeNodes: [] },
   ...over,
 });
 
@@ -39,6 +47,7 @@ class FakePool implements PoolLike {
   build = info();
   failNext: string | null = null;
   unknown: number[] = [];
+  points = { extra: 0, freeNodes: [] as number[] };
   private held: Array<() => void> = [];
   hold = false;
   private gate(): Promise<void> {
@@ -64,7 +73,10 @@ class FakePool implements PoolLike {
     }
     // an older request is superseded when a newer one came in while it was held
     if (n !== this.trees.length) return { status: "superseded" };
-    return { status: "ok", value: { stats: statsOf(tree.nodes.length * 100), unknownNodes: this.unknown } };
+    return {
+      status: "ok",
+      value: { stats: statsOf(tree.nodes.length * 100), unknownNodes: this.unknown, points: this.points },
+    };
   }
   async setMainSkill(index: number): Promise<Outcome<Stats>> {
     this.mains.push(index);
@@ -84,6 +96,8 @@ function setup(options: { clipboard?: { writeText(t: string): Promise<void> } | 
   const history = signal<History<BuildState> | null>(createHistory(createBuild(0, 100)));
   const weaponSets = signal<readonly ReadonlySet<number>[]>([]);
   const detached = signal<ReadonlySet<number>>(new Set());
+  const detachedActive = signal(true);
+  const points = signal<PointsInfo | null>(null);
   const store = createMemoryStore();
   const starts: Array<(p: { done: number; total: number } | "start") => void> = [];
   let started = 0;
@@ -101,10 +115,23 @@ function setup(options: { clipboard?: { writeText(t: string): Promise<void> } | 
     store: () => store,
     weaponSets,
     detached,
+    detachedActive,
+    points,
     clipboard: options.clipboard,
     debounceMs: 60,
   });
-  return { pool, history, weaponSets, detached, store, session, startPool, started: () => started };
+  return {
+    pool,
+    history,
+    weaponSets,
+    detached,
+    detachedActive,
+    points,
+    store,
+    session,
+    startPool,
+    started: () => started,
+  };
 }
 
 const code = () => encodePobCode(XML);
@@ -247,6 +274,62 @@ describe("import mapping", () => {
     await (await t.session.importCode(await code())).done;
     expect(t.session.weaponSetNodes.value).toEqual({ "1": [10, 11], "2": [13, 999] });
     expect(t.weaponSets.value.map((s) => [...s].map((i) => graph.nodes[i]?.id))).toEqual([[10, 11], [13]]);
+  });
+});
+
+describe("points from the engine", () => {
+  it("hands over the answer of the import and of every setTree; the last value stays while one is pending", async () => {
+    const t = setup();
+    expect(t.points.value).toBeNull();
+    t.pool.build = info({ points: { extra: 2, freeNodes: [16] } });
+    await (await t.session.importCode(await code())).done;
+    expect(t.points.value).toEqual({ extra: 2, freeNodes: [16] });
+    t.pool.points = { extra: 3, freeNodes: [] };
+    t.pool.hold = true;
+    edit(t.history, IDS.keystone);
+    await vi.advanceTimersByTimeAsync(60);
+    expect(t.session.engine.value.kind).toBe("calculating");
+    expect(t.points.value).toEqual({ extra: 2, freeNodes: [16] });
+    t.pool.hold = false;
+    t.pool.release();
+    await t.session.settled();
+    expect(t.points.value).toEqual({ extra: 3, freeNodes: [] });
+  });
+});
+
+describe("detached nodes after a class change or Reset", () => {
+  it("drop out of the notice and the setTree while inactive, and come back with the undo", async () => {
+    const t = setup();
+    t.pool.build = info({ nodes: [10, 11, 81, 999] });
+    await (await t.session.importCode(await code())).done;
+    expect(t.session.notice.value).toContain("1 node is allocated without a connection");
+    expect(t.session.extraNodes.value).toEqual([81, 999]);
+
+    t.detachedActive.value = false;
+    expect(t.session.notice.value).toBe("");
+    expect(t.session.extraNodes.value).toEqual([]);
+    await vi.advanceTimersByTimeAsync(60);
+    await t.session.settled();
+    expect(t.pool.trees.at(-1)?.nodes).toEqual([10, 11]);
+
+    t.detachedActive.value = true;
+    await vi.advanceTimersByTimeAsync(60);
+    await t.session.settled();
+    expect(t.pool.trees.at(-1)?.nodes).toEqual([10, 11, 81, 999]);
+    expect(t.session.edited.value).toBe(false);
+  });
+
+  it("a restored build of another class does not get the detached nodes", async () => {
+    const t = setup();
+    await t.store.put(LAST_IMPORT_KEY, { version: 1, xml: XML, code: "c" });
+    t.pool.build = info({ nodes: [10, 81] });
+    t.history.value = createHistory(allocate(graph, createBuild(1, 50), ix(graph, 20)));
+    await t.session.resume();
+    await vi.advanceTimersByTimeAsync(60);
+    await t.session.settled();
+    expect(t.session.extraNodes.value).toEqual([]);
+    expect([...t.detached.value]).toEqual([]);
+    expect(t.session.notice.value).toBe("");
   });
 });
 

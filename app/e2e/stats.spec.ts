@@ -24,6 +24,8 @@ interface FakeOptions {
   /** Node ids the fake build lists; default two nodes of the invented tree. */
   nodes?: number[];
   unknown?: number[];
+  /** What PoB2's own point count says (api.lua points); default none granted, none free. */
+  points?: { extra: number; freeNodes: number[] };
   /** The clipboard refuses writes. */
   noClipboard?: boolean;
 }
@@ -86,6 +88,7 @@ async function fakeEngine(page: Page, options: FakeOptions = {}): Promise<void> 
             skillGroups: skills,
             mainSkillGroup: 1,
             stats: stats(1234567.4),
+            points: o.points ?? { extra: 0, freeNodes: [] },
           },
         };
       },
@@ -94,7 +97,11 @@ async function fakeEngine(page: Page, options: FakeOptions = {}): Promise<void> 
         await gate();
         return {
           status: "ok",
-          value: { stats: stats(tree.nodes.length * 1000), unknownNodes: o.unknown ?? [] },
+          value: {
+            stats: stats(tree.nodes.length * 1000),
+            unknownNodes: o.unknown ?? [],
+            points: o.points ?? { extra: 0, freeNodes: [] },
+          },
         };
       },
       async setMainSkill(index: number) {
@@ -326,6 +333,37 @@ test.describe("stats bar, desktop", () => {
       () => (window as unknown as { __fake: { calls: string[] } }).__fake.calls,
     );
     expect(calls.at(-1)).toBe(`setTree:${[N.A1, N.A2, N.T, 9999].join(",")}`);
+  });
+
+  test("the point counter follows PoB2's own count: its extra points and its free nodes", async ({
+    page,
+  }) => {
+    await open(page, { points: { extra: 5, freeNodes: [N.A2] } });
+    await importCode(page);
+    // level 60: 59 + 24 quest points + 5 extra; the free node costs nothing
+    await expect(page.getByTestId("points-passive-max")).toHaveText("88");
+    await expect(page.getByTestId("points-passive-used")).toHaveText("1");
+  });
+
+  test("a class change drops the nodes without a connection and their notice; Undo brings them back", async ({
+    page,
+  }) => {
+    await open(page, { nodes: [101, 102, N.K] });
+    await importCode(page);
+    await expect(page.getByTestId("stats-notice")).toContainText("allocated without a connection");
+    await expect(page.getByTestId("points-passive-used")).toHaveText("3");
+    await page.getByTestId("class-select").selectOption({ label: "Mocker" });
+    await expect(page.getByTestId("stats-notice")).toHaveCount(0);
+    await expect(page.getByTestId("points-passive-used")).toHaveText("0");
+    expect(await page.evaluate(() => window.__planner?.build()?.detached)).toEqual([]);
+    expect(await page.evaluate((id) => window.__planner?.lookOf(id), N.K)).not.toBe(3);
+    await page.getByTestId("undo").click();
+    await expect(page.getByTestId("stats-notice")).toContainText("allocated without a connection");
+    await expect(page.getByTestId("points-passive-used")).toHaveText("3");
+    // Reset does the same
+    await page.getByTestId("reset").click();
+    await expect(page.getByTestId("stats-notice")).toHaveCount(0);
+    await expect(page.getByTestId("points-passive-used")).toHaveText("0");
   });
 
   test("Copy code: the original when nothing changed, the engine's export after an edit", async ({

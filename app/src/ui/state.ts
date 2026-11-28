@@ -2,6 +2,7 @@ import { computed, effect, signal } from "@preact/signals";
 import { appStore } from "../data/kv";
 import { type DataState, loadTree } from "../data/loader";
 import { countTree, type TreeCounts } from "../data/tree-format";
+import type { PointsInfo } from "../engine/protocol";
 import {
   type Attribute,
   allocate,
@@ -73,12 +74,50 @@ export const reach = computed<Reach | null>(() => {
 export const weaponSetIndices = signal<readonly ReadonlySet<number>[]>([]);
 
 /** Graph indices of the nodes the imported build holds without a connection to the tree (jewel effects). */
-export const detachedIndices = signal<ReadonlySet<number>>(new Set());
+export const importedDetached = signal<ReadonlySet<number>>(new Set());
+
+/** The state a class change or Reset produced, and with it dropped the detached nodes; null while they stand. */
+const detachedClearedTo = signal<BuildState | null>(null);
+
+/**
+ * The detached nodes belong to the imported build and to what is derived from it. A class change or Reset discards
+ * the allocation, and with it these nodes; Undo of that step (the state before it is the present again) brings them back.
+ */
+export const detachedActive = computed(() => {
+  const cleared = detachedClearedTo.value;
+  const h = history.value;
+  return !(cleared && h && (h.present === cleared || h.past.includes(cleared)));
+});
+
+const NO_INDICES: ReadonlySet<number> = new Set();
+/** The detached nodes in effect: those of the import, until the build is no longer derived from it. */
+export const detachedIndices = computed(() => (detachedActive.value ? importedDetached.value : NO_INDICES));
+
+/** A new import starts a new history, so the detached nodes of the earlier one are not an issue any more. */
+export function forgetDetachedClear(): void {
+  detachedClearedTo.value = null;
+}
+
+/** What PoB2's own point count needs besides the tree, from the last answer of the engine; null before the first. */
+export const enginePoints = signal<PointsInfo | null>(null);
+
+/** Runs a change that discards the allocation and drops the detached nodes with it. */
+function discardingAllocation(act: () => void): void {
+  const before = history.peek()?.present;
+  act();
+  const after = history.peek()?.present;
+  if (after && after !== before && detachedActive.peek()) detachedClearedTo.value = after;
+}
 
 export const points = computed<Points | null>(() => {
   const g = graph.value;
   const b = build.value;
-  return g && b ? pointsOf(g, b, weaponSetIndices.value, detachedIndices.value) : null;
+  const info = enginePoints.value;
+  const engine =
+    g && info
+      ? { extra: info.extra, free: new Set(info.freeNodes.flatMap((id) => g.indexById.get(id) ?? [])) }
+      : undefined;
+  return g && b ? pointsOf(g, b, weaponSetIndices.value, detachedIndices.value, engine) : null;
 });
 
 /** Nodes marked as targets, in the order they were marked. Targets that join the build drop out of `pending`. */
@@ -393,7 +432,7 @@ function focusInfoFor(i: number): NodeInfo | null {
 }
 
 export function chooseClass(classIndex: number): void {
-  change((g, b) => setClass(g, b, classIndex));
+  discardingAllocation(() => change((g, b) => setClass(g, b, classIndex)));
   selected.value = -1;
   targets.value = [];
   classJump.value++;
@@ -408,10 +447,12 @@ export function changeLevel(level: number): void {
 }
 
 export function resetBuild(): void {
-  change((_, b) => {
-    const fresh = createBuild(b.classIndex, b.level);
-    return { ...fresh, ascendancyIndex: b.ascendancyIndex };
-  });
+  discardingAllocation(() =>
+    change((_, b) => {
+      const fresh = createBuild(b.classIndex, b.level);
+      return { ...fresh, ascendancyIndex: b.ascendancyIndex };
+    }),
+  );
 }
 
 export function undoBuild(): void {

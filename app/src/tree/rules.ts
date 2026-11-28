@@ -29,6 +29,12 @@ export const ASCENDANCY_POINTS_MAX = 8;
  */
 export const QUEST_POINTS = 24;
 
+/** From the engine: points granted by mods (`ExtraPoints`) and allocated nodes that cost nothing (graph indices). */
+export interface EnginePoints {
+  extra: number;
+  free: ReadonlySet<number>;
+}
+
 export type PointPool = "passive" | "ascendancy";
 
 /** Points a node costs when allocated: 0 or 1. */
@@ -58,13 +64,15 @@ export interface Points {
  * PoB2 build) change the passive count: a point spent in a weapon set is shared between the sets, so the
  * passive points used are the nodes outside any weapon set plus the larger of the sets' sizes (PoB2 `Build.lua`:
  * used minus the smaller set). `detached` are nodes the build holds without a connection (jewel effects); they
- * count like allocated nodes.
+ * count like allocated nodes. `engine` is what PoB2's own count says about the build (api.lua `points`): the points mods
+ * grant replace the app's own sum of the tree's granted points, and its free nodes cost nothing.
  */
 export function pointsOf(
   graph: TreeGraph,
   state: BuildState,
   weaponSets: readonly ReadonlySet<number>[] = [],
   detached: ReadonlySet<number> = NO_NODES,
+  engine?: EnginePoints,
 ): Points {
   let passive = 0;
   let ascendancy = 0;
@@ -74,7 +82,7 @@ export function pointsOf(
     const node = graph.nodes[i];
     if (!node) return;
     granted += node.grantedPassivePoints;
-    if (nodeCost(graph, i) === 0) return;
+    if (nodeCost(graph, i) === 0 || engine?.free.has(i)) return;
     if (poolOf(graph, i) === "ascendancy") {
       ascendancy++;
       return;
@@ -91,7 +99,10 @@ export function pointsOf(
   for (const i of state.allocated) count(i);
   for (const i of detached) if (!state.allocated.has(i)) count(i);
   return {
-    passive: { used: passive + Math.max(0, ...inSet), max: state.level - 1 + granted + QUEST_POINTS },
+    passive: {
+      used: passive + Math.max(0, ...inSet),
+      max: state.level - 1 + (engine ? engine.extra : granted) + QUEST_POINTS,
+    },
     ascendancy: { used: ascendancy, max: ASCENDANCY_POINTS_MAX },
   };
 }

@@ -42,4 +42,22 @@ describe("passive points with weapon sets", () => {
     expect(pointsOf(graph, b, [set(IDS.ascA, 11, 12)]).ascendancy.used).toBe(1);
     expect(pointsOf(graph, b, [set(11, 12)]).passive.used).toBe(1);
   });
+
+  it("takes the points from the engine: its extra replaces the tree's grants, its free nodes cost nothing", () => {
+    const b = take(IDS.keystone, IDS.ascGrant);
+    expect(pointsOf(graph, b).passive.max).toBe(9 + 1 + QUEST_POINTS);
+    // the extra of PoB2 replaces the app's own sum (the grant of node 71 is in it, or it is not)
+    expect(pointsOf(graph, b, [], new Set(), { extra: 5, free: new Set() }).passive.max).toBe(
+      9 + 5 + QUEST_POINTS,
+    );
+    expect(pointsOf(graph, b, [], new Set(), { extra: 0, free: new Set() }).passive.max).toBe(
+      9 + QUEST_POINTS,
+    );
+    const used = pointsOf(graph, b).passive.used;
+    expect(pointsOf(graph, b, [], new Set(), { extra: 0, free: set(11) }).passive.used).toBe(used - 1);
+    // a free node of the ascendancy pool costs nothing there
+    expect(pointsOf(graph, b, [], new Set(), { extra: 0, free: set(IDS.ascA) }).ascendancy.used).toBe(
+      pointsOf(graph, b).ascendancy.used - 1,
+    );
+  });
 });
