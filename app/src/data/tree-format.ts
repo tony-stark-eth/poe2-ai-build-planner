@@ -66,6 +66,8 @@ export interface TreeNode {
   unlockConstraint?: { nodes: number[]; ascendancy?: string };
   ascendancyId?: string;
   classStartIndex?: number[];
+  /** The connections of this node are not drawn (12 Smith of Kitava options in 0.5.5). */
+  hideConnection?: boolean;
 }
 
 export interface TreeEdge {

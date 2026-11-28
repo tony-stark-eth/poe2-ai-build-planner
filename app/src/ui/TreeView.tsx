@@ -1,0 +1,215 @@
+import { effect, signal } from "@preact/signals";
+import { useEffect, useRef, useState } from "preact/hooks";
+import { type Atlas, loadAtlas } from "../data/atlas";
+import { points as pointsOf } from "../tree/build";
+import { UNREACHED } from "../tree/path";
+import { FOCUS_SCALE } from "../tree/render/camera";
+import { attachInput } from "../tree/render/input";
+import { TreeScene } from "../tree/render/scene";
+import { formatTour } from "../tree/render/tour";
+import { SelectionBar, Tooltip } from "./NodeDetails";
+import {
+  build,
+  classJump,
+  focusInfo,
+  graph,
+  hovered,
+  looks,
+  pointer,
+  reach,
+  selected,
+  status,
+  toggleNode,
+} from "./state";
+
+/** The running scene, for the debug panel and the test hook. */
+export const sceneSignal = signal<TreeScene | null>(null);
+export type CanvasState = "starting" | "ready" | "unavailable";
+
+/** Debug hook for end-to-end tests: camera, node positions, build summary. */
+export interface PlannerHook {
+  camera(): { x: number; y: number; scale: number };
+  /** Page coordinates (CSS pixels) of a node by skill id, null when unknown. */
+  nodeScreen(id: number): { x: number; y: number } | null;
+  focus(id: number, scale?: number): void;
+  build(): {
+    className: string;
+    ascendancy: string | null;
+    level: number;
+    allocated: number[];
+    passive: { used: number; max: number };
+    ascendancyPoints: { used: number; max: number };
+  } | null;
+  idOf(name: string): number | null;
+  atlas(): string;
+  visibleChunks(): { frames: number; icons: number; total: number };
+  fitAll(): void;
+  /** Skill id of the main-tree notable that is cheapest to reach from the current build. */
+  cheapestNotable(): number | null;
+  tour(ms: number): Promise<string>;
+}
+
+declare global {
+  interface Window {
+    __planner?: PlannerHook;
+  }
+}
+
+function installHook(scene: TreeScene): void {
+  const g = scene.graph;
+  window.__planner = {
+    camera: () => ({ ...scene.camera }),
+    nodeScreen(id) {
+      const i = g.indexById.get(id);
+      const p = i === undefined ? null : scene.nodeScreen(i);
+      if (!p) return null;
+      const r = scene.canvas.getBoundingClientRect();
+      return { x: p.x + r.left, y: p.y + r.top };
+    },
+    focus(id, scale = FOCUS_SCALE) {
+      const i = g.indexById.get(id);
+      if (i !== undefined) scene.focus(i, scale);
+      scene.draw();
+    },
+    build() {
+      const b = build.value;
+      if (!b) return null;
+      const p = pointsOf(g, b);
+      return {
+        className: g.classes[b.classIndex]?.name ?? "",
+        ascendancy: g.ascendancies[b.ascendancyIndex]?.name ?? null,
+        level: b.level,
+        allocated: [...b.allocated].map((i) => g.nodes[i]?.id ?? -1).sort((x, y) => x - y),
+        passive: p.passive,
+        ascendancyPoints: p.ascendancy,
+      };
+    },
+    idOf(name) {
+      return g.nodes.find((n) => n.name === name)?.id ?? null;
+    },
+    atlas: () => scene.info.atlas,
+    visibleChunks: () => scene.visibleChunks(),
+    fitAll() {
+      scene.fitAll();
+      scene.draw();
+    },
+    cheapestNotable() {
+      const r = reach.peek();
+      if (!r) return null;
+      let best = -1;
+      g.nodes.forEach((n, i) => {
+        const c = r.cost[i] ?? UNREACHED;
+        if (n.kind !== "notable" || n.ascendancy >= 0 || c === UNREACHED || c === 0) return;
+        if (best < 0 || c < (r.cost[best] as number)) best = i;
+      });
+      return g.nodes[best]?.id ?? null;
+    },
+    async tour(ms) {
+      const result = await scene.tour(ms);
+      return formatTour(result, [`renderer: ${scene.info.renderer}`, `gpu: ${scene.info.gpu}`]);
+    },
+  };
+}
+
+async function tryAtlas(name: string): Promise<Atlas | null> {
+  try {
+    return await loadAtlas(name);
+  } catch {
+    return null;
+  }
+}
+
+export function TreeView() {
+  const host = useRef<HTMLDivElement>(null);
+  const [state, setState] = useState<CanvasState>("starting");
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  const g = graph.value;
+
+  useEffect(() => {
+    const el = host.current;
+    if (!el || !g) return;
+    const s = status.peek();
+    const hiddenIds = s.kind === "ready" ? s.hiddenIds : new Set<number>();
+    let scene: TreeScene | null = null;
+    let cancelled = false;
+    const cleanups: (() => void)[] = [];
+    TreeScene.create(el, g, hiddenIds)
+      .then((created) => {
+        if (cancelled) {
+          created.destroy();
+          return;
+        }
+        scene = created;
+        sceneSignal.value = created;
+        created.onCameraChange = () =>
+          setSize({ width: created.viewport.width, height: created.viewport.height });
+        cleanups.push(
+          attachInput(created, {
+            hover(node, x, y) {
+              pointer.value = { x, y };
+              hovered.value = node;
+            },
+            tap(node, kind) {
+              if (kind === "touch") {
+                hovered.value = -1;
+                selected.value = node;
+              } else {
+                selected.value = -1;
+                if (node >= 0) toggleNode(node);
+              }
+            },
+            moved() {},
+          }),
+        );
+        cleanups.push(
+          effect(() => {
+            const l = looks.value;
+            if (l) created.setLooks(l);
+          }),
+        );
+        cleanups.push(effect(() => created.setMarks(hovered.value, selected.value)));
+        let lastJump = classJump.peek();
+        cleanups.push(
+          effect(() => {
+            const jump = classJump.value;
+            if (jump === lastJump) return;
+            lastJump = jump;
+            const b = build.peek();
+            const i = b ? (g.classes[b.classIndex]?.startNode ?? -1) : -1;
+            if (i >= 0) created.focus(i, FOCUS_SCALE / 2);
+          }),
+        );
+        installHook(created);
+        setSize({ width: created.viewport.width, height: created.viewport.height });
+        setState("ready");
+        void Promise.all([tryAtlas("frame"), tryAtlas("skills")]).then(([frame, skills]) => {
+          if (!cancelled) void created.setAtlases(frame, skills);
+        });
+      })
+      .catch(() => setState("unavailable"));
+    return () => {
+      cancelled = true;
+      for (const c of cleanups) c();
+      scene?.destroy();
+      sceneSignal.value = null;
+      delete window.__planner;
+    };
+  }, [g]);
+
+  const info = focusInfo.value;
+  const touchSelection = selected.value >= 0;
+  return (
+    <div class="tree-area">
+      <div ref={host} class="canvas-host" data-testid="canvas-host" data-state={state} />
+      {state === "unavailable" && (
+        <p class="canvas-message" role="alert">
+          The tree cannot be drawn: WebGL is not available.
+        </p>
+      )}
+      {info && !touchSelection && hovered.value >= 0 && (
+        <Tooltip info={info} width={size.width} height={size.height} />
+      )}
+      {info && touchSelection && <SelectionBar info={info} />}
+    </div>
+  );
+}

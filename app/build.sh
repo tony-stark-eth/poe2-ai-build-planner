@@ -47,7 +47,13 @@ case "$MODE" in
     build_image
     run "$PREP && npm run build"
     # headless Chromium from the Playwright image against the built dist/ served by vite preview
-    docker run --rm --ipc=host --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=1 \
+    # E2E_OUT: host directory for the screenshots and the tour result of the live specs.
+    OUT_ARGS=()
+    if [ -n "${E2E_OUT:-}" ]; then
+      mkdir -p "$E2E_OUT"
+      OUT_ARGS=(-v "$(realpath "$E2E_OUT")":/e2e-out -e E2E_OUT=/e2e-out)
+    fi
+    docker run --rm --ipc=host --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=1 ${OUT_ARGS[@]+"${OUT_ARGS[@]}"} \
       -v "$PWD":/app -w /app "$PLAYWRIGHT_IMAGE" bash -euo pipefail -c \
       'npm run e2e && npm run e2e:live' ;;
   linux)
