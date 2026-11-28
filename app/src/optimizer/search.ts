@@ -21,6 +21,7 @@ import {
   type TakeCandidate,
   takeCandidates,
 } from "./moves";
+import type { RequirementsReport } from "./requirements";
 import { createRng, shuffled } from "./rng";
 import type { Branch, Evaluator, Progress, StopReason } from "./types";
 
@@ -66,6 +67,11 @@ export interface SearchOptions {
   restartFraction?: number;
   /** Stop after this many evaluations. */
   maxEvaluations?: number;
+  /**
+   * A tree to start from instead of the base build (the base plus the nodes of the requirement phase), with its stats.
+   * The goal's hard constraints take it as their reference; the score still compares with the base build.
+   */
+  start?: { state: BuildState; stats: Stats };
 }
 
 export interface SearchResult {
@@ -83,6 +89,8 @@ export interface SearchResult {
   taken: Branch[];
   dropped: Branch[];
   stopReason: StopReason;
+  /** Set by the run when it ran the requirement phase. */
+  requirements?: RequirementsReport;
 }
 
 interface Scored {
@@ -168,7 +176,7 @@ export async function optimise(
       chunk.forEach((f, k) => {
         const stats = answers[k] ?? null;
         if (stats === null) return;
-        const g = goal ?? createGoal(options.goal, stats);
+        const g = goal ?? createGoal(options.goal, stats, options.start?.stats);
         goal = g;
         const scored = { state: f.state, stats, score: g.score(stats) };
         cache.set(f.key, scored);
@@ -187,6 +195,13 @@ export async function optimise(
   const baseScore = baseScored.score ?? -Infinity;
   // The base is the floor; a base that violates a constraint still counts as a start.
   best = { ...baseScored, score: baseScore };
+  if (options.start && stateKey(options.start.state) !== stateKey(base)) {
+    const startScore = createGoal(options.goal, baseStats, options.start.stats).score(options.start.stats);
+    if (startScore !== null) {
+      best = { state: options.start.state, stats: options.start.stats, score: startScore };
+      cache.set(keyOf(options.start.state), best);
+    }
+  }
 
   /**
    * Take candidates, best first: those with a known estimate of gain per point (the last observed one, otherwise
