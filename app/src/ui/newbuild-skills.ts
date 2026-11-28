@@ -36,7 +36,7 @@ export function filterSkills(skills: readonly SkillInfo[], query: string): Skill
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length === 0) return [...skills];
   return skills.filter((s) => {
-    const hay = [s.name, s.gemType ?? "", ...cleanTags(s)].map((t) => t.toLowerCase());
+    const hay = [s.name, s.gemType ?? "", ...cleanTags(s), ...s.weaponTypes].map((t) => t.toLowerCase());
     return words.every((w) => hay.some((h) => h.includes(w)));
   });
 }

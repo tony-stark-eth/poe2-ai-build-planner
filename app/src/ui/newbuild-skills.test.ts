@@ -69,6 +69,18 @@ describe("new build skills", () => {
     expect(rowTags(skill("Y", { gemType: "Attack", tags: ["attack", "dexterity"] }))).toEqual([]);
   });
 
+  it("the filter finds a word that only occurs in a weapon type or in a tag beyond the three shown", () => {
+    const s = skill("Plain", {
+      tags: ["area", "fire", "cold", "lightning_bolt"],
+      weaponTypes: ["Bow", "Crossbow"],
+    });
+    expect(rowTags(s)).toEqual(["Area", "Fire", "Cold"]);
+    expect(filterSkills([s], "bow")).toHaveLength(1);
+    expect(filterSkills([s], "lightning bolt")).toHaveLength(1);
+    expect(filterSkills([s], "bow lightning")).toHaveLength(1);
+    expect(filterSkills([s], "sword")).toHaveLength(0);
+  });
+
   it("the filter finds the kind and shown tags but not hidden ones", () => {
     const s = skill("Q", { tags: ["spell", "grants_active_skill", "area_damage"] });
     expect(filterSkills([s], "spell")).toHaveLength(1);
