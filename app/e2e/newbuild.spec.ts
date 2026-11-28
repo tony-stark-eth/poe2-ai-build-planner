@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import { expect, type Page, test } from "@playwright/test";
-import { ready, serveFixture } from "./support";
+import { N, nodePoint, ready, serveFixture } from "./support";
 
 // Screenshots go to this directory when it is set (outside the repository).
 const out = process.env.E2E_OUT;
@@ -16,11 +16,18 @@ interface FakeHook {
   /** The next createBuild fails with this text. */
   newBuildError: string | null;
   requests: unknown[];
+  /** Figures added to every answer: attribute requirements and what the build has. */
+  figures: Record<string, number>;
 }
 
 /** A fake engine with invented skills; `createBuild` answers with a code whose XML says it was created. */
 async function fakeEngine(page: Page): Promise<void> {
   await page.addInitScript((created: string) => {
+    const fake: { newBuildError: string | null; requests: unknown[]; figures: Record<string, number> } = {
+      newBuildError: null,
+      requests: [],
+      figures: {},
+    };
     const stats = (dps: number) => ({
       TotalDPS: dps,
       CombinedDPS: dps * 10,
@@ -44,32 +51,39 @@ async function fakeEngine(page: Page): Promise<void> {
       ReqDex: 0,
       ReqInt: 0,
       SpiritUnreserved: 100,
+      ...fake.figures,
     });
-    const skill = (name: string, gemType: string, tags: string[], minLevel = 1) => ({
+    const skill = (
+      name: string,
+      gemType: string,
+      tags: string[],
+      minLevel = 1,
+      attribute: string | null = null,
+    ) => ({
       id: `Skill${name.replace(/\W/g, "")}`,
       name,
       gemType,
       tags,
       weaponTypes: [],
       minLevel,
-      attribute: null,
+      attribute,
     });
     const skills = [
-      skill("Alpha Slash", "Attack", ["Melee"]),
-      skill("Bow Volley", "Attack", ["Bow", "Projectile"]),
-      skill("Crush Test", "Attack", ["Melee", "Slam"], 12),
+      skill("Alpha Slash", "Attack", ["Melee"], 1, "str"),
+      skill("Bow Volley", "Attack", ["Bow", "Projectile"], 1, "dex"),
+      skill("Crush Test", "Attack", ["Melee", "Slam"], 12, "str"),
       skill("Dash Strike", "Attack", ["Melee", "Movement"]),
-      skill("Zeta Bolt", "Spell", ["Fire", "Projectile"]),
+      skill("Zeta Bolt", "Spell", ["Fire", "Projectile"], 1, "int"),
       skill("Frost Wave", "Spell", ["Cold", "Area"]),
       skill("Storm Test", "Spell", ["Lightning", "Area"]),
-      skill("High Spell", "Spell", ["Chaos"], 30),
+      skill("High Spell", "Spell", ["Chaos"], 30, "dex"),
       skill("Spark Test", "Spell", ["Lightning", "Projectile"]),
       skill("Test Aura", "Buff", ["Aura"]),
       skill("Test Totem", "Totem", ["Totem"]),
       skill("Test Minion", "Minion", ["Minion"]),
     ];
     let current = { className: "Tester", level: 60 };
-    const fake: { newBuildError: string | null; requests: unknown[] } = { newBuildError: null, requests: [] };
+
     const pool = {
       size: 2,
       async loadBuild(xml: string) {
@@ -318,5 +332,109 @@ test.describe("new build, loaded build", () => {
     await expect(page.getByTestId("newbuild-level")).toHaveValue("60");
     await page.getByTestId("newbuild-cancel").click();
     expect(await strip.evaluate((el) => el.scrollWidth >= el.clientWidth)).toBe(true);
+  });
+});
+
+const setFigures = (page: Page, figures: Record<string, number>) =>
+  page.evaluate((f) => {
+    (window as unknown as { __fake: FakeHook }).__fake.figures = f;
+  }, figures);
+
+for (const size of [
+  { name: "desktop", width: 1280, height: 800, touch: false },
+  { name: "phone", width: 448, height: 900, touch: true },
+]) {
+  test.describe(`skills that fit, ${size.name}`, () => {
+    test.use({
+      viewport: { width: size.width, height: size.height },
+      ...(size.touch ? { hasTouch: true, isMobile: true } : {}),
+    });
+
+    test("a class with two main attributes lists its skills first and the others say what they need", async ({
+      page,
+    }) => {
+      await open(page);
+      await openDialog(page);
+      await page.getByTestId("newbuild-level").fill("1");
+      // the first class has the same base in all three attributes: everything fits, order by name
+      await expect(names(page).first()).toHaveText("Alpha Slash");
+      await expect(page.getByText(/needs (Strength|Dexterity|Intelligence)/)).toHaveCount(0);
+
+      // the second class is strongest in Strength and Intelligence: the Dexterity skill moves behind the fitting ones
+      await skill(page, "Bow Volley").click();
+      await page.getByTestId("newbuild-class").selectOption({ label: "Mocker" });
+      await expect(names(page)).toHaveText([
+        "Alpha Slash",
+        "Dash Strike",
+        "Frost Wave",
+        "Spark Test",
+        "Storm Test",
+        "Zeta Bolt",
+        "Bow Volley",
+        "Crush Test",
+        "High Spell",
+      ]);
+      await expect(skill(page, "Bow Volley")).toContainText("needs Dexterity");
+      await expect(skill(page, "Alpha Slash")).not.toContainText("needs");
+      // the chosen skill stays chosen over the class change
+      await expect(skill(page, "Bow Volley")).toHaveAttribute("aria-selected", "true");
+      await expect(page.getByTestId("newbuild-hint")).toContainText(
+        "Skills of other classes work too; they cost a few extra points.",
+      );
+      await expect(page.getByTestId("newbuild-hint")).toContainText("Minions, totems and buffs");
+      const create = await page.getByTestId("newbuild-create").boundingBox();
+      expect((create?.y ?? 0) + (create?.height ?? 0)).toBeLessThanOrEqual(size.height + 0.5);
+      await shot(page, `fit-dialog-${size.width}.png`);
+    });
+
+    test("the requirement line shows what is missing, follows a recalculation and stays away without figures", async ({
+      page,
+    }) => {
+      await open(page);
+      await importPasted(page);
+      await expect(page.getByTestId("requirement-note")).toHaveCount(0);
+
+      await setFigures(page, { Str: 50, ReqStr: 75, Dex: 40, ReqDex: 40, Int: 10, ReqInt: 25 });
+      // a change of the tree makes the engine answer again
+      const a1 = await nodePoint(page, N.A1);
+      await page.mouse.click(a1.x, a1.y);
+      const note = page.getByTestId("requirement-note");
+      await expect(note).toHaveText(
+        "Your skill and gear need 25 more Strength and 15 more Intelligence. In the game you cannot use them until then.",
+      );
+      await expect(note).toHaveAttribute("role", "status");
+      await shot(page, `fit-requirement-${size.width}.png`);
+
+      await setFigures(page, { Str: 80, ReqStr: 75, Dex: 40, ReqDex: 40, Int: 30, ReqInt: 25 });
+      await page.getByTestId("undo").click();
+      await expect(note).toHaveCount(0);
+    });
+  });
+}
+
+test.describe("requirement line and gear note together", () => {
+  test.use({ viewport: { width: 448, height: 900 }, hasTouch: true, isMobile: true });
+
+  test("push the tree down by at most three lines", async ({ page }) => {
+    await open(page);
+    await setFigures(page, { Str: 10, ReqStr: 60, Dex: 10, ReqDex: 40, Int: 10, ReqInt: 30 });
+    await openDialog(page);
+    await page.getByTestId("newbuild-level").fill("30");
+    await skill(page, "Alpha Slash").click();
+    await page.getByTestId("newbuild-create").click();
+    await expect(page.getByTestId("requirement-note")).toBeVisible();
+    await expect(page.getByTestId("gear-note")).toBeVisible();
+    const lines = await page.evaluate(() => {
+      const count = (id: string) => {
+        const el = document.querySelector(`[data-testid="${id}"]`) as HTMLElement;
+        const style = getComputedStyle(el);
+        const pad = Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom);
+        return (el.getBoundingClientRect().height - pad) / Number.parseFloat(style.lineHeight);
+      };
+      return { gear: count("gear-note"), requirement: count("requirement-note") };
+    });
+    test.info().annotations.push({ type: "lines", description: JSON.stringify(lines) });
+    expect(Math.round(lines.gear) + Math.round(lines.requirement)).toBeLessThanOrEqual(3);
+    await shot(page, "fit-notes-448.png");
   });
 });
