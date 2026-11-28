@@ -18,6 +18,21 @@ describe("changed rows", () => {
     expect(rows.find((r) => r.key === "Life")).toMatchObject({ before: "-", after: "10", direction: "same" });
   });
 
+  it("shows no per cent for a change of 1,000 % or more, only below it", () => {
+    const rows = changedRows(
+      statsOf({ Life: 1, Mana: 100, TotalDPS: 100 }),
+      statsOf({ Life: 1536, Mana: 1100, TotalDPS: 1099 }),
+    );
+    expect(rows.find((r) => r.key === "Life")).toMatchObject({
+      before: "1",
+      after: "1,536",
+      change: null,
+      direction: "gain",
+    });
+    expect(rows.find((r) => r.key === "Mana")).toMatchObject({ change: null });
+    expect(rows.find((r) => r.key === "TotalDPS")).toMatchObject({ change: "+999.0 %" });
+  });
+
   it("ignores changes below what is shown", () => {
     expect(changedRows(statsOf({ TotalDPS: 1000.1 }), statsOf({ TotalDPS: 1000.3 }))).toEqual([]);
   });
