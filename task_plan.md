@@ -14,7 +14,7 @@ Grundlage ist der Bericht `reports/PoE2 KI Build Planner Marktanalyse.md` und di
 | Rechenkern | Path of Building 2 ohne Oberfläche auf Lua 5.2 in WebAssembly, in Web Workers, auf allen Plattformen gleich und auf einen Commit festgelegt. Natives LuaJIT kommt später als Beschleuniger am Desktop hinter derselben Nachrichten-Schnittstelle | freigegeben am 28. November. Gemessen je Suchschritt: 95 ms im Desktop-Browser, 191 ms auf dem Telefon, 20 ms mit LuaJIT; Ergebnisse identisch |
 | PoB2-Fork | `tony-stark-eth/PathOfBuilding-PoE2`. Zweig `dev` bleibt Spiegel des Originals, Zweig `planner` ist Original plus kleine Einzel-Commits, die als Pull Request zurückgehen. Vorrang hat ein Shim von außen; in den Fork kommt nur, was anders nicht geht. Die App zeigt Basis-Commit und eigene Patches an | angelegt am 28. November, noch ohne Änderungen |
 | Daten | GGGs Baum-Export und PoB2-Daten werden zur Laufzeit geladen und nicht mitgeliefert | Vorschlag |
-| KI | Das Sprachmodell rechnet nie. Es übersetzt Ziele und erklärt Ergebnisse. Die App funktioniert auch ohne | Vorschlag |
+| KI | Das Sprachmodell rechnet nie. Es übersetzt Ziele und erklärt Ergebnisse. Die App funktioniert auch ohne. Mehrere Zugänge über dieselbe Werkzeug-Schnittstelle: MCP-Server am Desktop (Claude Desktop und andere MCP-Clients, kein Schlüssel nötig) und Gespräch in der App mit eigenem Schlüssel (OpenRouter und andere OpenAI-kompatible Dienste, auch lokale Modelle) | Grundsatz gesetzt; Zugänge Wunsch des Auftraggebers vom 28. November, Reihenfolge ist Vorschlag |
 | Lizenz | Quelloffen, aber ohne kommerzielle Nutzung durch Dritte. Vorschlag: PolyForm Noncommercial 1.0.0. Beiträge von außen nur mit Zustimmung zu späterer Umlizenzierung. Der PoB2-Fork bleibt MIT, sonst gehen Patches nicht zurück | Richtung vom Auftraggeber am 28. November vorgegeben; Lizenztext wartet auf Bestätigung |
 | Einnahmen | Keine. GGGs Richtlinie erlaubt sie grundsätzlich nicht | gesetzt |
 
@@ -64,16 +64,17 @@ Fertig, wenn: der ganze Baum beim Zoomen mit 60 Bildern pro Sekunde läuft (geme
 
 Fertig, wenn: drei Vergleichs-Builds dieselben Zahlen zeigen wie PoB2 selbst und der Durchsatz mit mehreren Workern am Desktop und auf dem Telefon gemessen ist.
 
-### M3 Optimierer „Start ab Level Y" (bis 8. Dezember)
+### M3 Optimierer „Bestes Build für Klasse X ab Level Y" (bis 8. Dezember)
 
-- [ ] Vorhandenes Build übernehmen, Level und freie Punkte festlegen
+- [ ] Start mit vorhandenem Build: Build übernehmen, Level und freie Punkte festlegen
+- [ ] Start von null: Klasse, Level und Skill wählen; leerer Baum, Ausrüstung aus Vorlagen je Stufe
 - [ ] Ziele: Schaden, Verteidigung, ausgewogen; Suchraum eingrenzbar
 - [ ] Lokale Suche mit Tauschzügen und Neustarts über die Prozess-Gruppe; Fortschritt und Abbruch
 - [ ] Ergebnis als Diff auf dem Baum; Annehmen und Ablehnen je Ast; Zahl je Knoten
 - [ ] Reihenfolge der neuen Punkte je Level
 - [ ] Mehrere Kandidaten statt eines „besten" Builds
 
-Fertig, wenn: der Optimierer auf drei Vergleichs-Builds in höchstens 60 Sekunden ein besseres Ergebnis liefert als die gierige Wahl nach PoBs Knotenstärke und sich das Ergebnis als PoB-Code in PoB2 nachprüfen lässt.
+Fertig, wenn: der Optimierer auf drei Vergleichs-Builds in höchstens 60 Sekunden ein besseres Ergebnis liefert als die gierige Wahl nach PoBs Knotenstärke und sich das Ergebnis als PoB-Code in PoB2 nachprüfen lässt. Der Start von null liefert für jede Klasse einen gültigen Baum.
 
 ### M4 1.0-Daten und Auslieferung (8. bis 10. Dezember)
 
@@ -82,7 +83,7 @@ Fertig, wenn: der Optimierer auf drei Vergleichs-Builds in höchstens 60 Sekunde
 - [ ] Export als `.build` für den Build Planner im Spiel (Schema beschaffen)
 - [ ] Hinweis „nicht mit GGG verbunden"; Installer für Windows, AppImage für Linux; Update-Weg
 - [ ] Android-APK als Vorschau, mit festem Signaturschlüssel (im Spike scheiterte ein Update an wechselnder Signatur)
-- [ ] KI-Schicht in kleinster Form mit eigenem API-Schlüssel: Ziel in Worten, Erklärung des Ergebnisses
+- [ ] KI-Schicht in kleinster Form: Werkzeug-Schnittstelle (Build lesen, bewerten, optimieren, Knoten suchen) und MCP-Server am Desktop; Ziel in Worten, Erklärung des Ergebnisses
 
 Fertig, wenn: ein Freigabekandidat auf einem Windows-Rechner mit dem 1.0-Baum läuft.
 
@@ -95,8 +96,8 @@ Fertig, wenn: ein Freigabekandidat auf einem Windows-Rechner mit dem 1.0-Baum l�
 ### M6 Nach dem Start (bis etwa 24. Dezember)
 
 - [ ] „Skill Z spielbar machen": Rückwärtsplanung mit Support-Wahl und drei Ausrüstungsstufen
-- [ ] Build von null je Klasse; errechneter Level-Zeitstrahl
-- [ ] KI-Gespräch ausbauen: Vorschläge im Dialog anpassen
+- [ ] Bestes Build je Klasse ganz ohne Vorgaben: Skills und Supports automatisch wählen und vergleichen (PoB2 hat die 1.0-Gems erst um den 17. Dezember); errechneter Level-Zeitstrahl
+- [ ] Gespräch in der App mit eigenem Schlüssel: OpenRouter und andere OpenAI-kompatible Dienste, auch lokale Modelle, auch auf Android; Vorschläge im Dialog anpassen
 - [ ] Natives LuaJIT als Beschleuniger am Desktop (im Spike viermal schneller als WebAssembly)
 
 ### M7 Android-Feinschliff (nach M6, Termin offen)
@@ -116,8 +117,9 @@ Budget mit Marktpreisen, Zielregler, Charakterimport über GGGs API, Browser-Fas
 1. KI-Schicht (M4)
 2. Android-Vorschau zum Start
 3. Export als `.build`
-4. Suche mit Rechenkern; Ersatz ist eine Zielsuche über gewichtete Stat-Summen
-5. Nie gestrichen: Baum, Suche, Pfadfindung, Export als PoB-Code
+4. Start von null in M3; Ersatz ist der Start mit eingelesenem Build
+5. Suche mit Rechenkern; Ersatz ist eine Zielsuche über gewichtete Stat-Summen
+6. Nie gestrichen: Baum, Suche, Pfadfindung, Export als PoB-Code
 
 ## Risiken
 

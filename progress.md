@@ -50,4 +50,9 @@ PoB2-Fork angelegt (Vorschlag des Auftraggebers): https://github.com/tony-stark-
 
 Abgleich des Forks automatisiert: `.github/workflows/sync-pob2-fork.yml` läuft alle sechs Stunden und von Hand. Er zieht `dev` auf den Stand des Originals nach, setzt `planner` neu auf das Original, lässt danach PoB2s eigene Tests laufen und öffnet bei Konflikt oder Testfehler ein Issue. Schreibzugriff über einen Deploy-Key am Fork; der private Teil liegt nur als Secret `POB2_FORK_DEPLOY_KEY` in diesem Repository.
 
+Planänderungen am 28. November nach Rückfragen des Auftraggebers:
+
+- „Rechnerisch bestes Build für Klasse X" war auf M3 (mit vorhandenem Build) und M6 (von null) verteilt und unklar benannt. M3 heißt jetzt so und bekommt einen einfachen Start von null: Klasse, Level und Skill wählen, leerer Baum, Vorlagen-Ausrüstung. Die automatische Wahl von Skill und Supports bleibt in M6, weil PoB2 die 1.0-Gems erst um den 17. Dezember hat.
+- KI-Zugänge: eine Werkzeug-Schnittstelle, darüber zwei Wege. Vorschlag zur Reihenfolge: MCP-Server am Desktop in M4 (kein Schlüssel, keine eigene Gesprächsoberfläche nötig, ohne Auftraggeber testbar), Gespräch in der App mit OpenRouter-Schlüssel in M6 (läuft auch auf Android). Einzelheiten zu Claude Desktop vor der Detailplanung von M4 gegen die Dokumentation prüfen.
+
 Detailpläne geschrieben am 28. November: `docs/plan/M0-fundament.md` und `docs/plan/M1-baum.md`. Umsetzung von M0 begonnen.
