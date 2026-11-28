@@ -1,0 +1,207 @@
+import { useEffect, useRef } from "preact/hooks";
+import { session } from "../engine/app-session";
+import type { SkillGroup, StatKey, Stats } from "../engine/protocol";
+
+const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+
+/** The numbers in the order they are shown. DPS first (on a phone the skill and the DPS stay in view). */
+const PAIRS: ReadonlyArray<{ key: StatKey; label: string; unit?: string }> = [
+  { key: "TotalDPS", label: "DPS" },
+  { key: "Life", label: "Life" },
+  { key: "Mana", label: "Mana" },
+  { key: "EnergyShield", label: "Energy Shield" },
+  { key: "Spirit", label: "Spirit" },
+  { key: "TotalEHP", label: "EHP" },
+  { key: "Armour", label: "Armour" },
+  { key: "Evasion", label: "Evasion" },
+  { key: "FireResist", label: "Fire", unit: "%" },
+  { key: "ColdResist", label: "Cold", unit: "%" },
+  { key: "LightningResist", label: "Lightning", unit: "%" },
+  { key: "ChaosResist", label: "Chaos", unit: "%" },
+];
+
+/** A value of the engine for display: thousands separators, no decimals; a dash where PoB2 gave none. */
+export function formatNumber(value: number | null | undefined): string {
+  return value === null || value === undefined || !Number.isFinite(value) ? "-" : number.format(value);
+}
+
+/** Name of a skill group: its label, or its skills joined when it has none. */
+export function skillGroupName(g: SkillGroup): string {
+  return g.label !== "" ? g.label : g.skills.join(", ") || `Skill group ${g.index}`;
+}
+
+function Pair(props: { stat: (typeof PAIRS)[number]; stats: Stats }) {
+  const v = props.stats[props.stat.key];
+  return (
+    <div class="counter stat" data-testid={`stat-${props.stat.key}`}>
+      <span class="counter-label">{props.stat.label}</span>
+      <span class="counter-value" data-testid={`stat-${props.stat.key}-value`}>
+        {formatNumber(v)}
+        {v === null ? "" : (props.stat.unit ?? "")}
+      </span>
+    </div>
+  );
+}
+
+function ImportButton(props: { label: string; secondary?: boolean }) {
+  return (
+    <button
+      type="button"
+      class={props.secondary ? "secondary" : undefined}
+      data-testid="import-open"
+      onClick={() => {
+        session.importOpen.value = true;
+      }}
+    >
+      {props.label}
+    </button>
+  );
+}
+
+export function StatsBar() {
+  const state = session.engine.value;
+  const stats = session.stats.value;
+  const busy = state.kind === "calculating" || state.kind === "starting";
+  const scroller = useRef<HTMLDivElement>(null);
+  const wrap = useRef<HTMLDivElement>(null);
+
+  // A fade at the right edge while more of the one-row strip is hidden (phone).
+  const updateFade = () => {
+    const el = scroller.current;
+    if (!el || !wrap.current) return;
+    wrap.current.dataset.more = String(el.scrollWidth - el.clientWidth - el.scrollLeft > 1);
+  };
+  useEffect(() => {
+    updateFade();
+    window.addEventListener("resize", updateFade);
+    return () => window.removeEventListener("resize", updateFade);
+  }, [state.kind, stats]);
+
+  let body: preact.ComponentChildren;
+  if (state.kind === "idle") {
+    body = (
+      <>
+        <p class="stats-note" data-testid="stats-idle">
+          Numbers come from Path of Building 2. Import a build to see them.
+        </p>
+        <div class="stats-buttons">
+          <ImportButton label="Import PoB code" />
+        </div>
+      </>
+    );
+  } else if (!stats) {
+    body = (
+      <>
+        <p class="stats-note" data-testid="stats-progress" role="status">
+          {state.kind === "starting"
+            ? state.stage === "start"
+              ? "Starting Path of Building 2"
+              : state.total > 0
+                ? `Downloading Path of Building 2: ${state.done}/${state.total} files`
+                : "Downloading Path of Building 2"
+            : state.kind === "error"
+              ? "Could not calculate the build."
+              : "Calculating the build"}
+        </p>
+        <div class="stats-buttons">
+          {state.kind === "error" && (
+            <button type="button" data-testid="stats-retry" onClick={() => session.retryLast()}>
+              Retry
+            </button>
+          )}
+          {state.kind === "error" && <ImportButton label="Import" secondary />}
+        </div>
+      </>
+    );
+  } else {
+    const groups = session.skillGroups.value.filter((g) => g.enabled || g.index === session.mainSkill.value);
+    const first = PAIRS[0] as (typeof PAIRS)[number];
+    body = (
+      <>
+        <label class="field stats-skill">
+          <span>Main skill</span>
+          <select
+            data-testid="main-skill"
+            value={String(session.mainSkill.value)}
+            disabled={groups.length === 0}
+            onChange={(e) => void session.chooseMainSkill(Number(e.currentTarget.value))}
+          >
+            {groups.map((g) => (
+              <option key={g.index} value={String(g.index)}>
+                {skillGroupName(g)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div
+          class="stat-pairs"
+          data-testid="stat-pairs"
+          aria-busy={busy}
+          data-dimmed={busy || state.kind === "error"}
+        >
+          <Pair stat={first} stats={stats} />
+          {PAIRS.slice(1).map((p) => (
+            <Pair key={p.key} stat={p} stats={stats} />
+          ))}
+        </div>
+        <div class="stats-buttons">
+          {state.kind === "error" && (
+            <button type="button" data-testid="stats-retry" onClick={() => session.retryLast()}>
+              Retry
+            </button>
+          )}
+          <button
+            type="button"
+            class="secondary"
+            data-testid="copy-code"
+            onClick={() => void session.copyCode()}
+          >
+            {session.copyState.value === "copied" ? "Copied" : "Copy code"}
+          </button>
+          <ImportButton label="Import" secondary />
+        </div>
+      </>
+    );
+  }
+
+  const notice = session.notice.value;
+  const fallback = session.fallbackCode.value;
+  return (
+    <>
+      <div class="stats-wrap" ref={wrap} data-more="false">
+        <section
+          class="stats-bar"
+          ref={scroller}
+          onScroll={updateFade}
+          data-testid="stats-bar"
+          data-state={state.kind}
+          aria-label="Build numbers"
+        >
+          {body}
+        </section>
+      </div>
+      {notice !== "" && (
+        <p class="stats-notice" data-testid="stats-notice" role="status">
+          {notice}
+        </p>
+      )}
+      {fallback !== "" && (
+        <div class="stats-fallback">
+          <label>
+            <span>Your browser refused the clipboard. Copy the code from here.</span>
+            <textarea
+              readOnly
+              rows={3}
+              data-testid="copy-fallback"
+              value={fallback}
+              onFocus={(e) => e.currentTarget.select()}
+            />
+          </label>
+          <button type="button" class="secondary" onClick={() => session.closeFallback()}>
+            Close
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
