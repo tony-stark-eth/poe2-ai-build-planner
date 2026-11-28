@@ -8,7 +8,7 @@ import { attachInput } from "../tree/render/input";
 import { TreeScene } from "../tree/render/scene";
 import { DIM } from "../tree/render/states";
 import { formatTour } from "../tree/render/tour";
-import { SelectionBar, Tooltip } from "./NodeDetails";
+import { SelectionBar, TargetBar, Tooltip } from "./NodeDetails";
 import {
   build,
   classJump,
@@ -17,6 +17,7 @@ import {
   hovered,
   jump,
   looks,
+  pending,
   pointer,
   reach,
   selected,
@@ -159,8 +160,12 @@ export function TreeView() {
               pointer.value = { x, y };
               hovered.value = node;
             },
-            tap(node, kind) {
-              if (kind === "touch") {
+            select(node) {
+              hovered.value = -1;
+              selected.value = node;
+            },
+            tap(node, kind, _x, _y, shift) {
+              if (kind === "touch" || shift) {
                 hovered.value = -1;
                 selected.value = node;
               } else {
@@ -178,6 +183,7 @@ export function TreeView() {
           }),
         );
         cleanups.push(effect(() => created.setMarks(hovered.value, selected.value)));
+        cleanups.push(effect(() => created.setTargets(pending.value)));
         let lastJump = classJump.peek();
         cleanups.push(
           effect(() => {
@@ -229,6 +235,7 @@ export function TreeView() {
         <Tooltip info={info} width={size.width} height={size.height} />
       )}
       {info && touchSelection && <SelectionBar info={info} />}
+      <TargetBar />
     </div>
   );
 }

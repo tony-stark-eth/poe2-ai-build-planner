@@ -2,7 +2,7 @@ import { useEffect, useState } from "preact/hooks";
 import { DebugPanel } from "./DebugPanel";
 import { Header } from "./Header";
 import { focusSearch } from "./Search";
-import { clearSearch, load, searchQuery, selected, status } from "./state";
+import { clearSearch, focusNode, load, searchQuery, selected, status, toggleTarget } from "./state";
 import { sceneSignal, TreeView } from "./TreeView";
 
 const number = new Intl.NumberFormat("en-US");
@@ -70,6 +70,9 @@ export function App() {
       if (e.key === "Escape" && !typing) {
         if (searchQuery.peek() !== "") clearSearch();
         else selected.value = -1;
+      } else if (e.key.toLowerCase() === "t" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const node = focusNode.peek();
+        if (node >= 0) toggleTarget(node);
       } else if ((e.key === "/" || (e.key === "f" && (e.ctrlKey || e.metaKey))) && !typing) {
         e.preventDefault();
         focusSearch();

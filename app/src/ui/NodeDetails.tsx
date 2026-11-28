@@ -1,5 +1,17 @@
 import { formatStat } from "./format";
-import { type NodeInfo, pointer, selected, toggleNode } from "./state";
+import {
+  allocatePlan,
+  clearTargets,
+  type NodeInfo,
+  pending,
+  plan,
+  planBlocked,
+  pointer,
+  points,
+  selected,
+  toggleNode,
+  toggleTarget,
+} from "./state";
 
 function plural(n: number, word: string): string {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -25,6 +37,11 @@ function Body(props: { info: NodeInfo }) {
         <strong data-testid="node-name">{info.name}</strong>
         <span class="node-kind">{info.kind}</span>
       </div>
+      {info.target && (
+        <div class="node-target" data-testid="node-target">
+          Marked as target
+        </div>
+      )}
       {info.stats.length > 0 && (
         <ul class="node-stats">
           {info.stats.map((s, k) => (
@@ -71,6 +88,18 @@ export function SelectionBar(props: { info: NodeInfo }) {
             {info.action === "allocate" ? "Allocate" : "Remove"}
           </button>
         )}
+        {info.canTarget && (
+          <button
+            type="button"
+            class="secondary"
+            data-testid="selection-target"
+            aria-pressed={info.target}
+            title="Mark as target (T)"
+            onClick={() => toggleTarget(info.index)}
+          >
+            {info.target ? "Unmark target" : "Mark as target"}
+          </button>
+        )}
         <button
           type="button"
           class="secondary"
@@ -82,6 +111,50 @@ export function SelectionBar(props: { info: NodeInfo }) {
           Close
         </button>
       </div>
+    </div>
+  );
+}
+
+/** Text of the target bar: how many targets and what it costs to connect all of them. */
+export function targetSummary(count: number, cost: number, blocked: boolean): string {
+  const targets = plural(count, "target");
+  if (blocked) return `${targets}: not all of them can be connected to this build`;
+  return `${targets}: ${plural(cost, "point")} to connect all`;
+}
+
+/** Bar over the tree while targets are marked: cost of connecting them all, allocate, clear. */
+export function TargetBar() {
+  const count = pending.value.length;
+  if (count === 0) return null;
+  const p = plan.value;
+  const blocked = planBlocked.value;
+  const free = points.value;
+  const short =
+    p && free
+      ? p.passive > free.passive.max - free.passive.used ||
+        p.ascendancy > free.ascendancy.max - free.ascendancy.used
+      : false;
+  return (
+    <div class="target-bar" data-testid="target-bar">
+      <span class="target-text" data-testid="target-summary" data-exact={p?.exact ? "true" : "false"}>
+        {targetSummary(count, p?.cost ?? 0, blocked)}
+      </span>
+      {short && (
+        <span class="target-warning" data-testid="target-warning">
+          Not enough free points
+        </span>
+      )}
+      <button
+        type="button"
+        data-testid="targets-allocate"
+        disabled={!p || p.nodes.length === 0}
+        onClick={allocatePlan}
+      >
+        Allocate all
+      </button>
+      <button type="button" class="secondary" data-testid="targets-clear" onClick={clearTargets}>
+        Clear targets
+      </button>
     </div>
   );
 }

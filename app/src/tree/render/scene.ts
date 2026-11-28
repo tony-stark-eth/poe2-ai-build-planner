@@ -42,6 +42,8 @@ const EDGE_HALF_WIDTH = 9;
 const EDGE_MIN_HALF_PX = 0.8;
 /** Side of a culling chunk in tree units. */
 const CHUNK = 3000;
+/** Ring colour of nodes marked as targets. */
+const TARGET_COLOR = 0xff9d3c;
 /** Opacity of nodes that the search does not match: owned ones and all others. */
 const DIM_ALPHA_OWNED = 0.45;
 const DIM_ALPHA = 0.16;
@@ -121,6 +123,7 @@ export class TreeScene {
   private atlasScale = new Map<string, number>();
   private fallback = new Map<Shape, Texture>();
   private marks: { hover: number; selected: number } = { hover: -1, selected: -1 };
+  private targetNodes: readonly number[] = [];
   private drawnCamera: Camera | null = null;
   private drawnDetail = "";
   private frameRequest = 0;
@@ -354,10 +357,24 @@ export class TreeScene {
     this.requestRender();
   }
 
+  /** Rings around the nodes marked as targets. */
+  setTargets(nodes: readonly number[]): void {
+    this.targetNodes = nodes;
+    this.drawMarks();
+    this.requestRender();
+  }
+
   private drawMarks(): void {
     const g = this.highlight;
     g.clear();
     const px = 1 / this.camera.scale;
+    for (const i of this.targetNodes) {
+      const node = this.graph.nodes[i];
+      const s = this.sprites[i];
+      if (!node || !s) continue;
+      const r = Math.max(RADIUS[s.shape] + 14, 6 * px);
+      g.circle(node.x, node.y, r).stroke({ width: Math.max(10, 2.5 * px), color: TARGET_COLOR, alpha: 0.95 });
+    }
     for (const [i, color] of [
       [this.marks.selected, 0x7cc4ff],
       [this.marks.hover, 0xfff2c0],
