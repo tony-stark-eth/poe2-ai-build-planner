@@ -39,6 +39,28 @@ function slotBaseType(slot)
   local item = control and build.itemsTab.items[control.selItemId]
   return item and item.base.type or "none"
 end
+-- the figure of the misc calculator (PoB2's gem drop-down path) on the build as it stands, and of the last full calculation
+function cheapFigure()
+  local calcFunc = build.calcsTab:GetMiscCalculator()
+  local mode = build.viewMode
+  build.viewMode = "CALCS"
+  local out = calcFunc(nil, false, { nodeAlloc = true, requirementsItems = true, requirementsGems = true, skipEHP = true })
+  build.viewMode = mode
+  local report = dofile("/engine/report.lua")
+  return string.format("%.17g|%.17g", report.figure(out), report.figure(build.calcsTab.mainOutput))
+end
+function figureNow()
+  local report = dofile("/engine/report.lua")
+  return string.format("%.17g", report.figure(build.calcsTab.mainOutput))
+end
+function firstPart()
+  local group = build.skillsTab.socketGroupList[1]
+  group.mainActiveSkill = 1
+  group.mainActiveSkillCalcs = 1
+  build.buildFlag = true
+  runCallback("OnFrame")
+  return tostring(group.mainActiveSkill)
+end
 function gemIdExists(id) return tostring(data.gems[id] ~= nil) end
 function pathFromStart(length)
   local start
@@ -77,7 +99,9 @@ describe("a build from nothing", { skip: !clone && "POB2_CLONE is not set" }, ()
   let pob;
   let skills;
   let classes;
-  const create = (request) => JSON.parse(pob.engine.call("createBuild", JSON.stringify(request)));
+  // without support gems unless a test asks for them (choosing supports costs seconds per build)
+  const create = (request) =>
+    JSON.parse(pob.engine.call("createBuild", JSON.stringify({ supports: 0, ...request })));
   const call = (name, request) => JSON.parse(pob.engine.call(name, JSON.stringify(request)));
 
   before(async () => {
@@ -239,6 +263,148 @@ describe("a build from nothing", { skip: !clone && "POB2_CLONE is not set" }, ()
       assert.deepEqual(second.stats, first.stats);
       const loaded = JSON.parse(pob.engine.call("loadBuild", pob.engine.call("exportBuild")));
       assert.deepEqual(loaded.stats, second.stats);
+    });
+  });
+
+  describe("support gems", () => {
+    const sockets = (level) => (level < 30 ? 2 : level < 65 ? 3 : 4);
+    const tierCap = (level) => (level < 14 ? 1 : level < 30 ? 2 : level < 45 ? 3 : level < 65 ? 4 : 5);
+    const withFigure = (cls, level, gemType) => pick(cls, level, gemType);
+
+    it("are chosen by calculation, within the sockets and tiers of the level, and raise the figure", () => {
+      const cls = classes[0];
+      for (const gemType of ["Attack", "Spell"]) {
+        for (const level of [10, 20, 60, 90]) {
+          const skill = withFigure(cls, level, gemType);
+          const plain = create({ className: cls.name, level, skill: skill.id });
+          const b = create({ className: cls.name, level, skill: skill.id, supports: undefined });
+          const where = `${skill.name} at ${level}`;
+          assert.ok(
+            b.supports.length > 0 && b.supports.length <= sockets(level),
+            `${where}: ${b.supports.length} supports`,
+          );
+          for (const support of b.supports) {
+            assert.ok(support.name, where);
+            assert.ok(support.tier >= 1 && support.tier <= tierCap(level), `${where}: tier ${support.tier}`);
+          }
+          assert.equal(new Set(b.supports.map((x) => x.name)).size, b.supports.length);
+          assert.ok(damage(b) > damage(plain), `${where}: ${damage(b)} is not above ${damage(plain)}`);
+          assert.equal(b.skillDisabled, null, where);
+        }
+      }
+    });
+
+    it("give the same numbers on PoB2's cheap path and on the full calculation", () => {
+      const cls = classes[0];
+      for (const gemType of ["Attack", "Spell"]) {
+        const b = create({
+          className: cls.name,
+          level: 60,
+          skill: pick(cls, 60, gemType).id,
+          supports: undefined,
+        });
+        assert.ok(b.supports.length > 0);
+        const [cheap, full] = pob.engine.run("return cheapFigure()", "=cheap").split("|").map(Number);
+        assert.equal(cheap, full);
+        assert.equal(full, damage(b));
+      }
+    });
+
+    it("are the same for the same request", () => {
+      const r = {
+        className: classes[1].name,
+        level: 60,
+        skill: pick(classes[1], 60, "Spell").id,
+        supports: undefined,
+      };
+      const first = create(r);
+      const second = create(r);
+      assert.deepEqual(second.supports, first.supports);
+      assert.deepEqual(second.stats, first.stats);
+    });
+
+    it("stay through exportBuild and loadBuild", () => {
+      const cls = classes[0];
+      const b = create({
+        className: cls.name,
+        level: 60,
+        skill: pick(cls, 60, "Spell").id,
+        supports: undefined,
+        gear: false,
+      });
+      assert.ok(b.supports.length > 0);
+      const xml = pob.engine.call("exportBuild");
+      assert.equal((xml.match(/<Gem /g) ?? []).length, 1 + b.supports.length);
+      const loaded = JSON.parse(pob.engine.call("loadBuild", xml));
+      assert.deepEqual(loaded.stats, b.stats);
+    });
+
+    it("are as many as asked, none for 0, and none for a skill without a figure", () => {
+      const cls = classes[0];
+      const skill = pick(cls, 60, "Spell");
+      assert.deepEqual(create({ className: cls.name, level: 60, skill: skill.id, supports: 0 }).supports, []);
+      const one = create({ className: cls.name, level: 60, skill: skill.id, supports: 1 });
+      assert.equal(one.supports.length, 1);
+      const nothing = skills.find((s) => !s.usable);
+      assert.ok(nothing);
+      assert.deepEqual(
+        create({ className: cls.name, level: 60, skill: nothing.id, supports: undefined }).supports,
+        [],
+      );
+      assert.throws(
+        () => create({ className: cls.name, level: 60, skill: skill.id, supports: -1 }),
+        /supports must be/,
+      );
+      assert.throws(
+        () => create({ className: cls.name, level: 60, skill: skill.id, supports: 1.5 }),
+        /supports must be/,
+      );
+    });
+  });
+
+  describe("minion and totem skills", () => {
+    it("lists more skills as usable than attacks and spells with a figure alone would", () => {
+      const usable = skills.filter((s) => s.usable);
+      assert.ok(usable.length > 100);
+      assert.ok(
+        usable.some((s) => s.gemType !== "Attack" && s.gemType !== "Spell"),
+        "no skill of another kind",
+      );
+      assert.ok(
+        usable.some((s) => s.tags.includes("minion")),
+        "no minion skill",
+      );
+      assert.ok(usable.some((s) => s.tags.includes("totem") || s.gemType === "Totem"));
+    });
+
+    it("gives every usable skill a figure above 0 at level 60, and every minion skill fits the spirit", () => {
+      const cls = classes[0];
+      const missing = [];
+      for (const skill of skills.filter((s) => s.usable)) {
+        const b = create({ className: cls.name, level: 60, skill: skill.id });
+        if (!(damage(b) > 0)) missing.push(skill.name);
+        if (skill.tags.includes("minion")) {
+          assert.ok(b.stats.SpiritUnreserved >= 0, `${skill.name} reserves more spirit than the build has`);
+        }
+      }
+      assert.deepEqual(missing, []);
+    });
+
+    it("points the main active skill at the part with the figure, also after setMainSkill", () => {
+      const cls = classes[0];
+      let found = null;
+      for (const skill of skills.filter((x) => x.usable && x.gemType !== "Attack" && x.gemType !== "Spell")) {
+        const b = create({ className: cls.name, level: 60, skill: skill.id });
+        pob.engine.run("return firstPart()", "=first");
+        if (+pob.engine.run("return figureNow()", "=figure") === 0 && damage(b) > 0) {
+          found = skill;
+          break;
+        }
+      }
+      assert.ok(found, "no skill has its figure on a later part");
+      const after = JSON.parse(pob.engine.call("setMainSkill", "1"));
+      assert.ok(damage({ stats: after.stats }) > 0);
+      assert.ok(+pob.engine.run("return figureNow()", "=figure") > 0);
     });
   });
 

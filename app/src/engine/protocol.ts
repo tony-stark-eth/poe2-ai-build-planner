@@ -79,6 +79,8 @@ export interface SkillInfo {
   minLevel: number;
   /** The gem's main attribute, or null. */
   attribute: "str" | "dex" | "int" | null;
+  /** Whether a build made from this skill gives a damage figure above 0 (minion and totem skills included). */
+  usable?: boolean;
 }
 
 /** A build to make from nothing (createBuild). `gear` defaults to true: typical rare gear for the level. */
