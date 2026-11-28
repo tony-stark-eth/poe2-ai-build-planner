@@ -68,4 +68,8 @@ M0 abgeschlossen am 28. November (Pull Request 3, alle fünf Prüfungen grün):
 
 Gerätetest Android am 28. November (Bildschirmfoto des Auftraggebers): Die APK aus der Pipeline startet, lädt den Export aus dem Netz und zeigt 5.153 Knoten, 6.076 Verbindungen, 12 Klassen. Damit sind die Inhaltsrichtlinie und PixiJS in einem echten WebView bestätigt. Mangel: Unter der Fußzeile bleibt ein heller Streifen, vermutlich die Navigationsleiste des Systems in heller Farbe. Windows steht aus.
 
-M1 begonnen am 28. November: Logik-Schicht (Modell, Build-Zustand, Pfade, Suche) auf dem Zweig `m1/tree-logic`.
+M1, Logik-Schicht fertig am 28. November (`app/src/tree/`: `model.ts`, `rules.ts`, `build.ts`, `history.ts`, `path.ts`, `search.ts`), selbst nachgeprüft: Lint sauber, 117 Tests grün, davon 6 gegen den echten Export (nur lokal, über `TREE_EXPORT`).
+
+- Erreichbarkeit aller Knoten im echten Baum: 0,25 bis 0,6 ms. Die exakte Verbindung mehrerer Ziele stimmt auf Zufallsgraphen mit sturem Durchprobieren überein.
+- Regeln aus PoB2 abgeleitet, im Code mit Fundstelle: Startknoten, freie Knoten und Auswahl-Optionen kosten nichts; Aszendenz hat einen eigenen Topf von 8 Punkten; ein Pfad bleibt in einer Region; Knoten mit Bedingung brauchen ihre Voraussetzung.
+- Offen: Die 368 Meisterschaftsknoten sind hier nicht begehbar, PoB2 lässt einen Pfad darauf enden. Punkte je Waffenset fehlen (M2). Die Punkte aus Quests sind eine Eingabe, kein fester Wert. Attributknoten haben als Vorgabe Stärke statt des Hauptattributs der Klasse.
