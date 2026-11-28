@@ -225,3 +225,55 @@ describe("evaluator trouble and constraints", () => {
     expect(r.state.allocated.has(ix(402))).toBe(true);
   });
 });
+
+describe("budget", () => {
+  it("sends chunks of at most chunkSize candidates", async () => {
+    const { evaluator, result } = run(synergyModel, { chunkSize: 4 });
+    await result;
+    expect(Math.max(...evaluator.calls)).toBeLessThanOrEqual(4);
+  });
+
+  it("evaluates at most batchSize candidates per round", async () => {
+    const { evaluator, result } = run(synergyModel, { batchSize: 6, chunkSize: 100 });
+    await result;
+    expect(Math.max(...evaluator.calls)).toBeLessThanOrEqual(6);
+  });
+
+  it("never goes over maxEvaluations", async () => {
+    const { result } = run(synergyModel, { maxEvaluations: 7, chunkSize: 4 });
+    const r = await result;
+    expect(r.evaluations).toBeLessThanOrEqual(7);
+    expect(r.stopReason).toBe("budget");
+  });
+
+  it("tries the key node with the best prior first", async () => {
+    const seen: number[][] = [];
+    const inner = new FakeEvaluator(graph, base, synergyModel);
+    const evaluator = {
+      evaluate: (candidates: Parameters<FakeEvaluator["evaluate"]>[0]) => {
+        seen.push(candidates.flatMap((c) => ids(c.add)));
+        return inner.evaluate(candidates);
+      },
+    };
+    await optimise(graph, base, {
+      evaluator,
+      goal: { kind: "damage" },
+      seed: 1,
+      clock: () => 0,
+      fixed,
+      limits: { passive: 8 },
+      batchSize: 1,
+      patience: 0,
+      prior: new Map([[ix(502), 9]]),
+    });
+    expect(seen[1]).toEqual([501, 502]);
+  });
+
+  it("does not take a branch longer than maxTakeCost", async () => {
+    const model: FakeModel = { damage: { 803: 1000 } };
+    const far = await run(model, { limits: { passive: 20 }, maxTakeCost: 2 }).result;
+    expect(far.state.allocated.has(ix(803))).toBe(false);
+    const near = await run(model, { limits: { passive: 20 }, maxTakeCost: 3 }).result;
+    expect(near.state.allocated.has(ix(803))).toBe(true);
+  });
+});

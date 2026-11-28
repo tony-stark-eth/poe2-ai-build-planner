@@ -7,9 +7,9 @@
  * taken attribute node gets the class default of `allocateNodes`), jewel sockets and the jewels in them. Nodes the
  * build holds without a connection to the tree are not part of the state and so never touched.
  */
-import { allocateNodes, type BuildState, deallocate, invariantProblems, points } from "../tree/build";
-import type { TreeGraph } from "../tree/model";
-import { computeReach, pathTo, rootNodes } from "../tree/path";
+import { type Attribute, allocateNodes, type BuildState, invariantProblems, points } from "../tree/build";
+import { canStep, type TreeGraph } from "../tree/model";
+import { computeReach, pathTo, rootNodes, UNREACHED } from "../tree/path";
 import { nodeCost, poolOf } from "../tree/rules";
 import { pick, randomInt } from "./rng";
 import type { Branch, Candidate, Rng } from "./types";
@@ -28,7 +28,11 @@ export interface SearchSpace {
   readonly redistributable: number;
   /** Notables to consider taking; default every enterable notable and keystone of the main tree and the chosen ascendancy. */
   readonly keyNodes?: readonly number[];
+  /** Longest path in points a take may cost. Default 10. */
+  readonly maxTakeCost?: number;
 }
+
+const DEFAULT_MAX_TAKE_COST = 10;
 
 export type MoveKind = "take" | "drop" | "swap" | "compound";
 
@@ -90,114 +94,233 @@ function isKeyKind(graph: TreeGraph, i: number): boolean {
   return kind === "notable" || kind === "keystone";
 }
 
+const keyCache = new WeakMap<SearchSpace, readonly number[]>();
+
 /** Notables worth taking: the explicit list, or every enterable notable of the regions the build may use. */
 export function keyNodesOf(space: SearchSpace): readonly number[] {
-  if (space.keyNodes) return sorted(space.keyNodes);
-  const { graph, base } = space;
-  const out: number[] = [];
-  for (let i = 0; i < graph.count; i++) {
-    const node = graph.nodes[i];
-    if (!node || graph.enterable[i] !== 1 || !isKeyKind(graph, i)) continue;
-    if (node.ascendancy >= 0 && node.ascendancy !== base.ascendancyIndex) continue;
-    out.push(i);
+  const cached = keyCache.get(space);
+  if (cached) return cached;
+  let out: number[];
+  if (space.keyNodes) out = sorted(space.keyNodes);
+  else {
+    const { graph, base } = space;
+    out = [];
+    for (let i = 0; i < graph.count; i++) {
+      const node = graph.nodes[i];
+      if (!node || graph.enterable[i] !== 1 || !isKeyKind(graph, i)) continue;
+      if (node.ascendancy >= 0 && node.ascendancy !== base.ascendancyIndex) continue;
+      out.push(i);
+    }
   }
+  keyCache.set(space, out);
   return out;
 }
 
-/** Branches that can be taken: the cheapest path to each key node, as long as the points suffice. */
-export function takeMoves(space: SearchSpace, state: BuildState): Move[] {
+/** A branch that could be taken: no state is built until `applyTake`. `cost` is the points of the whole path. */
+export interface TakeCandidate {
+  readonly key: number;
+  readonly path: readonly number[];
+  readonly cost: number;
+}
+
+/**
+ * The key nodes that can be taken from `state`: the cheapest path to each, at most `maxTakeCost` points long, within
+ * the free points, not through locked nodes. Sorted by key. One search over the tree, no states built.
+ */
+export function takeCandidates(space: SearchSpace, state: BuildState): TakeCandidate[] {
   const { graph } = space;
   const reach = computeReach(graph, state);
   const free = freePoints(space, state);
-  const moves: Move[] = [];
+  const longest = space.maxTakeCost ?? DEFAULT_MAX_TAKE_COST;
+  const out: TakeCandidate[] = [];
   for (const key of keyNodesOf(space)) {
     if (state.allocated.has(key) || space.locked.has(key)) continue;
+    const c = reach.cost[key] as number;
+    if (c === UNREACHED || c > longest) continue;
     const path = pathTo(reach, key);
     if (path === null || path.length === 0 || path.some((i) => space.locked.has(i))) continue;
     const cost = { passive: 0, ascendancy: 0 };
     for (const i of path) cost[poolOf(graph, i)] += nodeCost(graph, i);
     if (cost.passive > free.passive || cost.ascendancy > free.ascendancy) continue;
-    const next = allocateNodes(graph, state, path);
-    if (next === state || !isValid(space, next)) continue;
-    moves.push({ kind: "take", state: next, taken: [branchOf(key, path)], dropped: [] });
-  }
-  return moves;
-}
-
-/**
- * Leaf branches: each non-fixed notable (and each non-fixed leaf node) with what hangs on it, then trimmed of the
- * small nodes that only led to it. Dropping a branch never disconnects anything else.
- */
-export function leafBranches(space: SearchSpace, state: BuildState): { branch: Branch; state: BuildState }[] {
-  const { graph } = space;
-  const roots = new Set(rootNodes(graph, state.classIndex, state.ascendancyIndex));
-  const seen = new Set<string>();
-  const out: { branch: Branch; state: BuildState }[] = [];
-  const allocated = sorted(state.allocated);
-
-  const isLeaf = (node: number, within: ReadonlySet<number>): boolean => {
-    let neighbours = 0;
-    const end = graph.adjStart[node + 1] as number;
-    for (let e = graph.adjStart[node] as number; e < end; e++) {
-      const v = graph.adjTo[e] as number;
-      if ((within.has(v) || roots.has(v)) && graph.nodes[v]?.ascendancy === graph.nodes[node]?.ascendancy)
-        neighbours++;
-    }
-    if (neighbours > 1) return false;
-    for (const other of within) if (graph.nodes[other]?.unlock.includes(node)) return false;
-    return true;
-  };
-
-  for (const seed of allocated) {
-    if (space.fixed.has(seed) || nodeCost(graph, seed) === 0) continue;
-    if (!isKeyKind(graph, seed) && !isLeaf(seed, state.allocated)) continue;
-    let next = deallocate(graph, state, seed);
-    if (next === state) continue;
-    // Trim the small nodes that only led here.
-    for (let again = true; again; ) {
-      again = false;
-      for (const i of sorted(next.allocated)) {
-        if (space.fixed.has(i) || graph.nodes[i]?.kind !== "small" || nodeCost(graph, i) === 0) continue;
-        if (!isLeaf(i, next.allocated)) continue;
-        next = deallocate(graph, next, i);
-        again = true;
-        break;
-      }
-    }
-    const removed = allocated.filter((i) => !next.allocated.has(i));
-    if (removed.some((i) => space.fixed.has(i))) continue;
-    const key = removed.join(",");
-    if (seen.has(key)) continue;
-    seen.add(key);
-    if (isValid(space, next)) out.push({ branch: branchOf(seed, removed), state: next });
+    out.push({ key, path, cost: cost.passive + cost.ascendancy });
   }
   return out;
 }
 
+/** Builds the state of a take; null when it is not a valid tree. */
+export function applyTake(space: SearchSpace, state: BuildState, candidate: TakeCandidate): Move | null {
+  const next = allocateNodes(space.graph, state, candidate.path);
+  if (next === state || !isValid(space, next)) return null;
+  return { kind: "take", state: next, taken: [branchOf(candidate.key, candidate.path)], dropped: [] };
+}
+
+/** Every take from `state`, built. For tests and small trees; the search builds only the ones it evaluates. */
+export function takeMoves(space: SearchSpace, state: BuildState): Move[] {
+  const out: Move[] = [];
+  for (const c of takeCandidates(space, state)) {
+    const move = applyTake(space, state, c);
+    if (move) out.push(move);
+  }
+  return out;
+}
+
+/** One random take, or null when none works. */
+export function pickTake(space: SearchSpace, state: BuildState, rng: Rng): Move | null {
+  const candidates = takeCandidates(space, state);
+  for (let tries = 0; tries < 3; tries++) {
+    const c = pick(rng, candidates);
+    if (!c) return null;
+    const move = applyTake(space, state, c);
+    if (move) return move;
+  }
+  return null;
+}
+
+export interface LeafBranch {
+  readonly branch: Branch;
+  /** The state without the branch; not checked, use `isValid`. */
+  build(): BuildState;
+}
+
+function without(state: BuildState, removed: ReadonlySet<number>): BuildState {
+  const allocated = new Set<number>();
+  for (const i of state.allocated) if (!removed.has(i)) allocated.add(i);
+  const attributes = new Map<number, Attribute>();
+  for (const [i, a] of state.attributes) if (allocated.has(i)) attributes.set(i, a);
+  return { ...state, allocated, attributes };
+}
+
+const leafCache = new WeakMap<SearchSpace, WeakMap<BuildState, LeafBranch[]>>();
+
+/**
+ * Leaf branches: each non-fixed notable (and each non-fixed leaf node) with what hangs on it, then trimmed of the
+ * small nodes that only led to it. Works on the allocated nodes only (a few hundred at most) and builds a state only
+ * when asked; unlock conditions are left to `isValid`. The answer is cached per state.
+ */
+export function leafBranches(space: SearchSpace, state: BuildState): LeafBranch[] {
+  let perState = leafCache.get(space);
+  if (!perState) {
+    perState = new WeakMap();
+    leafCache.set(space, perState);
+  }
+  const cached = perState.get(state);
+  if (cached) return cached;
+
+  const { graph, base } = space;
+  const roots = rootNodes(graph, state.classIndex, state.ascendancyIndex);
+  const rootSet = new Set(roots);
+  const neighbours = (u: number): number[] => {
+    const out: number[] = [];
+    const end = graph.adjStart[u + 1] as number;
+    for (let e = graph.adjStart[u] as number; e < end; e++) out.push(graph.adjTo[e] as number);
+    return out;
+  };
+  const connectedWithin = (allowed: ReadonlySet<number>): Set<number> => {
+    const seen = new Set<number>();
+    const queue = [...roots];
+    for (let k = 0; k < queue.length; k++) {
+      const u = queue[k] as number;
+      for (const v of neighbours(u)) {
+        if (allowed.has(v) && !seen.has(v) && canStep(graph, u, v)) {
+          seen.add(v);
+          queue.push(v);
+        }
+      }
+    }
+    return seen;
+  };
+  const isLeaf = (node: number, within: ReadonlySet<number>): boolean => {
+    let count = 0;
+    for (const v of neighbours(node)) {
+      if ((within.has(v) || rootSet.has(v)) && graph.nodes[v]?.ascendancy === graph.nodes[node]?.ascendancy)
+        count++;
+    }
+    if (count > 1) return false;
+    for (const other of within) if (graph.nodes[other]?.unlock.includes(node)) return false;
+    return true;
+  };
+
+  let moved = 0;
+  for (const i of base.allocated) if (!state.allocated.has(i)) moved += nodeCost(graph, i);
+
+  const seen = new Set<string>();
+  const out: LeafBranch[] = [];
+  for (const seed of sorted(state.allocated)) {
+    if (space.fixed.has(seed) || nodeCost(graph, seed) === 0) continue;
+    if (!isKeyKind(graph, seed) && !isLeaf(seed, state.allocated)) continue;
+    const rest = new Set(state.allocated);
+    rest.delete(seed);
+    const keep = connectedWithin(rest);
+    const removed = new Set<number>([seed]);
+    for (const i of state.allocated) if (!keep.has(i)) removed.add(i);
+    // Trim the small nodes that only led here.
+    const stack = [...removed].flatMap(neighbours);
+    while (stack.length > 0) {
+      const i = stack.pop() as number;
+      if (!keep.has(i) || space.fixed.has(i) || graph.nodes[i]?.kind !== "small" || nodeCost(graph, i) === 0)
+        continue;
+      if (!isLeaf(i, keep)) continue;
+      keep.delete(i);
+      removed.add(i);
+      stack.push(...neighbours(i));
+    }
+    let blocked = false;
+    let fromBase = 0;
+    for (const i of removed) {
+      if (space.fixed.has(i)) blocked = true;
+      if (base.allocated.has(i)) fromBase += nodeCost(graph, i);
+    }
+    if (blocked || moved + fromBase > space.redistributable) continue;
+    const members = sorted(removed);
+    const id = members.join(",");
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push({ branch: branchOf(seed, members), build: () => without(state, removed) });
+  }
+  perState.set(state, out);
+  return out;
+}
+
 export function dropMoves(space: SearchSpace, state: BuildState): Move[] {
-  return leafBranches(space, state).map(({ branch, state: next }) => ({
-    kind: "drop" as const,
-    state: next,
-    taken: [],
-    dropped: [branch],
-  }));
+  const out: Move[] = [];
+  for (const leaf of leafBranches(space, state)) {
+    const next = leaf.build();
+    if (isValid(space, next)) out.push({ kind: "drop", state: next, taken: [], dropped: [leaf.branch] });
+  }
+  return out;
 }
 
 /**
- * Swaps: drop one leaf branch, then take one branch with the points that freed. At most `limit` of them, a random
- * selection when there are more.
+ * Swaps: drop one leaf branch, then take one branch with the points that freed. Pairs are sampled first and only the
+ * sampled pairs are built: at most `limit` swaps, fewer when the sampling meets the same pair again.
  */
 export function swapMoves(space: SearchSpace, state: BuildState, rng: Rng, limit: number): Move[] {
-  const all: Move[] = [];
-  for (const drop of dropMoves(space, state)) {
-    for (const take of takeMoves(space, drop.state)) {
-      all.push({ kind: "swap", state: take.state, taken: take.taken, dropped: drop.dropped });
+  const drops = leafBranches(space, state);
+  if (drops.length === 0) return [];
+  const afterDrop = new Map<number, { state: BuildState; takes: TakeCandidate[] }>();
+  const seen = new Set<string>();
+  const out: Move[] = [];
+  for (let attempt = 0; attempt < limit * 4 && out.length < limit; attempt++) {
+    const d = randomInt(rng, drops.length);
+    let entry = afterDrop.get(d);
+    if (!entry) {
+      const next = (drops[d] as LeafBranch).build();
+      entry = { state: next, takes: takeCandidates(space, next) };
+      afterDrop.set(d, entry);
     }
+    const take = pick(rng, entry.takes);
+    if (!take || seen.has(`${d}:${take.key}`)) continue;
+    seen.add(`${d}:${take.key}`);
+    const move = applyTake(space, entry.state, take);
+    if (move)
+      out.push({
+        kind: "swap",
+        state: move.state,
+        taken: move.taken,
+        dropped: [(drops[d] as LeafBranch).branch],
+      });
   }
-  if (all.length <= limit) return all;
-  const chosen = new Set<number>();
-  while (chosen.size < limit) chosen.add(randomInt(rng, all.length));
-  return [...chosen].sort(byNumber).map((i) => all[i] as Move);
+  return out;
 }
 
 /** Up to two random drops followed by up to two random takes: the moves that reach branches that only pay together. */
@@ -211,21 +334,21 @@ export function compoundMove(space: SearchSpace, state: BuildState, rng: Rng): M
   for (; drops > 0; drops--) {
     const choice = pick(rng, leafBranches(space, current));
     if (!choice) break;
-    current = choice.state;
+    current = choice.build();
     dropped.push(choice.branch);
   }
   for (; takes > 0; takes--) {
-    const choice = pick(rng, takeMoves(space, current));
+    const choice = pickTake(space, current, rng);
     if (!choice) break;
     current = choice.state;
     taken.push(...choice.taken);
   }
-  if (current === state || stateKey(current) === stateKey(state)) return null;
+  if (current === state || !isValid(space, current) || stateKey(current) === stateKey(state)) return null;
   return { kind: "compound", state: current, taken, dropped };
 }
 
 /**
- * Restart perturbation: drop random leaf branches until about `fraction` of the points the search may move are free,
+ * Restart perturbation: drop random leaf branches until about `fraction` of the points the search added are free,
  * then refill with random takes until nothing affordable is left.
  */
 export function perturb(space: SearchSpace, state: BuildState, rng: Rng, fraction: number): Move | null {
@@ -239,16 +362,16 @@ export function perturb(space: SearchSpace, state: BuildState, rng: Rng, fractio
     const choice = pick(rng, leafBranches(space, current));
     if (!choice) break;
     target -= choice.branch.nodes.reduce((sum, i) => sum + nodeCost(graph, i), 0);
-    current = choice.state;
+    current = choice.build();
     dropped.push(choice.branch);
   }
   for (;;) {
-    const choice = pick(rng, takeMoves(space, current));
+    const choice = pickTake(space, current, rng);
     if (!choice) break;
     current = choice.state;
     taken.push(...choice.taken);
   }
-  if (stateKey(current) === stateKey(state)) return null;
+  if (!isValid(space, current) || stateKey(current) === stateKey(state)) return null;
   return { kind: "compound", state: current, taken, dropped };
 }
 
