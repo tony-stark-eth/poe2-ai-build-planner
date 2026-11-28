@@ -74,7 +74,10 @@ export function Search() {
           disabled={count === 0}
           onClick={() => stepHit(-1)}
         >
-          Prev
+          <span class="long">Prev</span>
+          <span class="short" aria-hidden="true">
+            ‹
+          </span>
         </button>
         <button
           type="button"
@@ -85,7 +88,10 @@ export function Search() {
           disabled={count === 0}
           onClick={() => stepHit(1)}
         >
-          Next
+          <span class="long">Next</span>
+          <span class="short" aria-hidden="true">
+            ›
+          </span>
         </button>
         <button
           type="button"
@@ -96,7 +102,10 @@ export function Search() {
           disabled={query === ""}
           onClick={clearSearch}
         >
-          Clear
+          <span class="long">Clear</span>
+          <span class="short" aria-hidden="true">
+            ✕
+          </span>
         </button>
       </div>
     </div>
