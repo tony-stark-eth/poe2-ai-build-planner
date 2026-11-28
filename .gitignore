@@ -1,0 +1,14 @@
+node_modules/
+dist/
+out/
+release/
+coverage/
+*.log
+.DS_Store
+.env
+.env.*
+!.env.example
+
+# downloaded at run time, never committed (no license / third-party)
+data-cache/
+vendor/pob2/
