@@ -39,6 +39,14 @@ export const stepsOf = (result: OrderResult) => [...result.passive, ...result.as
 
 /** How long a search may run. */
 export const TIME_LIMIT_MS = 30_000;
+/** Share of the other side (defence for damage, damage for defence) a proposal must keep. */
+export const KEEP_OTHER_SIDE = 0.9;
+/** The one quiet line under the goal choice, per goal. */
+export const GOAL_NOTE: Record<RunGoal, string> = {
+  damage: `Keeps at least ${Math.round(KEEP_OTHER_SIDE * 100)} % of your defence.`,
+  defence: `Keeps at least ${Math.round(KEEP_OTHER_SIDE * 100)} % of your damage.`,
+  balanced: "Raises damage and defence together.",
+};
 /** The choices for the number of allocated points the search may take back. */
 export const MOVABLE_CHOICES: readonly number[] = [0, 5, 10, 20];
 
@@ -248,6 +256,7 @@ export function createOptimise(deps: OptimiseDeps): {
           ascendancy: used.ascendancy.used + deps.freeAscendancyPoints.peek(),
         },
         timeLimitMs: TIME_LIMIT_MS,
+        keep: KEEP_OTHER_SIDE,
         seed: 1,
       });
     },

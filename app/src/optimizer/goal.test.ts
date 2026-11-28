@@ -88,4 +88,48 @@ describe("goal", () => {
     expect(over.violations({ ...base, SpiritUnreserved: -2 })).toEqual([]);
     expect(over.violations({ ...base, SpiritUnreserved: -3 })).toEqual(["Spirit overdrawn"]);
   });
+
+  describe("keep", () => {
+    const sides = { ...base, CombinedDPS: 1000 };
+    it("keeps a share of the defence for a damage goal", () => {
+      const g = createGoal({ kind: "damage", keep: 0.9 }, base);
+      expect(g.violations({ ...base, TotalEHP: 180 })).toEqual([]);
+      expect(g.violations({ ...base, TotalEHP: 179 })).toEqual(["Defence falls too far"]);
+      expect(g.score({ ...base, TotalDPS: 500, TotalEHP: 100 })).toBeNull();
+      // damage may fall for a damage goal's own reasons only through its score
+      expect(g.violations({ ...base, TotalDPS: 1 })).toEqual([]);
+    });
+
+    it("keeps a share of the damage for a defence goal, with the damage figure of the goal", () => {
+      const g = createGoal({ kind: "defence", keep: 0.9 }, base);
+      expect(g.violations({ ...base, TotalDPS: 90 })).toEqual([]);
+      expect(g.violations({ ...base, TotalDPS: 89 })).toEqual(["Damage falls too far"]);
+      const combined = createGoal({ kind: "defence", damageKey: "CombinedDPS", keep: 0.5 }, sides);
+      expect(combined.violations({ ...sides, CombinedDPS: 499 })).toEqual(["Damage falls too far"]);
+      expect(combined.violations({ ...sides, CombinedDPS: 500, TotalDPS: 1 })).toEqual([]);
+    });
+
+    it("has no floor without a base figure, with a base of zero, or for the balanced goal", () => {
+      expect(
+        createGoal({ kind: "damage", keep: 0.9 }, { ...base, TotalEHP: null }).violations({
+          ...base,
+          TotalEHP: 0,
+        }),
+      ).toEqual([]);
+      expect(
+        createGoal({ kind: "damage", keep: 0.9 }, { ...base, TotalEHP: 0 }).violations({
+          ...base,
+          TotalEHP: 0,
+        }),
+      ).toEqual([]);
+      expect(
+        createGoal({ kind: "balanced", keep: 0.9 }, base).violations({ ...base, TotalEHP: 1, TotalDPS: 1 }),
+      ).toEqual([]);
+      expect(createGoal({ kind: "damage" }, base).violations({ ...base, TotalEHP: 1 })).toEqual([]);
+      // a candidate without the figure is no violation
+      expect(createGoal({ kind: "damage", keep: 0.9 }, base).violations({ ...base, TotalEHP: null })).toEqual(
+        [],
+      );
+    });
+  });
 });

@@ -47,6 +47,8 @@ class FakePool implements EvaluationPool {
   attributes: Attributes = { strength: 1, dexterity: 1, intelligence: 1 };
   /** Called before each answer of evaluateMany (the n-th call, from 1); may return a replacement outcome. */
   onEvaluate?: (call: number) => Promise<Outcome<(Stats | null)[]>> | undefined;
+  /** Defence falls by the damage gain of a candidate. */
+  ehpFollowsLoss = false;
   /** When set, nodePower waits for it. */
   gate: Promise<void> | null = null;
 
@@ -61,7 +63,7 @@ class FakePool implements EvaluationPool {
         return statsOf({
           CombinedDPS: this.baseOf.CombinedDPS ? 100 + gain : 0,
           TotalDPS: 100 + gain,
-          TotalEHP: 100,
+          TotalEHP: this.ehpFollowsLoss ? 100 - Math.max(0, gain) : 100,
         });
       }),
     };
@@ -308,5 +310,22 @@ describe("optimiser run", () => {
     const free = new FakePool();
     await setup(free).run.start(held, { ...options, redistributable: 5 });
     expect(free.batches.flat().some((c) => c.remove.includes(101))).toBe(true);
+  });
+
+  it("passes keep on to the goal: a gain that costs too much defence is not taken", async () => {
+    const free = new FakePool();
+    free.ehpFollowsLoss = true;
+    const without = setup(free);
+    await without.run.start(base, options);
+    const doneFree = without.seen[without.seen.length - 1];
+    const kept = new FakePool();
+    kept.ehpFollowsLoss = true;
+    const withKeep = setup(kept);
+    await withKeep.run.start(base, { ...options, keep: 0.9 });
+    const doneKept = withKeep.seen[withKeep.seen.length - 1];
+    if (doneFree?.kind !== "done" || doneKept?.kind !== "done") throw new Error("a run did not finish");
+    expect(doneFree.result.state.allocated.size).toBeGreaterThan(0);
+    // every added id is worth a gain of at least 10: defence falls below 90
+    expect(doneKept.result.state.allocated.size).toBe(0);
   });
 });

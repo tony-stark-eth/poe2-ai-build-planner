@@ -1,6 +1,6 @@
 import { freePassivePoints, optimise } from "../engine/app-session";
 import type { RunGoal, RunState } from "../optimizer";
-import { MOVABLE_CHOICES, type Proposal, stepsOf, TIME_LIMIT_MS } from "./optimise";
+import { GOAL_NOTE, MOVABLE_CHOICES, type Proposal, stepsOf, TIME_LIMIT_MS } from "./optimise";
 import { gainText, gainTone, pointsLabel, stepCost, stepGain, stepTitle, takebackRow } from "./order-rows";
 import { changedRows } from "./stat-pairs";
 import { graph } from "./state";
@@ -84,6 +84,9 @@ function Setup() {
             />
           ))}
         </div>
+        <p class="optimise-help" data-testid="optimise-goal-note">
+          {GOAL_NOTE[optimise.goal.value]}
+        </p>
       </div>
       <div class="optimise-field">
         <span class="optimise-label" id="optimise-move-label">

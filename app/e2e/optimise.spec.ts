@@ -231,6 +231,8 @@ for (const size of [
       await expect(panel).toBeVisible();
       await expect(panel).toContainText("Optimise the passive tree");
       await expectPanelInside(page, size.width, size.height);
+      const startButton = await page.getByTestId("optimise-start").boundingBox();
+      expect((startButton?.y ?? Infinity) + (startButton?.height ?? 0)).toBeLessThanOrEqual(size.height);
       await shot(page, `optimise-setup-${size.width}.png`);
 
       // running: hold the search after its first answer
@@ -282,8 +284,12 @@ test.describe("optimiser, desktop", () => {
     await importBuild(page);
     await page.getByTestId("optimise-open").click();
     await expect(page.getByTestId("optimise-goal-damage")).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByTestId("optimise-goal-note")).toHaveText("Keeps at least 90 % of your defence.");
+    await page.getByTestId("optimise-goal-defence").click();
+    await expect(page.getByTestId("optimise-goal-note")).toHaveText("Keeps at least 90 % of your damage.");
     await page.getByTestId("optimise-goal-balanced").click();
     await expect(page.getByTestId("optimise-goal-balanced")).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByTestId("optimise-goal-note")).toHaveText("Raises damage and defence together.");
     await expect(page.getByTestId("optimise-free")).toHaveText(/^\d+ free points? to spend$/);
     // free points are there, so nothing is moved by default
     await expect(page.getByTestId("optimise-move-0")).toHaveAttribute("aria-checked", "true");
