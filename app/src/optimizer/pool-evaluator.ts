@@ -118,7 +118,7 @@ export class PoolEvaluator implements Evaluator {
     const outcome = await raceAbort(this.pool.powerGroups(), signal);
     if (outcome === ABORTED) return null;
     if (outcome.status === "superseded")
-      throw new EngineError("The build changed while node groups were calculated");
+      throw new BuildChangedError("The build changed while node groups were calculated");
     const indexById = new Map(this.graph.nodes.map((n, i) => [n.id, i]));
     return outcome.value
       .map((group) => group.flatMap((id) => (indexById.has(id) ? [indexById.get(id) as number] : [])))
