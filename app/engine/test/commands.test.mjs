@@ -166,7 +166,10 @@ describe("engine commands", { skip: !clone && "POB2_CLONE is not set" }, () => {
   // PoB2 catches the errors of its frames and shows them as a prompt. A command must not go on and return the state of
   // an earlier call then; seen once under memory pressure ("not enough memory" inside a frame).
   it("a failure inside a PoB2 frame fails the command, and every command after it", async () => {
-    const { pob: other } = await pobEngine({ clone, manifest: JSON.parse(readFileSync(join(app, "src", "engine", "pob-manifest.json"), "utf8")) });
+    const { pob: other } = await pobEngine({
+      clone,
+      manifest: JSON.parse(readFileSync(join(app, "src", "engine", "pob-manifest.json"), "utf8")),
+    });
     const loaded = other.loadBuild(read(names[0]));
     other.engine.run('build.OnFrame = function() error("simulated failure in a frame", 0) end', "=break");
     assert.throws(() => other.setMainSkill(loaded.mainSkillGroup), /simulated failure in a frame/);

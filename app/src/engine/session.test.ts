@@ -175,14 +175,14 @@ describe("states", () => {
     expect(t.pool.loads).toEqual([XML]);
   });
 
-  it("reports download progress and then the start", async () => {
+  it("reports the loading of the files and then the start, which keeps the count", async () => {
     const t = setup();
     const kinds: string[] = [];
     t.session.engine.subscribe((s) => {
       if (s.kind === "starting") kinds.push(`${s.stage}:${s.done}/${s.total}`);
     });
     await (await t.session.importCode(await code())).done;
-    expect(kinds).toEqual(["download:0/0", "download:2/5", "start:0/0"]);
+    expect(kinds).toEqual(["download:0/0", "download:2/5", "start:5/5"]);
   });
 
   it("shows a start failure with a retry that tries again", async () => {
