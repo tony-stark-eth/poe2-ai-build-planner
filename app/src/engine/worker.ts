@@ -92,6 +92,22 @@ async function handle(req: Request): Promise<Reply> {
         type: "loadBuild",
         result: measured((p) => ({ build: p.loadBuild(req.xml) })),
       };
+    case "listSkills":
+      return {
+        id: req.id,
+        ok: true,
+        type: "listSkills",
+        result: measured((p) => ({ skills: p.listSkills() })),
+      };
+    case "createBuild": {
+      const { id: _id, type: _type, ...request } = req;
+      return {
+        id: req.id,
+        ok: true,
+        type: "createBuild",
+        result: measured((p) => ({ build: p.createBuild(request) })),
+      };
+    }
     case "setTree":
       return { id: req.id, ok: true, type: "setTree", result: measured((p) => p.setTree(req.tree)) };
     case "setMainSkill":

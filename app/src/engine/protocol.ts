@@ -67,6 +67,47 @@ export interface BuildInfo {
   points: PointsInfo;
 }
 
+/** A skill gem a player can choose as the main skill (answer of listSkills; `id` is the key of PoB2's gem table). */
+export interface SkillInfo {
+  id: string;
+  name: string;
+  gemType: string | null;
+  tags: string[];
+  /** Weapon types the skill needs ("None": it also works unarmed); empty when it has no restriction. */
+  weaponTypes: string[];
+  /** The character level the gem's first level needs. */
+  minLevel: number;
+  /** The gem's main attribute, or null. */
+  attribute: "str" | "dex" | "int" | null;
+}
+
+/** A build to make from nothing (createBuild). `gear` defaults to true: typical rare gear for the level. */
+export interface CreateBuildRequest {
+  className: string;
+  ascendancyName?: string;
+  level: number;
+  skill: string;
+  supports?: string[];
+  gear?: boolean;
+}
+
+/** An item createBuild put into a slot. */
+export interface GearItem {
+  slot: string;
+  name: string;
+  base: string;
+  mods: string[];
+}
+
+/** What createBuild answers: the build as loadBuild says it, and what was made for it. */
+export interface NewBuildInfo extends BuildInfo {
+  gear: GearItem[];
+  /** PoB2's reason when the main skill cannot be used (for example no fitting weapon), else null. */
+  skillDisabled: string | null;
+  /** Base types of the gear that got no explicit modifiers because PoB2 has no template for them. */
+  untemplated: string[];
+}
+
 /** The passive tree to put into the loaded build (items, skills and configuration stay). */
 export interface TreeSpec {
   className: string;
@@ -111,6 +152,10 @@ export interface RequestMap {
   init: { files: Array<[string, Uint8Array]> };
   /** Loads a build (PoB2 XML) and calculates it. */
   loadBuild: { xml: string };
+  /** The skills to choose from; no change to the build. */
+  listSkills: Record<string, never>;
+  /** Replaces the build in the worker by a new one made from the request. */
+  createBuild: CreateBuildRequest;
   setTree: { tree: TreeSpec };
   setMainSkill: { index: number };
   exportBuild: Record<string, never>;
@@ -156,6 +201,8 @@ export interface ResultMap {
     luaKb: number;
   };
   loadBuild: Measure & { build: BuildInfo };
+  listSkills: Measure & { skills: SkillInfo[] };
+  createBuild: Measure & { build: NewBuildInfo };
   setTree: Measure & TreeResult;
   setMainSkill: Measure & { stats: Stats };
   exportBuild: Measure & { xml: string };
