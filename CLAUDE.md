@@ -13,7 +13,7 @@ A task is done only when `task_plan.md` (checkbox, error log) and `progress.md` 
 
 ## Hard rules
 
-- No game data and no game art in this repository. GGG's tree export has no license; the app downloads it and the Path of Building 2 data at run time.
+- No game data and no game art in this repository. GGG's tree export has no license; the app downloads it and the Path of Building 2 data at run time. One exception, approved by the project owner on 2026-11-28: the three reference builds in `app/engine/reference/` (public ladder builds from poe.ninja, without account or character names), which the engine comparison and CI use. Do not add further builds without asking.
 - The app must show that it is not affiliated with or endorsed by Grinding Gear Games.
 - No revenue features. GGG's third-party policy does not allow commercial use of its content.
 - Every number shown to the user comes from the Path of Building 2 engine, pinned to a commit. The language model never calculates; the app must work without a model.
@@ -51,7 +51,13 @@ app/build.sh lint      # Biome and tsc
 app/build.sh test      # Vitest
 app/build.sh e2e       # Playwright in headless Chromium: fixed specs, then the live spec against the real export
 app/build.sh web       # also: linux, android
+app/build.sh engine    # Lua 5.2.4 as WebAssembly into app/public/engine (committed; CI checks that a fresh build is identical)
+app/build.sh engine-test <PoB2 clone>       # translator tests: every Lua file of the pinned commit must compile
+app/build.sh engine-compare <PoB2 clone>    # LuaJIT against WebAssembly on the reference builds, to the last digit
+app/build.sh engine-manifest <PoB2 clone>   # rewrites app/src/engine/pob-manifest.json (paths, sizes, SHA-256, pinned commit)
 ```
+
+The engine (`app/engine/`, `app/src/engine/`): PoB2 runs unchanged on Lua compiled to WebAssembly in a Web Worker. `app/engine/lua/dialect.lua` translates PoB2's own syntax on tokens at load time, `prelude.lua` holds the shims. The app downloads the files listed in `pob-manifest.json` from the pinned commit of the fork, checks each against its SHA-256 and caches them in IndexedDB. The `<PoB2 clone>` is a clone of the fork at the commit named in the manifest. When the pinned commit changes, rerun `engine-manifest` and `WRITE_EXPECTED=1 app/engine/compare.sh <clone>`.
 
 All assumptions about the format of GGG's tree export live in `app/src/data/tree-format.ts`. Test fixtures are invented; never commit real export data. `.github/workflows/ci.yml` runs the checks on every pull request and builds Linux, Windows and Android packages when `app/` changes. The app identifier `io.github.tony-stark-eth.poe2planner` must never change after the first release. CI signs every APK with a fixed preview key (secrets `ANDROID_PREVIEW_KEYSTORE_B64` and `ANDROID_PREVIEW_KEYSTORE_PASSWORD`; the files are in `~/.config/poe2-planner/` on the development machine, never print them). It is not the release key.
 
