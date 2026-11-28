@@ -101,7 +101,7 @@ export function fixtureTree(): string {
     tree: "Fixture",
     classes: [
       { name: "Tester", base_str: 10, base_dex: 10, base_int: 10, ascendancies: [] },
-      { name: "Mocker", base_str: 5, base_dex: 5, base_int: 20, ascendancies: [] },
+      { name: "Mocker", base_str: 11, base_dex: 5, base_int: 11, ascendancies: [] },
     ],
     groups: { "1": { x: 0, y: 0, orbits: [0], nodes: specs.map((s) => String(s.id)) } },
     nodes,
