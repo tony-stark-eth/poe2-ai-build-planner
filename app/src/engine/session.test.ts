@@ -107,10 +107,25 @@ class FakePool implements PoolLike {
   async listSkills(): Promise<SkillInfo[]> {
     return this.skillList;
   }
+  usable: string[] = ["a"];
+  usableError: string | null = null;
+  async usableSkills(): Promise<string[]> {
+    if (this.usableError) throw new Error(this.usableError);
+    return this.usable;
+  }
+  supports: { name: string; tier: number }[] = [];
   async createBuildCode(request: CreateBuildRequest): Promise<Outcome<NewBuildCode>> {
     this.created.push(request);
     if (this.newBuildError) throw new Error(this.newBuildError);
-    return { status: "ok", value: { code: await this.newCode, gear: [], skillDisabled: this.skillDisabled } };
+    return {
+      status: "ok",
+      value: {
+        code: await this.newCode,
+        gear: [],
+        supports: this.supports,
+        skillDisabled: this.skillDisabled,
+      },
+    };
   }
 }
 
@@ -635,18 +650,22 @@ describe("new build", () => {
     expect(t.pool.loads).toEqual([`<PathOfBuilding2><Build created="1"/></PathOfBuilding2>`]);
     expect(t.session.newBuildOpen.value).toBe(false);
     expect(t.session.hasBuild.value).toBe(true);
-    expect(t.session.assumedGear.value).toEqual({ level: 42 });
+    expect(t.session.assumedGear.value).toEqual({ level: 42, supports: [] });
     expect(await t.store.get(LAST_IMPORT_KEY)).toMatchObject({ assumed: { level: 42 } });
   });
 
   it("keeps the assumed gear over a resume, and a pasted import clears it", async () => {
     const first = setup();
+    first.pool.supports = [{ name: "Alpha Support", tier: 1 }];
     await (await first.session.createBuild(request)).done;
     const stored = await first.store.get(LAST_IMPORT_KEY);
     const next = setup();
     await next.store.put(LAST_IMPORT_KEY, stored);
     await next.session.resume();
-    expect(next.session.assumedGear.value).toEqual({ level: 42 });
+    expect(next.session.assumedGear.value).toEqual({
+      level: 42,
+      supports: [{ name: "Alpha Support", tier: 1 }],
+    });
     await (await next.session.importCode(await code())).done;
     expect(next.session.assumedGear.value).toBeNull();
     expect(await next.store.get(LAST_IMPORT_KEY)).not.toHaveProperty("assumed");
@@ -669,5 +688,27 @@ describe("new build", () => {
     const result = await t.session.createBuild(request);
     expect(result.error).toBe("This skill cannot be used: needs a bow");
     expect(t.pool.loads).toEqual([]);
+  });
+});
+
+describe("usable skills", () => {
+  it("hands out the ids and the time it took, starting the engine", async () => {
+    const t = setup();
+    t.pool.usable = ["a", "b"];
+    const r = await t.session.usableSkills();
+    expect("ids" in r && [...r.ids]).toEqual(["a", "b"]);
+    expect(t.started()).toBe(1);
+    expect(t.session.engine.value.kind).toBe("idle");
+  });
+
+  it("gives an error text when the engine fails or cannot say", async () => {
+    const t = setup();
+    t.pool.usableError = "no calc";
+    expect(await t.session.usableSkills()).toEqual({ error: "no calc" });
+    const bare = setup();
+    (bare.pool as { usableSkills?: unknown }).usableSkills = undefined;
+    expect(await bare.session.usableSkills()).toEqual({
+      error: "This engine cannot say which skills are usable.",
+    });
   });
 });

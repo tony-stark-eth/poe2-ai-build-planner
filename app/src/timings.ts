@@ -32,6 +32,8 @@ export interface Timings {
   history: readonly SearchTiming[];
   heat: HeatTiming | null;
   applySeconds: number | null;
+  /** The check which skills can be a main skill. */
+  usable: { seconds: number; count: number; total: number; fromCache: boolean } | null;
 }
 
 export const HISTORY_LENGTH = 5;
@@ -43,6 +45,7 @@ export const timings = signal<Timings>({
   history: [],
   heat: null,
   applySeconds: null,
+  usable: null,
 });
 
 const set = (part: Partial<Timings>): void => {
@@ -54,6 +57,10 @@ const since = (t0: number): number => (performance.now() - t0) / 1000;
 export const recordImport = (t0: number): void => set({ importSeconds: since(t0) });
 export const recordNewBuild = (t0: number, level: number): void =>
   set({ newBuild: { seconds: since(t0), level } });
+/** An answer that comes back at once was kept from an earlier run. */
+const CACHE_ANSWER_SECONDS = 0.3;
+export const recordUsable = (seconds: number, count: number, total: number): void =>
+  set({ usable: { seconds, count, total, fromCache: seconds < CACHE_ANSWER_SECONDS } });
 export const recordHeat = (heat: HeatTiming): void => set({ heat });
 export function recordSearch(run: SearchTiming): void {
   set({ search: run, history: [run, ...timings.value.history].slice(0, HISTORY_LENGTH) });
@@ -105,6 +112,7 @@ export function formatTimings(t: Timings, c: TimingsContext): string {
     `viewport: ${c.device.viewport}`,
     `devicePixelRatio: ${c.device.pixelRatio}`,
     `engine: ${c.engine ? `${sec(c.engine.seconds)} from start to ready (${c.engine.fromCache ? "from cache" : "first load"}), ${c.engine.workers} workers` : NONE}`,
+    `usable skills: ${t.usable ? `${sec(t.usable.seconds)}, ${t.usable.count} of ${t.usable.total}, ${t.usable.fromCache ? "from cache" : "calculated"}` : NONE}`,
     `import: ${orNone(t.importSeconds, sec)}`,
     `new build: ${t.newBuild ? `${sec(t.newBuild.seconds)}, level ${t.newBuild.level}` : NONE}`,
     `search: ${

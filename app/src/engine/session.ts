@@ -4,7 +4,7 @@
 // Every number comes from the engine (Path of Building 2); nothing is computed here.
 import { batch, computed, effect, type ReadonlySignal, type Signal, signal } from "@preact/signals";
 import type { KeyValueStore } from "../data/kv";
-import { finishApply, recordImport, recordNewBuild } from "../timings";
+import { finishApply, recordImport, recordNewBuild, recordUsable } from "../timings";
 import {
   type Attribute,
   allocateNodes,
@@ -19,6 +19,7 @@ import { decodePobCode, encodePobCode } from "./pob-code";
 import type { NewBuildCode, Outcome } from "./pool";
 import type {
   BuildInfo,
+  ChosenSupport,
   CreateBuildRequest,
   PointsInfo,
   SkillGroup,
@@ -36,6 +37,8 @@ export interface PoolLike {
   exportBuild(): Promise<string>;
   /** The skills to choose from for a new build (engines of older tests lack it). */
   listSkills?(): Promise<SkillInfo[]>;
+  /** The ids of the skills that give a damage figure. */
+  usableSkills?(): Promise<string[]>;
   /** A build made from nothing, as a PoB code. */
   createBuildCode?(request: CreateBuildRequest): Promise<Outcome<NewBuildCode>>;
 }
@@ -168,7 +171,13 @@ interface Imported {
   xml: string;
   code: string;
   /** Set when the build was made by "New build": its numbers assume typical gear for this level. */
-  assumed?: { level: number };
+  assumed?: AssumedGear;
+}
+
+/** What a build made by "New build" assumes: gear for this level and the support gems the planner picked. */
+export interface AssumedGear {
+  level: number;
+  supports: ChosenSupport[];
 }
 
 export function createSession(deps: SessionDeps) {
@@ -195,7 +204,7 @@ export function createSession(deps: SessionDeps) {
   const importOpen = signal(false);
   const newBuildOpen = signal(false);
   /** Set while the build on screen came from "New build"; null after a pasted import. */
-  const assumedGear = signal<{ level: number } | null>(null);
+  const assumedGear = signal<AssumedGear | null>(null);
   /** "copied" for two seconds after a copy; "fallback" when the clipboard refused and the code is shown. */
   const copyState = signal<"idle" | "copied" | "fallback">("idle");
   const fallbackCode = signal("");
@@ -435,6 +444,23 @@ export function createSession(deps: SessionDeps) {
     }
   }
 
+  /** The ids of the skills that can be a main skill; an error text when the engine cannot say. */
+  async function usableSkills(): Promise<{ ids: Set<string> } | { error: string }> {
+    try {
+      const p = await ensurePool();
+      settle();
+      if (!p.usableSkills) return { error: "This engine cannot say which skills are usable." };
+      const t0 = performance.now();
+      const ids = await p.usableSkills();
+      const total = (await p.listSkills?.())?.length ?? ids.length;
+      recordUsable((performance.now() - t0) / 1000, ids.length, total);
+      return { ids: new Set(ids) };
+    } catch (e) {
+      settle();
+      return { error: message(e) };
+    }
+  }
+
   /** Makes a build from nothing in the engine and imports it like a pasted one. */
   async function createBuild(
     request: CreateBuildRequest,
@@ -468,10 +494,18 @@ export function createSession(deps: SessionDeps) {
     newBuildOpen.value = false;
     return {
       error: null,
-      done: runImport({ xml, code: made.value.code, assumed: { level: request.level } }, false, {
-        t0,
-        newBuildLevel: request.level,
-      }).then(() => {
+      done: runImport(
+        {
+          xml,
+          code: made.value.code,
+          assumed: { level: request.level, supports: made.value.supports ?? [] },
+        },
+        false,
+        {
+          t0,
+          newBuildLevel: request.level,
+        },
+      ).then(() => {
         if (assumedGear.peek() !== null && engine.peek().kind === "ready") deps.onBuildCreated?.();
       }),
     };
@@ -486,11 +520,17 @@ export function createSession(deps: SessionDeps) {
     } catch {
       return;
     }
-    const v = last as { xml?: unknown; code?: unknown; assumed?: { level?: unknown } } | undefined;
+    const v = last as
+      | { xml?: unknown; code?: unknown; assumed?: { level?: unknown; supports?: unknown } }
+      | undefined;
     if (!v || typeof v.xml !== "string" || typeof v.code !== "string") return;
     const level = v.assumed?.level;
+    const supports = (Array.isArray(v.assumed?.supports) ? v.assumed.supports : []).filter(
+      (s: unknown): s is ChosenSupport =>
+        typeof s === "object" && s !== null && typeof (s as ChosenSupport).name === "string",
+    );
     await runImport(
-      { xml: v.xml, code: v.code, ...(typeof level === "number" && { assumed: { level } }) },
+      { xml: v.xml, code: v.code, ...(typeof level === "number" && { assumed: { level, supports } }) },
       true,
     );
   }
@@ -588,6 +628,7 @@ export function createSession(deps: SessionDeps) {
     notice,
     importCode,
     skills,
+    usableSkills,
     createBuild,
     resume,
     chooseMainSkill,
