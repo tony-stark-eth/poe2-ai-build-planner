@@ -64,6 +64,8 @@ export interface OptimiseDeps {
    * connection, nodes the tree cannot show). The search never takes them, and the points they cost are not free.
    */
   outside: ReadonlySignal<ReadonlySet<number>>;
+  /** The nodes of each weapon set among `outside`: they conduct only within their own set. */
+  outsideGroups?: ReadonlySignal<readonly ReadonlySet<number>[]>;
   /**
    * Graph indices of nodes of the build that the search must not remove: those whose points the app counts differently
    * from the search (weapon-set nodes, nodes PoB2 gives for free). Taking them back would look like spare points.
@@ -250,6 +252,7 @@ export function createOptimise(deps: OptimiseDeps): {
         goal: goal.peek(),
         redistributable: movable.peek(),
         locked: deps.outside.peek(),
+        ...(deps.outsideGroups && { lockedGroups: deps.outsideGroups.peek() }),
         ...(deps.fixed && { fixed: deps.fixed.peek() }),
         limits: {
           passive: used.passive.used + deps.freePoints.peek(),

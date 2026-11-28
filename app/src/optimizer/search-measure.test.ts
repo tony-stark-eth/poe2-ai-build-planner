@@ -56,6 +56,7 @@ interface Loaded {
   /** Node ids the engine holds that the state does not (detached, hidden, weapon-set nodes). */
   extras: number[];
   locked: Set<number>;
+  lockedGroups: Set<number>[];
   weaponSetNodes: Record<string, number[]>;
   pobFree: number;
   figure: (stats: Stats) => number;
@@ -139,6 +140,9 @@ describe.skipIf(!enabled)("the optimiser run on the real engine", () => {
         ...inSets,
       ]),
     ];
+    const lockedGroups = Object.values(weaponSetNodes).map(
+      (ids) => new Set(ids.map((id) => graph.indexById.get(id)).filter((i): i is number => i !== undefined)),
+    );
     const locked = new Set<number>(mapped.detached);
     for (const id of extras) {
       const i = graph.indexById.get(id);
@@ -154,7 +158,7 @@ describe.skipIf(!enabled)("the optimiser run on the real engine", () => {
     const damageKey = (info.stats.CombinedDPS ?? 0) > 0 ? "CombinedDPS" : "TotalDPS";
     const figure = (stats: Stats): number => (goal === "defence" ? stats.TotalEHP : stats[damageKey]) ?? 0;
     const other = (stats: Stats): number => (goal === "defence" ? stats[damageKey] : stats.TotalEHP) ?? 0;
-    return { pob, info, state, extras, locked, weaponSetNodes, pobFree, figure, other };
+    return { pob, info, state, extras, locked, lockedGroups, weaponSetNodes, pobFree, figure, other };
   }
 
   const specOf = (l: Loaded, state: BuildState): TreeSpec => {
@@ -293,6 +297,7 @@ describe.skipIf(!enabled)("the optimiser run on the real engine", () => {
                 timeLimitMs: limit,
                 redistributable: scenario === "a" ? MOVE : 0,
                 locked: l.locked,
+                lockedGroups: l.lockedGroups,
                 seed: 1,
                 ...(keep !== undefined && { keep }),
               });

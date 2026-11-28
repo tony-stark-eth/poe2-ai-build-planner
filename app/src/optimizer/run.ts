@@ -5,7 +5,7 @@ import type { Attribute } from "../engine/protocol";
 import { type BuildState, defaultAttribute } from "../tree/build";
 import type { TreeGraph } from "../tree/model";
 import { computeReach, rootNodes, UNREACHED } from "../tree/path";
-import { anchorsOf, looseAllocators } from "./anchors";
+import { anchorsOf, jewelAnchors, looseAllocators } from "./anchors";
 import type { GoalKind } from "./goal";
 import { DEFAULT_MAX_TAKE_COST, keyNodesOf, type SearchSpace } from "./moves";
 import { BuildChangedError, type EvaluationPool, PoolEvaluator } from "./pool-evaluator";
@@ -37,6 +37,8 @@ export interface RunOptions {
   redistributable?: number;
   fixed?: ReadonlySet<number>;
   locked?: ReadonlySet<number>;
+  /** Groups of `locked` nodes that conduct only among themselves (the nodes of each weapon set). */
+  lockedGroups?: readonly ReadonlySet<number>[];
   /** Most points the tree may spend in each pool; default the pools' maximum. Lets the caller leave out points held outside the build. */
   limits?: { passive?: number; ascendancy?: number };
   /** Share of the other side the result must keep (see `GoalOptions.keep`); none by default. */
@@ -110,6 +112,15 @@ export function createOptimiserRun(deps: RunDeps): {
         base.allocated,
         options.locked ?? new Set(),
         rootNodes(graph, base.classIndex, base.ascendancyIndex),
+        options.lockedGroups,
+      ))
+        fixed.add(i);
+      for (const i of jewelAnchors(
+        graph,
+        base.allocated,
+        options.locked ?? new Set(),
+        rootNodes(graph, base.classIndex, base.ascendancyIndex),
+        options.lockedGroups,
       ))
         fixed.add(i);
       for (const i of looseAllocators(graph, base.allocated)) fixed.add(i);
