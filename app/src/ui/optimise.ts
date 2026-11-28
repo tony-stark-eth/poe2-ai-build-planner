@@ -4,11 +4,14 @@ import { computed, effect, type ReadonlySignal, type Signal, signal } from "@pre
 import {
   createOptimiserRun,
   type EvaluationPool,
+  type OrderResult,
+  orderPoints,
+  PoolEvaluator,
   type RunGoal,
   type RunState,
   type SearchResult,
 } from "../optimizer";
-import { type BuildState, points } from "../tree/build";
+import { type BuildState, defaultAttribute, points } from "../tree/build";
 import type { TreeGraph } from "../tree/model";
 
 export type OptimisePhase = "closed" | "setup" | "running" | "proposal" | "notice";
@@ -20,7 +23,19 @@ export interface Proposal {
   removed: readonly number[];
   /** True when the proposal changes nothing (no better tree was found). */
   empty: boolean;
+  /** What the search that made it improved. */
+  goal: RunGoal;
 }
+
+/** The levelling order of a proposal: not asked for, being worked out, ready, or failed. */
+export type OrderState =
+  | { phase: "idle" }
+  | { phase: "working"; done: number; total: number }
+  | { phase: "ready"; result: OrderResult }
+  | { phase: "failed"; message: string };
+
+/** The steps of an order as the list shows them: the passive steps, then the ascendancy steps. */
+export const stepsOf = (result: OrderResult) => [...result.passive, ...result.ascendancy];
 
 /** How long a search may run. */
 export const TIME_LIMIT_MS = 30_000;
@@ -71,12 +86,20 @@ export function createOptimise(deps: OptimiseDeps): {
   notice: ReadonlySignal<string>;
   /** True from start until the run ended; the heat map waits while it is true. */
   busy: ReadonlySignal<boolean>;
+  /** The levelling order of the proposal shown. */
+  order: ReadonlySignal<OrderState>;
+  /** Index into the passive steps followed by the ascendancy steps; null for none. */
+  selectedStep: Signal<number | null>;
+  /** Graph indices of the selected step's nodes; null while no step is selected. */
+  selectedNodes: ReadonlySignal<readonly number[] | null>;
   open(): void;
   close(): void;
   start(): void;
   finish(): void;
   cancel(): void;
   applyProposal(): void;
+  /** Works out the order to take the proposed nodes while levelling. */
+  showOrder(): void;
   discard(): void;
   dispose(): void;
 } {
@@ -87,7 +110,28 @@ export function createOptimise(deps: OptimiseDeps): {
   const run = signal<RunState>({ kind: "idle" });
   const proposal = signal<Proposal | null>(null);
   const notice = signal("");
-  const busy = computed(() => phase.value === "running");
+  const order = signal<OrderState>({ phase: "idle" });
+  const selectedStep = signal<number | null>(null);
+  const busy = computed(() => phase.value === "running" || order.value.phase === "working");
+  const selectedNodes = computed(() => {
+    const o = order.value;
+    const at = selectedStep.value;
+    return o.phase === "ready" && at !== null ? (stepsOf(o.result)[at]?.nodes ?? null) : null;
+  });
+  let orderRun: AbortController | null = null;
+  /** The goal of the search that made the proposal. */
+  let startGoal: RunGoal = "damage";
+
+  const resetOrder = (): void => {
+    orderRun?.abort();
+    orderRun = null;
+    order.value = { phase: "idle" };
+    selectedStep.value = null;
+  };
+  // The order belongs to the proposal on screen only.
+  const stopOrderWatch = effect(() => {
+    if (phase.value !== "proposal") resetOrder();
+  });
 
   /** The build the search or the proposal belongs to. */
   let startBase: BuildState | null = null;
@@ -117,6 +161,7 @@ export function createOptimise(deps: OptimiseDeps): {
         added,
         removed,
         empty: added.length === 0 && removed.length === 0,
+        goal: startGoal,
       };
       phase.value = "proposal";
     } else if (state.kind === "stopped") {
@@ -165,6 +210,9 @@ export function createOptimise(deps: OptimiseDeps): {
     proposal,
     notice,
     busy,
+    order,
+    selectedStep,
+    selectedNodes,
     open() {
       if (phase.peek() === "running") return;
       movable.value = defaultMovable();
@@ -185,6 +233,7 @@ export function createOptimise(deps: OptimiseDeps): {
         return;
       }
       startBase = b;
+      startGoal = goal.peek();
       proposal.value = null;
       phase.value = "running";
       // The search may spend what the header shows as free: the points of the build state plus those free points.
@@ -213,12 +262,49 @@ export function createOptimise(deps: OptimiseDeps): {
       proposal.value = null;
       if (!p.empty) deps.apply(p.result.state);
     },
+    showOrder() {
+      const p = proposal.peek();
+      const g = deps.graph.peek();
+      const base = startBase;
+      const pool = deps.pool();
+      if (phase.peek() !== "proposal" || !p || p.empty || !g || !base || !pool) return;
+      if (order.peek().phase === "working") return;
+      resetOrder();
+      const controller = new AbortController();
+      orderRun = controller;
+      const live = (): boolean => orderRun === controller;
+      order.value = { phase: "working", done: 0, total: p.added.length };
+      const damageKey = p.result.baseStats.CombinedDPS ? "CombinedDPS" : "TotalDPS";
+      void orderPoints({
+        graph: g,
+        from: base,
+        to: p.result.state,
+        goal: { kind: p.goal, damageKey },
+        evaluator: new PoolEvaluator(pool, g, defaultAttribute(g, base.classIndex)),
+        signal: controller.signal,
+        onProgress: (done, total) => {
+          if (live()) order.value = { phase: "working", done, total };
+        },
+      })
+        .then((result) => {
+          if (live() && !controller.signal.aborted) order.value = { phase: "ready", result };
+        })
+        .catch((e: unknown) => {
+          if (live() && !controller.signal.aborted)
+            order.value = {
+              phase: "failed",
+              message: plainMessage(e instanceof Error ? e.message : String(e)),
+            };
+        });
+    },
     discard() {
       proposal.value = null;
       phase.value = "closed";
     },
     dispose() {
       stopWatching();
+      stopOrderWatch();
+      orderRun?.abort();
       runner?.run.cancel();
       runner?.unsubscribe();
       runner = null;
