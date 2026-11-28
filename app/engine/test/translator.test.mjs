@@ -107,10 +107,22 @@ cases("compound assignment", [
   ["right side with lower precedence is grouped", "local a = 2 a *= 2 + 3 return a", "10"],
   ["right side with `or`", "local a = 1 a += nil or 4 return a", "5"],
   ["right side with `..` and numbers", 'local a = "n" a ..= 1 .. 2 return a', "n12"],
-  ["field and index targets", "local t = { x = { 1, 2 } } t.x[2] += 5 t.y = 1 t.y -= 3 return t.x[2] .. ':' .. t.y", "7:-2"],
+  [
+    "field and index targets",
+    "local t = { x = { 1, 2 } } t.x[2] += 5 t.y = 1 t.y -= 3 return t.x[2] .. ':' .. t.y",
+    "7:-2",
+  ],
   ["right side holds a function", "local a = 1 a += (function() return 2 end)() return a", "3"],
-  ["right side holds a function expression with blocks", "local a = 1 a += (function() if true then return 5 end end)() return a", "6"],
-  ["call and index in the right side", "local t = { 4 } local a = 1 a += #t + t[1] + select('#', 1, 2) return a", "8"],
+  [
+    "right side holds a function expression with blocks",
+    "local a = 1 a += (function() if true then return 5 end end)() return a",
+    "6",
+  ],
+  [
+    "call and index in the right side",
+    "local t = { 4 } local a = 1 a += #t + t[1] + select('#', 1, 2) return a",
+    "8",
+  ],
   ["two statements on one line", "local a, b = 1, 1 a += 1 b += 2 return a .. b", "23"],
   ["inside a one-line if", "local a = 1 if a == 1 then a += 1 else a -= 1 end return a", "2"],
   ["followed by `end`", "local a = 0 for i = 1, 3 do a += i end return a", "6"],
@@ -139,27 +151,75 @@ cases("optional chaining", [
   ["after a field path", "local t = { x = { y = 2 } } return t.x?.y", "2"],
   ["after an index", "local t = { { y = 2 } } return t[1]?.y", "2"],
   ["after a call", "local function f() return { y = 9 } end return f()?.y", "9"],
-  ["after a method call", "local o = { v = { y = 4 } } function o:get() return self.v end return o:get()?.y", "4"],
+  [
+    "after a method call",
+    "local o = { v = { y = 4 } } function o:get() return self.v end return o:get()?.y",
+    "4",
+  ],
   ["in an arithmetic expression", "local a = { b = 2 } return (a?.b or 0) + 1", "3"],
   ["under `not`", "local a = { b = false } return tostring(not a?.b)", "true"],
   ["with a method call after it", "local a = { s = 'x' } return a?.s:upper()", "X"],
-  ["in a table constructor", "local a = { b = 1 } local t = { v = a?.b, w = a?.c } return tostring(t.v) .. tostring(t.w)", "1nil"],
+  [
+    "in a table constructor",
+    "local a = { b = 1 } local t = { v = a?.b, w = a?.c } return tostring(t.v) .. tostring(t.w)",
+    "1nil",
+  ],
 ]);
 
 cases("continue", [
   ["for loop", "local s = 0 for i = 1, 5 do if i % 2 == 0 then continue end s = s + i end return s", "9"],
-  ["while loop", "local i, s = 0, 0 while i < 5 do i = i + 1 if i == 3 then continue end s = s + i end return s", "12"],
-  ["repeat loop", "local i, s = 0, 0 repeat i = i + 1 if i == 2 then continue end s = s + i until i >= 4 return s", "8"],
-  ["generic for", "local s = '' for _, v in ipairs({ 'a', 'b', 'c' }) do if v == 'b' then continue end s = s .. v end return s", "ac"],
-  ["nested loops, inner only", "local s = 0 for i = 1, 3 do for j = 1, 3 do if j == 2 then continue end s = s + 1 end end return s", "6"],
-  ["nested loops, both", "local s = 0 for i = 1, 3 do if i == 2 then continue end for j = 1, 3 do if j == 2 then continue end s = s + 1 end end return s", "4"],
-  ["two continues in one loop", "local s = 0 for i = 1, 6 do if i == 2 then continue end if i == 4 then continue end s = s + i end return s", "15"],
-  ["loop header with a function call", "local s = 0 for i = 1, select('#', 1, 2, 3) do if i == 2 then continue end s = s + i end return s", "4"],
-  ["loop header with a function body that has loops", "local n = 0 for _, f in ipairs({ function() for k = 1, 2 do n = n + 1 end end }) do f() if n then continue end n = -1 end return n", "2"],
-  ["continue after a local declaration", "local s = 0 for i = 1, 3 do local x = i * 2 if i == 2 then continue end s = s + x end return s", "8"],
+  [
+    "while loop",
+    "local i, s = 0, 0 while i < 5 do i = i + 1 if i == 3 then continue end s = s + i end return s",
+    "12",
+  ],
+  [
+    "repeat loop",
+    "local i, s = 0, 0 repeat i = i + 1 if i == 2 then continue end s = s + i until i >= 4 return s",
+    "8",
+  ],
+  [
+    "generic for",
+    "local s = '' for _, v in ipairs({ 'a', 'b', 'c' }) do if v == 'b' then continue end s = s .. v end return s",
+    "ac",
+  ],
+  [
+    "nested loops, inner only",
+    "local s = 0 for i = 1, 3 do for j = 1, 3 do if j == 2 then continue end s = s + 1 end end return s",
+    "6",
+  ],
+  [
+    "nested loops, both",
+    "local s = 0 for i = 1, 3 do if i == 2 then continue end for j = 1, 3 do if j == 2 then continue end s = s + 1 end end return s",
+    "4",
+  ],
+  [
+    "two continues in one loop",
+    "local s = 0 for i = 1, 6 do if i == 2 then continue end if i == 4 then continue end s = s + i end return s",
+    "15",
+  ],
+  [
+    "loop header with a function call",
+    "local s = 0 for i = 1, select('#', 1, 2, 3) do if i == 2 then continue end s = s + i end return s",
+    "4",
+  ],
+  [
+    "loop header with a function body that has loops",
+    "local n = 0 for _, f in ipairs({ function() for k = 1, 2 do n = n + 1 end end }) do f() if n then continue end n = -1 end return n",
+    "2",
+  ],
+  [
+    "continue after a local declaration",
+    "local s = 0 for i = 1, 3 do local x = i * 2 if i == 2 then continue end s = s + x end return s",
+    "8",
+  ],
   ["a variable called continue is left alone", "local continue = 5 return continue", "5"],
   ["a field called continue is left alone", "local t = { continue = 6 } return t.continue", "6"],
-  ["a method called continue is left alone", "local t = { continue = function() return 7 end } return t:continue()", "7"],
+  [
+    "a method called continue is left alone",
+    "local t = { continue = function() return 7 end } return t:continue()",
+    "7",
+  ],
   ["assignment to continue is left alone", "continue = 8 return continue", "8"],
 ]);
 describe("continue refuses what it cannot translate", () => {
@@ -177,11 +237,19 @@ cases("lambda", [
   ["one parameter as an argument", "local function ap(f, v) return f(v) end return ap(|x| -> x * 2, 4)", "8"],
   ["no parameter", "local function call(f) return f() end return call(|| -> 7)", "7"],
   ["nested lambdas", "local f = |a| -> |b| -> a + b return f(1)(2)", "3"],
-  ["body with brackets and a call", "local f = |t| -> t[1] + #t + select('#', 1, 2) return f({ 10, 20 })", "14"],
+  [
+    "body with brackets and a call",
+    "local f = |t| -> t[1] + #t + select('#', 1, 2) return f({ 10, 20 })",
+    "14",
+  ],
   ["body with and / or", "local f = |x| -> x and 1 or 2 return f(false)", "2"],
   ["body over several lines", "local f = |a|\n  -> a +\n  1\nreturn f(1)", "2"],
   ["as the last argument", "local function ap(v, f) return f(v) end return ap(3, |x| -> x * x)", "9"],
-  ["between other arguments", "local function ap(f, v, w) return f(v) + w end return ap(|x| -> x + 1, 1, 10)", "12"],
+  [
+    "between other arguments",
+    "local function ap(f, v, w) return f(v) + w end return ap(|x| -> x + 1, 1, 10)",
+    "12",
+  ],
   ["in a table constructor", "local t = { f = |x| -> x + 1, g = 2 } return t.f(1) + t.g", "4"],
   ["body that is a function expression", "local f = |x| -> function() return x end return f(5)()", "5"],
 ]);
@@ -190,13 +258,15 @@ describe("things that must come out unchanged", () => {
   const same = {
     "operators in strings": `local s = "a += b ?. c -= 1 |x| -> x continue"\nlocal t = 'x ..= y'\nreturn s .. t\n`,
     "operators in a line comment": "local a = 1 -- a += 1, b?.c, continue, |x| -> x\nreturn a\n",
-    "operators in a long comment": "--[[ a += 1\nb?.c\ncontinue ]]\nlocal a = 1\n--[==[ |x| -> x ]] ]==]\nreturn a\n",
-    "operators in a long string": "local s = [[ a += 1\nb?.c |x| -> x ]]\nreturn s .. [==[ ]] continue ]==]\n",
+    "operators in a long comment":
+      "--[[ a += 1\nb?.c\ncontinue ]]\nlocal a = 1\n--[==[ |x| -> x ]] ]==]\nreturn a\n",
+    "operators in a long string":
+      "local s = [[ a += 1\nb?.c |x| -> x ]]\nreturn s .. [==[ ]] continue ]==]\n",
     "escaped quotes": `local s = "say \\"a += b\\" now" return s\n`,
     "a line break escaped in a string": `local s = "a \\\n+= b" return s\n`,
     "comparison operators": "local a = 1 return a <= 2 and a >= 1 and a ~= 3 and a == 1\n",
     "a comment line of equal signs": "--========\nlocal a = 1\n--[=====[\nx\n]=====]\nreturn a\n",
-    "numbers": "return 0x1p4 + 1e-3 + 3.5e+2 + .5 + 0xFF\n",
+    numbers: "return 0x1p4 + 1e-3 + 3.5e+2 + .5 + 0xFF\n",
     "CRLF line ends": "local a = 1\r\nlocal b = 2\r\nreturn a + b\r\n",
     "byte order and odd bytes inside a string": 'local s = "\\239\\187\\191 \xc3\xa4 ~= ?"\nreturn s\n',
     "bit operations by call": "return bit.bor(1, 2) + bit.band(3, 1)\n",
@@ -215,7 +285,8 @@ describe("things that must come out unchanged", () => {
 
 describe("line numbers", () => {
   it("stay the same, also in the error message of the translated chunk", () => {
-    const src = "local a = 1\na +=\n  1\nlocal t = { x = 1 }\nlocal v = t?.x\nfor i = 1, 2 do\n  if i == 1 then\n    continue\n  end\nend\nlocal f = |x|\n  -> x\nerror('boom')\n";
+    const src =
+      "local a = 1\na +=\n  1\nlocal t = { x = 1 }\nlocal v = t?.x\nfor i = 1, 2 do\n  if i == 1 then\n    continue\n  end\nend\nlocal f = |x|\n  -> x\nerror('boom')\n";
     const t = translate(src);
     assert.equal(newlines(t.out), newlines(src));
     engine.module.FS.writeFile("/t/in.lua", src);
@@ -250,7 +321,8 @@ describe("unknown syntax fails at load time with chunk and line", () => {
 
 describe("counts", () => {
   it("every construct is counted once", () => {
-    const src = "local a = 1\na += 1\na ..= 'x'\nlocal b = a?.c\nlocal f = |x| -> x\nfor i = 1, 2 do continue end\n";
+    const src =
+      "local a = 1\na += 1\na ..= 'x'\nlocal b = a?.c\nlocal f = |x| -> x\nfor i = 1, 2 do continue end\n";
     assert.deepEqual(translate(src).counts, { compound: 2, optional: 1, continues: 1, lambdas: 1 });
   });
 });
@@ -285,7 +357,11 @@ describe("every Lua file of the PoB2 clone", { skip: clone ? false : "POB2_CLONE
       if (LUA53_ONLY.includes(row[0] ?? "")) lua53.push(row);
     }
     rows = rows.filter((row) => !LUA53_ONLY.includes(row[0] ?? ""));
-    console.log(`  ${rows.length} files; commit ${readFileSync(join(clone, ".git", "HEAD"), "utf8").trim().slice(0, 40)}`);
+    console.log(
+      `  ${rows.length} files; commit ${readFileSync(join(clone, ".git", "HEAD"), "utf8")
+        .trim()
+        .slice(0, 40)}`,
+    );
   });
 
   it("(b) compile after translation", () => {
