@@ -21,12 +21,20 @@ describe("passive points with weapon sets", () => {
     expect(pointsOf(graph, b, [set(11), set(12, 13, 14)]).passive.used).toBe(1 + 3);
   });
 
-  it("adds the quest points to the maximum only for builds with weapon sets", () => {
+  it("always adds the quest points to the passive maximum", () => {
     const b = take(IDS.keystone);
-    expect(pointsOf(graph, b).passive.max).toBe(9);
-    expect(pointsOf(graph, b, []).passive.max).toBe(9);
-    expect(pointsOf(graph, b, [set(), set()]).passive.max).toBe(9);
+    expect(pointsOf(graph, b).passive.max).toBe(9 + QUEST_POINTS);
     expect(pointsOf(graph, b, [set(11), set()]).passive.max).toBe(9 + QUEST_POINTS);
+  });
+
+  it("counts detached nodes like allocated ones, in their pool, once", () => {
+    const b = take(IDS.a);
+    // 17 hangs off a free node and is not allocated here; 41 is an ascendancy node
+    expect(pointsOf(graph, b, [], set(17)).passive.used).toBe(2);
+    expect(pointsOf(graph, b, [], set(17, IDS.ascA)).ascendancy.used).toBe(1);
+    expect(pointsOf(graph, b, [], set(IDS.a)).passive.used).toBe(1);
+    // a detached node can be in a weapon set
+    expect(pointsOf(graph, b, [set(17)], set(17)).passive.used).toBe(2);
   });
 
   it("leaves the ascendancy pool alone and ignores set members that are not allocated", () => {
