@@ -7,7 +7,7 @@ import { statsOf } from "../optimizer/fake";
 import type { EvaluationPool } from "../optimizer/pool-evaluator";
 import { allocateNodes, type BuildState, createBuild } from "../tree/build";
 import { buildGraph } from "../tree/model";
-import { createOptimise } from "./optimise";
+import { createOptimise, plainMessage } from "./optimise";
 
 const chain = Array.from({ length: 6 }, (_, k) => 301 + k);
 const graph = buildGraph(
@@ -41,8 +41,11 @@ class FakePool implements EvaluationPool {
   gateAfter = 0;
   private answers = 0;
   fail: string | null = null;
+  /** Every candidate asked for. */
+  asked: NodeChange[] = [];
 
   async evaluateMany(candidates: readonly NodeChange[]): Promise<Outcome<(Stats | null)[]>> {
+    this.asked.push(...candidates);
     if (this.fail) throw new Error(this.fail);
     if (this.gate && this.answers++ >= this.gateAfter) await this.gate;
     return {
@@ -72,7 +75,15 @@ class FakePool implements EvaluationPool {
   }
 }
 
-function setup(options: { free?: number; pool?: FakePool | null; build?: BuildState } = {}) {
+function setup(
+  options: {
+    free?: number;
+    freeAscendancy?: number;
+    outside?: ReadonlySet<number>;
+    pool?: FakePool | null;
+    build?: BuildState;
+  } = {},
+) {
   const pool = options.pool === undefined ? new FakePool() : options.pool;
   const build = signal<BuildState | null>(options.build ?? createBuild(0, 10));
   const free = signal(options.free ?? 5);
@@ -82,6 +93,8 @@ function setup(options: { free?: number; pool?: FakePool | null; build?: BuildSt
     build,
     pool: () => pool,
     freePoints: free,
+    freeAscendancyPoints: signal(options.freeAscendancy ?? 0),
+    outside: signal(options.outside ?? new Set<number>()),
     apply: (state) => {
       applied.push(state);
       build.value = state;
@@ -294,5 +307,35 @@ describe("optimise controller", () => {
     expect(optimise.goal.value).toBe("defence");
     optimise.start();
     await reaches(optimise, "proposal");
+  });
+
+  it("never takes a node the engine holds outside the build, and spends only the free points", async () => {
+    const outside = new Set([graph.indexById.get(102) as number]);
+    const free = 2;
+    const t = setup({ free, outside });
+    t.optimise.open();
+    t.optimise.movable.value = 0;
+    t.optimise.start();
+    await reaches(t.optimise, "proposal");
+    const pool = t.pool as FakePool;
+    expect(pool.asked.length).toBeGreaterThan(0);
+    const hidden = graph.nodes[graph.indexById.get(102) as number]?.id as number;
+    for (const c of pool.asked) {
+      expect(c.add).not.toContain(hidden);
+      expect(c.add.length - c.remove.length).toBeLessThanOrEqual(free);
+    }
+    for (const i of t.optimise.proposal.value?.added ?? []) expect(outside.has(i)).toBe(false);
+  });
+
+  it("shows the first line of an engine message, without the Lua traceback", async () => {
+    const pool = new FakePool();
+    pool.fail = "candidate 1: node 7777 is already allocated\nstack traceback:\n\t[C]: in function 'error'";
+    const { optimise } = setup({ pool });
+    optimise.open();
+    optimise.start();
+    await reaches(optimise, "notice");
+    expect(optimise.notice.value).toBe("The search failed: candidate 1: node 7777 is already allocated");
+    expect(plainMessage("a b stack traceback: x")).toBe("a b");
+    expect(plainMessage("one\ntwo")).toBe("one");
   });
 });
