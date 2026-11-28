@@ -4,7 +4,8 @@ import { type ReadonlySignal, signal } from "@preact/signals";
 import type { Attribute } from "../engine/protocol";
 import { type BuildState, defaultAttribute } from "../tree/build";
 import type { TreeGraph } from "../tree/model";
-import { computeReach, UNREACHED } from "../tree/path";
+import { computeReach, rootNodes, UNREACHED } from "../tree/path";
+import { anchorsOf, looseAllocators } from "./anchors";
 import type { GoalKind } from "./goal";
 import { DEFAULT_MAX_TAKE_COST, keyNodesOf, type SearchSpace } from "./moves";
 import { BuildChangedError, type EvaluationPool, PoolEvaluator } from "./pool-evaluator";
@@ -100,10 +101,20 @@ export function createOptimiserRun(deps: RunDeps): {
     };
     show({ kind: "preparing" });
     try {
+      // Nodes that outside nodes hang on, and nodes the engine never lets a candidate remove, stay.
+      const fixed = new Set(options.fixed);
+      for (const i of anchorsOf(
+        graph,
+        base.allocated,
+        options.locked ?? new Set(),
+        rootNodes(graph, base.classIndex, base.ascendancyIndex),
+      ))
+        fixed.add(i);
+      for (const i of looseAllocators(graph, base.allocated)) fixed.add(i);
       const space: SearchSpace = {
         graph,
         base,
-        fixed: options.fixed ?? new Set(),
+        fixed,
         locked: options.locked ?? new Set(),
         redistributable: options.redistributable ?? 0,
         ...(options.limits && { limits: options.limits }),

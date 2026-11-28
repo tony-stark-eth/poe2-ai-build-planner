@@ -1,3 +1,4 @@
+export * from "./anchors";
 export * from "./goal";
 export * from "./moves";
 export * from "./order";
