@@ -75,3 +75,14 @@ M1, Logik-Schicht fertig am 28. November (`app/src/tree/`: `model.ts`, `rules.ts
 - Offen: Die 368 Meisterschaftsknoten sind hier nicht begehbar, PoB2 lässt einen Pfad darauf enden. Punkte je Waffenset fehlen (M2). Die Punkte aus Quests sind eine Eingabe, kein fester Wert. Attributknoten haben als Vorgabe Stärke statt des Hauptattributs der Klasse.
 
 Fester Vorschau-Schlüssel für Android am 28. November (Wunsch des Auftraggebers, aus M4 vorgezogen): Schlüssel und Passwort liegen auf dem Entwicklungsrechner in `~/.config/poe2-planner/` und als Secrets `ANDROID_PREVIEW_KEYSTORE_B64` und `ANDROID_PREVIEW_KEYSTORE_PASSWORD` im Repository. Die Pipeline signiert damit jede APK gleich. Es ist kein Schlüssel für Veröffentlichungen.
+
+Fester Schlüssel bestätigt am 28. November: Das Pipeline-Log zeigt `CN=PoE2 Build Planner Preview` und denselben SHA-256-Fingerabdruck wie der lokale Schlüssel. Der Auftraggeber hat die APK installiert; das Aktualisieren ohne Deinstallieren wird mit der nächsten APK geprüft.
+
+M1, Zeichnen und Bedienung fertig am 28. November (`app/src/tree/render/`, `app/src/ui/`), selbst nachgeprüft: Lint, Tests und End-to-End-Tests grün, Bildschirmfotos angesehen.
+
+- Der ganze Baum wird gezeichnet: Verbindungen als ein Netz, Bögen als kürzerer Kreisbogen, Symbole aus den Atlas-Dateien, Trefferraster statt klickbarer Objekte.
+- Bedienung mit Maus und Touch: Klasse, Aszendenz, Level, Zuweisen und Entfernen mit Pfadvorschau, Punktezähler, Rückgängig, Wiederholen, Zurücksetzen. Der Stand bleibt über einen Neustart erhalten.
+- Android: dunkle Systemleisten, Abstand zu Leisten und Aussparungen als Polsterung. Auf dem Gerät noch nicht geprüft.
+- Messung ohne Grafikkarte (Software-Rendering): 4,4 ms Rechenzeit je Bild im Mittel, 13,7 ms höchstens. Die Bildrate auf echten Geräten steht aus.
+- Abweichungen vom Detailplan: Symbole liegen unter den Rahmen, weil der runde Rahmen die eckigen Symbole verdecken muss. Neue Builds beginnen auf Level 100. Die 143 Verbindungen nur mit `orbit` sind Geraden.
+- Offen in M1: Suche mit Abdunkeln, mehrere Ziele verbinden, Namen bei naher Ansicht, Mindestgröße der Knoten in der Gesamtansicht, Meisterschaftsknoten.

@@ -46,12 +46,12 @@ Stand: erfüllt am 28. November mit Pull Request 3. Die Pakete sind gebaut, aber
 
 ### M1 Baum-Erlebnis (bis 2. Dezember)
 
-- [ ] Alle Knoten, Verbindungen und Symbole zeichnen; Zoom und Verschieben
-- [ ] Klasse und Aszendenz wählen; Knoten zuweisen und entfernen
-- [ ] Vorschau des kürzesten Pfads mit Punktekosten; laufende Punktesumme
+- [x] Alle Knoten, Verbindungen und Symbole zeichnen; Zoom und Verschieben
+- [x] Klasse und Aszendenz wählen; Knoten zuweisen und entfernen
+- [x] Vorschau des kürzesten Pfads mit Punktekosten; laufende Punktesumme
 - [ ] Suche über Namen und Stat-Texte; nicht passende Knoten abdunkeln
 - [ ] Mehrere Zielknoten möglichst billig verbinden
-- [ ] Rückgängig und Wiederholen; Tooltips
+- [x] Rückgängig und Wiederholen; Tooltips
 
 Fertig, wenn: der ganze Baum beim Zoomen mit 60 Bildern pro Sekunde läuft (gemessen) und die Pfadsuche durch Tests gedeckt ist.
 
