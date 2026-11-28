@@ -1,0 +1,8 @@
+node_modules
+dist
+out
+src-tauri/target
+src-tauri/gen
+src-tauri/Cargo.lock.bak
+*.log
+src/engine-wasm

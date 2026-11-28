@@ -8,10 +8,10 @@ Grundlage ist der Bericht `reports/PoE2 KI Build Planner Marktanalyse.md` und di
 
 | Thema | Vorschlag | Status |
 |---|---|---|
-| Hülle | Electron für Windows und Linux; die Oberfläche bleibt reiner Web-Code, damit die Hülle austauschbar ist | offen, Freigabe nötig |
-| Android | Electron läuft nicht auf Android. Android kommt nach dem Start als zweite Hülle (Capacitor) über demselben Web-Code, siehe M7. Folge schon jetzt: Die Oberfläche spricht mit dem Rechenkern nur über Nachrichten, und keine Funktion hängt allein am Überfahren mit der Maus | Wunsch des Auftraggebers vom 28. November; Zeitpunkt offen, Freigabe nötig |
+| Hülle | Tauri 2 für Windows, Linux und Android aus einer Codebasis (vorher: Electron, das Android nicht kann). Die Oberfläche bleibt reiner Web-Code | Vorschlag nach dem Spike vom 28. November, Freigabe nötig. Gemessen: Android-Build in Docker, 120 Bilder pro Sekunde auf dem Telefon. Ungetestet: Windows, WebGL unter Linux |
+| Android | Läuft mit derselben Codebasis. Vorschau-APK zum Start (M4), Feinschliff der Touch-Bedienung in M7. Regel schon jetzt: keine Funktion hängt allein am Überfahren mit der Maus | Wunsch des Auftraggebers vom 28. November; Vorschlag, Freigabe nötig |
 | Baum | PixiJS 8 auf WebGL2 | Vorschlag |
-| Rechenkern | Path of Building 2 ohne Oberfläche in LuaJIT-Prozessen, auf einen Commit festgelegt | gemessen: rund 21 ms je Suchschritt |
+| Rechenkern | Path of Building 2 ohne Oberfläche auf Lua 5.2 in WebAssembly, in Web Workers, auf allen Plattformen gleich und auf einen Commit festgelegt. Natives LuaJIT kommt später als Beschleuniger am Desktop hinter derselben Nachrichten-Schnittstelle | Vorschlag nach dem Spike, Freigabe nötig. Gemessen je Suchschritt: 95 ms im Desktop-Browser, 191 ms auf dem Telefon, 20 ms mit LuaJIT; Ergebnisse identisch |
 | PoB2-Fork | `tony-stark-eth/PathOfBuilding-PoE2`. Zweig `dev` bleibt Spiegel des Originals, Zweig `planner` ist Original plus kleine Einzel-Commits, die als Pull Request zurückgehen. Vorrang hat ein Shim von außen; in den Fork kommt nur, was anders nicht geht. Die App zeigt Basis-Commit und eigene Patches an | angelegt am 28. November, noch ohne Änderungen |
 | Daten | GGGs Baum-Export und PoB2-Daten werden zur Laufzeit geladen und nicht mitgeliefert | Vorschlag |
 | KI | Das Sprachmodell rechnet nie. Es übersetzt Ziele und erklärt Ergebnisse. Die App funktioniert auch ohne | Vorschlag |
@@ -33,11 +33,12 @@ Grundlage ist der Bericht `reports/PoE2 KI Build Planner Marktanalyse.md` und di
 ### M0 Fundament (bis 29. November)
 
 - [ ] Lizenz und Hülle entschieden
-- [ ] Gerüst: Electron, Vite, TypeScript, PixiJS 8; Tests und Lint
-- [ ] GitHub Actions baut für Linux und Windows
+- [ ] Gerüst: Tauri 2, Vite, TypeScript, PixiJS 8; Tests und Lint
+- [ ] GitHub Actions baut für Linux, Windows und Android
 - [ ] Datenlader: Baum-Export 0.5.5 von GitHub laden, lokal ablegen, Datenstand anzeigen
+- [ ] Test der Oberfläche im Browser ohne Bildschirm (dieser Rechner hat keinen)
 
-Fertig, wenn: die App unter Linux startet, die Knotenzahl des geladenen Baums zeigt und die Pipeline ein Windows-Paket erzeugt.
+Fertig, wenn: die App im Browser-Test die Knotenzahl des geladenen Baums zeigt und die Pipeline ein Windows-Paket und eine Android-APK erzeugt.
 
 ### M1 Baum-Erlebnis (bis 2. Dezember)
 
@@ -52,13 +53,15 @@ Fertig, wenn: der ganze Baum beim Zoomen mit 60 Bildern pro Sekunde läuft (geme
 
 ### M2 Rechenkern (bis 5. Dezember)
 
-- [ ] PoB2 auf festgelegtem Commit beim ersten Start laden
-- [ ] Prozess-Gruppe mit LuaJIT: JSON-Schnittstelle, Zeitlimit, Neustart nach einer festen Zahl von Bewertungen (Speicher wächst um etwa 0,6 MB je Schritt)
+- [ ] PoB2 auf festgelegtem Commit des Forks beim ersten Start laden (rund 200 Dateien, 23 MB) und lokal zwischenspeichern
+- [ ] Gruppe von Web Workers mit Lua in WebAssembly: Nachrichten-Schnittstelle, Zeitlimit, Neustart nach einer festen Zahl von Bewertungen
+- [ ] PoB2s eigene Lua-Schreibweisen (`+=`, `?.`, `continue`, Kurzform für Funktionen) robust übersetzen: Parser von Lua 5.2 erweitern statt zeilenweise umschreiben
+- [ ] Speicher je Worker begrenzen und messen (im Spike 331 MB nach dem Start, 476 MB nach 70 Schritten, 763 MB nach 500)
 - [ ] PoB-Code einlesen und ausgeben; Skills und Ausrüstung aus dem eingelesenen Build übernehmen
 - [ ] Zahlenleiste (Schaden, Leben, Widerstände) und Knotenstärke als Wärmebild
 - [ ] Hinweis, wenn eine Zahl auf nicht unterstützten Modifikatoren beruht
 
-Fertig, wenn: drei Vergleichs-Builds dieselben Zahlen zeigen wie PoB2 selbst und der Durchsatz auf acht Kernen gemessen ist.
+Fertig, wenn: drei Vergleichs-Builds dieselben Zahlen zeigen wie PoB2 selbst und der Durchsatz mit mehreren Workern am Desktop und auf dem Telefon gemessen ist.
 
 ### M3 Optimierer „Start ab Level Y" (bis 8. Dezember)
 
@@ -77,6 +80,7 @@ Fertig, wenn: der Optimierer auf drei Vergleichs-Builds in höchstens 60 Sekunde
 - [ ] Baum-Modus ohne Rechenkern, deutlich gekennzeichnet
 - [ ] Export als `.build` für den Build Planner im Spiel (Schema beschaffen)
 - [ ] Hinweis „nicht mit GGG verbunden"; Installer für Windows, AppImage für Linux; Update-Weg
+- [ ] Android-APK als Vorschau, mit festem Signaturschlüssel (im Spike scheiterte ein Update an wechselnder Signatur)
 - [ ] KI-Schicht in kleinster Form mit eigenem API-Schlüssel: Ziel in Worten, Erklärung des Ergebnisses
 
 Fertig, wenn: ein Freigabekandidat auf einem Windows-Rechner mit dem 1.0-Baum läuft.
@@ -92,15 +96,15 @@ Fertig, wenn: ein Freigabekandidat auf einem Windows-Rechner mit dem 1.0-Baum l�
 - [ ] „Skill Z spielbar machen": Rückwärtsplanung mit Support-Wahl und drei Ausrüstungsstufen
 - [ ] Build von null je Klasse; errechneter Level-Zeitstrahl
 - [ ] KI-Gespräch ausbauen: Vorschläge im Dialog anpassen
+- [ ] Natives LuaJIT als Beschleuniger am Desktop (im Spike viermal schneller als WebAssembly)
 
-### M7 Android (nach M6, Termin offen)
+### M7 Android-Feinschliff (nach M6, Termin offen)
 
-- [ ] Messung auf einem Android-Telefon: PoB2 als Lua in WebAssembly und als eingebettetes LuaJIT (Zeit je Suchschritt, Speicher). Ungemessen; `pob-web` zeigt nur, dass PoB in WebAssembly läuft
-- [ ] Hülle mit Capacitor; Baum mit Touch: Zwei-Finger-Zoom, Tippen, große Trefferflächen
-- [ ] Rechenweg nach der Messung: auf dem Gerät oder gekoppelt mit der Desktop-App im selben Netz
-- [ ] APK über GitHub Releases
+- [ ] Baum mit Touch: Tooltips ohne Überfahren, große Trefferflächen, Aufteilung für schmale Bildschirme
+- [ ] Rechenlast ans Gerät anpassen: Zahl der Worker, Suchraum, Speichergrenze
+- [ ] Veröffentlichung: APK über GitHub Releases, Play Store prüfen
 
-Fertig, wenn: Baum, Suche und Pfadfindung auf einem Android-Telefon flüssig laufen und der Optimierer dort ein Ergebnis liefert oder klar als „nur mit Desktop" gekennzeichnet ist.
+Fertig, wenn: Baum, Suche, Pfadfindung und Optimierer auf einem Android-Telefon ohne Maus vollständig bedienbar sind.
 
 ### Später
 
@@ -109,9 +113,10 @@ Budget mit Marktpreisen, Zielregler, Charakterimport über GGGs API, Browser-Fas
 ## Streichreihenfolge bei Zeitnot
 
 1. KI-Schicht (M4)
-2. Export als `.build`
-3. Suche mit Rechenkern; Ersatz ist eine Zielsuche über gewichtete Stat-Summen
-4. Nie gestrichen: Baum, Suche, Pfadfindung, Export als PoB-Code
+2. Android-Vorschau zum Start
+3. Export als `.build`
+4. Suche mit Rechenkern; Ersatz ist eine Zielsuche über gewichtete Stat-Summen
+5. Nie gestrichen: Baum, Suche, Pfadfindung, Export als PoB-Code
 
 ## Risiken
 
@@ -124,7 +129,9 @@ Budget mit Marktpreisen, Zielregler, Charakterimport über GGGs API, Browser-Fas
 | `.build`-Schema nicht dokumentiert | Export fehlt zum Start | Früh aus PoB2 und dem Forum-Konverter ableiten |
 | Lizenz des Baum-Exports fehlt | rechtliche Grauzone | Daten nur nachladen, nichts davon ins Repository |
 | Eigener PoB2-Fork läuft dem Original davon, das um den Start herum täglich Daten nachliefert | Zahlen veralten oder weichen von PoB2 ab | Patches klein halten und früh zurückgeben; `planner` regelmäßig auf das Original setzen und PoB2s eigene Tests laufen lassen |
-| Rechenkern läuft auf Android nicht als LuaJIT-Prozess (rund 230 MB je Prozess, Android startet keine mitgelieferten Programme frei) | Optimierer auf dem Telefon langsam oder nur mit Desktop | Rechenkern hinter einer Nachrichten-Schnittstelle; in M7 erst messen, dann den Weg wählen |
+| Suche in WebAssembly ist viermal langsamer als mit LuaJIT, auf dem Telefon zehnmal | weniger Kandidaten je Minute, schwächere Ergebnisse | Suchraum eingrenzen, mehrere Worker; LuaJIT als Beschleuniger am Desktop in M6 |
+| PoB2 führt weitere Lua-Schreibweisen ein, die nur sein LuaJIT kennt | Rechenkern in WebAssembly lädt nicht mehr | Parser erweitern statt zeilenweise umschreiben; der Abgleich-Workflow lädt jeden neuen Stand testweise in WebAssembly |
+| WebGL in WebKitGTK (Tauri unter Linux) ungetestet, Windows ungetestet | Baum ruckelt oder startet nicht | Test durch den Auftraggeber; dieselbe Oberfläche läuft notfalls im Browser |
 
 ## Fehlerprotokoll
 
