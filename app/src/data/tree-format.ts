@@ -323,6 +323,9 @@ function kindOf(node: TreeNode): NodeKind {
   return "small";
 }
 
+/** The stat line of a node that lets other nodes be allocated without a connection to the tree (Entwined Realities). */
+export const LOOSE_ALLOCATION_STAT = /can be allocated without being connected/i;
+
 /**
  * Turns the raw export into the form the rest of the app uses. The export lists most
  * connections in `out` and `in` and a few arcs in `edges`; both are merged into one set of

@@ -2,6 +2,7 @@
  * Nodes of the build the search must not remove, found from the tree alone, so that no candidate is wasted on a removal
  * the engine refuses.
  */
+import { LOOSE_ALLOCATION_STAT } from "../data/tree-format";
 import { canStep, type TreeGraph } from "../tree/model";
 
 /**
@@ -42,7 +43,8 @@ export function anchorsOf(
     }
     return seen;
   };
-  const connected = targets.filter((i) => reach(-1).has(i));
+  const reachedAtFirst = reach(-1);
+  const connected = targets.filter((i) => reachedAtFirst.has(i));
   if (connected.length === 0) return [];
   const out: number[] = [];
   for (const a of [...allocated].sort((x, y) => x - y)) {
@@ -53,8 +55,6 @@ export function anchorsOf(
   return out;
 }
 
-const LOOSE_ALLOCATION = /can be allocated without being connected/i;
-
 /**
  * The allocated nodes whose mods let other nodes be allocated without a connection, and, when there is one, the allocated
  * keystones: the loose nodes hang on the keystones around them (the allocator names a radius of allocated keystones), so
@@ -63,7 +63,7 @@ const LOOSE_ALLOCATION = /can be allocated without being connected/i;
  */
 export function looseAllocators(graph: TreeGraph, allocated: ReadonlySet<number>): number[] {
   const allocators = [...allocated].filter((i) =>
-    graph.nodes[i]?.stats.some((line) => LOOSE_ALLOCATION.test(line)),
+    graph.nodes[i]?.stats.some((line) => LOOSE_ALLOCATION_STAT.test(line)),
   );
   if (allocators.length === 0) return [];
   const keystones = [...allocated].filter((i) => graph.nodes[i]?.kind === "keystone");
