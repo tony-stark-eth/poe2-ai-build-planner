@@ -80,7 +80,9 @@ Detailplan: `docs/plan/M3-optimierer.md`.
 
 - [x] Start mit vorhandenem Build: der eingelesene Build ist der Ausgangspunkt; freie Punkte werden vergeben, bis zu 20 belegte Punkte dürfen auf Wunsch umziehen
 - [x] Start von null: Klasse, Level und Skill wählen; leerer Baum, Ausrüstung zur Laufzeit aus PoB2s Daten erzeugt (passend zum Level)
-- [ ] Start von null verfeinern: zur Klasse passende Skills zuerst, Begleiter, Totems und Buffs als Hauptskill, Unterstützungs-Gemmen
+- [x] Zur Klasse passende Skills zuerst; Warnung, wenn Skill und Ausrüstung mehr Attribute verlangen, als der Build hat
+- [ ] Anforderungen erfüllen: die Suche schließt die Attributlücke zuerst, damit der Vorschlag im Spiel nutzbar ist
+- [ ] Start von null verfeinern: Begleiter, Totems und Buffs als Hauptskill, Unterstützungs-Gemmen
 - [x] Ziele: Schaden, Verteidigung, ausgewogen
 - [ ] Suchraum eingrenzen: einzelne Knoten festhalten oder ausschließen (die Suche kann es, die Oberfläche noch nicht)
 - [x] Lokale Suche mit Tauschzügen und Neustarts über die Gruppe von Workern; Fortschritt, Abbruch und „bestes Ergebnis bisher zeigen“
