@@ -20,7 +20,7 @@ Termin: 29. November 2026. Meilensteinplan: `task_plan.md`.
 | Lokaler Bau | Alles in Docker über `app/build.sh`, nichts auf dem Rechner installiert | wie im Spike |
 | Zwischenspeicher | IndexedDB im WebView, Schlüssel ist der Datenstand | läuft in Browser, Desktop und Android gleich; kein Rust-Code nötig |
 | Android-Projekt | `src-tauri/gen/android` wird eingecheckt | der feste Signaturschlüssel in M4 braucht Änderungen dort |
-| App-Kennung | `io.github.tony_stark_eth.poe2planner`, Name „PoE2 Build Planner" | muss ab der ersten Veröffentlichung gleich bleiben, sonst scheitern Updates |
+| App-Kennung | `io.github.tony-stark-eth.poe2planner`, Name „PoE2 Build Planner". Tauri erlaubt keinen Unterstrich; für das Android-Paket macht es aus dem Bindestrich selbst einen | muss ab der ersten Veröffentlichung gleich bleiben, sonst scheitern Updates |
 | Datenquelle | `raw.githubusercontent.com/grindinggear/poe2-skilltree-export/<Commit>/`, Commit von 0.5.5 fest eingetragen | reproduzierbar; Wechsel auf 1.0 ist eine Zeile |
 
 ## Arbeitspakete
