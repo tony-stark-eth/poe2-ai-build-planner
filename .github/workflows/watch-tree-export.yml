@@ -89,7 +89,8 @@ jobs:
         env:
           NEW: ${{ steps.compare.outputs.new }}
         run: |
-          set -uo pipefail
+          # No -e here: failing tests are a result to report, not a reason to stop.
+          set +e -uo pipefail
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/data.json" "https://raw.githubusercontent.com/$EXPORT_REPO/$NEW/data.json" \
             || { echo "download=failed" >> "$GITHUB_OUTPUT"; exit 0; }
           echo "download=ok" >> "$GITHUB_OUTPUT"
