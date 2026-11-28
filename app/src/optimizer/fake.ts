@@ -72,7 +72,10 @@ export class FakeEvaluator implements Evaluator {
     return statsOf({ TotalDPS: damage, TotalEHP: 100, Str: str, Spirit: 10 });
   }
 
-  async evaluate(candidates: readonly Candidate[]): Promise<readonly (Stats | null)[]> {
+  async evaluate(
+    candidates: readonly Candidate[],
+    _signal?: AbortSignal,
+  ): Promise<readonly (Stats | null)[]> {
     this.calls.push(candidates.length);
     this.onCall?.(this.calls.length);
     return candidates.map((c) => {

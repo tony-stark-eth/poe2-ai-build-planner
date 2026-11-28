@@ -5,23 +5,23 @@
 import type { Stats } from "../engine/protocol";
 import type { BuildState } from "../tree/build";
 import type { TreeGraph } from "../tree/model";
-import { nodeCost } from "../tree/rules";
 import { createGoal, type Goal, type GoalOptions } from "./goal";
 import {
+  applyTake,
   candidateKey,
   candidateOf,
   compoundMove,
   dropMoves,
   groupBranches,
-  isValid,
   type Move,
   perturb,
   type SearchSpace,
   stateKey,
   swapMoves,
-  takeMoves,
+  type TakeCandidate,
+  takeCandidates,
 } from "./moves";
-import { createRng } from "./rng";
+import { createRng, shuffled } from "./rng";
 import type { Branch, Evaluator, Progress, StopReason } from "./types";
 
 export interface SearchOptions {
@@ -43,8 +43,14 @@ export interface SearchOptions {
   /** Points of the base build that may be moved; default 0 (only free points are spent). */
   redistributable?: number;
   keyNodes?: readonly number[];
-  /** Candidates per round of local search. Default 48. */
+  /** Estimated gain of taking a key node (later from PoB2's node power); absent means unknown. */
+  prior?: ReadonlyMap<number, number>;
+  /** Longest path in points a take may cost. Default 10. */
+  maxTakeCost?: number;
+  /** Hard cap of evaluations per round, in the greedy phase and in local search. Default 48. */
   batchSize?: number;
+  /** Candidates per call of the evaluator; limits are checked between chunks. Default 16. */
+  chunkSize?: number;
   /** Restarts without improvement before the search ends. Default 6. */
   patience?: number;
   /** Fraction of the added points a restart gives up. Default 0.5. */
@@ -92,41 +98,62 @@ export async function optimise(
     redistributable: options.redistributable ?? 0,
     ...(options.limits ? { limits: options.limits } : {}),
     ...(options.keyNodes ? { keyNodes: options.keyNodes } : {}),
+    ...(options.maxTakeCost !== undefined ? { maxTakeCost: options.maxTakeCost } : {}),
   };
   const rng = createRng(options.seed);
   const started = options.clock();
   const timeLimit = options.timeLimitMs ?? 60_000;
-  const batchSize = options.batchSize ?? 48;
+  const batchSize = Math.max(1, options.batchSize ?? 48);
+  const chunkSize = Math.max(1, options.chunkSize ?? 16);
   const patience = options.patience ?? 6;
   const restartFraction = options.restartFraction ?? 0.5;
   let evaluations = 0;
   let phase: Progress["phase"] = "baseline";
   let goal: Goal | null = null;
   let best: Scored | null = null;
+  let halted: StopReason | null = null;
   const cache = new Map<string, Scored>();
+  /** Last observed gain per point of taking a key node, from any state. */
+  const rates = new Map<number, number>();
 
   const stopReason = (): StopReason | null => {
-    if (options.signal?.aborted) return "aborted";
-    if (options.clock() - started >= timeLimit) return "timeout";
-    if (options.maxEvaluations !== undefined && evaluations >= options.maxEvaluations) return "budget";
-    return null;
+    if (halted) return halted;
+    if (options.signal?.aborted) halted = "aborted";
+    else if (options.clock() - started >= timeLimit) halted = "timeout";
+    else if (options.maxEvaluations !== undefined && evaluations >= options.maxEvaluations) halted = "budget";
+    return halted;
   };
 
-  /** Evaluates the states in one batch; the cache answers states seen before. Results are in the order given. */
-  const score = async (states: readonly BuildState[]): Promise<Scored[]> => {
+  const keyOf = (state: BuildState): string => candidateKey(candidateOf(base, state));
+
+  /**
+   * Evaluates the states that are not cached, in chunks; limits are checked between chunks and results of finished
+   * chunks count. The answer is aligned with `states`: null for states the engine could not evaluate or that were
+   * not reached before a limit.
+   */
+  const score = async (states: readonly BuildState[], force = false): Promise<(Scored | null)[]> => {
     const fresh: { state: BuildState; key: string }[] = [];
     const queued = new Set<string>();
     for (const state of states) {
-      const key = candidateKey(candidateOf(base, state));
+      const key = keyOf(state);
       if (!cache.has(key) && !queued.has(key)) {
         queued.add(key);
         fresh.push({ state, key });
       }
     }
-    if (fresh.length > 0) {
-      const answers = await options.evaluator.evaluate(fresh.map((f) => candidateOf(base, f.state)));
-      evaluations += fresh.length;
-      fresh.forEach((f, k) => {
+    for (let at = 0; at < fresh.length; ) {
+      if (!force && stopReason() !== null) break;
+      let size = chunkSize;
+      if (!force && options.maxEvaluations !== undefined)
+        size = Math.min(size, options.maxEvaluations - evaluations);
+      const chunk = fresh.slice(at, at + size);
+      at += chunk.length;
+      const answers = await options.evaluator.evaluate(
+        chunk.map((f) => candidateOf(base, f.state)),
+        options.signal,
+      );
+      evaluations += chunk.length;
+      chunk.forEach((f, k) => {
         const stats = answers[k] ?? null;
         if (stats === null) return;
         const g = goal ?? createGoal(options.goal, stats);
@@ -136,71 +163,164 @@ export async function optimise(
         if (scored.score !== null && (best === null || (best.score ?? -Infinity) < scored.score))
           best = scored;
       });
+      options.onProgress?.({ evaluations, bestScore: (best as Scored | null)?.score ?? null, phase });
     }
-    const out: Scored[] = [];
-    for (const state of states) {
-      const hit = cache.get(candidateKey(candidateOf(base, state)));
-      if (hit) out.push(hit);
-    }
-    options.onProgress?.({ evaluations, bestScore: (best as Scored | null)?.score ?? null, phase });
-    return out;
+    return states.map((state) => cache.get(keyOf(state)) ?? null);
   };
 
   // The base build first: its numbers are the reference of the goal.
-  const [baseScored] = await score([base]);
+  const [baseScored] = await score([base], true);
   if (!baseScored) throw new Error("The engine could not evaluate the base build.");
   const baseStats = baseScored.stats;
   const baseScore = baseScored.score ?? -Infinity;
   // The base is the floor; a base that violates a constraint still counts as a start.
-  best = { ...baseScored, score: baseScored.score ?? -Infinity };
+  best = { ...baseScored, score: baseScore };
 
-  // 1. Greedy by gain per point.
+  /**
+   * Take candidates, best first: those with a known estimate of gain per point (the last observed one, otherwise
+   * `prior` over the path cost) by estimate; then the unknown ones, nearest first; at the end the ones that were seen
+   * to gain nothing. Ties by node index, so the order is deterministic.
+   */
+  const ordered = (candidates: readonly TakeCandidate[]): TakeCandidate[] => {
+    const known: { c: TakeCandidate; est: number }[] = [];
+    const unknown: TakeCandidate[] = [];
+    const useless: { c: TakeCandidate; est: number }[] = [];
+    for (const c of candidates) {
+      const seen = rates.get(c.key);
+      const est = seen ?? (options.prior?.get(c.key) ?? Number.NaN) / Math.max(1, c.cost);
+      if (Number.isNaN(est)) unknown.push(c);
+      else (est > 0 ? known : useless).push({ c, est });
+    }
+    const byEstimate = (a: { c: TakeCandidate; est: number }, b: { c: TakeCandidate; est: number }) =>
+      b.est - a.est || a.c.key - b.c.key;
+    unknown.sort((a, b) => a.cost - b.cost || a.key - b.key);
+    return [
+      ...known.sort(byEstimate).map((x) => x.c),
+      ...unknown,
+      ...useless.sort(byEstimate).map((x) => x.c),
+    ];
+  };
+
+  interface Entry {
+    move: Move;
+    take?: TakeCandidate;
+  }
+
+  /** Builds moves from ordered candidates until `quota` of them need an evaluation; cached ones come free. */
+  const buildTakes = (
+    from: BuildState,
+    candidates: readonly TakeCandidate[],
+    quota: number,
+    seen: Set<string>,
+  ) => {
+    const entries: Entry[] = [];
+    const used: TakeCandidate[] = [];
+    let fresh = 0;
+    for (const take of candidates) {
+      if (fresh >= quota) break;
+      used.push(take);
+      const move = applyTake(space, from, take);
+      if (!move) continue;
+      const key = stateKey(move.state);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (!cache.has(keyOf(move.state))) fresh++;
+      entries.push({ move, take });
+    }
+    return { entries, used };
+  };
+
+  const recordRates = (from: Scored, entries: readonly Entry[], answers: readonly (Scored | null)[]) => {
+    entries.forEach((entry, k) => {
+      const answer = answers[k];
+      if (!entry.take || !answer) return;
+      rates.set(
+        entry.take.key,
+        answer.score === null
+          ? -1
+          : (answer.score - (from.score ?? -Infinity)) / Math.max(1, entry.take.cost),
+      );
+    });
+  };
+
+  // 1. Greedy by gain per point. Each round evaluates at most `batchSize` take candidates of the current state, best
+  // estimate first. The loop ends when two rounds in a row from the same state gain nothing, or when no candidate
+  // within `maxTakeCost` is left that this state has not tried; a gain restarts the count from the new state.
   let current: Scored = best;
-  while (stopReason() === null) {
-    const moves = takeMoves(space, current.state);
-    if (moves.length === 0) break;
-    const scored = await score(moves.map((m) => m.state));
+  let tried = new Set<number>();
+  let idleRounds = 0;
+  while (stopReason() === null && idleRounds < 2) {
+    const left = ordered(takeCandidates(space, current.state)).filter((c) => !tried.has(c.key));
+    if (left.length === 0) break;
+    const { entries, used } = buildTakes(current.state, left, batchSize, new Set());
+    for (const take of used) tried.add(take.key);
+    const answers = await score(entries.map((e) => e.move.state));
+    recordRates(current, entries, answers);
     let pick: Scored | null = null;
     let pickRate = 0;
-    for (const s of scored) {
-      if (s.score === null) continue;
+    entries.forEach((entry, k) => {
+      const s = answers[k];
+      if (!s || s.score === null || !entry.take) return;
       const gain = s.score - (current.score ?? -Infinity);
-      const cost = [...s.state.allocated]
-        .filter((i) => !current.state.allocated.has(i))
-        .reduce((sum, i) => sum + nodeCost(graph, i), 0);
-      const rate = cost === 0 ? gain * 1e9 : gain / cost;
+      const rate = entry.take.cost === 0 ? gain * 1e9 : gain / entry.take.cost;
       if (gain > NEGLIGIBLE && (pick === null || rate > pickRate)) {
         pick = s;
         pickRate = rate;
       }
+    });
+    if (pick === null) {
+      idleRounds++;
+    } else {
+      current = pick;
+      tried = new Set();
+      idleRounds = 0;
     }
-    if (pick === null) break;
-    current = pick;
   }
   const greedy: Scored = current;
 
-  // 2. Local search with swap moves, 3. restarts.
+  // 2. Local search with swap moves, 3. restarts. A round has at most `batchSize` evaluations: a third takes, a sixth
+  // drops, a third swaps, the rest random compound moves. Moves whose result is cached cost nothing and come on top.
   const improve = async (start: Scored): Promise<Scored> => {
     let at = start;
     while (stopReason() === null) {
-      const moves: Move[] = [
-        ...takeMoves(space, at.state),
-        ...dropMoves(space, at.state),
-        ...swapMoves(space, at.state, rng, batchSize),
-      ];
-      const seen = new Set<string>(moves.map((m) => stateKey(m.state)));
-      for (let tries = 0; moves.length < batchSize * 2 && tries < batchSize; tries++) {
-        const move = compoundMove(space, at.state, rng);
-        if (move && !seen.has(stateKey(move.state)) && isValid(space, move.state)) {
-          seen.add(stateKey(move.state));
-          moves.push(move);
+      const seen = new Set<string>();
+      const entries: Entry[] = [];
+      const takes = buildTakes(
+        at.state,
+        ordered(takeCandidates(space, at.state)),
+        Math.ceil(batchSize / 3),
+        seen,
+      );
+      entries.push(...takes.entries);
+      let fresh = takes.entries.filter((e) => !cache.has(keyOf(e.move.state))).length;
+      const add = (moves: readonly Move[], quota: number): void => {
+        let own = 0;
+        for (const move of moves) {
+          const key = stateKey(move.state);
+          if (seen.has(key)) continue;
+          const cached = cache.has(keyOf(move.state));
+          if (!cached && (own >= quota || fresh >= batchSize)) continue;
+          seen.add(key);
+          entries.push({ move });
+          if (!cached) {
+            own++;
+            fresh++;
+          }
         }
+      };
+      add(shuffled(rng, dropMoves(space, at.state)), Math.floor(batchSize / 6));
+      add(swapMoves(space, at.state, rng, Math.ceil(batchSize / 3)), Math.ceil(batchSize / 3));
+      for (let tries = 0; fresh < batchSize && tries < batchSize; tries++) {
+        const move = compoundMove(space, at.state, rng);
+        if (move) add([move], batchSize);
       }
-      if (moves.length === 0) break;
-      const scored = await score(moves.map((m) => m.state));
+      if (entries.length === 0) break;
+      const answers = await score(entries.map((e) => e.move.state));
+      recordRates(at, takes.entries, answers.slice(0, takes.entries.length));
       let better: Scored | null = null;
-      for (const s of scored) {
+      for (const s of answers) {
         if (
+          s !== null &&
           s.score !== null &&
           s.score > (at.score ?? -Infinity) + NEGLIGIBLE &&
           (better === null || s.score > (better.score ?? -Infinity))
@@ -221,7 +341,7 @@ export async function optimise(
     phase = "restart";
     const move = perturb(space, (best as Scored).state, rng, restartFraction);
     idle++;
-    if (move === null || !isValid(space, move.state)) continue;
+    if (move === null) continue;
     const [start] = await score([move.state]);
     if (!start || start.score === null) continue;
     phase = "local";

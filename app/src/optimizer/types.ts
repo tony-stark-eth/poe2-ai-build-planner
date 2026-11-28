@@ -15,7 +15,7 @@ export interface Candidate {
  * decides whether a tree is valid; the search only sends valid trees.
  */
 export interface Evaluator {
-  evaluate(candidates: readonly Candidate[]): Promise<readonly (Stats | null)[]>;
+  evaluate(candidates: readonly Candidate[], signal?: AbortSignal): Promise<readonly (Stats | null)[]>;
 }
 
 /** Random numbers in [0, 1). Always seeded; the search never calls `Math.random`. */
