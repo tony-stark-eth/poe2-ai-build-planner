@@ -45,10 +45,12 @@ const joined = (parts: readonly string[]): string =>
     ? (parts[0] as string)
     : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
 
-/** What the requirement phase did, or null when it spent nothing. */
-export function requirementsSpentText(spent: AttributeCounts): string | null {
-  const parts = listOf(spent, (count, name, first) =>
-    first ? `${count} ${count === 1 ? "point goes" : "points go"} into ${name}` : `${count} into ${name}`,
+/** Where the attribute points of the proposal go, or null when none serves a requirement. */
+export function requirementsChosenText(chosen: AttributeCounts): string | null {
+  const parts = listOf(chosen, (count, name, first) =>
+    first
+      ? `${count} attribute ${count === 1 ? "point goes" : "points go"} into ${name}`
+      : `${count} into ${name}`,
   );
   return parts.length === 0 ? null : `${joined(parts)}, so you can use your skill and gear.`;
 }

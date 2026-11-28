@@ -175,29 +175,33 @@ describe("optimise controller", () => {
     expect(optimise.proposal.value?.empty).toBe(true);
   });
 
-  it("asks the run to meet the requirements first and keeps the report in the proposal", async () => {
+  it("asks the run to meet the requirements by choosing attributes, and Apply keeps the choices", async () => {
     const pool = new FakePool();
-    // Strength 10 plus 5 for each attribute node chosen as strength; the skill needs 20
+    // Intelligence is 10 plus 5 for each attribute node chosen as intelligence; the skill needs 20
     pool.evaluateMany = async (c) => ({
       status: "ok",
       value: c.map((x) =>
         statsOf({
-          CombinedDPS: 100,
-          TotalDPS: 100,
+          CombinedDPS: 100 + x.add.length,
+          TotalDPS: 100 + x.add.length,
           TotalEHP: 100,
-          Str: 10 + 5 * Object.values(x.attributes ?? {}).filter((a) => a === "strength").length,
-          ReqStr: 20,
+          Int: 10 + 5 * Object.values(x.attributes ?? {}).filter((a) => a === "intelligence").length,
+          ReqInt: 20,
         }),
       ),
     });
-    const { optimise } = setup({ pool });
+    const { optimise, applied } = setup({ pool });
     optimise.open();
     optimise.start();
     await reaches(optimise, "proposal");
-    const requirements = optimise.proposal.value?.result.requirements;
-    expect(requirements?.spent.str).toBeGreaterThan(0);
-    expect(requirements?.missing).toEqual({ str: 0, dex: 0, int: 0 });
-    expect(optimise.proposal.value?.empty).toBe(false);
+    const proposal = optimise.proposal.value;
+    expect(proposal?.result.requirements?.chosen.int).toBeGreaterThan(0);
+    expect(proposal?.result.requirements?.missing).toEqual({ str: 0, dex: 0, int: 0 });
+    expect(proposal?.empty).toBe(false);
+    const labelled = [...(proposal?.result.state.attributes ?? [])].filter(([, a]) => a === "intelligence");
+    expect(labelled.length).toBeGreaterThan(0);
+    optimise.applyProposal();
+    for (const [node] of labelled) expect(applied[0]?.attributes.get(node)).toBe("intelligence");
   });
 
   it("lists removed nodes when points may move", async () => {
