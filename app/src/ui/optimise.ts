@@ -8,7 +8,7 @@ import {
   type RunState,
   type SearchResult,
 } from "../optimizer";
-import type { BuildState } from "../tree/build";
+import { type BuildState, points } from "../tree/build";
 import type { TreeGraph } from "../tree/model";
 
 export type OptimisePhase = "closed" | "setup" | "running" | "proposal" | "notice";
@@ -34,9 +34,22 @@ export interface OptimiseDeps {
   pool: () => (EvaluationPool & { size?: number }) | null;
   /** Free passive points of the build on screen. */
   freePoints: ReadonlySignal<number>;
+  /** Free ascendancy points of the build on screen. */
+  freeAscendancyPoints: ReadonlySignal<number>;
+  /**
+   * Graph indices the engine holds although the build state does not (weapon-set nodes, nodes allocated without a
+   * connection, nodes the tree cannot show). The search never takes them, and the points they cost are not free.
+   */
+  outside: ReadonlySignal<ReadonlySet<number>>;
   /** Takes the proposal over as one step of the history. */
   apply(state: BuildState): void;
   clock?: () => number;
+}
+
+/** The first line of an engine message, without the traceback Lua appends. */
+export function plainMessage(message: string): string {
+  const cut = message.indexOf(" stack traceback");
+  return (cut >= 0 ? message.slice(0, cut) : message).split("\n")[0]?.trim() ?? "";
 }
 
 const sortedDifference = (from: ReadonlySet<number>, without: ReadonlySet<number>): number[] =>
@@ -105,7 +118,7 @@ export function createOptimise(deps: OptimiseDeps): {
       if (state.reason === "build-changed") showNotice("The build changed, so the search stopped.");
       else phase.value = "setup";
     } else if (state.kind === "error") {
-      showNotice(`The search failed: ${state.message}`);
+      showNotice(`The search failed: ${plainMessage(state.message)}`);
     }
   };
 
@@ -169,9 +182,16 @@ export function createOptimise(deps: OptimiseDeps): {
       startBase = b;
       proposal.value = null;
       phase.value = "running";
+      // The search may spend what the header shows as free: the points of the build state plus those free points.
+      const used = points(g, b);
       void runnerFor(pool, g).start(b, {
         goal: goal.peek(),
         redistributable: movable.peek(),
+        locked: deps.outside.peek(),
+        limits: {
+          passive: used.passive.used + deps.freePoints.peek(),
+          ascendancy: used.ascendancy.used + deps.freeAscendancyPoints.peek(),
+        },
         timeLimitMs: TIME_LIMIT_MS,
         seed: 1,
       });

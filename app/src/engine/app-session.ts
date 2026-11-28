@@ -9,6 +9,7 @@ import {
   classJump,
   clearTargets,
   detachedActive,
+  detachedIndices,
   enginePoints,
   forgetDetachedClear,
   graph,
@@ -185,12 +186,39 @@ export const freePassivePoints = computed(() => {
   return p ? Math.max(0, p.passive.max - p.passive.used) : 0;
 });
 
+/** Free ascendancy points of the build on screen. */
+export const freeAscendancyPoints = computed(() => {
+  const p = points.value;
+  return p ? Math.max(0, p.ascendancy.max - p.ascendancy.used) : 0;
+});
+
+/**
+ * Graph indices the engine holds although the build state does not: the weapon-set nodes, and the nodes allocated
+ * without a connection or that the tree cannot show (the session sends these along on every tree). The hidden ones
+ * are nodes of the graph that cannot be walked (masteries, placeholders); the ids PoB2 knows and the graph does not
+ * have no index and cannot be taken anyway.
+ */
+const outsideNodes = computed<ReadonlySet<number>>(() => {
+  const g = graph.value;
+  const out = new Set<number>();
+  if (!g) return out;
+  for (const set of weaponSetIndices.value) for (const i of set) out.add(i);
+  for (const i of detachedIndices.value) out.add(i);
+  for (const id of session.extraNodes.value) {
+    const i = g.indexById.get(id);
+    if (i !== undefined) out.add(i);
+  }
+  return out;
+});
+
 /** The optimiser: the choices, the search on the real pool and the proposal. */
 export const optimise = createOptimise({
   graph,
   build,
   pool: searchPool,
   freePoints: freePassivePoints,
+  freeAscendancyPoints,
+  outside: outsideNodes,
   apply(state) {
     const h = history.peek();
     if (h) history.value = record(h, state);
