@@ -73,3 +73,5 @@ M1, Logik-Schicht fertig am 28. November (`app/src/tree/`: `model.ts`, `rules.ts
 - Erreichbarkeit aller Knoten im echten Baum: 0,25 bis 0,6 ms. Die exakte Verbindung mehrerer Ziele stimmt auf Zufallsgraphen mit sturem Durchprobieren überein.
 - Regeln aus PoB2 abgeleitet, im Code mit Fundstelle: Startknoten, freie Knoten und Auswahl-Optionen kosten nichts; Aszendenz hat einen eigenen Topf von 8 Punkten; ein Pfad bleibt in einer Region; Knoten mit Bedingung brauchen ihre Voraussetzung.
 - Offen: Die 368 Meisterschaftsknoten sind hier nicht begehbar, PoB2 lässt einen Pfad darauf enden. Punkte je Waffenset fehlen (M2). Die Punkte aus Quests sind eine Eingabe, kein fester Wert. Attributknoten haben als Vorgabe Stärke statt des Hauptattributs der Klasse.
+
+Fester Vorschau-Schlüssel für Android am 28. November (Wunsch des Auftraggebers, aus M4 vorgezogen): Schlüssel und Passwort liegen auf dem Entwicklungsrechner in `~/.config/poe2-planner/` und als Secrets `ANDROID_PREVIEW_KEYSTORE_B64` und `ANDROID_PREVIEW_KEYSTORE_PASSWORD` im Repository. Die Pipeline signiert damit jede APK gleich. Es ist kein Schlüssel für Veröffentlichungen.
