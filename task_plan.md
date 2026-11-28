@@ -78,11 +78,13 @@ Fertig, wenn: drei Vergleichs-Builds dieselben Zahlen zeigen wie PoB2 selbst und
 
 Detailplan: `docs/plan/M3-optimierer.md`.
 
-- [ ] Start mit vorhandenem Build: Build übernehmen, Level und freie Punkte festlegen
+- [x] Start mit vorhandenem Build: der eingelesene Build ist der Ausgangspunkt; freie Punkte werden vergeben, bis zu 20 belegte Punkte dürfen auf Wunsch umziehen
 - [ ] Start von null: Klasse, Level und Skill wählen; leerer Baum, Ausrüstung zur Laufzeit aus PoB2s Daten erzeugt (passend zum Level)
-- [ ] Ziele: Schaden, Verteidigung, ausgewogen; Suchraum eingrenzbar
-- [ ] Lokale Suche mit Tauschzügen und Neustarts über die Prozess-Gruppe; Fortschritt und Abbruch
-- [ ] Ergebnis als Diff auf dem Baum; Annehmen und Ablehnen je Ast; Zahl je Knoten
+- [x] Ziele: Schaden, Verteidigung, ausgewogen
+- [ ] Suchraum eingrenzen: einzelne Knoten festhalten oder ausschließen (die Suche kann es, die Oberfläche noch nicht)
+- [x] Lokale Suche mit Tauschzügen und Neustarts über die Gruppe von Workern; Fortschritt, Abbruch und „bestes Ergebnis bisher zeigen“
+- [x] Ergebnis als Vorschlag auf dem Baum (neue und entfernte Knoten) mit den Zahlen vorher und nachher; Übernehmen als ein Schritt, der sich rückgängig machen lässt
+- [ ] Annehmen und Ablehnen je Ast; Zahl je Ast
 - [ ] Reihenfolge der neuen Punkte je Level
 - [ ] Mehrere Kandidaten statt eines „besten" Builds
 
@@ -157,4 +159,5 @@ Budget mit Marktpreisen, Zielregler, Charakterimport über GGGs API, Browser-Fas
 | 28. November | Tauri 2 lehnt Unterstriche in der App-Kennung ab | Kennung mit Bindestrichen: `io.github.tony-stark-eth.poe2planner` |
 | 28. November | Ein Hintergrundauftrag mit eigener Arbeitskopie bekam das übergeordnete Homeserver-Repository statt dieses Repositorys | Arbeitskopie selbst mit `git worktree add` anlegen und dem Auftrag den Pfad nennen |
 | 28. November | Tests des Rechenkerns unter Node fielen einmal aus (10 von 122), als der Rechner stark ausgelastet war: Aufrufe zehnmal langsamer, danach fehlten die Waffenset-Punkte nach Ausgeben und Einlesen. Zwei weitere Läufe waren grün | Ursache gefunden am 28. November, zwei Fehler übereinander. Erstens: PoB2 fängt Fehler je Bild ab und zeigt sie nur als Meldung; unsere Befehle sahen nicht nach und gaben alten oder halb gebauten Stand zurück. Jetzt schlägt jeder Befehl mit PoB2s Meldung fehl, der Worker wird ersetzt. Zweitens der Auslöser: PoB2s `copyTableSafe` schreibt beim Kopieren eines Attributknotens in das Original zurück; der Speicher vervierfacht sich dann mit jedem Laden, in etwa der Hälfte der Starts, bis 4 GB voll sind („not enough memory"). Mit der Last des Rechners hatte es nichts zu tun. Behoben durch eine berichtigte Kopierfunktion von außen (`api.lua`). Nachtrag vom selben Tag: die erste Fassung wirkte nicht, weil PoB2 die Funktion beim eigenen Start neu definiert und unsere dabei überschrieb; Test und CI waren nur zufällig grün (der Fehler tritt nicht in jedem Start auf). Aufgefallen bei den Messungen zu M3. Jetzt wird die berichtigte Funktion in dem Moment eingesetzt, in dem PoB2 seine definiert; ein Test prüft ohne Zufall, welche Funktion aktiv ist und dass kein Baumknoten beschrieben wurde. Unter LuaJIT schreibt PoB2 ebenfalls ins Original, der Speicher wächst dort aber nicht. Kandidat für einen Pull Request an PoB2 |
+| 28. November | Optimierer am echten Rechenkern: „node is already allocated“ und Punktezähler über dem Maximum; Knoten außerhalb des Builds der App (ohne Verbindung belegt, Waffenset, geschenkt) galten der Suche als frei oder verschiebbar | solche Knoten sind für die Suche gesperrt oder fest; Punktgrenzen aus den freien Punkten der Kopfzeile; Probelauf am echten Rechenkern vor jedem Merge der Suche |
 | 28. November | Android verweigert das Update einer APK mit anderer Debug-Signatur; jeder Pipeline-Lauf signiert anders | fester Vorschau-Schlüssel in der Pipeline seit 28. November; einmal noch deinstallieren, danach klappen Updates |
