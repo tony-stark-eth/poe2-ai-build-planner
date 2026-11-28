@@ -1,0 +1,162 @@
+// Runs the Lua engine and PoB2 on it. Independent of the environment: the Web Worker and the Node scripts under
+// app/engine/ use this file. No imports on purpose, so that Node can run it directly.
+
+/** The part of the Emscripten file system that is used here. */
+export interface EmFS {
+  mkdir(path: string): void;
+  writeFile(path: string, data: Uint8Array | string): void;
+  readFile(path: string): Uint8Array;
+  readdir(path: string): string[];
+  stat(path: string): { mode: number };
+  isDir(mode: number): boolean;
+  chdir(path: string): void;
+  mount(type: unknown, opts: unknown, mountpoint: string): unknown;
+  filesystems: Record<string, unknown>;
+}
+
+/** The module made by lua.js (see app/engine/build.sh). */
+export interface LuaModule {
+  FS: EmFS;
+  _malloc(n: number): number;
+  _free(p: number): void;
+  _engine_open(): number;
+  _engine_run(code: number, name: number): number;
+  _engine_call(fn: number, arg: number): number;
+  _engine_status(): number;
+  _engine_memory(): number;
+  _engine_lua_kb(): number;
+  UTF8ToString(p: number): string;
+  stringToUTF8(s: string, p: number, max: number): void;
+  lengthBytesUTF8(s: string): number;
+}
+
+export type LuaFactory = (options: Record<string, unknown>) => Promise<LuaModule>;
+
+/** Error raised by Lua code; `message` holds the Lua message with a traceback. */
+export class LuaError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "LuaError";
+  }
+}
+
+export interface LuaEngine {
+  readonly module: LuaModule;
+  /** Runs a chunk of Lua source; returns its first result as text. */
+  run(code: string, name: string): string;
+  /** Calls engine_api[fn](arg) in Lua; returns its result as text. */
+  call(fn: string, arg?: string): string;
+  /** Size of the WebAssembly memory in bytes. */
+  memoryBytes(): number;
+  /** Memory in use by the Lua state in KiB. */
+  luaKb(): number;
+  /** Lines the engine printed. */
+  readonly log: string[];
+}
+
+/** Starts the module and opens a Lua state. */
+export async function createLuaEngine(createLua: LuaFactory, onPrint?: (line: string) => void): Promise<LuaEngine> {
+  const log: string[] = [];
+  const sink = (line: string) => {
+    log.push(line);
+    if (log.length > 500) log.shift();
+    onPrint?.(line);
+  };
+  const m = await createLua({ noInitialRun: true, print: sink, printErr: sink });
+  m._engine_open();
+
+  const withStrings = <T>(strings: string[], f: (ptrs: number[]) => T): T => {
+    const ptrs = strings.map((s) => {
+      const size = m.lengthBytesUTF8(s) + 1;
+      const p = m._malloc(size);
+      m.stringToUTF8(s, p, size);
+      return p;
+    });
+    try {
+      return f(ptrs);
+    } finally {
+      for (const p of ptrs) m._free(p);
+    }
+  };
+  const result = (ptr: number): string => {
+    const text = m.UTF8ToString(ptr);
+    if (m._engine_status() !== 0) throw new LuaError(text);
+    return text;
+  };
+  return {
+    module: m,
+    log,
+    run: (code, name) => withStrings([code, name], ([c, n]) => result(m._engine_run(c as number, n as number))),
+    call: (fn, arg = "") =>
+      withStrings([fn, arg], ([f, a]) => result(m._engine_call(f as number, a as number))),
+    memoryBytes: () => m._engine_memory(),
+    luaKb: () => m._engine_lua_kb(),
+  };
+}
+
+/** Where the files of PoB2 live in the engine's file system. The working directory is `${POB_ROOT}/src`. */
+export const POB_ROOT = "/pob2";
+
+function makeDirs(fs: EmFS, dir: string, made: Set<string>): void {
+  let current = "";
+  for (const part of dir.split("/").filter(Boolean)) {
+    current += `/${part}`;
+    if (made.has(current)) continue;
+    try {
+      fs.mkdir(current);
+    } catch {
+      // exists
+    }
+    made.add(current);
+  }
+}
+
+/** Writes files (path relative to the PoB2 root, as in the manifest) into the engine's file system. */
+export function writePobFiles(engine: LuaEngine, files: Iterable<readonly [string, Uint8Array]>): void {
+  const fs = engine.module.FS;
+  const made = new Set<string>();
+  for (const [path, data] of files) {
+    const full = `${POB_ROOT}/${path}`;
+    makeDirs(fs, full.slice(0, full.lastIndexOf("/")), made);
+    fs.writeFile(full, data);
+  }
+}
+
+/** The Lua files of the engine itself (app/engine/lua), as text. */
+export interface Shims {
+  dialect: string;
+  report: string;
+  prelude: string;
+  api: string;
+}
+
+export function writeShims(engine: LuaEngine, shims: Shims): void {
+  const fs = engine.module.FS;
+  makeDirs(fs, "/engine", new Set());
+  fs.writeFile("/engine/dialect.lua", shims.dialect);
+  fs.writeFile("/engine/report.lua", shims.report);
+  fs.writeFile("/engine/prelude.lua", shims.prelude);
+  fs.writeFile("/engine/api.lua", shims.api);
+}
+
+export interface PobEngine {
+  readonly engine: LuaEngine;
+  readonly startMs: number;
+  /** Loads a build (XML) and returns the headline numbers. */
+  loadBuild(xml: string): Record<string, number | null>;
+}
+
+/**
+ * Starts PoB2 on an engine whose file system already holds its files (see writePobFiles) and the shims
+ * (see writeShims).
+ */
+export function startPob(engine: LuaEngine): PobEngine {
+  engine.module.FS.chdir(`${POB_ROOT}/src`);
+  engine.run('dofile("/engine/api.lua")', "=api");
+  const started = JSON.parse(engine.call("start")) as { startMs: number };
+  return {
+    engine,
+    startMs: started.startMs,
+    loadBuild: (xml) => JSON.parse(engine.call("loadBuild", xml)) as Record<string, number | null>,
+  };
+}
