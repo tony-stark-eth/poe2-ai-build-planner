@@ -83,6 +83,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
+- **28 Nov** · The engine can now try a changed tree in about 10 ms instead of 0.3 to 0.5 s, without touching the build, and tell how much each single node would add. The numbers match the slow way to the last digit. Heat map and optimizer build on this ([#23](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/23)).
 - **28 Nov** · The stats bar hides Energy Shield when a build has none, so Runic Ward is in view on a phone. The debug panel shows how long the app's own engine start took, without starting a second engine ([#22](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/22)).
 - **28 Nov** · The memory leak fix from the last change did not take effect: Path of Building 2 replaced it while starting. It is now put in place at the right moment, with a test that cannot pass by chance. Engine start measured on the phone: 5.9 s, down from 17.3 s ([#21](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/21)).
 - **28 Nov** · Faster engine start (3.9 to 2.6 s on desktop) with a progress line while it loads, Runic Ward in the stats bar, and the import button in reach on phones. A memory leak that could fill the engine after a few build loads is fixed, and an engine error now stops the calculation instead of showing stale numbers ([#20](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/20)).
@@ -90,10 +91,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **28 Nov** · A watcher checks the official passive tree export every three hours, so the 1.0 tree is noticed and tested within hours of its release ([#16](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/16)).
 - **28 Nov** · Import a build code and see live numbers: stats bar, main skill choice, copy the code back out. Points are counted the way Path of Building 2 counts them ([#15](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/15)).
 - **28 Nov** · Engine commands (load a build, change the tree, pick the main skill, export), a pool of workers with time limits and restarts, and build codes in and out ([#13](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/13)).
-- **28 Nov** · Path of Building 2 runs inside the app on WebAssembly. Same numbers as the original on three ladder builds, also on a phone ([#12](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/12)).
-- **28 Nov** · Tree milestone accepted: 119.5 frames per second on a phone with all 5,152 nodes.
-- **28 Nov** · The passive tree is drawn and editable ([#5](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/5), [#8](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/8)).
-- **28 Nov** · App scaffold, tree data loader, packages for Linux, Windows and Android from CI ([#3](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/3)).
 
 ## For developers
 
@@ -134,6 +131,7 @@ flowchart LR
 | Camera tour over the whole tree | not measured yet | 119.5 fps average, 79.4 fps in the slowest 1 % |
 | Engine start until PoB2 is ready | 2.6 to 3.1 s | 5.9 s (17.3 s before the speed-up below) |
 | Load a build and calculate it once | 0.4 to 0.5 s | 3.8 s |
+| Try one changed tree (candidate for the optimizer) | 9 to 18 ms under Node (0.28 to 0.47 s the slow way) | not measured yet |
 | WebAssembly memory after the start | 330 to 397 MB | 331 MB |
 | Numbers compared with PoB2 under LuaJIT | identical on four builds | identical on the one build checked |
 

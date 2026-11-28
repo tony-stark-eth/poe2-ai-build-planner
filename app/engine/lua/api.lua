@@ -610,7 +610,7 @@ function engine_api.evaluateMany(text)
           errors[#errors + 1] = string.format('{"index":%d,"message":%s}', i - 1, jstr(out))
         end
       end
-        end
+    end
   end)
   return '{"results":[' .. table.concat(results, ",") .. '],"errors":[' .. table.concat(errors, ",") .. "]}"
 end
@@ -664,7 +664,7 @@ function engine_api.nodePower(text)
         if cache[key] == nil then
           local out = calculate(calcFunc, { node }, {}, stat == "FullDPS")
           cache[key] = getFromOutput(out, entry) - baseValue
-                end
+        end
         local v = cache[key]
         power[#power + 1] = string.format('"%d":%s', node.id, (v == v and v ~= math.huge and v ~= -math.huge) and string.format("%.17g", v) or "null")
       end

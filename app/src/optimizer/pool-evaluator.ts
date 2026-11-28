@@ -15,8 +15,8 @@ export interface EvaluationPool {
  * indices; they go to the engine as PoB2 node ids (`graph.nodes[i].id`). The pool cuts a batch over its workers.
  *
  * The `remove` list of a candidate must be complete (the search includes the nodes that hang on the removed ones).
- * The engine answers `null` for candidates it refuses (attribute nodes, removal of nodes that allow unconnected
- * allocation, incomplete removals, errors); the search does not use them.
+ * The engine answers `null` for candidates it refuses (an added attribute node without a choice, removal of nodes that
+ * allow unconnected allocation, incomplete removals, errors); the search does not use them.
  */
 export class PoolEvaluator implements Evaluator {
   /**
