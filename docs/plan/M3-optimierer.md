@@ -69,6 +69,8 @@ Rechenhaushalt bei 95 ms je Bewertung: vier Worker am Desktop schaffen rund 2.50
 
 Stand des Suchkerns (28. November, gegen einen nachgestellten Rechenkern): Eine Runde bewertet höchstens `batchSize` Kandidaten (Vorgabe 48), die besten Schätzungen zuerst (beobachteter Gewinn je Punkt, sonst die Knotenstärke als `prior`, sonst die nächsten Äste); Wege länger als `maxTakeCost` Punkte (Vorgabe 10) scheiden aus. Eigene Rechenzeit auf dem echten Baum: 0,25 bis 0,5 ms je Bewertung, also unter einem Prozent der Bewertung selbst. Offen für Schritt 3: Beim leeren Baum verbraucht die gierige Wahl den ganzen Haushalt von 2.500 Bewertungen (rund 100 Schritte mal bis zu 48). Mit echter Knotenstärke bekommt sie kleinere Runden und höchstens die Hälfte des Haushalts; den Rest füllt die lokale Suche.
 
+Stand Schritt 3 (28. November): Umgesetzt. Die gierige Wahl endet nach der Hälfte von Zeit oder Bewertungen (`greedyShare`), eine Runde nach einem Treffer bewertet höchstens 12 Kandidaten (`greedyBatchSize`). Das Ziel nutzt `ReqStr`, `ReqDex`, `ReqInt` und `SpiritUnreserved` aus der Antwort des Rechenkerns. Neue Attributknoten bekommen eine Wahl für die ganze Suche: das Attribut mit der größten Knotenstärke für das Ziel, sonst die Vorgabe der Klasse. `createOptimiserRun` (`run.ts`) verbindet Schätzung, Suche, Fortschritt und Abbruch. Offen: Messung am echten Rechenkern auf den Vergleichs-Builds, Wahl des Attributs je Knoten (Anforderungen zuerst), Speichergrenze je Worker.
+
 Speicher: Der Verbrauch wächst je Bewertung. Die Grenze für den Austausch eines Workers wird in Schritt 1 gemessen (offene Aufgabe aus M2) und gilt auch während der Suche; ein ausgetauschter Worker lädt den Build neu.
 
 ## Zwei Einstiege
