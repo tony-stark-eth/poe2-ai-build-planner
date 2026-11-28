@@ -65,13 +65,13 @@ There is no release yet. If you are curious, every build of `main` produces prev
 ## Progress
 
 <!-- status:start -->
-**First release (M0 to M5): 19 of 42 tasks done** `████░░░░░░`
+**First release (M0 to M5): 20 of 42 tasks done** `████░░░░░░`
 
 | | Milestone | Target (2026) | Tasks | State |
 |---|---|---|---|---|
 | M0 | Foundation | 29 Nov | `████████░░` 6/7 | 🚧 in progress |
 | M1 | Passive tree | 2 Dec | `██████████` 6/6 | ✅ done |
-| M2 | Calculation engine | 5 Dec | `█████░░░░░` 6/11 | 🚧 in progress |
+| M2 | Calculation engine | 5 Dec | `██████░░░░` 7/11 | 🚧 in progress |
 | M3 | Optimizer: best build for a class from a given level | 8 Dec | `░░░░░░░░░░` 0/7 | ⏳ planned |
 | M4 | 1.0 data and packaging | 10 Dec | `█░░░░░░░░░` 1/8 | 🚧 in progress |
 | M5 | Launch day, version 0.1 | 11 Dec | `░░░░░░░░░░` 0/3 | ⏳ planned |
@@ -83,6 +83,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
+- **28 Nov** · The memory leak fix from the last change did not take effect: Path of Building 2 replaced it while starting. It is now put in place at the right moment, with a test that cannot pass by chance. Engine start measured on the phone: 5.9 s, down from 17.3 s ([#21](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/21)).
 - **28 Nov** · Faster engine start (3.9 to 2.6 s on desktop) with a progress line while it loads, Runic Ward in the stats bar, and the import button in reach on phones. A memory leak that could fill the engine after a few build loads is fixed, and an engine error now stops the calculation instead of showing stale numbers ([#20](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/20)).
 - **28 Nov** · The search core of the optimizer: goals, moves over whole branches, a greedy baseline, local search with restarts. It runs against a stand-in engine for now; the app does not use it yet ([#19](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/19)).
 - **28 Nov** · A watcher checks the official passive tree export every three hours, so the 1.0 tree is noticed and tested within hours of its release ([#16](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/16)).
@@ -131,21 +132,21 @@ flowchart LR
 | | Desktop, headless Chromium | Phone, Android WebView (Mali-G715) |
 |---|---|---|
 | Camera tour over the whole tree | not measured yet | 119.5 fps average, 79.4 fps in the slowest 1 % |
-| Engine start until PoB2 is ready | 2.6 to 3.1 s | 17.3 s before the speed-up below; not measured again yet |
+| Engine start until PoB2 is ready | 2.6 to 3.1 s | 5.9 s (17.3 s before the speed-up below) |
 | Load a build and calculate it once | 0.4 to 0.5 s | 3.8 s |
 | WebAssembly memory after the start | 330 to 397 MB | 331 MB |
 | Numbers compared with PoB2 under LuaJIT | identical on four builds | identical on the one build checked |
 
-Where the start-up time goes, one worker, files already cached (measured under Node; the phone column is a model, 4.5 times slower, that matched the phone's totals before the change):
+Where the start-up time goes, one worker, files already cached (desktop measured under Node, phone measured in the app):
 
-| Phase | Desktop | Phone model |
+| Phase | Desktop | Phone |
 |---|---|---|
-| Translate PoB2's own syntax (25 of 213 files; all 213 before: 2.05 s and 9.95 s) | 0.83 s | about 3.7 s |
-| Compile | 0.27 s | 1.2 s |
-| PoB2's own start-up | 1.5 s | 6.7 s |
-| Read and write the files, WebAssembly instance | under 0.1 s | under 0.2 s |
+| Translate PoB2's own syntax (31 of 213 files; all 213 before: 2.05 s on desktop) | 0.83 s | 2.30 s |
+| Compile | 0.27 s | 0.64 s |
+| PoB2's own start-up | 1.5 s | 2.79 s |
+| Read and write the files, WebAssembly instance | under 0.1 s | 0.27 s |
 
-The start on the phone is still slow. The next step is to cache the translated files; it has its own task in the plan.
+Caching the translated files would save up to 2.3 s more on the phone; it waits behind the optimizer.
 
 ### Build and test
 
