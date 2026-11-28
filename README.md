@@ -65,13 +65,13 @@ There is no release yet. If you are curious, every build of `main` produces prev
 ## Progress
 
 <!-- status:start -->
-**First release (M0 to M5): 20 of 42 tasks done** `████░░░░░░`
+**First release (M0 to M5): 21 of 43 tasks done** `████░░░░░░`
 
 | | Milestone | Target (2026) | Tasks | State |
 |---|---|---|---|---|
 | M0 | Foundation | 29 Nov | `████████░░` 6/7 | 🚧 in progress |
 | M1 | Passive tree | 2 Dec | `██████████` 6/6 | ✅ done |
-| M2 | Calculation engine | 5 Dec | `██████░░░░` 7/11 | 🚧 in progress |
+| M2 | Calculation engine | 5 Dec | `██████░░░░` 8/12 | 🚧 in progress |
 | M3 | Optimizer: best build for a class from a given level | 8 Dec | `░░░░░░░░░░` 0/7 | ⏳ planned |
 | M4 | 1.0 data and packaging | 10 Dec | `█░░░░░░░░░` 1/8 | 🚧 in progress |
 | M5 | Launch day, version 0.1 | 11 Dec | `░░░░░░░░░░` 0/3 | ⏳ planned |
@@ -83,6 +83,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
+- **28 Nov** · The stats bar hides Energy Shield when a build has none, so Runic Ward is in view on a phone. The debug panel shows how long the app's own engine start took, without starting a second engine ([#22](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/22)).
 - **28 Nov** · The memory leak fix from the last change did not take effect: Path of Building 2 replaced it while starting. It is now put in place at the right moment, with a test that cannot pass by chance. Engine start measured on the phone: 5.9 s, down from 17.3 s ([#21](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/21)).
 - **28 Nov** · Faster engine start (3.9 to 2.6 s on desktop) with a progress line while it loads, Runic Ward in the stats bar, and the import button in reach on phones. A memory leak that could fill the engine after a few build loads is fixed, and an engine error now stops the calculation instead of showing stale numbers ([#20](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/20)).
 - **28 Nov** · The search core of the optimizer: goals, moves over whole branches, a greedy baseline, local search with restarts. It runs against a stand-in engine for now; the app does not use it yet ([#19](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/19)).
@@ -91,7 +92,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **28 Nov** · Engine commands (load a build, change the tree, pick the main skill, export), a pool of workers with time limits and restarts, and build codes in and out ([#13](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/13)).
 - **28 Nov** · Path of Building 2 runs inside the app on WebAssembly. Same numbers as the original on three ladder builds, also on a phone ([#12](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/12)).
 - **28 Nov** · Tree milestone accepted: 119.5 frames per second on a phone with all 5,152 nodes.
-- **28 Nov** · Search, cheapest connection of several targets, node labels, a shorter header on phones ([#10](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/10), [#11](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/11)).
 - **28 Nov** · The passive tree is drawn and editable ([#5](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/5), [#8](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/8)).
 - **28 Nov** · App scaffold, tree data loader, packages for Linux, Windows and Android from CI ([#3](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/3)).
 

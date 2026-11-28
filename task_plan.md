@@ -68,6 +68,7 @@ Abnahme am 28. November: Kamerafahrt auf dem Telefon des Auftraggebers (Mali-G71
 - [x] Zahlenleiste (Schaden, Leben, Widerstände) mit Auswahl des Haupt-Skills; rechnet nach jeder Änderung am Baum neu
 - [ ] Knotenstärke als Wärmebild (über PoB2s billigeren Rechenweg; Schritt 1 im Detailplan zu M3)
 - [x] Runic Ward in der Zahlenleiste (nach dem Energieschild, nur wenn über 0). Der Rechenkern liefert dazu die Anforderungen an Stärke, Geschick und Intelligenz und den freien Spirit; beides braucht der Optimierer
+- [x] Energieschild in der Zahlenleiste nur, wenn er über 0 liegt (Runic Ward rückt auf dem Telefon ins Bild); das Debug-Feld zeigt die Zeiten des eigenen Starts der App ohne zweiten Start
 - [ ] Knoten ohne Verbindung (Juwelen mit Wirkung im Umkreis) bearbeitbar machen; bisher nur angezeigt und mitgerechnet
 - [ ] Hinweis, wenn eine Zahl auf nicht unterstützten Modifikatoren beruht
 
