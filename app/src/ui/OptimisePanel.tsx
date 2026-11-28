@@ -337,7 +337,10 @@ function BranchList(props: { proposal: Proposal }) {
           {b.name}
         </button>
         <span class="optimise-branch-points">{pointsWord(b.points)}</span>
-        <span class="optimise-branch-figure" data-testid="optimise-branch-figure">
+        <span
+          class={`optimise-branch-figure ${gainTone(figureOf(key)?.goal ?? null)}`}
+          data-testid="optimise-branch-figure"
+        >
           {branchFigureText(proposal.goal, figureOf(key))}
         </span>
       </li>
