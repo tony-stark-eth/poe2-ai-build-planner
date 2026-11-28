@@ -1,7 +1,34 @@
-import { useState } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
+import { appEngineStart } from "../engine/app-session";
 import { EngineDebug } from "../engine/EngineDebug";
 import { formatTour } from "../tree/render/tour";
+import { status } from "./state";
 import { sceneSignal } from "./TreeView";
+import { formatTimings, timings } from "./timings";
+
+/** Text of the Timings section from the last measurements and what the browser says about the device. */
+function timingsText(): string {
+  const s = status.value;
+  const start = appEngineStart.value;
+  const nav = navigator as Navigator & { deviceMemory?: number };
+  return formatTimings(timings.value, {
+    treeData: s.kind === "ready" ? { version: s.data.version, commit: s.data.commit } : null,
+    device: {
+      userAgent: navigator.userAgent,
+      cores: navigator.hardwareConcurrency ?? null,
+      memoryGb: nav.deviceMemory ?? null,
+      viewport: `${window.innerWidth}x${window.innerHeight}`,
+      pixelRatio: window.devicePixelRatio,
+    },
+    engine: start
+      ? {
+          seconds: (start.readMs + start.totalMs) / 1000,
+          fromCache: start.files.total > 0 && start.files.cached === start.files.total,
+          workers: start.workers,
+        }
+      : null,
+  });
+}
 
 /** Small panel with the camera tour benchmark. */
 export function DebugPanel(props: { onClose: () => void }) {
@@ -9,7 +36,21 @@ export function DebugPanel(props: { onClose: () => void }) {
   const [running, setRunning] = useState(false);
   const [report, setReport] = useState("");
   const [copied, setCopied] = useState(false);
+  const [timingsCopied, setTimingsCopied] = useState(false);
+  const timingsField = useRef<HTMLTextAreaElement>(null);
   if (!scene) return null;
+  const timingsValue = timingsText();
+  const copyTimings = async () => {
+    try {
+      await navigator.clipboard.writeText(timingsValue);
+      setTimingsCopied(true);
+      setTimeout(() => setTimingsCopied(false), 2000);
+    } catch {
+      // the browser refused: select the text so it can be copied by hand
+      timingsField.current?.focus();
+      timingsField.current?.select();
+    }
+  };
   const info = [
     `renderer: ${scene.info.renderer}`,
     `gpu: ${scene.info.gpu}`,
@@ -41,6 +82,14 @@ export function DebugPanel(props: { onClose: () => void }) {
 
   return (
     <section class="debug-panel" data-testid="debug-panel" aria-label="Debug">
+      <h3 class="debug-heading">Timings</h3>
+      <div class="debug-buttons">
+        <button type="button" data-testid="timings-copy" onClick={() => void copyTimings()}>
+          {timingsCopied ? "Copied" : "Copy timings"}
+        </button>
+      </div>
+      <textarea ref={timingsField} readOnly data-testid="timings-text" value={timingsValue} rows={9} />
+      <h3 class="debug-heading">Camera tour</h3>
       <div class="debug-buttons">
         <button type="button" data-testid="tour-run" disabled={running} onClick={() => void run()}>
           {running ? "Tour running..." : "Run camera tour"}
