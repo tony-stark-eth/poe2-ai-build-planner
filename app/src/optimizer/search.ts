@@ -3,7 +3,7 @@
  * from the evaluator (PoB2); validity of a tree comes from `../tree`. Same seed and same evaluator give the same result.
  */
 import type { Stats } from "../engine/protocol";
-import type { BuildState } from "../tree/build";
+import type { Attribute, BuildState } from "../tree/build";
 import type { TreeGraph } from "../tree/model";
 import { createGoal, type Goal, type GoalOptions } from "./goal";
 import {
@@ -47,8 +47,17 @@ export interface SearchOptions {
   prior?: ReadonlyMap<number, number>;
   /** Longest path in points a take may cost. Default 10. */
   maxTakeCost?: number;
-  /** Hard cap of evaluations per round, in the greedy phase and in local search. Default 48. */
+  /** The choice of every attribute node a move adds; default the class default. */
+  attribute?: Attribute;
+  /**
+   * Hard cap of evaluations per round, in local search and in the first greedy round and each one after a round
+   * without a gain. Default 48.
+   */
   batchSize?: number;
+  /** Cap of a greedy round that follows a pick (the estimates are fresh then). Default 12. */
+  greedyBatchSize?: number;
+  /** Share of `maxEvaluations` (when given) and of `timeLimitMs` the greedy phase may use. Default 0.5. */
+  greedyShare?: number;
   /** Candidates per call of the evaluator; limits are checked between chunks. Default 16. */
   chunkSize?: number;
   /** Restarts without improvement before the search ends. Default 6. */
@@ -99,11 +108,14 @@ export async function optimise(
     ...(options.limits ? { limits: options.limits } : {}),
     ...(options.keyNodes ? { keyNodes: options.keyNodes } : {}),
     ...(options.maxTakeCost !== undefined ? { maxTakeCost: options.maxTakeCost } : {}),
+    ...(options.attribute ? { attribute: options.attribute } : {}),
   };
   const rng = createRng(options.seed);
   const started = options.clock();
   const timeLimit = options.timeLimitMs ?? 60_000;
   const batchSize = Math.max(1, options.batchSize ?? 48);
+  const greedyBatchSize = Math.max(1, options.greedyBatchSize ?? 12);
+  const greedyShare = options.greedyShare ?? 0.5;
   const chunkSize = Math.max(1, options.chunkSize ?? 16);
   const patience = options.patience ?? 6;
   const restartFraction = options.restartFraction ?? 0.5;
@@ -243,16 +255,24 @@ export async function optimise(
     });
   };
 
-  // 1. Greedy by gain per point. Each round evaluates at most `batchSize` take candidates of the current state, best
-  // estimate first. The loop ends when two rounds in a row from the same state gain nothing, or when no candidate
-  // within `maxTakeCost` is left that this state has not tried; a gain restarts the count from the new state.
+  // 1. Greedy by gain per point. Each round evaluates take candidates of the current state, best estimate first: up to
+  // `batchSize` in the first round and after a round without a gain, up to `greedyBatchSize` after a pick. The loop ends
+  // when two rounds in a row from the same state gain nothing, when no candidate within `maxTakeCost` is left that this
+  // state has not tried, or when the phase has used `greedyShare` of the evaluation or time limit; a gain restarts
+  // the count from the new state.
+  const greedyEvaluations =
+    options.maxEvaluations === undefined ? Number.POSITIVE_INFINITY : options.maxEvaluations * greedyShare;
+  const greedyUntil = started + timeLimit * greedyShare;
+  const greedyDone = (): boolean => evaluations >= greedyEvaluations || options.clock() >= greedyUntil;
   let current: Scored = best;
   let tried = new Set<number>();
   let idleRounds = 0;
-  while (stopReason() === null && idleRounds < 2) {
+  let size = batchSize;
+  while (stopReason() === null && idleRounds < 2 && !greedyDone()) {
     const left = ordered(takeCandidates(space, current.state)).filter((c) => !tried.has(c.key));
     if (left.length === 0) break;
-    const { entries, used } = buildTakes(current.state, left, batchSize, new Set());
+    const quota = Math.max(1, Math.min(size, Math.ceil(greedyEvaluations - evaluations)));
+    const { entries, used } = buildTakes(current.state, left, quota, new Set());
     for (const take of used) tried.add(take.key);
     const answers = await score(entries.map((e) => e.move.state));
     recordRates(current, entries, answers);
@@ -270,10 +290,12 @@ export async function optimise(
     });
     if (pick === null) {
       idleRounds++;
+      size = batchSize;
     } else {
       current = pick;
       tried = new Set();
       idleRounds = 0;
+      size = greedyBatchSize;
     }
   }
   const greedy: Scored = current;
