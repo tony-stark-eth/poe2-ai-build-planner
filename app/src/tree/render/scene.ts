@@ -34,9 +34,9 @@ import {
 import { buildEdgeMesh, type EdgeMesh, paintEdge } from "./edges";
 import { createHitGrid, type HitGrid, hitTest } from "./hit-grid";
 import { chooseLabels, LABEL_FONT_PX, type LabelCandidate, labelRank, labelWidth } from "./labels";
-import { detailFor } from "./lod";
+import { BOOST_MAX_SCALE, detailFor, Emphasis, sizeBoost } from "./lod";
 import { frameKey, iconKeys, iconTint, RADIUS, SHAPE_COLORS, type Shape, shapeOf } from "./looks";
-import { DIM, EdgeLook, edgeColor, type Looks, lookOf, NodeLook } from "./states";
+import { DIM, EdgeLook, edgeColor, HIT, type Looks, lookOf, NodeLook } from "./states";
 import { runTour, type TourResult } from "./tour";
 
 /** Half width of a connection in tree units, and its minimum half width in CSS pixels. */
@@ -93,6 +93,14 @@ interface NodeSprites {
   readonly chunk: Chunk;
   readonly frame: Sprite;
   icon: Sprite | null;
+  /** Natural size of the frame in tree units. */
+  baseWidth: number;
+  baseHeight: number;
+  /** Allocated or previewed (owned), or a search hit (marked): stays visible in the overview. */
+  emphasis: Emphasis;
+  target: boolean;
+  /** Factor the frame is enlarged by at the current zoom (see `sizeBoost`). */
+  boost: number;
 }
 
 export interface SceneInfo {
@@ -126,6 +134,8 @@ export class TreeScene {
   private fallback = new Map<Shape, Texture>();
   private marks: { hover: number; selected: number } = { hover: -1, selected: -1 };
   private targetNodes: readonly number[] = [];
+  /** Some frame is currently enlarged beyond its natural size. */
+  private boosted = false;
   /** Names near the nodes: a fixed pool of text objects, reused from frame to frame. */
   private readonly labelLayer = new Container();
   private readonly labelPool: BitmapText[] = [];
@@ -241,7 +251,17 @@ export class TreeScene {
       frame.anchor.set(0.5);
       frame.position.set(node.x, node.y);
       chunk.frames.addChild(frame);
-      return { shape, chunk, frame, icon: null };
+      return {
+        shape,
+        chunk,
+        frame,
+        icon: null,
+        baseWidth: 0,
+        baseHeight: 0,
+        emphasis: Emphasis.none,
+        target: false,
+        boost: 1,
+      };
     });
     this.grid = createHitGrid(
       graph.nodes.map((node, i) => {
@@ -337,19 +357,29 @@ export class TreeScene {
       const value = looks.nodes[i] ?? 0;
       if (previous && previous.nodes[i] === value) continue;
       const look = lookOf(value);
-      const key = frameKey(s.shape, look);
+      const hit = (value & HIT) !== 0;
+      // A search hit that is not in the build is drawn with the brighter frame, so it stands out.
+      const frameLook = hit && look === NodeLook.normal ? NodeLook.canAllocate : look;
+      const key = frameKey(s.shape, frameLook);
       const tex = key ? this.textures.get(key) : undefined;
       if (tex) {
         s.frame.texture = tex;
         const scale = this.atlasScale.get(key as string) ?? 1;
-        s.frame.width = tex.frame.width / scale;
-        s.frame.height = tex.frame.height / scale;
+        s.baseWidth = tex.frame.width / scale;
+        s.baseHeight = tex.frame.height / scale;
         s.frame.tint = look === NodeLook.remove ? 0xff8a80 : 0xffffff;
       } else {
         s.frame.texture = this.fallback.get(s.shape) ?? Texture.WHITE;
-        s.frame.width = s.frame.height = RADIUS[s.shape] * 2;
-        s.frame.tint = SHAPE_COLORS[look];
+        s.baseWidth = s.baseHeight = RADIUS[s.shape] * 2;
+        s.frame.tint = SHAPE_COLORS[frameLook];
       }
+      s.emphasis = hit
+        ? Emphasis.marked
+        : look === NodeLook.allocated || look === NodeLook.remove || look === NodeLook.add
+          ? Emphasis.owned
+          : Emphasis.none;
+      s.boost = 0;
+      this.sizeNode(s, this.camera.scale);
       // Dimmed by the search: owned nodes stay easier to see than the rest.
       const alpha = (value & DIM) === 0 ? 1 : look === NodeLook.allocated ? DIM_ALPHA_OWNED : DIM_ALPHA;
       s.frame.alpha = alpha;
@@ -358,6 +388,29 @@ export class TreeScene {
         s.icon.alpha = alpha;
       }
     }
+  }
+
+  /**
+   * Draws the frame of a node at least as large as its minimum on screen (see `sizeBoost`).
+   * Only touches the sprite when the factor changed.
+   */
+  private sizeNode(s: NodeSprites, scale: number): void {
+    const emphasis = s.target ? Emphasis.marked : s.emphasis;
+    const boost = sizeBoost(s.shape, emphasis, scale, Math.max(s.baseWidth, s.baseHeight));
+    if (boost === s.boost) return;
+    s.boost = boost;
+    if (boost > 1) this.boosted = true;
+    s.frame.width = s.baseWidth * boost;
+    s.frame.height = s.baseHeight * boost;
+  }
+
+  /** Applies the minimum sizes after a zoom change; nothing to do while zoomed in. */
+  private sizeNodes(scale: number): void {
+    const needed = scale < BOOST_MAX_SCALE;
+    if (!needed && !this.boosted) return;
+    this.boosted = false;
+    for (const s of this.sprites) if (s) this.sizeNode(s, scale);
+    this.boosted = this.boosted || needed;
   }
 
   /** Rings around the hovered and the selected node. */
@@ -370,7 +423,20 @@ export class TreeScene {
 
   /** Rings around the nodes marked as targets. */
   setTargets(nodes: readonly number[]): void {
+    const old = this.targetNodes;
     this.targetNodes = nodes;
+    for (const i of old) {
+      const s = this.sprites[i];
+      if (s) s.target = false;
+    }
+    for (const i of nodes) {
+      const s = this.sprites[i];
+      if (s) s.target = true;
+    }
+    for (const i of [...old, ...nodes]) {
+      const s = this.sprites[i];
+      if (s) this.sizeNode(s, this.camera.scale);
+    }
     this.drawMarks();
     this.requestRender();
   }
@@ -452,6 +518,7 @@ export class TreeScene {
       if (moved) this.drawMarks();
       this.drawnDetail = detailKey;
     }
+    if (!this.drawnCamera || cam.scale !== this.drawnCamera.scale) this.sizeNodes(cam.scale);
     if (moved || this.labelsDirty) this.updateLabels(detail.labels);
     this.renderer.render(this.stage);
     this.drawnCamera = cam;
@@ -517,6 +584,12 @@ export class TreeScene {
     for (let k = placements.length; k < this.labelPool.length; k++) {
       (this.labelPool[k] as BitmapText).visible = false;
     }
+  }
+
+  /** Width of the frame of a node on screen in CSS pixels, for tests. */
+  frameScreenWidth(i: number): number {
+    const s = this.sprites[i];
+    return s ? s.frame.width * this.camera.scale : 0;
   }
 
   /** Names drawn right now, for tests. */
