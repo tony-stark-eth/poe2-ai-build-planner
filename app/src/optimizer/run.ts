@@ -7,10 +7,17 @@ import type { TreeGraph } from "../tree/model";
 import { computeReach, rootNodes, UNREACHED } from "../tree/path";
 import { nodeCost, poolOf } from "../tree/rules";
 import { anchorsOf, jewelAnchors, looseAllocators } from "./anchors";
-import type { GoalKind } from "./goal";
-import { DEFAULT_MAX_TAKE_COST, keyNodesOf, type SearchSpace, stateKey } from "./moves";
+import { createGoal, type GoalKind, type GoalOptions } from "./goal";
+import { DEFAULT_MAX_TAKE_COST, freePoints, keyNodesOf, type SearchSpace, stateKey } from "./moves";
 import { BuildChangedError, type EvaluationPool, PoolEvaluator } from "./pool-evaluator";
-import { attributeGaps, meetRequirements, type RequirementsPhase } from "./requirements";
+import {
+  attributeGaps,
+  meetRequirements,
+  noCounts,
+  type RequirementsPhase,
+  relabelAttributes,
+  totalGap,
+} from "./requirements";
 import { optimise, type SearchResult } from "./search";
 import type { Progress } from "./types";
 
@@ -43,7 +50,10 @@ export interface RunOptions {
   lockedGroups?: readonly ReadonlySet<number>[];
   /** Most points the tree may spend in each pool; default the pools' maximum. Lets the caller leave out points held outside the build. */
   limits?: { passive?: number; ascendancy?: number };
-  /** Spend free points on attribute nodes first until the skill and the gear can be used. Default false. */
+  /**
+   * Meet the attribute requirements of the skill and the gear: the attribute nodes the proposal adds take the needed
+   * choices, and when that is not enough free points go into attribute nodes first. Default false.
+   */
   meetRequirements?: boolean;
   /** Share of the other side the result must keep (see `GoalOptions.keep`); none by default. */
   keep?: number;
@@ -62,7 +72,13 @@ export interface RunDeps {
 /** How far past `maxTakeCost` a key node may be and still be asked for its power (paths get shorter as the tree grows). */
 const PRIOR_REACH_MARGIN = 4;
 const PROGRESS_INTERVAL_MS = 100;
+/** The least time the fallback search gets. */
+const MIN_FALLBACK_MS = 5000;
 const CHOICES: readonly Attribute[] = ["strength", "dexterity", "intelligence"];
+
+interface Attempt {
+  result: SearchResult;
+}
 
 interface PowerPart {
   base: number | null;
@@ -236,75 +252,141 @@ export function createOptimiserRun(deps: RunDeps): {
         }
       }
 
-      // The requirement phase: its tree is where the search starts.
-      let phase: RequirementsPhase | null = null;
-      if (options.meetRequirements) {
-        phase = await meetRequirements({
+      const helpers = Math.max(1, (pool.size ?? 1) - 1);
+      const goalOptions: GoalOptions = {
+        kind: options.goal,
+        damageKey,
+        ...(options.keep !== undefined && { keep: options.keep }),
+      };
+      const timeLimit = options.timeLimitMs ?? 60_000;
+      let evaluations = 0;
+
+      /** One search from the build on screen, or from the tree of the fallback phase. */
+      const searchFrom = async (phase: RequirementsPhase | null, limit: number): Promise<SearchResult> => {
+        const started = clock();
+        let shown = Number.NEGATIVE_INFINITY;
+        let pending: Progress | null = null;
+        const showProgress = (p: Progress): void => {
+          shown = clock();
+          pending = null;
+          show({
+            kind: "searching",
+            evaluations: p.evaluations,
+            bestScore: p.bestScore,
+            phase: p.phase,
+            elapsedMs: shown - started,
+          });
+        };
+        showProgress({ evaluations: 0, bestScore: null, phase: "baseline" });
+        const found = await optimise(graph, base, {
+          evaluator: new PoolEvaluator(pool, graph, attribute),
+          goal: goalOptions,
+          seed: options.seed ?? 1,
+          clock,
+          timeLimitMs: limit,
+          ...(options.maxEvaluations !== undefined && { maxEvaluations: options.maxEvaluations }),
+          redistributable: options.redistributable ?? 0,
+          fixed: space.fixed,
+          locked: space.locked,
+          ...(limits && { limits }),
+          prior,
+          attribute,
+          ...(phase && { baseStats: phase.baseStats }),
+          ...(phase &&
+            stateKey(phase.state) !== stateKey(base) && {
+              start: { state: phase.state, stats: phase.stats },
+            }),
+          chunkSize: Math.max(8, 6 * helpers),
+          signal: controller.signal,
+          onProgress: (p) => {
+            if (clock() - shown >= PROGRESS_INTERVAL_MS) showProgress(p);
+            else pending = p;
+          },
+        });
+        const last = pending as Progress | null;
+        if (last && live()) showProgress(last);
+        evaluations += found.evaluations;
+        return found;
+      };
+
+      /** The result with its added attribute nodes given the choices the requirements need. */
+      const relabelled = async (found: SearchResult, phase: RequirementsPhase | null): Promise<Attempt> => {
+        const spent = phase?.spent ?? noCounts();
+        const own = new Set(phase ? [...phase.state.allocated].filter((i) => !base.allocated.has(i)) : []);
+        // Asked without the signal: a finished (aborted) search still gets its few evaluations.
+        const pass = await relabelAttributes({
+          graph,
+          base,
+          state: found.state,
+          stats: found.stats,
+          evaluator: new PoolEvaluator(pool, graph, attribute),
+          skip: own,
+          cancelled: () => !live(),
+        });
+        evaluations += pass.evaluations;
+        const goal = createGoal(goalOptions, found.baseStats, found.baselineStats);
+        const chosen = {
+          str: spent.str + pass.chosen.str,
+          dex: spent.dex + pass.chosen.dex,
+          int: spent.int + pass.chosen.int,
+        };
+        return {
+          result: {
+            ...found,
+            state: pass.state,
+            stats: pass.stats,
+            // a relabelling that breaks a constraint stands: a skill the player cannot use gives nothing
+            score: goal.score(pass.stats) ?? found.score,
+            requirements: { chosen, missing: attributeGaps(pass.stats) },
+          },
+        };
+      };
+
+      const searchStarted = clock();
+      let attempt: Attempt;
+      const first = await searchFrom(null, timeLimit);
+      // A cancel has dropped `active`; an abort alone is a finish and keeps the best result.
+      if (!live()) return;
+      attempt = options.meetRequirements ? await relabelled(first, null) : { result: first };
+      if (!live()) return;
+
+      // Fallback: the attribute nodes of the proposal were not enough, so free points go into attribute nodes first.
+      const missing = attempt.result.requirements?.missing;
+      if (
+        options.meetRequirements &&
+        missing &&
+        totalGap(missing) > 0 &&
+        !controller.signal.aborted &&
+        freePoints(space, base).passive > 0
+      ) {
+        const left = Math.max(MIN_FALLBACK_MS, timeLimit - (clock() - searchStarted));
+        const phase = await meetRequirements({
           space,
           evaluator: new PoolEvaluator(pool, graph, attribute),
           signal: controller.signal,
         });
-        if (controller.signal.aborted || !live()) return;
+        if (phase && !controller.signal.aborted && live()) {
+          evaluations += phase.evaluations;
+          const second = await relabelled(await searchFrom(phase, left), phase);
+          const a = attempt.result;
+          const b = second.result;
+          const gapA = totalGap(a.requirements?.missing ?? noCounts());
+          const gapB = totalGap(b.requirements?.missing ?? noCounts());
+          if (gapB < gapA || (gapB === gapA && b.score > a.score)) attempt = second;
+        }
       }
-      const startsApart = phase !== null && stateKey(phase.state) !== stateKey(base);
-
-      const helpers = Math.max(1, (pool.size ?? 1) - 1);
-      const started = clock();
-      let shown = Number.NEGATIVE_INFINITY;
-      let pending: Progress | null = null;
-      const showProgress = (p: Progress): void => {
-        shown = clock();
-        pending = null;
-        show({
-          kind: "searching",
-          evaluations: p.evaluations,
-          bestScore: p.bestScore,
-          phase: p.phase,
-          elapsedMs: shown - started,
-        });
-      };
-      showProgress({ evaluations: 0, bestScore: null, phase: "baseline" });
-      const found = await optimise(graph, base, {
-        evaluator: new PoolEvaluator(pool, graph, attribute),
-        goal: { kind: options.goal, damageKey, ...(options.keep !== undefined && { keep: options.keep }) },
-        seed: options.seed ?? 1,
-        clock,
-        timeLimitMs: options.timeLimitMs ?? 60_000,
-        ...(options.maxEvaluations !== undefined && { maxEvaluations: options.maxEvaluations }),
-        redistributable: options.redistributable ?? 0,
-        fixed: space.fixed,
-        locked: space.locked,
-        ...(limits && { limits }),
-        prior,
-        attribute,
-        ...(phase && { baseStats: phase.baseStats }),
-        ...(phase && startsApart && { start: { state: phase.state, stats: phase.stats } }),
-        chunkSize: Math.max(8, 6 * helpers),
-        signal: controller.signal,
-        onProgress: (p) => {
-          if (clock() - shown >= PROGRESS_INTERVAL_MS) showProgress(p);
-          else pending = p;
-        },
-      });
-      const result: SearchResult = {
-        ...found,
-        state: withNodes(found.state, given, walls),
-        baselineState: withNodes(found.baselineState, given, walls),
-      };
-      // A cancel has dropped `active`; an abort alone is a finish and keeps the best result.
       if (!live()) return;
-      const last = pending as Progress | null;
-      if (last) showProgress(last);
       active = null;
+      // The walls (weapon-set nodes) go back into the result; the search and the requirement code worked without them.
+      const final = attempt.result;
       state.value = {
         kind: "done",
-        result: phase
-          ? {
-              ...result,
-              evaluations: result.evaluations + phase.evaluations,
-              requirements: { spent: phase.spent, missing: attributeGaps(result.stats) },
-            }
-          : result,
+        result: {
+          ...final,
+          state: withNodes(final.state, given, walls),
+          baselineState: withNodes(final.baselineState, given, walls),
+          evaluations,
+        },
       };
     } catch (error) {
       if (!live()) return;
