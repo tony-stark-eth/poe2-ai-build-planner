@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { makeTree } from "../../tests/helpers/make-tree";
 import { allocateNodes, createBuild, invariantProblems, points } from "../tree/build";
+import { buildGraph } from "../tree/model";
 import { FakeEvaluator, type FakeModel, indexOf, makeArms } from "./fake";
 import { isValid, type SearchSpace } from "./moves";
 import { optimise, type SearchOptions } from "./search";
+import type { Candidate } from "./types";
 
 const graph = makeArms();
 const ix = (id: number) => indexOf(graph, id);
@@ -275,5 +278,150 @@ describe("budget", () => {
     expect(far.state.allocated.has(ix(803))).toBe(false);
     const near = await run(model, { limits: { passive: 20 }, maxTakeCost: 3 }).result;
     expect(near.state.allocated.has(ix(803))).toBe(true);
+  });
+});
+
+describe("greedy phase on an empty tree", () => {
+  const ARMS = 30;
+  // Class start 1; every arm has a small node 100k+1 and a notable 100k+2 (cost 2), all worth the same.
+  const wide = buildGraph(
+    makeTree({
+      nodes: [
+        { id: 1, start: [0], name: "START" },
+        ...Array.from({ length: ARMS }, (_, k) => [
+          { id: 100 * (k + 1) + 1 },
+          { id: 100 * (k + 1) + 2, kind: "notable" as const },
+        ]).flat(),
+      ],
+      edges: Array.from({ length: ARMS }, (_, k): [number, number][] => [
+        [1, 100 * (k + 1) + 1],
+        [100 * (k + 1) + 1, 100 * (k + 1) + 2],
+      ]).flat(),
+    }),
+  );
+  const empty = createBuild(0, 10);
+  const model: FakeModel = {
+    damage: Object.fromEntries(Array.from({ length: ARMS }, (_, k) => [100 * (k + 1) + 2, 5])),
+  };
+  const prior = new Map(
+    Array.from({ length: ARMS }, (_, k) => [indexOf(wide, 100 * (k + 1) + 2), 1] as [number, number]),
+  );
+
+  async function search(extra: Partial<SearchOptions>) {
+    const evaluator = new FakeEvaluator(wide, empty, model);
+    let greedyEvaluations = 0;
+    let t = 0;
+    const result = await optimise(wide, empty, {
+      evaluator,
+      goal: { kind: "damage" },
+      seed: 1,
+      clock: () => t++,
+      timeLimitMs: 1e9,
+      limits: { passive: 10 },
+      prior,
+      onProgress: (p) => {
+        if (p.phase === "baseline") greedyEvaluations = p.evaluations;
+      },
+      ...extra,
+    });
+    return { result, greedyEvaluations };
+  }
+
+  it("stays within its share of the budget and still spends every point that gains", async () => {
+    const { result, greedyEvaluations } = await search({ maxEvaluations: 400 });
+    expect(greedyEvaluations).toBeLessThanOrEqual(200);
+    // the greedy result is a prefix of the end result
+    expect(result.baselineState.allocated.size).toBeGreaterThan(0);
+    for (const i of result.baselineState.allocated) expect(result.state.allocated.has(i)).toBe(true);
+    expect(result.state.allocated.size).toBe(10);
+    expect(result.stats.TotalDPS).toBe(100 + 5 * 5);
+  });
+
+  it("uses far fewer evaluations than a greedy phase that evaluates a full batch for every pick", async () => {
+    const fresh = await search({});
+    const old = await search({ greedyBatchSize: 48, greedyShare: 1 });
+    // measured with these arms: 1 + 30 + 4 * 12 = 79 against 1 + 30 + 29 + 28 + 27 + 26 = 141 evaluations
+    expect(old.greedyEvaluations).toBeGreaterThanOrEqual(135);
+    expect(fresh.greedyEvaluations).toBeLessThanOrEqual(80);
+    expect(fresh.result.state.allocated.size).toBe(10);
+  });
+
+  it("ends the greedy phase at its share of the time limit with the injected clock", async () => {
+    let t = 0;
+    const evaluator = new FakeEvaluator(wide, empty, model, () => {
+      t += 10;
+    });
+    let greedyEvaluations = 0;
+    await optimise(wide, empty, {
+      evaluator,
+      goal: { kind: "damage" },
+      seed: 1,
+      clock: () => t,
+      timeLimitMs: 100,
+      limits: { passive: 10 },
+      prior,
+      onProgress: (p) => {
+        if (p.phase === "baseline") greedyEvaluations = p.evaluations;
+      },
+    });
+    // every call advances the clock by 10: the share of 50 ms ends the greedy phase after a few rounds
+    expect(greedyEvaluations).toBeLessThan(1 + 30 + 12 * 4);
+  });
+
+  it("gives the same result twice", async () => {
+    const a = await search({ maxEvaluations: 300 });
+    const b = await search({ maxEvaluations: 300 });
+    expect([...a.result.state.allocated].sort()).toEqual([...b.result.state.allocated].sort());
+    expect(a.result.evaluations).toBe(b.result.evaluations);
+  });
+});
+
+describe("attribute choice of new nodes", () => {
+  // Class start 1; arm k (1..4): attribute node 100k+1, notable 100k+2.
+  const attrGraph = buildGraph(
+    makeTree({
+      nodes: [
+        { id: 1, start: [0], name: "START" },
+        ...[1, 2, 3, 4].flatMap((k) => [
+          { id: 100 * k + 1, attribute: true },
+          { id: 100 * k + 2, kind: "notable" as const },
+        ]),
+      ],
+      edges: [1, 2, 3, 4].flatMap((k): [number, number][] => [
+        [1, 100 * k + 1],
+        [100 * k + 1, 100 * k + 2],
+      ]),
+    }),
+  );
+  const empty = createBuild(0, 10);
+
+  it("sends the option's choice with every added attribute node and keeps it in the result", async () => {
+    const inner = new FakeEvaluator(attrGraph, empty, { damage: { 102: 10, 202: 8, 302: 6, 402: 4 } });
+    const seen: Candidate[] = [];
+    const evaluator = {
+      evaluate: (candidates: readonly Candidate[]) => {
+        seen.push(...candidates);
+        return inner.evaluate(candidates);
+      },
+    };
+    const r = await optimise(attrGraph, empty, {
+      evaluator,
+      goal: { kind: "damage" },
+      seed: 1,
+      clock: () => 0,
+      limits: { passive: 4 },
+      attribute: "intelligence",
+    });
+    const attributeNodes = new Set([101, 201, 301, 401].map((id) => indexOf(attrGraph, id)));
+    const added = seen.filter((c) => c.add.some((i) => attributeNodes.has(i)));
+    expect(added.length).toBeGreaterThan(0);
+    for (const c of added) {
+      for (const i of c.add.filter((n) => attributeNodes.has(n)))
+        expect(c.attributes?.[i]).toBe("intelligence");
+    }
+    expect(r.state.allocated.size).toBe(4);
+    for (const i of r.state.allocated) {
+      if (attributeNodes.has(i)) expect(r.state.attributes.get(i)).toBe("intelligence");
+    }
   });
 });
