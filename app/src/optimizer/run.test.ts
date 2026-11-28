@@ -76,6 +76,10 @@ class FakePool implements EvaluationPool {
       value: { base: statsOf(this.baseOf), power, attributes: this.attributes },
     };
   }
+
+  async powerGroups(): Promise<Outcome<number[][]>> {
+    return { status: "ok", value: [] };
+  }
 }
 
 function setup(pool = new FakePool(), time = { now: 0, step: 1 }) {
