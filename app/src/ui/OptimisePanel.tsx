@@ -1,7 +1,7 @@
 import { freePassivePoints, optimise } from "../engine/app-session";
 import type { RunGoal, RunState } from "../optimizer";
 import { MOVABLE_CHOICES, type Proposal, stepsOf, TIME_LIMIT_MS } from "./optimise";
-import { gainText, pointsLabel, stepCost, stepGain, stepTitle } from "./order-rows";
+import { gainText, gainTone, pointsLabel, stepCost, stepGain, stepTitle, takebackRow } from "./order-rows";
 import { changedRows } from "./stat-pairs";
 import { graph } from "./state";
 
@@ -221,7 +221,15 @@ function OrderSection(props: { proposal: Proposal }) {
   const steps = stepsOf(result);
   const damageKey = proposal.result.baseStats.CombinedDPS ? "CombinedDPS" : "TotalDPS";
   const selected = optimise.selectedStep.value;
-  let previous = proposal.result.baseStats;
+  const takeback = takebackRow(
+    proposal.removed.length,
+    proposal.goal,
+    proposal.result.baseStats,
+    result.startStats,
+    damageKey,
+  );
+  // the first step is measured against the tree after the takebacks
+  let previous = result.startStats ?? proposal.result.baseStats;
   const items = steps.map((step, index) => {
     const ascendancy = index >= result.passive.length;
     const gain = stepGain(proposal.goal, previous, step.stats, damageKey);
@@ -249,9 +257,7 @@ function OrderSection(props: { proposal: Proposal }) {
             <span class="optimise-step-way">{` + ${item.title.onTheWay} on the way`}</span>
           )}
         </span>
-        <span class={`optimise-change ${item.gain !== null && item.gain < 0 ? "loss" : "gain"}`}>
-          {gainText(item.gain)}
-        </span>
+        <span class={`optimise-change ${gainTone(item.gain)}`}>{gainText(item.gain)}</span>
       </button>
     </li>
   );
@@ -260,6 +266,12 @@ function OrderSection(props: { proposal: Proposal }) {
   return (
     <div class="optimise-order">
       <p class="optimise-help">You get about one point per level, and more from quests.</p>
+      {takeback && (
+        <p class="optimise-takeback" data-testid="optimise-takeback">
+          <span>{takeback.text}</span>
+          <span class={`optimise-change ${takeback.tone}`}>{takeback.gain}</span>
+        </p>
+      )}
       <div class="optimise-order-list" data-testid="optimise-order-list">
         <ol>{passive.map(row)}</ol>
         {ascendancy.length > 0 && (

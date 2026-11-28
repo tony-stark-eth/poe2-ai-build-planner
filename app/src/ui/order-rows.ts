@@ -56,3 +56,28 @@ export function gainText(percent: number | null): string {
   if (percent === null) return "";
   return `${percent >= 0 ? "+" : "-"}${Math.abs(percent).toFixed(1)} %`;
 }
+
+/** How a gain is drawn: green above 0.0 % as shown, the warning colour below, plain text when it rounds to 0.0 %. */
+export function gainTone(percent: number | null): "gain" | "loss" | "same" {
+  if (percent === null) return "same";
+  const shown = Number(Math.abs(percent).toFixed(1));
+  if (shown === 0) return "same";
+  return percent > 0 ? "gain" : "loss";
+}
+
+/** The quiet row above the list when the proposal takes points back: how many, and what that alone does. */
+export function takebackRow(
+  removed: number,
+  goal: RunGoal,
+  base: Stats,
+  start: Stats | null,
+  damageKey: "CombinedDPS" | "TotalDPS",
+): { text: string; gain: string; tone: "gain" | "loss" | "same" } | null {
+  if (removed <= 0) return null;
+  const percent = start ? stepGain(goal, base, start, damageKey) : null;
+  return {
+    text: `First take back ${removed} ${removed === 1 ? "point" : "points"}`,
+    gain: gainText(percent),
+    tone: gainTone(percent),
+  };
+}

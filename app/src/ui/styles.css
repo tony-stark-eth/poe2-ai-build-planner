@@ -882,3 +882,10 @@ footer > * {
   padding: 0.4rem 0 0.2rem;
   background: rgba(16, 18, 23, 0.97);
 }
+.optimise-takeback {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 0.3rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+}

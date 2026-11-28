@@ -464,6 +464,8 @@ for (const size of [
       const list = page.getByTestId("optimise-order-list");
       await expect(list).toBeVisible();
       await expect(page.getByText("You get about one point per level, and more from quests.")).toBeVisible();
+      // nothing is taken back here, so there is no takeback row
+      await expect(page.getByTestId("optimise-takeback")).toHaveCount(0);
       const steps = page.getByTestId("optimise-order-step");
       const count = await steps.count();
       expect(count).toBeGreaterThan(0);
