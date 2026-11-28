@@ -4,6 +4,14 @@ import type { Attribute, NodeChange, PowerStat, Stats } from "../engine/protocol
 import type { TreeGraph } from "../tree/model";
 import type { Candidate, Evaluator } from "./types";
 
+/** The loaded build changed while a batch ran; the answers would belong to another build. */
+export class BuildChangedError extends EngineError {
+  constructor(message: string) {
+    super(message);
+    this.name = "BuildChangedError";
+  }
+}
+
 /** The part of EnginePool the evaluator uses; tests pass a fake. */
 export interface EvaluationPool {
   evaluateMany(candidates: readonly NodeChange[]): Promise<Outcome<(Stats | null)[]>>;
@@ -66,7 +74,7 @@ export class PoolEvaluator implements Evaluator {
     const outcome = await raceAbort(this.pool.evaluateMany(changes), signal);
     if (outcome === ABORTED) return none();
     if (outcome.status === "superseded")
-      throw new EngineError("The build changed while candidates were evaluated");
+      throw new BuildChangedError("The build changed while candidates were evaluated");
     return outcome.value;
   }
 
@@ -92,7 +100,7 @@ export class PoolEvaluator implements Evaluator {
     const outcome = await raceAbort(this.pool.nodePower(stat, ids, options), signal);
     if (outcome === ABORTED) return null;
     if (outcome.status === "superseded")
-      throw new EngineError("The build changed while node power was calculated");
+      throw new BuildChangedError("The build changed while node power was calculated");
     const power = new Map<number, number>();
     for (const [id, value] of Object.entries(outcome.value.power)) {
       const index = indexOfId.get(Number(id));

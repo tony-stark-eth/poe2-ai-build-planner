@@ -1,0 +1,238 @@
+import { describe, expect, it } from "vitest";
+import { makeTree } from "../../tests/helpers/make-tree";
+import type { NodePowerResult, Outcome } from "../engine/pool";
+import type { NodeChange, PowerStat, Stats } from "../engine/protocol";
+import { createBuild } from "../tree/build";
+import { buildGraph } from "../tree/model";
+import { statsOf } from "./fake";
+import type { EvaluationPool } from "./pool-evaluator";
+import { createOptimiserRun, type RunState } from "./run";
+
+// Class start 1. Arm 1: attribute node 101, notable 102. Arm 2: attribute node 201, notable 202. A long chain 301..315
+// ends in the notable 316, 16 points away: beyond what the prior is asked for.
+const chain = Array.from({ length: 15 }, (_, k) => 301 + k);
+const graph = buildGraph(
+  makeTree({
+    nodes: [
+      { id: 1, start: [0], name: "START" },
+      { id: 101, attribute: true },
+      { id: 102, kind: "notable" },
+      { id: 201, attribute: true },
+      { id: 202, kind: "notable" },
+      ...chain.map((id) => ({ id })),
+      { id: 316, kind: "notable" },
+    ],
+    edges: [
+      [1, 101],
+      [101, 102],
+      [1, 201],
+      [201, 202],
+      [1, 301],
+      ...chain.slice(1).map((id, k): [number, number] => [chain[k] as number, id]),
+      [315, 316],
+    ],
+  }),
+);
+const base = createBuild(0, 10);
+
+type Attributes = NodePowerResult["attributes"];
+
+class FakePool implements EvaluationPool {
+  size = 3;
+  powerRequests: { stat: PowerStat; nodeIds: readonly number[] | undefined }[] = [];
+  batches: NodeChange[][] = [];
+  /** Base figures per stat of the power answers. */
+  baseOf: Partial<Stats> = { CombinedDPS: 100, TotalDPS: 100, TotalEHP: 100 };
+  attributes: Attributes = { strength: 1, dexterity: 1, intelligence: 1 };
+  /** Called before each answer of evaluateMany (the n-th call, from 1); may return a replacement outcome. */
+  onEvaluate?: (call: number) => Promise<Outcome<(Stats | null)[]>> | undefined;
+  /** When set, nodePower waits for it. */
+  gate: Promise<void> | null = null;
+
+  async evaluateMany(candidates: readonly NodeChange[]): Promise<Outcome<(Stats | null)[]>> {
+    this.batches.push(candidates.map((c) => ({ ...c })));
+    const replaced = this.onEvaluate?.(this.batches.length);
+    if (replaced) return replaced;
+    return {
+      status: "ok",
+      value: candidates.map((c) => {
+        const gain = c.add.reduce((a, b) => a + b, 0) / 10 - c.remove.reduce((a, b) => a + b, 0) / 10;
+        return statsOf({
+          CombinedDPS: this.baseOf.CombinedDPS ? 100 + gain : 0,
+          TotalDPS: 100 + gain,
+          TotalEHP: 100,
+        });
+      }),
+    };
+  }
+
+  async nodePower(stat: PowerStat, nodeIds?: readonly number[]): Promise<Outcome<NodePowerResult>> {
+    this.powerRequests.push({ stat, nodeIds });
+    if (this.gate) await this.gate;
+    const power: Record<string, number | null> = {};
+    for (const id of nodeIds ?? []) power[String(id)] = id / 100;
+    return {
+      status: "ok",
+      value: { base: statsOf(this.baseOf), power, attributes: this.attributes },
+    };
+  }
+}
+
+function setup(pool = new FakePool(), time = { now: 0, step: 1 }) {
+  const run = createOptimiserRun({ pool, graph, clock: () => (time.now += time.step) });
+  const seen: RunState[] = [];
+  run.state.subscribe((s) => seen.push(s));
+  return { pool, run, seen };
+}
+
+const options = { goal: "damage" as const, maxEvaluations: 200 };
+
+describe("optimiser run", () => {
+  it("asks the prior only for key nodes that are near", async () => {
+    const { pool, run } = setup();
+    await run.start(base, options);
+    expect(pool.powerRequests[0]).toEqual({ stat: "CombinedDPS", nodeIds: [102, 202] });
+  });
+
+  it("chooses the attribute with the largest power and hands it to the search", async () => {
+    const pool = new FakePool();
+    pool.attributes = { strength: 1, dexterity: 5, intelligence: 3 };
+    const { run } = setup(pool);
+    await run.start(base, options);
+    const added = pool.batches.flat().filter((c) => c.attributes);
+    expect(added.length).toBeGreaterThan(0);
+    for (const c of added)
+      for (const choice of Object.values(c.attributes ?? {})) expect(choice).toBe("dexterity");
+  });
+
+  it("falls back to the class default when no attribute has power above zero", async () => {
+    for (const attributes of [
+      { strength: null, dexterity: null, intelligence: null },
+      { strength: 0, dexterity: -2, intelligence: null },
+      null,
+    ] as Attributes[]) {
+      const pool = new FakePool();
+      pool.attributes = attributes;
+      const { run } = setup(pool);
+      await run.start(base, options);
+      const added = pool.batches.flat().filter((c) => c.attributes);
+      expect(added.length).toBeGreaterThan(0);
+      for (const c of added)
+        for (const choice of Object.values(c.attributes ?? {})) expect(choice).toBe("strength");
+    }
+  });
+
+  it("asks again with TotalDPS when the base figure of CombinedDPS is null or zero", async () => {
+    for (const combined of [null, 0]) {
+      const pool = new FakePool();
+      pool.baseOf = { CombinedDPS: combined, TotalDPS: 100, TotalEHP: 100 };
+      const { run, seen } = setup(pool);
+      await run.start(base, options);
+      expect(pool.powerRequests.map((r) => r.stat)).toEqual(["CombinedDPS", "TotalDPS"]);
+      const last = seen[seen.length - 1];
+      expect(last?.kind).toBe("done");
+      // the goal follows TotalDPS: the figure rose, so the result gained
+      if (last?.kind === "done") expect(last.result.score).toBeGreaterThan(1);
+    }
+  });
+
+  it("asks for both figures when the goal is balanced, and for defence alone when it is defence", async () => {
+    const both = setup();
+    await both.run.start(base, { ...options, goal: "balanced" });
+    expect(both.pool.powerRequests.map((r) => r.stat)).toEqual(["CombinedDPS", "TotalEHP"]);
+    const defence = setup();
+    await defence.run.start(base, { ...options, goal: "defence" });
+    expect(defence.pool.powerRequests.map((r) => r.stat)).toEqual(["TotalEHP"]);
+  });
+
+  it("walks through preparing, searching and done, with growing counts", async () => {
+    const { run, seen } = setup();
+    await run.start(base, options);
+    const kinds = seen.map((s) => s.kind);
+    expect(kinds[0]).toBe("idle");
+    expect(kinds[1]).toBe("preparing");
+    expect(kinds.slice(2, -1).every((k) => k === "searching")).toBe(true);
+    expect(kinds[kinds.length - 1]).toBe("done");
+    const counts = seen.flatMap((s) => (s.kind === "searching" ? [s.evaluations] : []));
+    expect(counts.length).toBeGreaterThan(1);
+    expect(counts[0]).toBe(0);
+    expect([...counts].sort((a, b) => a - b)).toEqual(counts);
+  });
+
+  it("writes progress at most every 100 ms of the clock, plus the last one", async () => {
+    const { run, seen } = setup(new FakePool(), { now: 0, step: 0 });
+    await run.start(base, options);
+    expect(seen.filter((s) => s.kind === "searching")).toHaveLength(2);
+  });
+
+  it("ends with a result at least as good as the base build", async () => {
+    const { run, seen } = setup();
+    await run.start(base, options);
+    const last = seen[seen.length - 1];
+    expect(last?.kind).toBe("done");
+    if (last?.kind !== "done") return;
+    expect(last.result.score).toBeGreaterThanOrEqual(1);
+    expect(last.result.stats.TotalDPS as number).toBeGreaterThan(100);
+    expect(last.result.state.allocated.size).toBeGreaterThan(0);
+  });
+
+  it("can be cancelled while preparing", async () => {
+    const pool = new FakePool();
+    pool.gate = new Promise(() => {});
+    const { run, seen } = setup(pool);
+    const done = run.start(base, options);
+    expect(seen[seen.length - 1]?.kind).toBe("preparing");
+    run.cancel();
+    await done;
+    expect(seen[seen.length - 1]).toEqual({ kind: "stopped", reason: "cancelled" });
+    expect(pool.batches).toEqual([]);
+  });
+
+  it("can be cancelled while searching, and shows no result", async () => {
+    const pool = new FakePool();
+    let release!: () => void;
+    pool.onEvaluate = (call) =>
+      call === 2 ? new Promise<Outcome<(Stats | null)[]>>(() => {}).finally(release) : undefined;
+    const { run, seen } = setup(pool);
+    const done = run.start(base, options);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(seen[seen.length - 1]?.kind).toBe("searching");
+    run.cancel();
+    await done;
+    expect(seen[seen.length - 1]).toEqual({ kind: "stopped", reason: "cancelled" });
+    expect(seen.some((s) => s.kind === "done")).toBe(false);
+    // a second cancel changes nothing
+    const length = seen.length;
+    run.cancel();
+    expect(seen).toHaveLength(length);
+  });
+
+  it("stops when the build changed", async () => {
+    const pool = new FakePool();
+    pool.onEvaluate = (call) => (call === 2 ? Promise.resolve({ status: "superseded" }) : undefined);
+    const { run, seen } = setup(pool);
+    await run.start(base, options);
+    expect(seen[seen.length - 1]).toEqual({ kind: "stopped", reason: "build-changed" });
+  });
+
+  it("reports any other failure with its message", async () => {
+    const pool = new FakePool();
+    pool.onEvaluate = () => Promise.reject(new Error("boom"));
+    const { run, seen } = setup(pool);
+    await run.start(base, options);
+    expect(seen[seen.length - 1]).toEqual({ kind: "error", message: "boom" });
+  });
+
+  it("cancels a running search when a second one starts", async () => {
+    const pool = new FakePool();
+    pool.gate = new Promise(() => {});
+    const { run, seen } = setup(pool);
+    const first = run.start(base, options);
+    pool.gate = null;
+    const second = run.start(base, options);
+    await Promise.all([first, second]);
+    expect(seen[seen.length - 1]?.kind).toBe("done");
+    expect(seen.filter((s) => s.kind === "done")).toHaveLength(1);
+    expect(pool.powerRequests).toHaveLength(2);
+  });
+});
