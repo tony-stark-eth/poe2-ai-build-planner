@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Runs one of the scripts in app/engine/node in Docker (Node 24, the app image), with the PoB2 clone mounted read-only.
+# Usage: node.sh <clone> <build.xml>... -- <script.mjs> [arguments before the build files]
+# The build files appear as /builds/N.xml and are appended to the script's arguments.
+set -euo pipefail
+HERE=$(cd "$(dirname "$0")" && pwd)
+APP=$(dirname "$HERE")
+CLONE=$1; shift
+XMLS=(); while [ "$1" != -- ]; do XMLS+=("$1"); shift; done; shift
+SCRIPT=$1; shift
+MOUNTS=(); PATHS=(); i=0
+for x in ${XMLS[@]+"${XMLS[@]}"}; do
+  i=$((i + 1)); MOUNTS+=(-v "$(realpath "$x")":/builds/$i.xml:ro); PATHS+=(/builds/$i.xml)
+done
+docker image inspect poe2-planner-app:latest >/dev/null 2>&1 || "$APP/build.sh" image
+# Output files of the script go to app/src/engine, mounted writable; the rest of the app stays read-only.
+docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+  -v "$APP":/app:ro -v "$APP/src/engine":/app/src/engine -v "$CLONE":/clone:ro ${MOUNTS[@]+"${MOUNTS[@]}"} -w /app/engine/node \
+  poe2-planner-app:latest node --stack-size=4000 "$SCRIPT" /clone "$@" ${PATHS[@]+"${PATHS[@]}"}
