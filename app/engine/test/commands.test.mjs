@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { before, describe, it } from "node:test";
+import { afterEach, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { pobEngine } from "../node/load.mjs";
 
@@ -51,6 +51,13 @@ describe("engine commands", { skip: !clone && "POB2_CLONE is not set" }, () => {
     pob.engine.run(LEAF, "=leaf");
   });
 
+  // PoB2 lets the Lua heap grow to four times what is live before it collects (Launch.lua: setpause 400); the
+  // WebAssembly memory only grows. A full collection after each test keeps the process small, so that a host
+  // near its memory limit does not fail the suite with "not enough memory".
+  afterEach(() => {
+    pob.engine.run("collectgarbage()", "=gc");
+  });
+
   for (const name of names) {
     describe(name, () => {
       let loaded;
@@ -60,7 +67,7 @@ describe("engine commands", { skip: !clone && "POB2_CLONE is not set" }, () => {
 
       it("loadBuild gives the numbers of PoB2 under LuaJIT", () => {
         assert.deepEqual(ten(loaded.stats), expected(name));
-        assert.deepEqual(Object.keys(loaded.stats).length, 17);
+        assert.deepEqual(Object.keys(loaded.stats).length, 22);
       });
 
       it("loadBuild describes the build", () => {

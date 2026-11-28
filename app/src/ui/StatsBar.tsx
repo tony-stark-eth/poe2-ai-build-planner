@@ -6,11 +6,12 @@ import { startText, startTextWidth } from "./progress-text";
 const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 
 /** The numbers in the order they are shown. DPS first (on a phone the skill and the DPS stay in view). */
-const PAIRS: ReadonlyArray<{ key: StatKey; label: string; unit?: string }> = [
+const PAIRS: ReadonlyArray<{ key: StatKey; label: string; unit?: string; onlyAboveZero?: boolean }> = [
   { key: "TotalDPS", label: "DPS" },
   { key: "Life", label: "Life" },
   { key: "Mana", label: "Mana" },
   { key: "EnergyShield", label: "Energy Shield" },
+  { key: "Ward", label: "Runic Ward", onlyAboveZero: true },
   { key: "Spirit", label: "Spirit" },
   { key: "TotalEHP", label: "EHP" },
   { key: "Armour", label: "Armour" },
@@ -142,9 +143,11 @@ export function StatsBar() {
           data-dimmed={busy || state.kind === "error"}
         >
           <Pair stat={first} stats={stats} />
-          {PAIRS.slice(1).map((p) => (
-            <Pair key={p.key} stat={p} stats={stats} />
-          ))}
+          {PAIRS.slice(1)
+            .filter((p) => !p.onlyAboveZero || (stats[p.key] ?? 0) > 0)
+            .map((p) => (
+              <Pair key={p.key} stat={p} stats={stats} />
+            ))}
         </div>
         <div class="stats-buttons">
           {state.kind === "error" && (

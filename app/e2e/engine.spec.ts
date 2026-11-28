@@ -36,7 +36,7 @@ async function nextNumbers(page: Page, act: () => Promise<void>): Promise<Record
   return JSON.parse(text.split("\n")[0] ?? "") as Record<string, number | null>;
 }
 
-/** The numbers a reference build must give: the ten of its .expected.json, out of the 17 the engine returns. */
+/** The numbers a reference build must give: the ten of its .expected.json, out of the 22 the engine returns. */
 const pick = (stats: Record<string, number | null>, wanted: Record<string, number>) =>
   Object.fromEntries(Object.keys(wanted).map((k) => [k, stats[k]]));
 
@@ -97,7 +97,7 @@ test("PoB2 is downloaded, starts in the worker pool, and gives the LuaJIT number
     ).numbers;
     const stats = await loadFile(resolve(reference, `${name}.xml`));
     expect(pick(stats, wanted), name).toEqual(wanted);
-    expect(Object.keys(stats), name).toHaveLength(17);
+    expect(Object.keys(stats), name).toHaveLength(22);
     const text = await page.getByTestId("engine-result").inputValue();
     expect(text, name).toMatch(/level 100, \d+ passive nodes, \d+ skill groups/);
   }
