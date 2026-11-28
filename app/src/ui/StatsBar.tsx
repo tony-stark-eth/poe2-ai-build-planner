@@ -10,7 +10,7 @@ const PAIRS: ReadonlyArray<{ key: StatKey; label: string; unit?: string; onlyAbo
   { key: "TotalDPS", label: "DPS" },
   { key: "Life", label: "Life" },
   { key: "Mana", label: "Mana" },
-  { key: "EnergyShield", label: "Energy Shield" },
+  { key: "EnergyShield", label: "Energy Shield", onlyAboveZero: true },
   { key: "Ward", label: "Runic Ward", onlyAboveZero: true },
   { key: "Spirit", label: "Spirit" },
   { key: "TotalEHP", label: "EHP" },

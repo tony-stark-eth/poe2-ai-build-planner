@@ -30,6 +30,8 @@ interface FakeOptions {
   noClipboard?: boolean;
   /** The Runic Ward the fake build has; default 0. */
   ward?: number;
+  /** The Energy Shield the fake build has; default 150. */
+  energyShield?: number;
 }
 
 /** An engine in the page that answers by script: DPS is 1000 per listed node. */
@@ -41,7 +43,7 @@ async function fakeEngine(page: Page, options: FakeOptions = {}): Promise<void> 
       AverageDamage: 0,
       Life: 4321.4,
       Mana: 812,
-      EnergyShield: 150,
+      EnergyShield: o.energyShield ?? 150,
       Spirit: 100,
       TotalEHP: 123456.6,
       Armour: 2500,
@@ -454,6 +456,15 @@ test.describe("stats bar, desktop", () => {
     await expect(value(page, "Ward")).toHaveText("321");
   });
 
+  test("without Energy Shield, Runic Ward comes right after Mana", async ({ page }) => {
+    await open(page, { energyShield: 0, ward: 321 });
+    await importCode(page);
+    await expect(value(page, "Ward")).toHaveText("321");
+    const labels = await page.getByTestId("stat-pairs").locator(".counter-label").allTextContents();
+    expect(labels).not.toContain("Energy Shield");
+    expect(labels.indexOf("Runic Ward")).toBe(labels.indexOf("Mana") + 1);
+  });
+
   test("screenshot with a build", async ({ page }) => {
     await open(page);
     await importCode(page);
@@ -489,6 +500,16 @@ test.describe("stats bar, narrow phone (448 px)", () => {
       mkdirSync(out, { recursive: true });
       await page.screenshot({ path: join(out, "stats-bar-ward-448.png") });
     }
+  });
+
+  test("Runic Ward is fully in view without Energy Shield, without scrolling", async ({ page }) => {
+    await open(page, { energyShield: 0, ward: 321 });
+    await importCode(page);
+    await expect(value(page, "Ward")).toHaveText("321");
+    const box = await page.getByTestId("stat-Ward").boundingBox();
+    expect(box).not.toBeNull();
+    expect(box?.x, `x ${box?.x}, width ${box?.width}`).toBeGreaterThanOrEqual(0);
+    expect((box?.x ?? 0) + (box?.width ?? 0), `x ${box?.x}, width ${box?.width}`).toBeLessThanOrEqual(448);
   });
 
   test("disabled Undo and Redo look inactive, not like the accent", async ({ page }) => {
