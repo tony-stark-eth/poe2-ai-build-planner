@@ -83,7 +83,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
-- **28 Nov** · Faster engine start (3.9 to 2.6 s on desktop) with a progress line while it loads, Runic Ward in the stats bar, and the import button in reach on phones. An engine error now stops the calculation instead of showing stale numbers ([#20](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/20)).
+- **28 Nov** · Faster engine start (3.9 to 2.6 s on desktop) with a progress line while it loads, Runic Ward in the stats bar, and the import button in reach on phones. A memory leak that could fill the engine after a few build loads is fixed, and an engine error now stops the calculation instead of showing stale numbers ([#20](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/20)).
 - **28 Nov** · The search core of the optimizer: goals, moves over whole branches, a greedy baseline, local search with restarts. It runs against a stand-in engine for now; the app does not use it yet ([#19](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/19)).
 - **28 Nov** · A watcher checks the official passive tree export every three hours, so the 1.0 tree is noticed and tested within hours of its release ([#16](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/16)).
 - **28 Nov** · Import a build code and see live numbers: stats bar, main skill choice, copy the code back out. Points are counted the way Path of Building 2 counts them ([#15](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/15)).

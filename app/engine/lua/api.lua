@@ -5,6 +5,31 @@ local report = dofile("/engine/report.lua")
 
 engine_api = {}
 
+-- PoB2's copyTableSafe (Modules/Common.lua) with one change: it writes the copy with rawset. With `preserveMeta` the
+-- copy gets the metatable of the original before it is filled. A parent proxy of a class object (Common.lua `new`) is
+-- its own metatable and has `__newindex = object`, so PoB2's plain assignments land in the original object instead of
+-- the copy. PassiveSpec:SwitchAttributeNode copies a tree node that way on every load and every setTree: the mod lists
+-- of the node's options then grow with each copy, about fourfold per load, until the memory is full (seen as
+-- "not enough memory" inside a frame after a few loads, in about half of the engine starts).
+-- Candidate for a pull request to PoB2; until then this stays a shim from outside.
+do
+  local subTableMap = {}
+  function copyTableSafe(tbl, noRecurse, preserveMeta, isSubTable)
+    local out = {}
+    if not noRecurse then subTableMap[tbl] = out end
+    if preserveMeta then setmetatable(out, getmetatable(tbl)) end
+    for k, v in pairs(tbl) do
+      if not noRecurse and type(v) == "table" then
+        rawset(out, k, subTableMap[v] or copyTableSafe(v, false, preserveMeta, true))
+      else
+        rawset(out, k, v)
+      end
+    end
+    if not noRecurse and not isSubTable then wipeTable(subTableMap) end
+    return out
+  end
+end
+
 -- PoB2 runs each frame in a protected call (Launch.lua OnFrame) and only shows an error as a prompt: the call goes on and
 -- returns the state it had before, or a half-built one (for example after "not enough memory" while the host could not
 -- grow the memory). The prompt keeps the first error and never goes away, so once it is set, every command fails with

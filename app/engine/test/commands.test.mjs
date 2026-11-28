@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { afterEach, before, describe, it } from "node:test";
+import { before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { pobEngine } from "../node/load.mjs";
 
@@ -49,13 +49,6 @@ describe("engine commands", { skip: !clone && "POB2_CLONE is not set" }, () => {
     const manifest = JSON.parse(readFileSync(join(app, "src", "engine", "pob-manifest.json"), "utf8"));
     ({ pob } = await pobEngine({ clone, manifest }));
     pob.engine.run(LEAF, "=leaf");
-  });
-
-  // PoB2 lets the Lua heap grow to four times what is live before it collects (Launch.lua: setpause 400); the
-  // WebAssembly memory only grows. A full collection after each test keeps the process small, so that a host
-  // near its memory limit does not fail the suite with "not enough memory".
-  afterEach(() => {
-    pob.engine.run("collectgarbage()", "=gc");
   });
 
   for (const name of names) {
@@ -168,6 +161,23 @@ describe("engine commands", { skip: !clone && "POB2_CLONE is not set" }, () => {
   it("setTree refuses an unknown class", () => {
     const b = pob.loadBuild(read(names[0]));
     assert.throws(() => pob.setTree({ ...treeOf(b), className: "Nobody" }), /unknown class/);
+  });
+
+  // PoB2's copyTableSafe wrote into the original when it copied an attribute node (see api.lua); the memory in use
+  // then grew about fourfold with every load, in about half of the engine starts.
+  it("loading and changing a build again and again does not grow the memory", () => {
+    const live = () => {
+      pob.engine.run("collectgarbage()", "=gc");
+      return pob.engine.luaKb() / 1024;
+    };
+    const b = pob.loadBuild(read(names[0]));
+    const before = live();
+    for (let i = 0; i < 6; i++) {
+      pob.setTree(treeOf(b));
+      pob.loadBuild(pob.exportBuild());
+    }
+    const after = live();
+    assert.ok(after < before + 20, `live Lua memory went from ${before.toFixed(0)} to ${after.toFixed(0)} MB`);
   });
 
   // PoB2 catches the errors of its frames and shows them as a prompt. A command must not go on and return the state of
