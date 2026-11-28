@@ -1,0 +1,68 @@
+import type { Reply, Request, RequestMap, RequestType, ResultMap } from "./protocol";
+
+/** The part of Worker that the client uses; tests pass a fake. */
+export interface WorkerLike {
+  postMessage(message: Request): void;
+  terminate(): void;
+  onmessage: ((event: MessageEvent<Reply>) => void) | null;
+  onerror: ((event: ErrorEvent) => void) | null;
+}
+
+export class EngineError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "EngineError";
+  }
+}
+
+/** One engine worker, seen from the main thread: typed requests, answered by id. */
+export class EngineClient {
+  private nextId = 1;
+  private readonly pending = new Map<number, { resolve: (r: never) => void; reject: (e: Error) => void }>();
+
+  constructor(private readonly worker: WorkerLike) {
+    worker.onmessage = (event) => this.onReply(event.data);
+    worker.onerror = (event) => this.failAll(new EngineError(`The engine worker failed: ${event.message}`));
+  }
+
+  /** A client on a new bundled module worker. */
+  static spawn(): EngineClient {
+    return new EngineClient(
+      new Worker(new URL("./worker.ts", import.meta.url), { type: "module" }) as WorkerLike,
+    );
+  }
+
+  request<K extends RequestType>(type: K, body: RequestMap[K]): Promise<ResultMap[K]> {
+    const id = this.nextId++;
+    return new Promise<ResultMap[K]>((resolve, reject) => {
+      this.pending.set(id, { resolve: resolve as (r: never) => void, reject });
+      this.worker.postMessage({ id, type, ...body } as Request);
+    });
+  }
+
+  init(files: Array<[string, Uint8Array]>) {
+    return this.request("init", { files });
+  }
+
+  loadBuild(xml: string) {
+    return this.request("loadBuild", { xml });
+  }
+
+  terminate(): void {
+    this.worker.terminate();
+    this.failAll(new EngineError("The engine was stopped"));
+  }
+
+  private onReply(reply: Reply): void {
+    const entry = this.pending.get(reply.id);
+    if (!entry) return;
+    this.pending.delete(reply.id);
+    if (reply.ok) entry.resolve(reply.result as never);
+    else entry.reject(new EngineError(reply.error));
+  }
+
+  private failAll(error: Error): void {
+    for (const entry of this.pending.values()) entry.reject(error);
+    this.pending.clear();
+  }
+}
