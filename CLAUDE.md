@@ -55,6 +55,7 @@ app/build.sh engine    # Lua 5.2.4 as WebAssembly into app/public/engine (commit
 app/build.sh engine-test <PoB2 clone>       # translator tests: every Lua file of the pinned commit must compile
 app/build.sh engine-compare <PoB2 clone>    # LuaJIT against WebAssembly on the reference builds, to the last digit
 app/build.sh engine-manifest <PoB2 clone>   # rewrites app/src/engine/pob-manifest.json (paths, sizes, SHA-256, pinned commit)
+app/build.sh engine-ids <PoB2 clone>        # rewrites the node id lists next to the reference builds (used by a Vitest check)
 ```
 
 The engine (`app/engine/`, `app/src/engine/`): PoB2 runs unchanged on Lua compiled to WebAssembly in a Web Worker. `app/engine/lua/dialect.lua` translates PoB2's own syntax on tokens at load time, `prelude.lua` holds the shims. The app downloads the files listed in `pob-manifest.json` from the pinned commit of the fork, checks each against its SHA-256 and caches them in IndexedDB. The `<PoB2 clone>` is a clone of the fork at the commit named in the manifest. When the pinned commit changes, rerun `engine-manifest` and `WRITE_EXPECTED=1 app/engine/compare.sh <clone>`.

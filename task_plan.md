@@ -60,10 +60,11 @@ Abnahme am 28. November: Kamerafahrt auf dem Telefon des Auftraggebers (Mali-G71
 ### M2 Rechenkern (bis 5. Dezember)
 
 - [x] PoB2 auf festgelegtem Commit des Forks beim ersten Start laden (197 Dateien, 24 MB) und lokal zwischenspeichern
-- [ ] Gruppe von Web Workers mit Lua in WebAssembly: Nachrichten-Schnittstelle, Zeitlimit, Neustart nach einer festen Zahl von Bewertungen (Stand 28. November: ein Worker startet PoB2 und rechnet einen Build; Gruppe, Zeitlimit und Neustart fehlen)
+- [x] Gruppe von Web Workers mit Lua in WebAssembly: Nachrichten-Schnittstelle, Zeitlimit, Neustart nach einer festen Zahl von Bewertungen (Grenzen für den Neustart noch geschätzt, nicht gemessen)
 - [x] PoB2s eigene Lua-Schreibweisen (`+=`, `?.`, `continue`, Kurzform für Funktionen) robust übersetzen: über Token statt zeilenweise; jede Datei des festgelegten Commits muss sich laden lassen (Detailplan `docs/plan/M2-rechenkern.md`)
 - [ ] Speicher je Worker begrenzen und messen (im Spike 331 MB nach dem Start, 476 MB nach 70 Schritten, 763 MB nach 500)
-- [ ] PoB-Code einlesen und ausgeben; Skills und Ausrüstung aus dem eingelesenen Build übernehmen
+- [ ] PoB-Code einlesen und ausgeben; Skills und Ausrüstung aus dem eingelesenen Build übernehmen (Stand 28. November: im Rechenkern und in der Fehlersuche-Ansicht fertig, in der Oberfläche fehlt es)
+- [ ] Start auf dem Telefon beschleunigen: gemessen 17 s bis PoB2 bereit ist und 3,8 s für das erste Laden eines Builds (Desktop 4 s und 0,5 s); zuerst messen, wo die Zeit bleibt, dann Speicherabbild oder vorübersetzte Dateien
 - [ ] Zahlenleiste (Schaden, Leben, Widerstände) und Knotenstärke als Wärmebild
 - [ ] Hinweis, wenn eine Zahl auf nicht unterstützten Modifikatoren beruht
 
