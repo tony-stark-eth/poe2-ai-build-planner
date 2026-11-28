@@ -68,6 +68,8 @@ export function createOptimiserRun(deps: RunDeps): {
   /** Starts a search from `base`; a running one is cancelled first. Resolves when the run has ended. */
   start(base: BuildState, options: RunOptions): Promise<void>;
   cancel(): void;
+  /** Ends a running search early; the run ends as `done` with the best result so far. While preparing it cancels. */
+  finish(): void;
 } {
   const state = signal<RunState>({ kind: "idle" });
   const clock = deps.clock ?? (() => performance.now());
@@ -79,6 +81,13 @@ export function createOptimiserRun(deps: RunDeps): {
     active = null;
     controller.abort();
     state.value = { kind: "stopped", reason: "cancelled" };
+  };
+
+  const finish = (): void => {
+    const controller = active;
+    if (!controller) return;
+    if (state.value.kind === "preparing") cancel();
+    else controller.abort();
   };
 
   async function run(controller: AbortController, base: BuildState, options: RunOptions): Promise<void> {
@@ -185,14 +194,20 @@ export function createOptimiserRun(deps: RunDeps): {
           else pending = p;
         },
       });
-      if (controller.signal.aborted || !live()) return;
+      // A cancel has dropped `active`; an abort alone is a finish and keeps the best result.
+      if (!live()) return;
       const last = pending as Progress | null;
       if (last) showProgress(last);
       active = null;
       state.value = { kind: "done", result };
     } catch (error) {
-      if (controller.signal.aborted || !live()) return;
+      if (!live()) return;
       active = null;
+      // Finished before the base build was calculated: there is no result to show.
+      if (controller.signal.aborted) {
+        state.value = { kind: "stopped", reason: "cancelled" };
+        return;
+      }
       state.value =
         error instanceof BuildChangedError
           ? { kind: "stopped", reason: "build-changed" }
@@ -209,5 +224,6 @@ export function createOptimiserRun(deps: RunDeps): {
       return run(controller, base, options);
     },
     cancel,
+    finish,
   };
 }
