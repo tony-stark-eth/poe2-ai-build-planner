@@ -94,3 +94,16 @@ Detailplan M2 geschrieben am 28. November (`docs/plan/M2-rechenkern.md`). Entsch
 - Skills und Ausrüstung werden in M2 nur übernommen. Punkte je Waffenset bleiben beim Einlesen und Ausgeben erhalten.
 
 Modellregel am 28. November entschieden (Auftraggeber): Subagenten bleiben bei Sonnet; Entwurf und Sichtprüfung macht die Leitung selbst. Messung dazu: Opus brauchte je 1.000 gelieferter Zeilen rund doppelt so viel Eingabe, Nacharbeit gab es bei keinem.
+
+Gerätetest der Baum-APK am 28. November (Bildschirmfoto des Auftraggebers, „Geht gut"): Baum, Klassenwahl, Pfadvorschau mit Kosten und die dunkle Leiste unten stimmen. Die Knoten waren in mittlerer Zoomstufe kaum als Punkte zu erkennen. Offen: Bildrate der Kamerafahrt auf dem Telefon; Bestätigung, dass die Installation ohne Deinstallieren ging.
+
+M1, restliche Funktionen fertig am 28. November, selbst nachgeprüft: Lint sauber, 200 Tests grün, End-to-End-Tests grün (32 feste, 3 gegen den echten Export), Bildschirmfotos angesehen.
+
+- Suche mit Abdunkeln, Trefferzahl und Sprung zum nächsten Treffer; der Suchindex nutzt den bereinigten Stat-Text.
+- Mehrere Ziele: markieren, Gesamtkosten sehen, alle in einem Schritt zuweisen. Die exakte Lösung rechnet ein Worker (8 Ziele: 21 ms Näherung, 340 ms exakt).
+- Namen bei naher Ansicht aus einem festen Vorrat von Textobjekten; wichtige Knoten bleiben in der Gesamtansicht als Punkte sichtbar.
+- Attributknoten: Vorgabe ist das höchste Grundattribut der Klasse aus dem Export; die Wahl steht in den Knotendetails.
+- Meisterschaftsknoten: Alle 368 haben Verbindungen (644, davon 631 zu bemerkenswerten Knoten). Sie bleiben vorerst nicht begehbar und ungezeichnet; die Klärung gegen PoB2 folgt in M2 beim Einlesen von Builds.
+- Offen: Tastaturbedienung nur über die Suche, kein Gang über den Baum mit Pfeiltasten. Auf dem Telefon kann die Detailleiste den angesprungenen Knoten verdecken. Der Worker ist nur in Chromium geprüft, nicht im WebView von Tauri.
+
+Vergleichs-Builds am 28. November: Der Auftraggeber hat drei PoB-Codes geliefert (zweimal Mercenary / Gemling Legionnaire, einmal Druid / Oracle, Level 100, Baumstand 0.5; öffentliche Ranglisten-Builds von poe.ninja, ohne Konto- oder Charakternamen). Entscheidung des Auftraggebers: Sie kommen ins Repository und in die Pipeline, als ausdrückliche Ausnahme von der Regel „keine Spieldaten".
