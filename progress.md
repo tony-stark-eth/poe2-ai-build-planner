@@ -55,4 +55,15 @@ Planänderungen am 28. November nach Rückfragen des Auftraggebers:
 - „Rechnerisch bestes Build für Klasse X" war auf M3 (mit vorhandenem Build) und M6 (von null) verteilt und unklar benannt. M3 heißt jetzt so und bekommt einen einfachen Start von null: Klasse, Level und Skill wählen, leerer Baum, Vorlagen-Ausrüstung. Die automatische Wahl von Skill und Supports bleibt in M6, weil PoB2 die 1.0-Gems erst um den 17. Dezember hat.
 - KI-Zugänge: eine Werkzeug-Schnittstelle, darüber zwei Wege. Vorschlag zur Reihenfolge: MCP-Server am Desktop in M4 (kein Schlüssel, keine eigene Gesprächsoberfläche nötig, ohne Auftraggeber testbar), Gespräch in der App mit OpenRouter-Schlüssel in M6 (läuft auch auf Android). Einzelheiten zu Claude Desktop vor der Detailplanung von M4 gegen die Dokumentation prüfen.
 
-Detailpläne geschrieben am 28. November: `docs/plan/M0-fundament.md` und `docs/plan/M1-baum.md`. Umsetzung von M0 begonnen.
+Detailpläne geschrieben am 28. November: `docs/plan/M0-fundament.md` und `docs/plan/M1-baum.md`.
+
+M0 abgeschlossen am 28. November (Pull Request 3, alle fünf Prüfungen grün):
+
+- `app/`: Gerüst mit Tauri 2, Vite, TypeScript, Preact, PixiJS 8. Der Datenlader holt den Baum-Export 0.5.5 (Commit `bd87e651`) zur Laufzeit, prüft das Format und legt ihn in IndexedDB ab.
+- Selbst nachgeprüft: `app/build.sh lint`, `test` (26 Tests) und `e2e` (5 feste Browser-Tests, 1 Live-Test mit 5.153 Knoten).
+- Pipeline `.github/workflows/ci.yml`: Prüfung in 1 Minute, Builds in 4 bis 6 Minuten. Artefakte des ersten Laufs: Windows-Installer 2,1 MB, Linux-Pakete 84 MB, Android-APK 8,8 MB.
+- Nicht geprüft: Start der Pakete auf echten Geräten, die Inhaltsrichtlinie in einem echten WebView, IndexedDB im WebView unter Linux. Der Auftraggeber testet Windows und Android.
+- Das Format des Exports ist geklärt und steht im M1-Plan (Bögen, Kennzeichen, Atlas-Format).
+- Abweichungen vom Plan: App-Kennung mit Bindestrichen. Die Actions in der Pipeline sind über Versionsnamen eingebunden, nicht über feste Commits; das ist nachzuholen.
+
+M1 begonnen am 28. November: Logik-Schicht (Modell, Build-Zustand, Pfade, Suche) auf dem Zweig `m1/tree-logic`.

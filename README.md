@@ -1,6 +1,6 @@
 # PoE2 AI Build Planner
 
-An automatic, interactive build planner for Path of Exile 2. Status: planning, no usable release yet.
+An automatic, interactive build planner for Path of Exile 2. Status: early development, no usable release yet.
 
 ## Goals
 
@@ -13,7 +13,9 @@ An automatic, interactive build planner for Path of Exile 2. Status: planning, n
 
 | Path | Content |
 |---|---|
+| `app/` | The app: Tauri 2, TypeScript, Preact, PixiJS 8 |
 | `task_plan.md` | Milestone plan (German) |
+| `docs/plan/` | Detailed plan per milestone (German) |
 | `progress.md` | Session log (German) |
 | `reports/` | Market and feasibility research (German) |
 | `research_notes/` | Source notes behind the report |
