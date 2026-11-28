@@ -21,7 +21,7 @@ env:
   NDK_VERSION: "27.2.12479018"
 
 jobs:
-  # Decides whether the (slow) build jobs are needed.
+  # Decides whether the app checks and the (slow) build jobs are needed, and checks the README.
   changes:
     runs-on: ubuntu-24.04
     permissions:
@@ -45,8 +45,14 @@ jobs:
               - 'app/src/engine/pob-manifest.json'
               - 'app/src/engine/host.ts'
               - '.github/workflows/ci.yml'
+      # Cheap and needed on every change, also when only the planning files or the README change.
+      - name: The milestone table in README.md matches task_plan.md
+        working-directory: .
+        run: node scripts/readme-status.mjs --check
 
   check:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -55,9 +61,6 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: app/package-lock.json
-      - name: The milestone table in README.md matches task_plan.md
-        working-directory: .
-        run: node scripts/readme-status.mjs --check
       - run: npm ci
       - name: Biome and type check
         run: npm run lint
