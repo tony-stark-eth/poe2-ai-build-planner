@@ -54,6 +54,16 @@ export interface TreeNode {
   isAscendancyStart?: boolean;
   isMultipleChoice?: boolean;
   isMultipleChoiceOption?: boolean;
+  /** Attribute node: the player picks strength, dexterity or intelligence. */
+  isGenericAttribute?: boolean;
+  /** Does not cost a point (3 ascendancy notables in 0.5.5). */
+  isFree?: boolean;
+  /** Extra passive points the node gives (Druid1 "Passive Point" nodes). */
+  grantedPassivePoints?: number;
+  /** On a multiple-choice option: the node id (number) of the parent. */
+  multipleChoiceParent?: number;
+  /** The node can only be taken while these nodes (ids) are allocated. */
+  unlockConstraint?: { nodes: number[]; ascendancy?: string };
   ascendancyId?: string;
   classStartIndex?: number[];
 }
@@ -191,6 +201,11 @@ export function parseTreeExport(raw: unknown): TreeExport {
         }
       }
     }
+    if (node.grantedPassivePoints !== undefined) num(node.grantedPassivePoints, `${p}.grantedPassivePoints`);
+    if (node.multipleChoiceParent !== undefined) num(node.multipleChoiceParent, `${p}.multipleChoiceParent`);
+    if (node.unlockConstraint !== undefined) {
+      numbers(object(node.unlockConstraint, `${p}.unlockConstraint`).nodes, `${p}.unlockConstraint.nodes`);
+    }
     for (const index of numbers(node.edges, `${p}.edges`)) {
       if (!Number.isInteger(index) || index < 0 || index >= edges.length) {
         throw new TreeFormatError(`${p}.edges`, `contains ${index}, which is not an index into "edges"`);
@@ -216,5 +231,160 @@ export function countTree(data: TreeExport): TreeCounts {
     nodes: Object.keys(data.nodes).length,
     edges: data.edges.length,
     classes: data.classes.length,
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Normalised view of the export. Everything outside this file works on these types.
+// ---------------------------------------------------------------------------------------------
+
+export type NodeKind = "classStart" | "small" | "notable" | "keystone" | "jewelSocket" | "mastery";
+
+export interface NormalizedNode {
+  /** Skill id from the export (the key of `nodes`). */
+  id: number;
+  name: string;
+  /** Unnamed nodes are placeholders (unreleased ascendancies): not drawn, not walkable. */
+  placeholder: boolean;
+  stats: string[];
+  kind: NodeKind;
+  attribute: boolean;
+  ascendancyStart: boolean;
+  multipleChoiceParent: boolean;
+  multipleChoiceOption: boolean;
+  /** Id of the parent of a multiple-choice option, otherwise null. */
+  optionParentId: number | null;
+  free: boolean;
+  grantedPassivePoints: number;
+  /** Ids of nodes that must be allocated before this one can be taken. */
+  unlockIds: number[];
+  ascendancyId: string | null;
+  group: number;
+  orbit: number;
+  orbitIndex: number;
+  x: number;
+  y: number;
+  icon: string;
+}
+
+export interface NormalizedEdge {
+  from: number;
+  to: number;
+  orbit?: number;
+  orbitX?: number;
+  orbitY?: number;
+}
+
+export interface NormalizedAscendancy {
+  id: string;
+  /** null for ascendancies in the data that are not released. */
+  name: string | null;
+  startId: number | null;
+}
+
+export interface NormalizedClass {
+  name: string;
+  startId: number | null;
+  ascendancies: NormalizedAscendancy[];
+}
+
+export interface NormalizedTree {
+  /** Sorted by id. Does not contain the special node "root". */
+  nodes: NormalizedNode[];
+  /** Undirected, each pair once, never touching "root". */
+  edges: NormalizedEdge[];
+  classes: NormalizedClass[];
+  bounds: { minX: number; minY: number; maxX: number; maxY: number };
+}
+
+function kindOf(node: TreeNode): NodeKind {
+  if (node.classStartIndex !== undefined) return "classStart";
+  if (node.isKeystone) return "keystone";
+  if (node.isJewelSocket) return "jewelSocket";
+  if (node.isMastery) return "mastery";
+  if (node.isNotable) return "notable";
+  return "small";
+}
+
+/**
+ * Turns the raw export into the form the rest of the app uses. The export lists most
+ * connections in `out` and `in` and a few arcs in `edges`; both are merged into one set of
+ * undirected pairs, with arc data taken from `edges`.
+ */
+export function normalizeTree(data: TreeExport): NormalizedTree {
+  const nodes: NormalizedNode[] = [];
+  for (const [key, n] of Object.entries(data.nodes)) {
+    if (key === "root") continue;
+    const name = n.name ?? "";
+    nodes.push({
+      id: Number(key),
+      name,
+      placeholder: name === "",
+      stats: n.stats ?? [],
+      kind: kindOf(n),
+      attribute: n.isGenericAttribute === true,
+      ascendancyStart: n.isAscendancyStart === true,
+      multipleChoiceParent: n.isMultipleChoice === true,
+      multipleChoiceOption: n.isMultipleChoiceOption === true,
+      optionParentId: n.isMultipleChoiceOption === true ? (n.multipleChoiceParent ?? null) : null,
+      free: n.isFree === true,
+      grantedPassivePoints: n.grantedPassivePoints ?? 0,
+      unlockIds: n.unlockConstraint?.nodes ?? [],
+      ascendancyId: n.ascendancyId ?? null,
+      group: n.group,
+      orbit: n.orbit,
+      orbitIndex: n.orbitIndex,
+      x: n.x ?? 0,
+      y: n.y ?? 0,
+      icon: n.icon ?? "",
+    });
+  }
+  nodes.sort((a, b) => a.id - b.id);
+
+  const edgeMap = new Map<string, NormalizedEdge>();
+  const addEdge = (from: number, to: number, extra?: TreeEdge) => {
+    if (from === to) return;
+    const a = Math.min(from, to);
+    const b = Math.max(from, to);
+    const key = `${a}:${b}`;
+    const existing = edgeMap.get(key);
+    if (existing && existing.orbit !== undefined) return;
+    const edge: NormalizedEdge = { from, to };
+    if (extra?.orbit !== undefined) edge.orbit = extra.orbit;
+    if (extra?.orbitX !== undefined) edge.orbitX = extra.orbitX;
+    if (extra?.orbitY !== undefined) edge.orbitY = extra.orbitY;
+    edgeMap.set(key, edge);
+  };
+  for (const e of data.edges) {
+    if (e.from !== "root") addEdge(e.from, e.to, e);
+  }
+  for (const [key, n] of Object.entries(data.nodes)) {
+    if (key === "root") continue;
+    for (const other of n.out) if (other !== "root") addEdge(Number(key), Number(other));
+    for (const other of n.in) if (other !== "root") addEdge(Number(other), Number(key));
+  }
+
+  const classStart = new Map<number, number>();
+  const ascendancyStart = new Map<string, number>();
+  for (const [key, n] of Object.entries(data.nodes)) {
+    if (key === "root") continue;
+    for (const c of n.classStartIndex ?? []) classStart.set(c, Number(key));
+    if (n.isAscendancyStart && n.ascendancyId !== undefined) ascendancyStart.set(n.ascendancyId, Number(key));
+  }
+  const classes: NormalizedClass[] = data.classes.map((c, i) => ({
+    name: c.name,
+    startId: classStart.get(i) ?? null,
+    ascendancies: c.ascendancies.map((a) => ({
+      id: a.id,
+      name: a.name,
+      startId: ascendancyStart.get(a.id) ?? null,
+    })),
+  }));
+
+  return {
+    nodes,
+    edges: [...edgeMap.values()],
+    classes,
+    bounds: { minX: data.min_x, minY: data.min_y, maxX: data.max_x, maxY: data.max_y },
   };
 }

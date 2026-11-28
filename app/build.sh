@@ -12,8 +12,10 @@ mkdir -p out
 build_image() { docker build -t "$IMAGE" docker; }
 
 # Own target volume for this app; cargo, gradle and npm caches are shared with the spike.
+# Extra docker arguments, set by the test target when TREE_EXPORT points to a real export.
+RUN_ARGS=()
 run() {
-  docker run --rm --user "$(id -u):$(id -g)" \
+  docker run --rm --user "$(id -u):$(id -g)" ${RUN_ARGS[@]+"${RUN_ARGS[@]}"} \
     -v "$PWD":/app \
     -v poe2spike-cargo:/cache/cargo \
     -v poe2spike-gradle:/cache/gradle \
@@ -36,6 +38,10 @@ case "$MODE" in
     run "$PREP && npm run lint" ;;
   test)
     build_image
+    # Tests against the real tree run only when TREE_EXPORT points to a data.json on the host.
+    if [ -n "${TREE_EXPORT:-}" ]; then
+      RUN_ARGS=(-v "$(realpath "$TREE_EXPORT")":/data/tree-export.json:ro -e TREE_EXPORT=/data/tree-export.json)
+    fi
     run "$PREP && npm test" ;;
   e2e)
     build_image
