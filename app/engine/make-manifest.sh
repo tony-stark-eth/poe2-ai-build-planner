@@ -8,7 +8,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 APP=$(dirname "$HERE")
 CLONE=$(cd "${1:?clone path}" && pwd); shift
 ROOT=$(cd "$APP/.." && pwd)
-[ $# -gt 0 ] || set -- "$ROOT/spikes/pob2-headless/sample-build-realistic.xml"
+[ $# -gt 0 ] || set -- "$HERE"/reference/*.xml "$ROOT/spikes/pob2-headless/sample-build-realistic.xml"
 COMMIT=$(git -C "$CLONE" rev-parse HEAD)
 UPSTREAM_BASE=${UPSTREAM_BASE:-$(gh api "repos/tony-stark-eth/PathOfBuilding-PoE2/compare/dev...$COMMIT" --jq .merge_base_commit.sha)}
 "$HERE/node.sh" "$CLONE" "$@" -- manifest.mjs "$COMMIT" "$UPSTREAM_BASE" /app/src/engine/pob-manifest.json

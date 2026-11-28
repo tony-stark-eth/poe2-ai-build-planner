@@ -225,6 +225,11 @@
       "sha256": "809003411d4e640fe79ce26bcf9b6e420cf0d076d5e752b24b0565998b1e28b9"
     },
     {
+      "path": "src/Classes/PopupDialog.lua",
+      "size": 2900,
+      "sha256": "0d9305e8deb334934b3bf0c3fe2aab7793d1e125dc7b00fcb992d399d0727dea"
+    },
+    {
       "path": "src/Classes/PowerReportListControl.lua",
       "size": 3969,
       "sha256": "c2981b86e50fac40b8270d16a3a21147c234830ecc347b5415e589cffffef882"

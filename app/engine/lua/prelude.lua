@@ -71,10 +71,16 @@ end
 -- 6. LuaJIT exposes `bit` as a global; PoB2 relies on that (Common.lua).
 bit = require("bit")
 
--- 7. string.format("%d", x) with inf/nan/huge x errors on PUC Lua 5.2, LuaJIT prints a number. Only breakdown text is
---    affected; retry with non-representable numbers clamped.
-local sformat, pcall_, select_ = string.format, pcall, select
-local BIG = 2 ^ 53
+-- 7. string.format("%d", x) fails on PUC Lua 5.2 where LuaJIT prints a number: for inf/nan, and for values beyond
+--    the C `long`, which is 32 bits on WebAssembly. Only text of breakdowns is affected. On failure retry with
+--    "%d" turned into "%.0f" (exact for integers up to 2^53), non-finite numbers clamped.
+local sformat, pcall_, select_, gsub_ = string.format, pcall, select, string.gsub
+local BIG = 2 ^ 63
+local function widen(fmt)
+  return (gsub_(fmt, "%%([%-%+ #0%.%d]*)([%a%%])", function(flags, c)
+    if c == "d" or c == "i" then return "%" .. flags:gsub("%.%d*", "") .. ".0f" end
+  end))
+end
 string.format = function(fmt, ...)
   local ok, res = pcall_(sformat, fmt, ...)
   if ok then return res end
@@ -85,5 +91,5 @@ string.format = function(fmt, ...)
       if v ~= v then args[i] = 0 elseif v > BIG then args[i] = BIG elseif v < -BIG then args[i] = -BIG end
     end
   end
-  return sformat(fmt, unpack(args, 1, n))
+  return sformat(widen(fmt), unpack(args, 1, n))
 end
