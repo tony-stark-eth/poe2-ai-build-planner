@@ -71,6 +71,14 @@ export function looseAllocators(graph: TreeGraph, allocated: ReadonlySet<number>
 }
 
 /**
+ * The keystones of `allocated`. A keystone changes what the whole build is (Chaos Inoculation sets life to 1, Mind Over
+ * Matter takes damage from mana), so the search keeps the ones the build holds; it may still take new ones. Sorted.
+ */
+export function heldKeystones(graph: TreeGraph, allocated: ReadonlySet<number>): number[] {
+  return [...allocated].filter((i) => graph.nodes[i]?.kind === "keystone").sort((a, b) => a - b);
+}
+
+/**
  * The nodes that detached outside nodes hang on through jewels: when the build holds outside nodes the start does not
  * reach (they are allocated by a jewel's radius), the engine ties them to the jewel sockets and the nodes that connect
  * the sockets to the start. Those sockets and the nodes on the way to them are kept. Empty when every outside node is
