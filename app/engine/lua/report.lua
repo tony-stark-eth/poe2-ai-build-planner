@@ -9,11 +9,18 @@ M.stats = { "TotalDPS", "CombinedDPS", "AverageDamage", "Life", "Mana", "EnergyS
 
 local function usable(v) return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge end
 
+-- The damage figure of an output: the larger of TotalDPS and CombinedDPS; 0 if none.
+function M.figure(o)
+  local a, b = o.TotalDPS, o.CombinedDPS
+  return math.max(usable(a) and a or 0, usable(b) and b or 0)
+end
+
 -- "CHECK Key=998.96666666666681" lines; a missing value is "nan".
 function M.lines(o)
   local out = {}
   for _, k in ipairs(M.keys) do
-    out[#out + 1] = usable(o[k]) and string.format("CHECK %s=%.17g", k, o[k]) or ("CHECK " .. k .. "=nan")
+    local v = o[k]
+    out[#out + 1] = usable(v) and string.format("CHECK %s=%.17g", k, v) or ("CHECK " .. k .. "=nan")
   end
   return table.concat(out, "\n")
 end
@@ -22,7 +29,8 @@ end
 function M.json(o, keys)
   local out = {}
   for _, k in ipairs(keys or M.keys) do
-    out[#out + 1] = string.format('"%s":%s', k, usable(o[k]) and string.format("%.17g", o[k]) or "null")
+    local v = o[k]
+    out[#out + 1] = string.format('"%s":%s', k, usable(v) and string.format("%.17g", v) or "null")
   end
   return "{" .. table.concat(out, ",") .. "}"
 end

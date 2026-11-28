@@ -6,6 +6,7 @@ import { EngineClient, EngineError, EngineWorkerError, type WorkerLike } from ".
 import { encodePobCode } from "./pob-code";
 import type {
   BuildInfo,
+  ChosenSupport,
   CreateBuildRequest,
   GearItem,
   NodeChange,
@@ -25,6 +26,7 @@ export type NodePowerResult = Pick<ResultMap["nodePower"], "base" | "power" | "a
 export interface NewBuildCode {
   code: string;
   gear: GearItem[];
+  supports: ChosenSupport[];
   skillDisabled: string | null;
 }
 
@@ -293,6 +295,7 @@ export class EnginePool {
         const value = {
           code: await encodePobCode(xml),
           gear: build.gear,
+          supports: build.supports,
           skillDisabled: build.skillDisabled,
         };
         return { status: "ok", value } as const;
