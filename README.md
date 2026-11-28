@@ -16,7 +16,7 @@ Every number comes from the calculation engine of [Path of Building 2](https://g
 
 [For players](#for-players) · [Progress](#progress) · [For developers](#for-developers) · [Credits](#credits)
 
-<img src="docs/screenshots/stats-bar.png" alt="An imported ladder build in the app: damage, life and resistances from Path of Building 2 above the passive tree" width="900">
+<img src="docs/screenshots/heat-map.png" alt="An imported ladder build in the app: numbers from Path of Building 2 above the passive tree, and a green glow on every node that would add damage" width="900">
 
 </div>
 
@@ -46,6 +46,7 @@ Every number comes from the calculation engine of [Path of Building 2](https://g
 - Tap a far-away node and see the shortest path and what it costs. Pick several targets and the planner connects them as cheaply as it can.
 - Undo and redo, running point totals, attribute choices.
 - Paste a build code from Path of Building 2 and see its damage, life, energy shield, Runic Ward, defences and resistances. Change the tree and the numbers follow; pick which skill the damage refers to; copy the build back out as a code.
+- Node value: switch on Damage or Defence and every node you do not have yet glows green, brighter the more it would add to your build. Tap a node to see the gain in percent. Nodes near your build are calculated first, and the tree stays usable meanwhile.
 - The Path of Building 2 engine runs inside the app and gives the same numbers as Path of Building 2 itself, checked to the last digit on three ladder builds.
 
 | Search: 272 nodes match "energy shield", the rest is dimmed | Three targets, connected for 44 points |
@@ -54,7 +55,6 @@ Every number comes from the calculation engine of [Path of Building 2](https://g
 
 ### What comes next
 
-- A heat map that shows how much each node would add to your build.
 - The optimizer: best build for a class from a given level, then "make this skill work".
 - The 1.0 passive tree as soon as Grinding Gear Games publishes it.
 
@@ -65,13 +65,13 @@ There is no release yet. If you are curious, every build of `main` produces prev
 ## Progress
 
 <!-- status:start -->
-**First release (M0 to M5): 21 of 43 tasks done** `████░░░░░░`
+**First release (M0 to M5): 22 of 43 tasks done** `█████░░░░░`
 
 | | Milestone | Target (2026) | Tasks | State |
 |---|---|---|---|---|
 | M0 | Foundation | 29 Nov | `████████░░` 6/7 | 🚧 in progress |
 | M1 | Passive tree | 2 Dec | `██████████` 6/6 | ✅ done |
-| M2 | Calculation engine | 5 Dec | `██████░░░░` 8/12 | 🚧 in progress |
+| M2 | Calculation engine | 5 Dec | `███████░░░` 9/12 | 🚧 in progress |
 | M3 | Optimizer: best build for a class from a given level | 8 Dec | `░░░░░░░░░░` 0/7 | ⏳ planned |
 | M4 | 1.0 data and packaging | 10 Dec | `█░░░░░░░░░` 1/8 | 🚧 in progress |
 | M5 | Launch day, version 0.1 | 11 Dec | `░░░░░░░░░░` 0/3 | ⏳ planned |
@@ -83,6 +83,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
+- **28 Nov** · Node value on the tree: switch on Damage or Defence and every node you do not have yet glows green, brighter the more it adds; the node details show the gain in percent. On a ladder build the whole tree is calculated in about 10 s on a desktop, nearest nodes first, while the tree stays smooth ([#26](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/26)).
 - **28 Nov** · The engine can now try a changed tree in about 10 ms instead of 0.3 to 0.5 s, without touching the build, and tell how much each single node would add. The numbers match the slow way to the last digit. Heat map and optimizer build on this ([#23](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/23)).
 - **28 Nov** · The stats bar hides Energy Shield when a build has none, so Runic Ward is in view on a phone. The debug panel shows how long the app's own engine start took, without starting a second engine ([#22](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/22)).
 - **28 Nov** · The memory leak fix from the last change did not take effect: Path of Building 2 replaced it while starting. It is now put in place at the right moment, with a test that cannot pass by chance. Engine start measured on the phone: 5.9 s, down from 17.3 s ([#21](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/21)).
@@ -90,7 +91,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **28 Nov** · The search core of the optimizer: goals, moves over whole branches, a greedy baseline, local search with restarts. It runs against a stand-in engine for now; the app does not use it yet ([#19](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/19)).
 - **28 Nov** · A watcher checks the official passive tree export every three hours, so the 1.0 tree is noticed and tested within hours of its release ([#16](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/16)).
 - **28 Nov** · Import a build code and see live numbers: stats bar, main skill choice, copy the code back out. Points are counted the way Path of Building 2 counts them ([#15](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/15)).
-- **28 Nov** · Engine commands (load a build, change the tree, pick the main skill, export), a pool of workers with time limits and restarts, and build codes in and out ([#13](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/13)).
 
 ## For developers
 
@@ -132,6 +132,7 @@ flowchart LR
 | Engine start until PoB2 is ready | 2.6 to 3.1 s | 5.9 s (17.3 s before the speed-up below) |
 | Load a build and calculate it once | 0.4 to 0.5 s | 3.8 s |
 | Try one changed tree (candidate for the optimizer) | 9 to 18 ms under Node (0.28 to 0.47 s the slow way) | not measured yet |
+| Node value for the whole tree (1,529 groups of nodes, one ladder build) | about 10 s on 4 workers, first glows after 0.6 to 2 s, frames stay at 16.7 ms | not measured yet |
 | WebAssembly memory after the start | 330 to 397 MB | 331 MB |
 | Numbers compared with PoB2 under LuaJIT | identical on four builds | identical on the one build checked |
 
