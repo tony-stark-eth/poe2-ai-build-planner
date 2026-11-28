@@ -86,3 +86,11 @@ M1, Zeichnen und Bedienung fertig am 28. November (`app/src/tree/render/`, `app/
 - Messung ohne Grafikkarte (Software-Rendering): 4,4 ms Rechenzeit je Bild im Mittel, 13,7 ms höchstens. Die Bildrate auf echten Geräten steht aus.
 - Abweichungen vom Detailplan: Symbole liegen unter den Rahmen, weil der runde Rahmen die eckigen Symbole verdecken muss. Neue Builds beginnen auf Level 100. Die 143 Verbindungen nur mit `orbit` sind Geraden.
 - Offen in M1: Suche mit Abdunkeln, mehrere Ziele verbinden, Namen bei naher Ansicht, Mindestgröße der Knoten in der Gesamtansicht, Meisterschaftsknoten.
+
+Detailplan M2 geschrieben am 28. November (`docs/plan/M2-rechenkern.md`). Entscheidungen darin:
+
+- PoB2s Schreibweisen werden über Token übersetzt, nicht über einen geänderten Lua-Parser. Der Eingriff in den Parser kostet Tage; die Prüfung „jede Datei lädt" sichert dasselbe Ziel.
+- PoB2 wird Datei für Datei über eine Dateiliste geladen und je Commit zwischengespeichert. Die Befehlsschicht liegt außerhalb von PoB2; am Fork ändert sich vorerst nichts.
+- Skills und Ausrüstung werden in M2 nur übernommen. Punkte je Waffenset bleiben beim Einlesen und Ausgeben erhalten.
+
+Modellregel am 28. November entschieden (Auftraggeber): Subagenten bleiben bei Sonnet; Entwurf und Sichtprüfung macht die Leitung selbst. Messung dazu: Opus brauchte je 1.000 gelieferter Zeilen rund doppelt so viel Eingabe, Nacharbeit gab es bei keinem.
