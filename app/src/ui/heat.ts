@@ -50,10 +50,16 @@ export interface HeatDeps {
   /** True while the engine is calculating a change of the build (the numbers on screen are behind). */
   busy: ReadonlySignal<boolean>;
   source: PowerSource;
-  /** Size of the first part and of the following ones (groups). Defaults 12 and 30. */
+  /** Size of the first part (groups). Default 8; later parts are sized to take about `targetMs` each. */
   firstChunk?: number;
-  chunk?: number;
+  /** How long one part should take, ms. Default 300: on a phone a part blocks the display worker. */
+  targetMs?: number;
+  /** Time in ms; tests pass a fake. Default `performance.now`. */
+  clock?: () => number;
 }
+
+const MIN_PART = 4;
+const MAX_PART = 64;
 
 interface Group {
   /** Graph indices, ascending. The first one is calculated for all. */
@@ -74,8 +80,9 @@ export function createHeat(deps: HeatDeps): {
   running: ReadonlySignal<boolean>;
   dispose(): void;
 } {
-  const firstChunk = Math.max(1, deps.firstChunk ?? 12);
-  const chunk = Math.max(1, deps.chunk ?? 30);
+  const firstChunk = Math.max(1, deps.firstChunk ?? 8);
+  const targetMs = deps.targetMs ?? 300;
+  const clock = deps.clock ?? (() => performance.now());
   const mode = signal<HeatMode>("off");
   const heat = signal<Heat | null>(null);
   const running = signal(false);
@@ -107,8 +114,10 @@ export function createHeat(deps: HeatDeps): {
       let attributes: Heat["attributes"] = null;
       let done = 0;
       let first = true;
+      let size = firstChunk;
       do {
-        const part = groups.slice(done, done + (first ? firstChunk : chunk));
+        const part = groups.slice(done, done + size);
+        const startedAt = clock();
         const answer = await deps.source.power(
           HEAT_STAT[kind],
           part.map((p) => p.members[0] as number),
@@ -116,6 +125,8 @@ export function createHeat(deps: HeatDeps): {
           signal,
         );
         if (signal.aborted || !answer) return;
+        const took = Math.max(1, clock() - startedAt);
+        size = Math.min(MAX_PART, Math.max(MIN_PART, Math.round((size * targetMs) / took)));
         values = new Float32Array(values);
         for (const p of part) {
           const v = answer.power.get(p.members[0] as number);

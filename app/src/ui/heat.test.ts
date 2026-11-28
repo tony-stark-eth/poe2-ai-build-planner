@@ -12,7 +12,7 @@ import {
   type PowerSource,
 } from "./heat";
 
-const N = 8;
+const N = 300;
 const graph = { nodes: Array.from({ length: N }, (_, i) => ({ index: i })) } as unknown as TreeGraph;
 const costs = [0, 5, 1, 3, 2, -1, 4, 1];
 const reach = { cost: Int32Array.from(costs) } as unknown as Reach;
@@ -28,12 +28,14 @@ interface Call {
   indices: number[];
   withAttributes: boolean;
   signal: AbortSignal;
-  answer(value: Map<number, number> | "abort" | Error): void;
+  /** Answers after `ms` of the fake clock (default 300, which is the target time of a part). */
+  answer(value: Map<number, number> | "abort" | Error, ms?: number): void;
 }
 
 /** A source that waits for the test to answer each part. */
 function manualSource(groups: number[][] | null) {
   const calls: Call[] = [];
+  const clock = { now: 0 };
   const source: PowerSource = {
     groups: async () => groups,
     power: (stat, indices, withAttributes, signal) =>
@@ -43,7 +45,8 @@ function manualSource(groups: number[][] | null) {
           indices: [...indices],
           withAttributes,
           signal,
-          answer(value) {
+          answer(value, ms = 300) {
+            clock.now += ms;
             if (value === "abort") resolve(null);
             else if (value instanceof Error) reject(value);
             else resolve({ base: 100, power: value, attributes: withAttributes ? attrs : null });
@@ -51,10 +54,10 @@ function manualSource(groups: number[][] | null) {
         });
       }),
   };
-  return { source, calls };
+  return { source, calls, clock };
 }
 
-function setup(groups: number[][] | null, options: { firstChunk?: number; chunk?: number } = {}) {
+function setup(groups: number[][] | null, options: { firstChunk?: number } = {}) {
   const m = manualSource(groups);
   const statsSignal = signal<Stats | null>(stats());
   const busy = signal(false);
@@ -64,6 +67,7 @@ function setup(groups: number[][] | null, options: { firstChunk?: number; chunk?
     stats: statsSignal,
     busy,
     source: m.source,
+    clock: () => m.clock.now,
     ...options,
   });
   const seen: Heat[] = [];
@@ -77,14 +81,14 @@ const each = (n: number): number[][] => Array.from({ length: n }, (_, i) => [i])
 
 describe("createHeat", () => {
   it("does nothing while the mode is off", async () => {
-    const t = setup(each(N));
+    const t = setup(each(8));
     await flush();
     expect(t.calls).toHaveLength(0);
     expect(t.controller.heat.value).toBeNull();
   });
 
   it("calculates the nearest nodes first and unreachable ones last", async () => {
-    const t = setup(each(N), { firstChunk: 3, chunk: 3 });
+    const t = setup(each(8), { firstChunk: 3 });
     t.controller.mode.value = "damage";
     await flush();
     // cost: 0 -> 0, 2 -> 1, 7 -> 1, 4 -> 2, 3 -> 3, 6 -> 4, 1 -> 5, 5 unreachable
@@ -92,10 +96,11 @@ describe("createHeat", () => {
     expect(t.calls[0]?.stat).toBe("CombinedDPS");
     t.calls[0]?.answer(new Map());
     await flush();
-    expect(t.calls[1]?.indices).toEqual([4, 3, 6]);
+    // on time (300 ms for 3 groups) the size stays 3 but not below 4: the next part has 4
+    expect(t.calls[1]?.indices).toEqual([4, 3, 6, 1]);
     t.calls[1]?.answer(new Map());
     await flush();
-    expect(t.calls[2]?.indices).toEqual([1, 5]);
+    expect(t.calls[2]?.indices).toEqual([5]);
   });
 
   it("asks for the stat of the mode", async () => {
@@ -130,7 +135,7 @@ describe("createHeat", () => {
   });
 
   it("asks for the attribute power only in the first part", async () => {
-    const t = setup(each(5), { firstChunk: 2, chunk: 2 });
+    const t = setup(each(7), { firstChunk: 2 });
     t.controller.mode.value = "damage";
     await flush();
     t.calls[0]?.answer(new Map());
@@ -142,7 +147,7 @@ describe("createHeat", () => {
   });
 
   it("publishes after every part with a new array and counts progress", async () => {
-    const t = setup(each(5), { firstChunk: 2, chunk: 2 });
+    const t = setup(each(8), { firstChunk: 2 });
     t.controller.mode.value = "damage";
     await flush();
     t.calls[0]?.answer(new Map([[0, 1]]));
@@ -150,8 +155,8 @@ describe("createHeat", () => {
     t.calls[1]?.answer(new Map([[3, 4]]));
     await flush();
     expect(t.seen.map((h) => [h.done, h.total])).toEqual([
-      [2, 5],
-      [4, 5],
+      [2, 8],
+      [6, 8],
     ]);
     const [a, b] = t.seen as [Heat, Heat];
     expect(a.values).not.toBe(b.values);
@@ -269,7 +274,7 @@ describe("createHeat", () => {
   });
 
   it("drops groups without a member in the graph, and does nothing without groups", async () => {
-    const t = setup([[99], [2, 50]]);
+    const t = setup([[999], [2, 500]]);
     t.controller.mode.value = "damage";
     await flush();
     expect(t.calls[0]?.indices).toEqual([2]);
@@ -299,6 +304,36 @@ describe("createHeat", () => {
     await flush();
     t.controller.mode.value = "off";
     expect(t.controller.running.value).toBe(false);
+  });
+
+  it("shrinks the parts to 4 when the source is slow and grows them to 64 when it is fast", async () => {
+    const slow = setup(each(200), { firstChunk: 20 });
+    slow.controller.mode.value = "damage";
+    await flush();
+    slow.calls[0]?.answer(new Map(), 3000); // 20 groups in 3 s: next 2, held at 4
+    await flush();
+    slow.calls[1]?.answer(new Map(), 3000);
+    await flush();
+    expect(slow.calls.map((c) => c.indices.length)).toEqual([20, 4, 4]);
+
+    const fast = setup(each(300), { firstChunk: 8 });
+    fast.controller.mode.value = "damage";
+    await flush();
+    for (let k = 0; k < 4; k++) {
+      fast.calls[k]?.answer(new Map(), 10);
+      await flush();
+    }
+    // 8, then 8 x 300 / 10 = 240 held at 64
+    expect(fast.calls.map((c) => c.indices.length).slice(0, 3)).toEqual([8, 64, 64]);
+  });
+
+  it("sizes the next part from the size asked for, so a short last part does not mislead", async () => {
+    const t = setup(each(10), { firstChunk: 8 });
+    t.controller.mode.value = "damage";
+    await flush();
+    t.calls[0]?.answer(new Map(), 150); // 8 x 300 / 150 = 16
+    await flush();
+    expect(t.calls[1]?.indices).toHaveLength(2);
   });
 
   it("stops after dispose", async () => {

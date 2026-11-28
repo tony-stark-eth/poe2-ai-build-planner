@@ -92,7 +92,11 @@ export const session = createSession({
  * these methods or not; without `nodePower` the heat map is not offered.
  */
 export interface PowerPool {
-  nodePower?(stat: PowerStat, nodeIds?: readonly number[]): Promise<Outcome<NodePowerResult>>;
+  nodePower?(
+    stat: PowerStat,
+    nodeIds?: readonly number[],
+    options?: { attributes?: boolean },
+  ): Promise<Outcome<NodePowerResult>>;
   /** Groups of PoB2 node ids that have the same effect (one calculation serves the group). */
   powerGroups?(): Promise<Outcome<number[][]>>;
 }
@@ -103,10 +107,6 @@ const powerPool = (): (PoolLike & PowerPool) | null => session.evaluationPool();
 export const heatAvailable = computed(
   () => session.stats.value !== null && typeof powerPool()?.nodePower === "function",
 );
-
-function changed(): Error {
-  return new Error("The build changed while node power was calculated");
-}
 
 /** Nodes the heat map gives a value when the pool cannot say which ones are alike: each one for itself. */
 function candidateNodes(): number[][] {
@@ -124,30 +124,37 @@ function candidateNodes(): number[][] {
   return out;
 }
 
+const unsupported = () => Promise.reject(new Error("The engine pool does not offer this"));
+
+let cached: { pool: object; graph: object; evaluator: PoolEvaluator } | null = null;
+
+/** One evaluator over the started pool and the tree; methods the pool lacks (fakes) reject. */
+function evaluator(): PoolEvaluator | null {
+  const pool = powerPool();
+  const g = graph.peek();
+  if (!pool?.nodePower || !g) return null;
+  if (cached?.pool === pool && cached.graph === g) return cached.evaluator;
+  const made = new PoolEvaluator(
+    {
+      nodePower: pool.nodePower.bind(pool),
+      powerGroups: pool.powerGroups ? pool.powerGroups.bind(pool) : unsupported,
+      evaluateMany: unsupported,
+    },
+    g,
+  );
+  cached = { pool, graph: g, evaluator: made };
+  return made;
+}
+
 const powerSource: PowerSource = {
   async groups(signal) {
     const pool = powerPool();
-    const g = graph.peek();
-    if (!pool || !g) return null;
-    if (!pool.powerGroups) return candidateNodes();
-    const outcome = await pool.powerGroups();
-    if (signal.aborted) return null;
-    if (outcome.status !== "ok") throw changed();
-    return outcome.value.map((ids) => ids.flatMap((id) => g.indexById.get(id) ?? []));
+    const ev = evaluator();
+    if (!pool || !ev) return null;
+    return pool.powerGroups ? ev.powerGroups(signal) : candidateNodes();
   },
   async power(stat, indices, withAttributes, signal) {
-    const pool = powerPool();
-    const g = graph.peek();
-    if (!pool?.nodePower || !g) return null;
-    const nodePower = pool.nodePower.bind(pool);
-    const evaluator = new PoolEvaluator(
-      {
-        nodePower,
-        evaluateMany: () => Promise.reject(new Error("The heat map does not evaluate trees")),
-      },
-      g,
-    );
-    const answer = await evaluator.nodePower(stat, indices, signal);
+    const answer = await evaluator()?.nodePower(stat, indices, signal, { attributes: withAttributes });
     if (!answer) return null;
     return {
       base: answer.base[stat],
