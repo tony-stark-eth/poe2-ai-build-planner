@@ -28,4 +28,4 @@ This repository contains no game data or game art. The app loads the official pa
 
 ## License
 
-Not decided yet.
+MIT, see `LICENSE`. This covers the code in this repository only, not the game data or the Path of Building 2 data the app downloads.

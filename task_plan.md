@@ -15,7 +15,7 @@ Grundlage ist der Bericht `reports/PoE2 KI Build Planner Marktanalyse.md` und di
 | PoB2-Fork | `tony-stark-eth/PathOfBuilding-PoE2`. Zweig `dev` bleibt Spiegel des Originals, Zweig `planner` ist Original plus kleine Einzel-Commits, die als Pull Request zurückgehen. Vorrang hat ein Shim von außen; in den Fork kommt nur, was anders nicht geht. Die App zeigt Basis-Commit und eigene Patches an | angelegt am 28. November, noch ohne Änderungen |
 | Daten | GGGs Baum-Export und PoB2-Daten werden zur Laufzeit geladen und nicht mitgeliefert | Vorschlag |
 | KI | Das Sprachmodell rechnet nie. Es übersetzt Ziele und erklärt Ergebnisse. Die App funktioniert auch ohne. Mehrere Zugänge über dieselbe Werkzeug-Schnittstelle: MCP-Server am Desktop (Claude Desktop und andere MCP-Clients, kein Schlüssel nötig) und Gespräch in der App mit eigenem Schlüssel (OpenRouter und andere OpenAI-kompatible Dienste, auch lokale Modelle) | Grundsatz gesetzt; Zugänge Wunsch des Auftraggebers vom 28. November, Reihenfolge ist Vorschlag |
-| Lizenz | Quelloffen, aber ohne kommerzielle Nutzung durch Dritte. Vorschlag: PolyForm Noncommercial 1.0.0. Beiträge von außen nur mit Zustimmung zu späterer Umlizenzierung. Der PoB2-Fork bleibt MIT, sonst gehen Patches nicht zurück | Richtung vom Auftraggeber am 28. November vorgegeben; Lizenztext wartet auf Bestätigung |
+| Lizenz | MIT, wie PoB2 und die Browser-Portierungen. Erwogen und verworfen: PolyForm Noncommercial und AGPL, denn GGGs Richtlinie verbietet Einnahmen ohnehin, auch Dritten | entschieden vom Auftraggeber am 28. November |
 | Einnahmen | Keine. GGGs Richtlinie erlaubt sie grundsätzlich nicht | gesetzt |
 
 ## Äußere Termine
@@ -33,7 +33,7 @@ Grundlage ist der Bericht `reports/PoE2 KI Build Planner Marktanalyse.md` und di
 ### M0 Fundament (bis 29. November)
 
 - [x] Hülle entschieden: Tauri 2 (28. November)
-- [ ] Lizenz entschieden (Richtung: keine kommerzielle Nutzung; Vorschlag PolyForm Noncommercial 1.0.0, Bestätigung steht aus)
+- [x] Lizenz entschieden: MIT (28. November)
 - [ ] Gerüst: Tauri 2, Vite, TypeScript, PixiJS 8; Tests und Lint
 - [ ] GitHub Actions baut für Linux, Windows und Android
 - [ ] Datenlader: Baum-Export 0.5.5 von GitHub laden, lokal ablegen, Datenstand anzeigen
