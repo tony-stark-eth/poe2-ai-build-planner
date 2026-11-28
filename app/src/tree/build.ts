@@ -1,6 +1,6 @@
 import type { TreeGraph } from "./model";
 import { computeReach, connectedAllocated, pathTo } from "./path";
-import { MAX_LEVEL, MIN_LEVEL, type Points, pointsOf } from "./rules";
+import { type EnginePoints, MAX_LEVEL, MIN_LEVEL, type Points, pointsOf } from "./rules";
 
 export type Attribute = "strength" | "dexterity" | "intelligence";
 
@@ -154,8 +154,9 @@ export function points(
   state: BuildState,
   weaponSets: readonly ReadonlySet<number>[] = [],
   detached: ReadonlySet<number> = new Set(),
+  engine?: EnginePoints,
 ): Points {
-  return pointsOf(graph, state, weaponSets, detached);
+  return pointsOf(graph, state, weaponSets, detached, engine);
 }
 
 /**

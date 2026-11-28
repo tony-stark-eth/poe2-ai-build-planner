@@ -2,9 +2,12 @@ import { appStore } from "../data/kv";
 import {
   classJump,
   clearTargets,
-  detachedIndices,
+  detachedActive,
+  enginePoints,
+  forgetDetachedClear,
   graph,
   history,
+  importedDetached,
   selected,
   weaponSetIndices,
 } from "../ui/state";
@@ -34,11 +37,14 @@ export const session = createSession({
   startPool: startRealPool,
   store: appStore,
   weaponSets: weaponSetIndices,
-  detached: detachedIndices,
+  detached: importedDetached,
+  detachedActive,
+  points: enginePoints,
   clipboard: typeof navigator === "undefined" ? undefined : navigator.clipboard,
   onImported: () => {
     selected.value = -1;
     clearTargets();
     classJump.value++;
+    forgetDetachedClear();
   },
 });
