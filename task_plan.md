@@ -82,7 +82,7 @@ Detailplan: `docs/plan/M3-optimierer.md`.
 - [x] Start von null: Klasse, Level und Skill wählen; leerer Baum, Ausrüstung zur Laufzeit aus PoB2s Daten erzeugt (passend zum Level)
 - [x] Zur Klasse passende Skills zuerst; Warnung, wenn Skill und Ausrüstung mehr Attribute verlangen, als der Build hat
 - [ ] Anforderungen erfüllen: die Suche schließt die Attributlücke zuerst, damit der Vorschlag im Spiel nutzbar ist
-- [ ] Start von null verfeinern: Begleiter, Totems und Buffs als Hauptskill, Unterstützungs-Gemmen
+- [x] Start von null verfeinern: Begleiter und Totems als Hauptskill, Support Gems (Buffs bewusst nicht: sie haben keine Schadenszahl und sind im Dialog ausgegraut)
 - [x] Ziele: Schaden, Verteidigung, ausgewogen
 - [ ] Suchraum eingrenzen: einzelne Knoten festhalten oder ausschließen (die Suche kann es, die Oberfläche noch nicht)
 - [x] Lokale Suche mit Tauschzügen und Neustarts über die Gruppe von Workern; Fortschritt, Abbruch und „bestes Ergebnis bisher zeigen“
