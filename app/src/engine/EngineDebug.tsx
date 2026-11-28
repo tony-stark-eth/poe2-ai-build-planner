@@ -12,7 +12,7 @@ const mb = (bytes: number) => (bytes / 1048576).toFixed(1);
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** What the debug panel shows of a loaded build: the numbers first (one line of JSON), then the build. */
-function describeBuild(b: BuildInfo, calcMs: number, memoryBytes: number): string {
+function describeBuild(b: BuildInfo, load: number, calcMs: number, memoryBytes: number): string {
   const groups = b.skillGroups.map(
     (g) =>
       `  ${g.index}${g.index === b.mainSkillGroup ? "*" : " "} ${g.enabled ? "on " : "off"} ${g.label || "(no label)"}: ${g.skills.join(", ")}`,
@@ -21,7 +21,7 @@ function describeBuild(b: BuildInfo, calcMs: number, memoryBytes: number): strin
     JSON.stringify(b.stats),
     `${b.className}${b.ascendancyName ? ` / ${b.ascendancyName}` : ""}, level ${b.level}, ${b.nodes.length} passive nodes, ${b.skillGroups.length} skill groups (main: ${b.mainSkillGroup})`,
     ...groups,
-    `calculation ${calcMs.toFixed(0)} ms, memory ${mb(memoryBytes)} MB`,
+    `load ${load}: calculation ${calcMs.toFixed(0)} ms, memory ${mb(memoryBytes)} MB`,
   ].join("\n");
 }
 
@@ -35,6 +35,7 @@ export function EngineDebug() {
   const [result, setResult] = useState("");
   const [code, setCode] = useState("");
   const pool = useRef<EnginePool | undefined>(undefined);
+  const loads = useRef(0);
 
   const start = async () => {
     try {
@@ -71,7 +72,9 @@ export function EngineDebug() {
       const outcome = await pool.current.loadBuild(xml);
       if (outcome.status !== "ok") return;
       const status = pool.current.status()[0];
-      setResult(describeBuild(outcome.value, performance.now() - t0, status?.memoryBytes ?? 0));
+      setResult(
+        describeBuild(outcome.value, ++loads.current, performance.now() - t0, status?.memoryBytes ?? 0),
+      );
     } catch (e) {
       setResult(`Calculation failed: ${message(e)}`);
     }
