@@ -32,6 +32,7 @@ import {
   worldToScreen,
 } from "./camera";
 import { buildEdgeMesh, type EdgeMesh, paintEdge } from "./edges";
+import { heatAlpha, heatNodes, heatSize, heatStrength, heatTint, topHeatNodes } from "./heat";
 import { createHitGrid, type HitGrid, hitTest } from "./hit-grid";
 import { chooseLabels, LABEL_FONT_PX, type LabelCandidate, labelRank, labelWidth } from "./labels";
 import { BOOST_MAX_SCALE, detailFor, Emphasis, sizeBoost } from "./lod";
@@ -134,6 +135,15 @@ export class TreeScene {
   private fallback = new Map<Shape, Texture>();
   private marks: { hover: number; selected: number } = { hover: -1, selected: -1 };
   private targetNodes: readonly number[] = [];
+  /** Glows that show the value of nodes (the heat map): one pooled sprite per node that has one. */
+  private readonly heatLayer = new Container();
+  private readonly heatPool: Sprite[] = [];
+  private readonly heatSpriteOf = new Map<number, Sprite>();
+  private heatTexture: Texture | null = null;
+  private heat: { values: Float32Array; max: number } | null = null;
+  private heatDrawn: { node: number; t: number; top: boolean; frame: number }[] = [];
+  /** Graph indices of nodes whose connection is not drawn; they get no glow. */
+  private readonly hiddenNodes = new Set<number>();
   /** Some frame is currently enlarged beyond its natural size. */
   private boosted = false;
   /** Names near the nodes: a fixed pool of text objects, reused from frame to frame. */
@@ -220,7 +230,10 @@ export class TreeScene {
         }),
       },
     });
-    this.world.addChild(new Mesh({ geometry, shader }));
+    this.world.addChild(new Mesh({ geometry, shader }), this.heatLayer);
+    graph.nodes.forEach((node, i) => {
+      if (hiddenIds.has(node.id)) this.hiddenNodes.add(i);
+    });
 
     // Frames and icons, grouped in chunks so whole chunks can be skipped when off screen.
     const frameLayer = new Container();
@@ -310,6 +323,7 @@ export class TreeScene {
       });
     }
     if (this.looks) this.paintNodes(this.looks, null);
+    if (this.heat) this.refreshHeat();
     this.requestRender();
   }
 
@@ -345,18 +359,22 @@ export class TreeScene {
       if (paintEdge(this.mesh, e, edgeColor(look))) edgesChanged = true;
     }
     if (edgesChanged) this.colorBuffer.update();
-    this.paintNodes(looks, previous);
+    const ownedChanged = this.paintNodes(looks, previous);
+    if (this.heat && ownedChanged) this.refreshHeat();
     this.labelsDirty = true;
     this.requestRender();
   }
 
-  private paintNodes(looks: Looks, previous: Looks | null): void {
+  /** Returns whether a node became owned (allocated or about to be removed) or stopped being owned. */
+  private paintNodes(looks: Looks, previous: Looks | null): boolean {
+    let ownedChanged = previous === null;
     for (let i = 0; i < this.sprites.length; i++) {
       const s = this.sprites[i];
       if (!s) continue;
       const value = looks.nodes[i] ?? 0;
       if (previous && previous.nodes[i] === value) continue;
       const look = lookOf(value);
+      if (previous && isOwned(lookOf(previous.nodes[i] ?? 0)) !== isOwned(look)) ownedChanged = true;
       const hit = (value & HIT) !== 0;
       // A search hit that is not in the build is drawn with the brighter frame, so it stands out.
       const frameLook = hit && look === NodeLook.normal ? NodeLook.canAllocate : look;
@@ -388,6 +406,84 @@ export class TreeScene {
         s.icon.alpha = alpha;
       }
     }
+    return ownedChanged;
+  }
+
+  /** Shows a glow on every node that has a value (see heat.ts); `null` removes them all. */
+  setHeat(values: Float32Array | null, max: number): void {
+    this.heat = values ? { values, max } : null;
+    this.refreshHeat();
+    this.requestRender();
+  }
+
+  /** Chooses the nodes that glow and places one pooled sprite on each. */
+  private refreshHeat(): void {
+    const data = this.heat;
+    const nodes = data
+      ? heatNodes(data.values, data.max, (i) => {
+          const s = this.sprites[i];
+          return !!s && !this.hiddenNodes.has(i) && !isOwned(lookOf(this.looks?.nodes[i] ?? 0));
+        })
+      : [];
+    const top = data ? topHeatNodes(data.values, nodes) : new Set<number>();
+    this.heatSpriteOf.clear();
+    this.heatDrawn = [];
+    nodes.forEach((i, k) => {
+      const node = this.graph.nodes[i];
+      const s = this.sprites[i];
+      if (!data || !node || !s) return;
+      let sprite = this.heatPool[k];
+      if (!sprite) {
+        sprite = new Sprite(this.heatDisc());
+        sprite.anchor.set(0.5);
+        sprite.blendMode = "add";
+        this.heatPool.push(sprite);
+        this.heatLayer.addChild(sprite);
+      }
+      const t = heatStrength(data.values[i] as number, data.max);
+      sprite.position.set(node.x, node.y);
+      sprite.tint = heatTint(t);
+      sprite.alpha = heatAlpha(t);
+      sprite.visible = true;
+      this.heatSpriteOf.set(i, sprite);
+      this.heatDrawn.push({
+        node: i,
+        t,
+        top: top.has(i),
+        frame: Math.max(s.baseWidth, s.baseHeight) || 2 * RADIUS[s.shape],
+      });
+    });
+    for (let k = nodes.length; k < this.heatPool.length; k++) (this.heatPool[k] as Sprite).visible = false;
+    this.sizeHeat(this.camera.scale);
+  }
+
+  /** Sizes the glows for the zoom: never smaller on screen than their minimum (see `heatSize`). */
+  private sizeHeat(scale: number): void {
+    this.heatDrawn.forEach((h, k) => {
+      const sprite = this.heatPool[k] as Sprite;
+      const size = heatSize(h.frame, h.t, scale, h.top);
+      sprite.width = size;
+      sprite.height = size;
+    });
+  }
+
+  /** The soft disc all glows share: white in the middle, transparent at the edge. Made once. */
+  private heatDisc(): Texture {
+    if (this.heatTexture) return this.heatTexture;
+    const size = 128;
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      const gradient = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+      gradient.addColorStop(0, "rgba(255,255,255,1)");
+      gradient.addColorStop(0.45, "rgba(255,255,255,0.55)");
+      gradient.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, size, size);
+    }
+    this.heatTexture = Texture.from(canvas);
+    return this.heatTexture;
   }
 
   /**
@@ -518,7 +614,10 @@ export class TreeScene {
       if (moved) this.drawMarks();
       this.drawnDetail = detailKey;
     }
-    if (!this.drawnCamera || cam.scale !== this.drawnCamera.scale) this.sizeNodes(cam.scale);
+    if (!this.drawnCamera || cam.scale !== this.drawnCamera.scale) {
+      this.sizeNodes(cam.scale);
+      this.sizeHeat(cam.scale);
+    }
     if (moved || this.labelsDirty) this.updateLabels(detail.labels);
     this.renderer.render(this.stage);
     this.drawnCamera = cam;
@@ -592,6 +691,19 @@ export class TreeScene {
     return s ? s.frame.width * this.camera.scale : 0;
   }
 
+  /** Number of glows drawn right now, for tests. */
+  heatSprites(): number {
+    return this.heatDrawn.length;
+  }
+
+  /** Look of the glow of a node (diameter in CSS pixels), null when it has none; for tests. */
+  heatOf(i: number): { alpha: number; tint: number; diameter: number } | null {
+    const sprite = this.heatSpriteOf.get(i);
+    return sprite
+      ? { alpha: sprite.alpha, tint: sprite.tint, diameter: sprite.width * this.camera.scale }
+      : null;
+  }
+
   /** Names drawn right now, for tests. */
   visibleLabels(): string[] {
     return this.labelNodes.map((i) => this.graph.nodes[i]?.name ?? "");
@@ -647,6 +759,8 @@ export class TreeScene {
     this.stage.destroy({ children: true });
   }
 }
+
+const isOwned = (look: NodeLook): boolean => look === NodeLook.allocated || look === NodeLook.remove;
 
 /** Camera path of the tour: sweeps across the tree while zooming in and out three times. */
 export function tourCamera(view: Viewport, bounds: Rect, t: number): Camera {
