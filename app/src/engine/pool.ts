@@ -26,7 +26,8 @@ export type NodePowerResult = Pick<ResultMap["nodePower"], "base" | "power" | "a
 export interface NewBuildCode {
   code: string;
   gear: GearItem[];
-  supports: ChosenSupport[];
+  /** The support gems chosen by calculation. */
+  supports?: ChosenSupport[];
   skillDisabled: string | null;
 }
 
@@ -263,13 +264,20 @@ export class EnginePool {
     });
   }
 
-  /** The skills to choose from, asked of worker 0 once and kept for the life of the pool. The build is not touched. */
+  /**
+   * The skills to choose from, asked of worker 0 once and kept for the life of the pool. The first call calculates every skill,
+   * which takes seconds, and leaves worker 0 with an empty build; its next display command brings it back to the current state.
+   */
   listSkills(): Promise<SkillInfo[]> {
     this.assertOpen();
     this.skillList ??= this.exclusive(this.slots[0] as Slot, async () => {
       const slot = this.slots[0] as Slot;
       await this.ensureWorker(slot);
-      return (await this.call(slot, "listSkills", {}, this.opts.calcTimeoutMs)).skills;
+      try {
+        return (await this.call(slot, "listSkills", {}, this.opts.loadTimeoutMs)).skills;
+      } finally {
+        if (slot.client) slot.applied = emptyState();
+      }
     }).catch((e: unknown) => {
       this.skillList = null;
       throw e;
