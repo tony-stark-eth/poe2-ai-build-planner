@@ -3,11 +3,18 @@
  * (a swap). Every state a move produces is checked with the tree code of M1 (`../tree`); the evaluator is never asked
  * whether a tree is valid.
  *
- * First version, left alone on purpose: weapon-set points, the choice of an attribute for attribute nodes (a newly
- * taken attribute node gets the class default of `allocateNodes`), jewel sockets and the jewels in them. Nodes the
+ * First version, left alone on purpose: weapon-set points, jewel sockets and the jewels in them. Every attribute node a
+ * move adds gets the one choice in `SearchSpace.attribute` (the class default when absent). Nodes the
  * build holds without a connection to the tree are not part of the state and so never touched.
  */
-import { type Attribute, allocateNodes, type BuildState, invariantProblems, points } from "../tree/build";
+import {
+  type Attribute,
+  allocateNodes,
+  type BuildState,
+  invariantProblems,
+  points,
+  setAttribute,
+} from "../tree/build";
 import { canStep, type TreeGraph } from "../tree/model";
 import { computeReach, pathTo, rootNodes, UNREACHED } from "../tree/path";
 import { nodeCost, poolOf } from "../tree/rules";
@@ -30,9 +37,11 @@ export interface SearchSpace {
   readonly keyNodes?: readonly number[];
   /** Longest path in points a take may cost. Default 10. */
   readonly maxTakeCost?: number;
+  /** The choice of every attribute node a move adds; default the class default of `allocateNodes`. */
+  readonly attribute?: Attribute;
 }
 
-const DEFAULT_MAX_TAKE_COST = 10;
+export const DEFAULT_MAX_TAKE_COST = 10;
 
 export type MoveKind = "take" | "drop" | "swap" | "compound";
 
@@ -52,14 +61,29 @@ export function stateKey(state: BuildState): string {
 
 /** Difference of a state to the base build, as the evaluator takes it. */
 export function candidateOf(base: BuildState, state: BuildState): Candidate {
+  const add = sorted([...state.allocated].filter((i) => !base.allocated.has(i)));
+  const attributes: Record<number, Attribute> = {};
+  let chosen = false;
+  for (const i of add) {
+    const choice = state.attributes.get(i);
+    if (choice === undefined) continue;
+    attributes[i] = choice;
+    chosen = true;
+  }
   return {
-    add: sorted([...state.allocated].filter((i) => !base.allocated.has(i))),
+    add,
     remove: sorted([...base.allocated].filter((i) => !state.allocated.has(i))),
+    ...(chosen && { attributes }),
   };
 }
 
+/** Equal candidates have equal keys; the attribute choices are the third part, left out when there are none. */
 export function candidateKey(candidate: Candidate): string {
-  return `${candidate.add.join(",")}|${candidate.remove.join(",")}`;
+  const key = `${candidate.add.join(",")}|${candidate.remove.join(",")}`;
+  const choices = Object.entries(candidate.attributes ?? {})
+    .map(([i, choice]) => [Number(i), choice] as const)
+    .sort((a, b) => a[0] - b[0]);
+  return choices.length === 0 ? key : `${key}|${choices.map(([i, choice]) => `${i}:${choice}`).join(",")}`;
 }
 
 /** Points still free in each pool; negative when the state spends more than the maximum. */
@@ -149,8 +173,15 @@ export function takeCandidates(space: SearchSpace, state: BuildState): TakeCandi
 
 /** Builds the state of a take; null when it is not a valid tree. */
 export function applyTake(space: SearchSpace, state: BuildState, candidate: TakeCandidate): Move | null {
-  const next = allocateNodes(space.graph, state, candidate.path);
-  if (next === state || !isValid(space, next)) return null;
+  let next = allocateNodes(space.graph, state, candidate.path);
+  if (next === state) return null;
+  if (space.attribute) {
+    for (const i of candidate.path) {
+      if (space.graph.nodes[i]?.attribute && next.allocated.has(i) && !state.allocated.has(i))
+        next = setAttribute(space.graph, next, i, space.attribute);
+    }
+  }
+  if (!isValid(space, next)) return null;
   return { kind: "take", state: next, taken: [branchOf(candidate.key, candidate.path)], dropped: [] };
 }
 
