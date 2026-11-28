@@ -19,6 +19,11 @@ export const STAT_KEYS = [
   "Str",
   "Dex",
   "Int",
+  "Ward",
+  "ReqStr",
+  "ReqDex",
+  "ReqInt",
+  "SpiritUnreserved",
 ] as const;
 
 export type StatKey = (typeof STAT_KEYS)[number];

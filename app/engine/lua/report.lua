@@ -5,7 +5,7 @@ local M = {}
 M.keys = { "TotalDPS", "AverageDamage", "Life", "Mana", "EnergyShield", "Evasion", "Armour", "Str", "Dex", "Int" }
 -- The fixed list of numbers every command returns ("stats"). Mirrored in src/engine/protocol.ts (STAT_KEYS).
 M.stats = { "TotalDPS", "CombinedDPS", "AverageDamage", "Life", "Mana", "EnergyShield", "Spirit", "TotalEHP", "Armour",
-  "Evasion", "FireResist", "ColdResist", "LightningResist", "ChaosResist", "Str", "Dex", "Int" }
+  "Evasion", "FireResist", "ColdResist", "LightningResist", "ChaosResist", "Str", "Dex", "Int", "Ward", "ReqStr", "ReqDex", "ReqInt", "SpiritUnreserved" }
 
 local function usable(v) return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge end
 
