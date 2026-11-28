@@ -115,8 +115,8 @@ describe("ascendancy", () => {
   it("counts ascendancy and passive points separately", () => {
     const s = take(withAscendancy(), 12, 43, 42);
     expect(points(graph, s)).toEqual({
-      passive: { used: 3, max: 33 },
-      ascendancy: { used: 2, max: 8 },
+      passive: { used: 3, max: 33, extra: 0 },
+      ascendancy: { used: 2, max: 8, extra: 0 },
     });
   });
 

@@ -51,7 +51,38 @@ export function poolOf(graph: TreeGraph, i: number): PointPool {
 
 export interface PointCount {
   used: number;
+  /** The limit: the game's maximum plus `extra`. */
   max: number;
+  /** Points the build was imported with beyond the game's maximum; they stay allowed. */
+  extra: number;
+}
+
+/** Points per pool that an imported build holds beyond the maximum. */
+export interface ExtraPoints {
+  passive: number;
+  ascendancy: number;
+}
+
+export const NO_EXTRA_POINTS: ExtraPoints = { passive: 0, ascendancy: 0 };
+
+/** What an imported build holds beyond the maximum of each pool, taken once from the build as imported. */
+export function extraPointsOf(points: Points): ExtraPoints {
+  return {
+    passive: Math.max(0, points.passive.used - points.passive.max),
+    ascendancy: Math.max(0, points.ascendancy.used - points.ascendancy.max),
+  };
+}
+
+const poolName = (n: number, pool: string) => `${n} ${pool} point${n === 1 ? "" : "s"}`;
+
+/** The quiet note for a build that came with more points than Path of Building counts; empty when it did not. */
+export function extraPointsNote(extra: ExtraPoints): string {
+  const parts = [
+    extra.passive > 0 ? poolName(extra.passive, "passive") : "",
+    extra.ascendancy > 0 ? poolName(extra.ascendancy, "ascendancy") : "",
+  ].filter((t) => t !== "");
+  if (parts.length === 0) return "";
+  return `This character has ${parts.join(" and ")} more than Path of Building counts. The planner keeps ${extra.passive + extra.ascendancy === 1 ? "it" : "them"}.`;
 }
 
 export interface Points {
@@ -73,6 +104,7 @@ export function pointsOf(
   weaponSets: readonly ReadonlySet<number>[] = [],
   detached: ReadonlySet<number> = NO_NODES,
   engine?: EnginePoints,
+  extra: ExtraPoints = NO_EXTRA_POINTS,
 ): Points {
   let passive = 0;
   let ascendancy = 0;
@@ -101,9 +133,14 @@ export function pointsOf(
   return {
     passive: {
       used: passive + Math.max(0, ...inSet),
-      max: state.level - 1 + (engine ? engine.extra : granted) + QUEST_POINTS,
+      max: state.level - 1 + (engine ? engine.extra : granted) + QUEST_POINTS + extra.passive,
+      extra: extra.passive,
     },
-    ascendancy: { used: ascendancy, max: ASCENDANCY_POINTS_MAX },
+    ascendancy: {
+      used: ascendancy,
+      max: ASCENDANCY_POINTS_MAX + extra.ascendancy,
+      extra: extra.ascendancy,
+    },
   };
 }
 

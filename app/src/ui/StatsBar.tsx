@@ -1,10 +1,12 @@
 import { useEffect, useRef } from "preact/hooks";
 import { session } from "../engine/app-session";
 import type { SkillGroup, Stats } from "../engine/protocol";
+import { extraPointsNote } from "../tree/rules";
 import { listNames } from "./list-names";
 import { startText, startTextWidth } from "./progress-text";
 import { missingAttributes, requirementText } from "./requirements";
 import { formatNumber, PAIRS } from "./stat-pairs";
+import { extraPoints } from "./state";
 
 /** Name of a skill group: its label, or its skills joined when it has none. */
 export function skillGroupName(g: SkillGroup): string {
@@ -169,6 +171,7 @@ export function StatsBar() {
   const notice = session.notice.value;
   const fallback = session.fallbackCode.value;
   const assumed = session.assumedGear.value;
+  const extraNote = extraPointsNote(extraPoints.value);
   const requirement = requirementText(missingAttributes(stats));
   return (
     <>
@@ -194,6 +197,11 @@ export function StatsBar() {
           {`Numbers assume typical rare gear for level ${assumed.level}.`}
           {assumed.supports.length > 0 &&
             ` Support gems: ${listNames(assumed.supports.map((s) => s.name))}. They are picked by calculated damage. Some only pay off under conditions the calculation does not check.`}
+        </p>
+      )}
+      {extraNote && (
+        <p class="stats-notice" role="status" data-testid="extra-points-note">
+          {extraNote}
         </p>
       )}
       {requirement && (

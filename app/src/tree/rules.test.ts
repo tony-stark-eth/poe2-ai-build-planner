@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { IDS, ix, makeWorld } from "../../tests/helpers/world";
 import { allocate, createBuild, setAscendancy } from "./build";
-import { pointsOf, QUEST_POINTS } from "./rules";
+import { extraPointsNote, extraPointsOf, pointsOf, QUEST_POINTS } from "./rules";
 
 const graph = makeWorld();
 const take = (...ids: number[]) =>
@@ -58,6 +58,43 @@ describe("passive points with weapon sets", () => {
     // a free node of the ascendancy pool costs nothing there
     expect(pointsOf(graph, b, [], new Set(), { extra: 0, free: set(IDS.ascA) }).ascendancy.used).toBe(
       pointsOf(graph, b).ascendancy.used - 1,
+    );
+  });
+});
+
+describe("points beyond the maximum of an imported build", () => {
+  const counted = (used: number, ascUsed: number) => ({
+    passive: { used, max: 100, extra: 0 },
+    ascendancy: { used: ascUsed, max: 8, extra: 0 },
+  });
+
+  it("is 0 for a build within the maximum", () => {
+    expect(extraPointsOf(counted(100, 8))).toEqual({ passive: 0, ascendancy: 0 });
+  });
+
+  it("is the excess per pool", () => {
+    expect(extraPointsOf(counted(101, 8))).toEqual({ passive: 1, ascendancy: 0 });
+    expect(extraPointsOf(counted(103, 10))).toEqual({ passive: 3, ascendancy: 2 });
+  });
+
+  it("raises the limit of the pool and keeps it when the level changes", () => {
+    const build = take(IDS.a);
+    const extra = { passive: 2, ascendancy: 1 };
+    const at10 = pointsOf(graph, build, [], new Set(), undefined, extra);
+    expect(at10.passive).toMatchObject({ max: 9 + QUEST_POINTS + 2, extra: 2 });
+    expect(at10.ascendancy).toMatchObject({ max: 9, extra: 1 });
+    const at20 = pointsOf(graph, { ...build, level: 20 }, [], new Set(), undefined, extra);
+    expect(at20.passive.max).toBe(19 + QUEST_POINTS + 2);
+    expect(pointsOf(graph, build).passive.extra).toBe(0);
+  });
+
+  it("is said in a note that names the pool and the count", () => {
+    expect(extraPointsNote({ passive: 0, ascendancy: 0 })).toBe("");
+    expect(extraPointsNote({ passive: 1, ascendancy: 0 })).toBe(
+      "This character has 1 passive point more than Path of Building counts. The planner keeps it.",
+    );
+    expect(extraPointsNote({ passive: 2, ascendancy: 1 })).toBe(
+      "This character has 2 passive points and 1 ascendancy point more than Path of Building counts. The planner keeps them.",
     );
   });
 });

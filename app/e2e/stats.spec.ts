@@ -385,6 +385,24 @@ test.describe("stats bar, desktop", () => {
     await expect(page.getByTestId("points-passive-used")).toHaveText("1");
   });
 
+  test("a build with a point more than PoB2 counts is not over; spending another one is", async ({
+    page,
+  }) => {
+    // level 60: PoB2's maximum is 59 + 24 - 82 = 1 for the two nodes of the build, so it arrives one point over
+    await open(page, { points: { extra: -82, freeNodes: [] } });
+    await importCode(page);
+    await expect(page.getByTestId("points-passive-used")).toHaveText("2");
+    await expect(page.getByTestId("points-passive-max")).toHaveText("2");
+    await expect(page.getByTestId("points-passive")).not.toHaveClass(/over/);
+    await expect(page.getByTestId("extra-points-note")).toHaveText(
+      "This character has 1 passive point more than Path of Building counts. The planner keeps it.",
+    );
+    const p = await nodePoint(page, N.T);
+    await page.mouse.click(p.x, p.y);
+    await expect(page.getByTestId("points-passive-used")).toHaveText("3");
+    await expect(page.getByTestId("points-passive")).toHaveClass(/over/);
+  });
+
   test("a class change drops the nodes without a connection and their notice; Undo brings them back", async ({
     page,
   }) => {
@@ -510,6 +528,16 @@ test.describe("stats bar, narrow phone (448 px)", () => {
     expect(box).not.toBeNull();
     expect(box?.x, `x ${box?.x}, width ${box?.width}`).toBeGreaterThanOrEqual(0);
     expect((box?.x ?? 0) + (box?.width ?? 0), `x ${box?.x}, width ${box?.width}`).toBeLessThanOrEqual(448);
+  });
+
+  test("the note about a point more than PoB2 counts, as the phone shows it", async ({ page }) => {
+    await open(page, { points: { extra: -82, freeNodes: [] } });
+    await importCode(page);
+    await expect(page.getByTestId("extra-points-note")).toBeVisible();
+    if (out) {
+      mkdirSync(out, { recursive: true });
+      await page.screenshot({ path: join(out, "extra-points-448.png") });
+    }
   });
 
   test("disabled Undo and Redo look inactive, not like the accent", async ({ page }) => {

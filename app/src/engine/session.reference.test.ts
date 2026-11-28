@@ -78,7 +78,7 @@ describe.skipIf(!file)("importing the reference builds into the real tree", () =
       );
       expect(shown + m.implied + m.detached.length + m.hidden.length).toBe(new Set(ids).size);
       expect(m.hidden).toEqual([]);
-      expect(points.passive).toEqual({ used: pob.passiveUsed, max: pob.passiveMax });
+      expect(points.passive).toMatchObject({ used: pob.passiveUsed, max: pob.passiveMax });
       expect(points.ascendancy.used).toBe(pob.ascendancyUsed);
       expect(m.warnings).toEqual([]);
     });

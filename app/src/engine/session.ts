@@ -10,11 +10,13 @@ import {
   allocateNodes,
   type BuildState,
   createBuild,
+  points as pointsOfBuild,
   setAscendancy,
   setAttribute,
 } from "../tree/build";
 import { createHistory, type History } from "../tree/history";
 import type { TreeGraph } from "../tree/model";
+import { type ExtraPoints, extraPointsOf, NO_EXTRA_POINTS } from "../tree/rules";
 import { decodePobCode, encodePobCode } from "./pob-code";
 import type { NewBuildCode, Outcome } from "./pool";
 import type {
@@ -154,6 +156,8 @@ export interface SessionDeps {
   detached?: Signal<ReadonlySet<number>>;
   /** False once a class change or Reset has dropped the detached nodes (and with them the hidden ones). */
   detachedActive?: ReadonlySignal<boolean>;
+  /** Points the imported build holds beyond the maximum; set on every import and resume. */
+  extraPoints?: Signal<ExtraPoints>;
   /** What PoB2's own point count needs, from the engine's latest answer. */
   points?: Signal<PointsInfo | null>;
   clipboard?: { writeText(text: string): Promise<void> } | undefined;
@@ -165,6 +169,16 @@ export const LAST_IMPORT_KEY = "engine:last-import";
 const COPIED_MS = 2000;
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+/** What the build as imported holds beyond the maximum of each pool (by PoB2's own count where the engine gave it). */
+function extraOfImport(graph: TreeGraph, mapped: ImportMapping, info: PointsInfo): ExtraPoints {
+  const free = new Set(info.freeNodes.flatMap((id) => graph.indexById.get(id) ?? []));
+  const counted = pointsOfBuild(graph, mapped.state, mapped.weaponSets, new Set(mapped.detached), {
+    extra: info.extra,
+    free,
+  });
+  return extraPointsOf(counted);
+}
+
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 interface Imported {
@@ -195,6 +209,7 @@ export function createSession(deps: SessionDeps) {
   const detachedSet = deps.detached ?? signal<ReadonlySet<number>>(new Set());
   /** Everything the tree cannot edit; sent along on every setTree. */
   const active = deps.detachedActive ?? signal(true);
+  const extraPoints = deps.extraPoints ?? signal<ExtraPoints>(NO_EXTRA_POINTS);
   const pointsInfo = deps.points ?? signal<PointsInfo | null>(null);
   const extraNodes = computed(() => (active.value ? [...detachedNodes.value, ...hiddenNodes.value] : []));
   const unknownNodes = signal(0);
@@ -337,6 +352,8 @@ export function createSession(deps: SessionDeps) {
         importedMain.value = info.mainSkillGroup;
         stats.value = info.stats;
         pointsInfo.value = info.points;
+        extraPoints.value =
+          measure?.newBuildLevel === undefined ? extraOfImport(g, mapped, info.points) : NO_EXTRA_POINTS;
         assumedGear.value = next.assumed ?? null;
         if (!keep) deps.history.value = createHistory(mapped.state);
       });

@@ -16,8 +16,18 @@ import {
 
 function Counter(props: { label: string; count: PointCount; testId: string }) {
   const over = props.count.used > props.count.max;
+  const extra = props.count.extra;
+  const kept =
+    extra > 0 ? `${extra} point${extra === 1 ? "" : "s"} more than Path of Building counts, kept` : "";
   return (
-    <div class={over ? "counter over" : "counter"} data-testid={props.testId}>
+    // biome-ignore lint/a11y/useSemanticElements: a fieldset would bring its own box; the group only carries the label
+    <div
+      class={over ? "counter over" : "counter"}
+      data-testid={props.testId}
+      role="group"
+      title={kept || undefined}
+      aria-label={kept ? `${props.label} ${props.count.used} of ${props.count.max}, ${kept}` : undefined}
+    >
       <span class="counter-label">{props.label}</span>
       <span class="counter-value">
         <span data-testid={`${props.testId}-used`}>{props.count.used}</span>
