@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { statsOf } from "../optimizer/fake";
-import { missingAttributes, requirementText } from "./requirements";
+import {
+  missingAttributes,
+  requirementsShortText,
+  requirementsSpentText,
+  requirementText,
+} from "./requirements";
 
 const stats = (o: Record<string, number | null>) =>
   statsOf({ Str: 0, Dex: 0, Int: 0, ReqStr: null, ReqDex: null, ReqInt: null, ...o });
@@ -49,5 +54,30 @@ describe("requirement warning", () => {
     ).toBe(
       "Your skill and gear need 25 more Strength, 15 more Dexterity and 8 more Intelligence. In the game you cannot use them until then.",
     );
+  });
+});
+
+describe("requirement phase lines", () => {
+  it("names where the points went, one, two or three attributes", () => {
+    expect(requirementsSpentText({ str: 7, dex: 0, int: 3 })).toBe(
+      "7 points go into Strength and 3 into Intelligence, so you can use your skill and gear.",
+    );
+    expect(requirementsSpentText({ str: 1, dex: 0, int: 0 })).toBe(
+      "1 point goes into Strength, so you can use your skill and gear.",
+    );
+    expect(requirementsSpentText({ str: 2, dex: 5, int: 1 })).toBe(
+      "2 points go into Strength, 5 into Dexterity and 1 into Intelligence, so you can use your skill and gear.",
+    );
+    expect(requirementsSpentText({ str: 0, dex: 0, int: 0 })).toBeNull();
+  });
+
+  it("warns about what is still short in the list form of the stats bar", () => {
+    expect(requirementsShortText({ str: 13, dex: 0, int: 0 })).toBe(
+      "Not enough free points for every requirement: still 13 Strength short.",
+    );
+    expect(requirementsShortText({ str: 13, dex: 4, int: 2 })).toBe(
+      "Not enough free points for every requirement: still 13 Strength, 4 Dexterity and 2 Intelligence short.",
+    );
+    expect(requirementsShortText({ str: 0, dex: 0, int: 0 })).toBeNull();
   });
 });

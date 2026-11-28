@@ -1,5 +1,5 @@
 import type { Stats } from "../engine/protocol";
-import { attributeGaps } from "../optimizer/requirements";
+import { type AttributeCounts, attributeGaps } from "../optimizer/requirements";
 
 export interface MissingAttribute {
   name: "Strength" | "Dexterity" | "Intelligence";
@@ -24,4 +24,39 @@ export function requirementText(missing: readonly MissingAttribute[]): string | 
   const list =
     parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
   return `Your skill and gear need ${list}. In the game you cannot use them until then.`;
+}
+
+const NAMES = [
+  { key: "str", name: "Strength" },
+  { key: "dex", name: "Dexterity" },
+  { key: "int", name: "Intelligence" },
+] as const;
+
+/** "a, b and c" for the attributes of `counts` that are above 0, each as `text(count, name)`; empty list when none. */
+function listOf(
+  counts: AttributeCounts,
+  text: (count: number, name: string, first: boolean) => string,
+): string[] {
+  return NAMES.filter((n) => counts[n.key] > 0).map((n, k) => text(counts[n.key], n.name, k === 0));
+}
+
+const joined = (parts: readonly string[]): string =>
+  parts.length === 1
+    ? (parts[0] as string)
+    : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+
+/** What the requirement phase did, or null when it spent nothing. */
+export function requirementsSpentText(spent: AttributeCounts): string | null {
+  const parts = listOf(spent, (count, name, first) =>
+    first ? `${count} ${count === 1 ? "point goes" : "points go"} into ${name}` : `${count} into ${name}`,
+  );
+  return parts.length === 0 ? null : `${joined(parts)}, so you can use your skill and gear.`;
+}
+
+/** The warning when free points ran out before every requirement was met, or null when nothing is missing. */
+export function requirementsShortText(missing: AttributeCounts): string | null {
+  const parts = listOf(missing, (count, name) => `${count} ${name}`);
+  return parts.length === 0
+    ? null
+    : `Not enough free points for every requirement: still ${joined(parts)} short.`;
 }

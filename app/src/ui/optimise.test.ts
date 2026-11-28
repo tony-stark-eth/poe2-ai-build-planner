@@ -175,6 +175,31 @@ describe("optimise controller", () => {
     expect(optimise.proposal.value?.empty).toBe(true);
   });
 
+  it("asks the run to meet the requirements first and keeps the report in the proposal", async () => {
+    const pool = new FakePool();
+    // Strength 10 plus 5 for each attribute node chosen as strength; the skill needs 20
+    pool.evaluateMany = async (c) => ({
+      status: "ok",
+      value: c.map((x) =>
+        statsOf({
+          CombinedDPS: 100,
+          TotalDPS: 100,
+          TotalEHP: 100,
+          Str: 10 + 5 * Object.values(x.attributes ?? {}).filter((a) => a === "strength").length,
+          ReqStr: 20,
+        }),
+      ),
+    });
+    const { optimise } = setup({ pool });
+    optimise.open();
+    optimise.start();
+    await reaches(optimise, "proposal");
+    const requirements = optimise.proposal.value?.result.requirements;
+    expect(requirements?.spent.str).toBeGreaterThan(0);
+    expect(requirements?.missing).toEqual({ str: 0, dex: 0, int: 0 });
+    expect(optimise.proposal.value?.empty).toBe(false);
+  });
+
   it("lists removed nodes when points may move", async () => {
     const start = allocateNodes(
       graph,

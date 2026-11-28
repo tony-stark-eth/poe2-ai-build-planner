@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import { expect, type Page, test } from "@playwright/test";
-import { allocatedIds, N, ready, serveFixture } from "./support";
+import { allocatedIds, fixtureTree, N, ready, serveFixture } from "./support";
 
 // Screenshots go to this directory when it is set (outside the repository).
 const out = process.env.E2E_OUT;
@@ -25,11 +25,13 @@ interface FakeHook {
  * A fake engine whose numbers depend on the tree: each node of `gain` adds its value to the damage, so what the search
  * proposes, what evaluateMany says and what setTree says after Apply agree.
  */
-async function fakeEngine(page: Page): Promise<void> {
-  await page.addInitScript(() => {
+async function fakeEngine(page: Page, needStr = 0): Promise<void> {
+  await page.addInitScript((needStr: number) => {
     const gain: Record<number, number> = { 103: 1000, 104: 1000, 105: 500, 106: 8000, 107: 2000 };
     const dpsOf = (nodes: number[]) => 1000 + nodes.reduce((sum, id) => sum + (gain[id] ?? 0), 0);
-    const stats = (dps: number) => ({
+    // Strength is 5 for each of the attribute nodes 103 and 104 the tree holds; the skill needs `needStr`
+    const strengthOf = (nodes: number[]) => 5 * nodes.filter((id) => id === 103 || id === 104).length;
+    const stats = (dps: number, nodes: number[] = []) => ({
       TotalDPS: dps,
       CombinedDPS: dps * 10,
       AverageDamage: 0,
@@ -44,11 +46,11 @@ async function fakeEngine(page: Page): Promise<void> {
       ColdResist: 75,
       LightningResist: -10,
       ChaosResist: 0,
-      Str: 0,
+      Str: strengthOf(nodes),
       Dex: 0,
       Int: 0,
       Ward: 0,
-      ReqStr: 0,
+      ReqStr: needStr,
       ReqDex: 0,
       ReqInt: 0,
       SpiritUnreserved: 100,
@@ -84,7 +86,7 @@ async function fakeEngine(page: Page): Promise<void> {
             attributeChoices: {},
             skillGroups: [{ index: 1, label: "Fireball", enabled: true, skills: ["Fireball"] }],
             mainSkillGroup: 1,
-            stats: stats(dpsOf(allocated)),
+            stats: stats(dpsOf(allocated), allocated),
             points: { extra: 0, freeNodes: [] },
           },
         };
@@ -95,7 +97,7 @@ async function fakeEngine(page: Page): Promise<void> {
         return {
           status: "ok",
           value: {
-            stats: stats(dpsOf(tree.nodes)),
+            stats: stats(dpsOf(tree.nodes), tree.nodes),
             unknownNodes: [],
             points: { extra: 0, freeNodes: [] },
           },
@@ -125,7 +127,7 @@ async function fakeEngine(page: Page): Promise<void> {
         return {
           status: "ok",
           value: {
-            base: stats(dpsOf(allocated)),
+            base: stats(dpsOf(allocated), allocated),
             power,
             attributes: { strength: 0, dexterity: 0, intelligence: 0 },
           },
@@ -138,7 +140,10 @@ async function fakeEngine(page: Page): Promise<void> {
         return {
           status: "ok",
           value: candidates.map((c) =>
-            stats(dpsOf([...allocated.filter((id) => !c.remove.includes(id)), ...c.add])),
+            stats(dpsOf([...allocated.filter((id) => !c.remove.includes(id)), ...c.add]), [
+              ...allocated.filter((id) => !c.remove.includes(id)),
+              ...c.add,
+            ]),
           ),
         };
       },
@@ -150,12 +155,24 @@ async function fakeEngine(page: Page): Promise<void> {
       onProgress("start");
       return pool;
     };
-  });
+  }, needStr);
 }
 
-async function open(page: Page) {
-  await fakeEngine(page);
-  await serveFixture(page);
+/** The fixture with the nodes 103 and 104 as attribute nodes. */
+function treeWithAttributeNodes(): string {
+  const tree = JSON.parse(fixtureTree()) as { nodes: Record<string, object> };
+  for (const id of [N.B1, N.B2]) {
+    Object.assign(tree.nodes[String(id)] ?? {}, {
+      isGenericAttribute: true,
+      stats: ["+5 to any [Attributes|Attribute]"],
+    });
+  }
+  return JSON.stringify(tree);
+}
+
+async function open(page: Page, needStr = 0) {
+  await fakeEngine(page, needStr);
+  await serveFixture(page, needStr > 0 ? { tree: treeWithAttributeNodes() } : {});
   await page.goto("/");
   await ready(page);
   await expect.poll(() => page.evaluate(() => window.__planner?.atlas())).toBe("ready");
@@ -275,6 +292,32 @@ test.describe("optimiser, desktop", () => {
     await importBuild(page);
     await expect(page.getByTestId("optimise-open")).toBeVisible();
     await expect(page.getByTestId("optimise-open")).toHaveText("Optimise");
+  });
+
+  test("requirements: the quiet line says where points went, the warning says what is short", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 448, height: 900 });
+    await open(page, 10);
+    await importBuild(page);
+    await page.getByTestId("optimise-open").click();
+    await page.getByTestId("optimise-start").click();
+    await expect(page.getByTestId("optimise-headline")).toBeVisible();
+    await expect(page.getByTestId("optimise-requirements")).toHaveText(
+      "2 points go into Strength, so you can use your skill and gear.",
+    );
+    await expect(page.getByTestId("optimise-requirements-short")).toHaveCount(0);
+    await shot(page, "optimise-requirements-448.png");
+  });
+
+  test("requirements: a gap that remains is a warning", async ({ page }) => {
+    await open(page, 100);
+    await importBuild(page);
+    await page.getByTestId("optimise-open").click();
+    await page.getByTestId("optimise-start").click();
+    const short = page.getByTestId("optimise-requirements-short");
+    await expect(short).toHaveText("Not enough free points for every requirement: still 90 Strength short.");
+    await expect(short).toHaveAttribute("role", "status");
   });
 
   test("setup: choices, free points, and a start that waits when there is nothing to do", async ({
