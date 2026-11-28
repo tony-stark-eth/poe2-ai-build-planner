@@ -1,7 +1,7 @@
 import { effect, signal } from "@preact/signals";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { type Atlas, loadAtlas } from "../data/atlas";
-import { heat } from "../engine/app-session";
+import { heat, optimise } from "../engine/app-session";
 import { deallocationPreview, points as pointsOf } from "../tree/build";
 import { UNREACHED } from "../tree/path";
 import { FOCUS_SCALE } from "../tree/render/camera";
@@ -11,6 +11,7 @@ import { DIM } from "../tree/render/states";
 import { formatTour } from "../tree/render/tour";
 import { HeatControl } from "./HeatControl";
 import { SelectionBar, TargetBar, Tooltip } from "./NodeDetails";
+import { OptimisePanel } from "./OptimisePanel";
 import {
   build,
   classJump,
@@ -231,6 +232,18 @@ export function TreeView() {
             created.setHeat(h ? h.values : null, h ? h.max : 0);
           }),
         );
+        // A new proposal: show all the nodes it changes, clear of the panel.
+        cleanups.push(
+          effect(() => {
+            const p = optimise.proposal.value;
+            if (!p || p.empty) return;
+            const narrow = window.matchMedia("(max-width: 640px)").matches;
+            const inset = narrow
+              ? { left: 0, bottom: Math.round(created.viewport.height * 0.55) }
+              : { left: 380, bottom: 0 };
+            created.fitNodes([...p.added, ...p.removed], inset);
+          }),
+        );
         let lastJump = classJump.peek();
         cleanups.push(
           effect(() => {
@@ -270,6 +283,7 @@ export function TreeView() {
 
   const info = focusInfo.value;
   const touchSelection = selected.value >= 0;
+  const panelOpen = optimise.phase.value !== "closed";
   return (
     <div class="tree-area">
       <div ref={host} class="canvas-host" data-testid="canvas-host" data-state={state} />
@@ -282,8 +296,8 @@ export function TreeView() {
       {info && !touchSelection && hovered.value >= 0 && (
         <Tooltip info={info} width={size.width} height={size.height} />
       )}
-      {info && touchSelection && <SelectionBar info={info} />}
-      <TargetBar />
+      {info && touchSelection && !panelOpen && <SelectionBar info={info} />}
+      {panelOpen ? <OptimisePanel /> : <TargetBar />}
     </div>
   );
 }
