@@ -6,7 +6,7 @@ export interface GoalOptions {
   kind: GoalKind;
   /** Damage figure: PoB2's `TotalDPS`, or `CombinedDPS` for builds that count total damage. */
   damageKey?: "TotalDPS" | "CombinedDPS";
-  /** Attribute requirements of the build's gear and gems (PoB2 `ReqStr` and so on); 0 when not given. */
+  /** Attribute requirements for candidates whose stats carry no `ReqStr`, `ReqDex`, `ReqInt`; 0 when not given. */
   requirements?: { Str: number; Dex: number; Int: number };
   /** Resistance maximum; a resistance that stood at or above it in the base build may not fall below its base value. */
   resistCap?: number;
@@ -22,7 +22,11 @@ export interface Goal {
 }
 
 const RESISTS: readonly StatKey[] = ["FireResist", "ColdResist", "LightningResist", "ChaosResist"];
-const ATTRIBUTES: readonly ("Str" | "Dex" | "Int")[] = ["Str", "Dex", "Int"];
+const ATTRIBUTES: readonly { have: StatKey; need: StatKey; option: "Str" | "Dex" | "Int" }[] = [
+  { have: "Str", need: "ReqStr", option: "Str" },
+  { have: "Dex", need: "ReqDex", option: "Dex" },
+  { have: "Int", need: "ReqInt", option: "Int" },
+];
 const DEFAULT_RESIST_CAP = 75;
 
 /** `baseline` is PoB2's answer for the build the search starts from. */
@@ -30,20 +34,33 @@ export function createGoal(options: GoalOptions, baseline: Stats): Goal {
   const damageKey = options.damageKey ?? "TotalDPS";
   const requirements = options.requirements ?? { Str: 0, Dex: 0, Int: 0 };
   const cap = options.resistCap ?? DEFAULT_RESIST_CAP;
-  const spirit0 = baseline.Spirit ?? 0;
+  /** What is left after the requirement, from the figures of `stats`; the options stand in for a missing requirement. */
+  const margin = (stats: Stats, a: (typeof ATTRIBUTES)[number]): number | null => {
+    const have = stats[a.have];
+    return have === null ? null : have - (stats[a.need] ?? requirements[a.option]);
+  };
+  // A build that already misses a requirement (or overdraws spirit) may not get worse; one that meets it keeps meeting it.
+  const floor = (value: number | null): number => Math.min(0, value ?? 0);
+  const floors = ATTRIBUTES.map((a) => floor(margin(baseline, a)));
+  /** Unreserved spirit when both sides have it, else the spirit figure; null when the candidate has none. */
+  const spirit = (stats: Stats): { now: number | null; was: number | null } =>
+    stats.SpiritUnreserved !== null && baseline.SpiritUnreserved !== null
+      ? { now: stats.SpiritUnreserved, was: baseline.SpiritUnreserved }
+      : { now: stats.Spirit, was: baseline.Spirit };
 
   const violations = (stats: Stats): string[] => {
     const out: string[] = [];
-    for (const key of ATTRIBUTES) {
-      const have = stats[key];
-      if (have !== null && have < requirements[key]) out.push(`${key} below requirement`);
-    }
-    // Spirit may not be overdrawn; a build that already was must not get worse.
-    if (stats.Spirit !== null && stats.Spirit < Math.min(0, spirit0)) out.push("Spirit overdrawn");
+    ATTRIBUTES.forEach((a, k) => {
+      const left = margin(stats, a);
+      if (left !== null && left < (floors[k] as number)) out.push(`${a.option} below requirement`);
+    });
+    const { now, was } = spirit(stats);
+    if (now !== null && now < floor(was)) out.push("Spirit overdrawn");
     for (const key of RESISTS) {
-      const was = baseline[key];
-      const now = stats[key];
-      if (was !== null && now !== null && was >= cap && now < was) out.push(`${key} falls below its maximum`);
+      const before = baseline[key];
+      const after = stats[key];
+      if (before !== null && after !== null && before >= cap && after < before)
+        out.push(`${key} falls below its maximum`);
     }
     return out;
   };
