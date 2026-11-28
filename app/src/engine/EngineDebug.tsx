@@ -1,4 +1,5 @@
 import { useRef, useState } from "preact/hooks";
+import { type AppEngineStart, appEngineStart } from "./app-session";
 import { loadPobFiles, type PobFilesProgress } from "./files";
 import { POB_MANIFEST } from "./manifest";
 import { decodePobCode, encodePobCode } from "./pob-code";
@@ -56,6 +57,15 @@ export function describePhases(
     );
   }
   return lines;
+}
+
+/** The lines of the block for the app's own engine start: a summary, then the phases of the first worker. */
+export function appStartLines(start: AppEngineStart, commit: string): string[] {
+  const first = start.status()[0];
+  const head = `App engine: start-up ${(start.totalMs / 1000).toFixed(2)} s, ${start.workers} worker${start.workers === 1 ? "" : "s"}, commit ${commit.slice(0, 8)}`;
+  return first?.startInfo
+    ? [head, ...describePhases(start.readMs, start.files, first.startInfo, first.firstLoad)]
+    : [head];
 }
 
 /**
@@ -153,8 +163,14 @@ export function EngineDebug() {
     }
   };
 
+  const appStart = appEngineStart.value;
   return (
     <div data-testid="engine-debug" data-state={phase}>
+      {appStart && (
+        <pre data-testid="app-engine-phases" class="engine-phases">
+          {appStartLines(appStart, POB_MANIFEST.commit).join("\n")}
+        </pre>
+      )}
       <div class="debug-buttons">
         <button
           type="button"
