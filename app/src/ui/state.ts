@@ -298,7 +298,12 @@ export const focusInfo = computed(() => {
   return g && b && i >= 0 ? nodeInfo(g, b, reach.value, i, targetSet.value, detachedIndices.value) : null;
 });
 
+/** The nodes an optimiser proposal adds and removes; while it is set it is what the tree shows as preview. */
+export const proposalPreview = signal<Preview | null>(null);
+
 export const preview = computed<Preview>(() => {
+  const proposed = proposalPreview.value;
+  if (proposed) return proposed;
   const info = focusInfo.value;
   const planned = plan.value?.nodes ?? [];
   if (info?.action === "remove") return { add: [], remove: info.nodes };

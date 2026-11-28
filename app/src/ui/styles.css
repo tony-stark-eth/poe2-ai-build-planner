@@ -555,3 +555,156 @@ footer > * {
     min-height: 44px;
   }
 }
+
+/* ---- optimiser ---- */
+.optimise-open {
+  pointer-events: auto;
+  min-height: 40px;
+  padding: 0.2rem 0.9rem;
+}
+.heat-control:has(.optimise-open) {
+  /* the heat progress text stays beside the buttons; nothing is cut off when the row wraps */
+  row-gap: 0.3rem;
+}
+.optimise-panel {
+  position: absolute;
+  top: 3.9rem;
+  left: 0.5rem;
+  width: min(360px, calc(100% - 1rem));
+  max-height: calc(100% - 4.4rem);
+  overflow-y: auto;
+  padding: 0.6rem 0.75rem 0.75rem;
+  background: rgba(16, 18, 23, 0.97);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  z-index: 3;
+}
+.optimise-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.4rem;
+}
+.optimise-title {
+  min-width: 0;
+}
+.optimise-close {
+  min-height: 40px;
+  min-width: 40px;
+  padding: 0;
+  font-size: 1.2rem;
+  line-height: 1;
+}
+.optimise-field {
+  margin-bottom: 0.7rem;
+}
+.optimise-label {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8rem;
+  margin-bottom: 0.25rem;
+}
+.optimise-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.optimise-choices button {
+  min-height: 40px;
+  min-width: 40px;
+  padding: 0.2rem 0.7rem;
+}
+.optimise-choices button[aria-checked="true"] {
+  background: #ffe08a;
+  color: #14161b;
+}
+.optimise-moves {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.6rem;
+}
+.optimise-line {
+  margin: 0 0 0.4rem;
+}
+.optimise-help {
+  margin: 0.3rem 0 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.optimise-best {
+  color: #8ee6b0;
+}
+.optimise-status {
+  min-height: 3.2rem;
+}
+.optimise-bar {
+  height: 6px;
+  margin: 0.2rem 0 0.7rem;
+  background: var(--panel-2);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.optimise-bar-fill {
+  height: 100%;
+  background: var(--accent);
+}
+.optimise-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.optimise-buttons button {
+  min-height: 44px;
+}
+.optimise-headline {
+  margin: 0 0 0.4rem;
+  font-weight: 600;
+}
+.optimise-table {
+  width: 100%;
+  margin-bottom: 0.7rem;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+.optimise-table th {
+  padding: 0.15rem 0.5rem 0.15rem 0;
+  color: var(--muted);
+  font-weight: 400;
+  text-align: left;
+}
+.optimise-table td {
+  padding: 0.15rem 0;
+  font-variant-numeric: tabular-nums;
+}
+.optimise-change {
+  text-align: right;
+}
+.optimise-change.gain {
+  color: #8ee6b0;
+}
+.optimise-change.loss {
+  color: var(--error);
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .optimise-panel {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    max-height: 55%;
+    border-width: 1px 0 0;
+    border-radius: 0;
+    padding-bottom: calc(0.75rem + var(--safe-bottom));
+  }
+}

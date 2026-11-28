@@ -1,0 +1,274 @@
+import { freePassivePoints, optimise } from "../engine/app-session";
+import type { RunGoal, RunState } from "../optimizer";
+import { MOVABLE_CHOICES, type Proposal, TIME_LIMIT_MS } from "./optimise";
+import { changedRows } from "./stat-pairs";
+
+const GOALS: readonly { goal: RunGoal; label: string }[] = [
+  { goal: "damage", label: "Damage" },
+  { goal: "defence", label: "Defence" },
+  { goal: "balanced", label: "Both" },
+];
+
+const GOAL_NAME: Record<RunGoal, string> = {
+  damage: "Damage",
+  defence: "Defence",
+  balanced: "Damage and defence",
+};
+
+const plural = (n: number, word: string): string =>
+  `${n.toLocaleString("en-US")} ${word}${n === 1 ? "" : "s"}`;
+
+/** `Tried 1,240 trees`. */
+export function triedText(evaluations: number): string {
+  return `Tried ${plural(evaluations, "tree")}`;
+}
+
+/** `Best so far: Damage +3.2 %`; null while no tree is known that beats the limits. `score` is the ratio to the start. */
+export function bestText(goal: RunGoal, score: number | null): string | null {
+  if (score === null || !Number.isFinite(score)) return null;
+  const gain = (score - 1) * 100;
+  return `Best so far: ${GOAL_NAME[goal]} ${gain >= 0 ? "+" : "-"}${Math.abs(gain).toFixed(1)} %`;
+}
+
+/** The headline of a proposal: `8 nodes added, 3 removed`. */
+export function proposalHeadline(added: number, removed: number): string {
+  return `${plural(added, "node")} added, ${removed.toLocaleString("en-US")} removed`;
+}
+
+function Choice<T extends string | number>(props: {
+  value: T;
+  current: T;
+  label: string;
+  testId: string;
+  onChoose: (v: T) => void;
+}) {
+  const on = props.value === props.current;
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a styled button row, not a form control
+    <button
+      type="button"
+      role="radio"
+      aria-checked={on}
+      class={on ? "" : "secondary"}
+      data-testid={props.testId}
+      onClick={() => props.onChoose(props.value)}
+    >
+      {props.label}
+    </button>
+  );
+}
+
+function Setup() {
+  const free = freePassivePoints.value;
+  const movable = optimise.movable.value;
+  const idle = free === 0 && movable === 0;
+  return (
+    <>
+      <div class="optimise-field">
+        <span class="optimise-label" id="optimise-goal-label">
+          Improve
+        </span>
+        <div class="optimise-choices" role="radiogroup" aria-labelledby="optimise-goal-label">
+          {GOALS.map((g) => (
+            <Choice
+              key={g.goal}
+              value={g.goal}
+              current={optimise.goal.value}
+              label={g.label}
+              testId={`optimise-goal-${g.goal}`}
+              onChoose={(v) => {
+                optimise.goal.value = v;
+              }}
+            />
+          ))}
+        </div>
+      </div>
+      <div class="optimise-field">
+        <span class="optimise-label" id="optimise-move-label">
+          Points
+        </span>
+        <p class="optimise-line" data-testid="optimise-free">
+          {`${plural(free, "free point")} to spend`}
+        </p>
+        <div class="optimise-moves">
+          <span id="optimise-move-name">May move</span>
+          <div class="optimise-choices" role="radiogroup" aria-labelledby="optimise-move-name">
+            {MOVABLE_CHOICES.map((n) => (
+              <Choice
+                key={n}
+                value={n}
+                current={movable}
+                label={n === 0 ? "None" : String(n)}
+                testId={`optimise-move-${n}`}
+                onChoose={(v) => {
+                  optimise.movable.value = v;
+                }}
+              />
+            ))}
+          </div>
+        </div>
+        <p class="optimise-help">
+          How many of your allocated points the search may take back and spend elsewhere.
+        </p>
+      </div>
+      {idle && (
+        <p class="optimise-help" data-testid="optimise-idle">
+          Nothing to do: no free points and nothing may be moved.
+        </p>
+      )}
+      <div class="optimise-buttons">
+        <button type="button" data-testid="optimise-start" disabled={idle} onClick={() => optimise.start()}>
+          Start
+        </button>
+      </div>
+    </>
+  );
+}
+
+function Running(props: { run: RunState }) {
+  const { run } = props;
+  const searching = run.kind === "searching" ? run : null;
+  const best = searching ? bestText(optimise.goal.value, searching.bestScore) : null;
+  const share = searching ? Math.min(1, searching.elapsedMs / TIME_LIMIT_MS) : 0;
+  return (
+    <>
+      <div class="optimise-status" role="status" data-testid="optimise-status">
+        {searching ? (
+          <>
+            <p class="optimise-line" data-testid="optimise-tried">
+              {triedText(searching.evaluations)}
+            </p>
+            {best && (
+              <p class="optimise-line optimise-best" data-testid="optimise-best">
+                {best}
+              </p>
+            )}
+          </>
+        ) : (
+          <p class="optimise-line" data-testid="optimise-preparing">
+            Preparing
+          </p>
+        )}
+      </div>
+      <div
+        class="optimise-bar"
+        role="progressbar"
+        aria-label="Time used"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(share * 100)}
+      >
+        <div class="optimise-bar-fill" style={{ width: `${share * 100}%` }} />
+      </div>
+      <div class="optimise-buttons">
+        <button
+          type="button"
+          data-testid="optimise-finish"
+          disabled={!searching}
+          onClick={() => optimise.finish()}
+        >
+          Stop and show the best so far
+        </button>
+        <button
+          type="button"
+          class="secondary"
+          data-testid="optimise-cancel"
+          onClick={() => optimise.cancel()}
+        >
+          Cancel
+        </button>
+      </div>
+    </>
+  );
+}
+
+function ProposalView(props: { proposal: Proposal }) {
+  const { proposal } = props;
+  if (proposal.empty) {
+    return (
+      <>
+        <p class="optimise-line" data-testid="optimise-empty">
+          No better tree found. Your tree is already good for this goal within the points given.
+        </p>
+        <div class="optimise-buttons">
+          <button type="button" data-testid="optimise-empty-close" onClick={() => optimise.close()}>
+            Close
+          </button>
+        </div>
+      </>
+    );
+  }
+  const rows = changedRows(proposal.result.baseStats, proposal.result.stats);
+  return (
+    <>
+      <p class="optimise-headline" data-testid="optimise-headline">
+        {proposalHeadline(proposal.added.length, proposal.removed.length)}
+      </p>
+      <table class="optimise-table" data-testid="optimise-table">
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.key} data-testid={`optimise-row-${r.key}`}>
+              <th scope="row">{r.label}</th>
+              <td>
+                {r.before} <span aria-hidden="true">{"→"}</span>
+                <span class="sr-only"> to </span> {r.after}
+              </td>
+              <td class={`optimise-change ${r.direction}`}>{r.change ?? ""}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div class="optimise-buttons">
+        <button type="button" data-testid="optimise-apply" onClick={() => optimise.applyProposal()}>
+          Apply
+        </button>
+        <button
+          type="button"
+          class="secondary"
+          data-testid="optimise-discard"
+          onClick={() => optimise.discard()}
+        >
+          Discard
+        </button>
+      </div>
+    </>
+  );
+}
+
+/** Card (wide screen) or sheet (narrow screen) over the tree while the optimiser is open. */
+export function OptimisePanel() {
+  const phase = optimise.phase.value;
+  if (phase === "closed") return null;
+  const proposal = optimise.proposal.value;
+  return (
+    <section class="optimise-panel" data-testid="optimise-panel" data-phase={phase} aria-label="Optimise">
+      <div class="optimise-head">
+        <strong class="optimise-title">Optimise the passive tree</strong>
+        <button
+          type="button"
+          class="secondary optimise-close"
+          data-testid="optimise-close"
+          aria-label="Close"
+          onClick={() => optimise.close()}
+        >
+          {"×"}
+        </button>
+      </div>
+      {phase === "setup" && <Setup />}
+      {phase === "running" && <Running run={optimise.run.value} />}
+      {phase === "proposal" && proposal && <ProposalView proposal={proposal} />}
+      {phase === "notice" && (
+        <>
+          <p class="optimise-line" role="status" data-testid="optimise-notice">
+            {optimise.notice.value}
+          </p>
+          <div class="optimise-buttons">
+            <button type="button" data-testid="optimise-notice-close" onClick={() => optimise.close()}>
+              Close
+            </button>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}

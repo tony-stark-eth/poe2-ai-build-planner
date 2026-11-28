@@ -1,7 +1,9 @@
-import { computed, type Signal, signal } from "@preact/signals";
+import { computed, effect, type Signal, signal } from "@preact/signals";
 import { appStore } from "../data/kv";
-import { PoolEvaluator } from "../optimizer/pool-evaluator";
+import { type EvaluationPool, PoolEvaluator } from "../optimizer/pool-evaluator";
+import { record } from "../tree/history";
 import { createHeat, type PowerSource } from "../ui/heat";
+import { createOptimise } from "../ui/optimise";
 import {
   build,
   classJump,
@@ -12,6 +14,8 @@ import {
   graph,
   history,
   importedDetached,
+  points,
+  proposalPreview,
   reach,
   selected,
   weaponSetIndices,
@@ -164,6 +168,41 @@ const powerSource: PowerSource = {
   },
 };
 
+/** The pool when it can evaluate candidates and name node powers (the real pool; the fakes of some tests cannot). */
+function searchPool(): EvaluationPool | null {
+  const pool = powerPool();
+  return pool && typeof pool.nodePower === "function" && "evaluateMany" in pool && "powerGroups" in pool
+    ? (pool as unknown as EvaluationPool)
+    : null;
+}
+
+/** True when a build with numbers is loaded and the pool can evaluate candidates and name node powers. */
+export const optimiseAvailable = computed(() => session.stats.value !== null && searchPool() !== null);
+
+/** Free passive points of the build on screen. */
+export const freePassivePoints = computed(() => {
+  const p = points.value;
+  return p ? Math.max(0, p.passive.max - p.passive.used) : 0;
+});
+
+/** The optimiser: the choices, the search on the real pool and the proposal. */
+export const optimise = createOptimise({
+  graph,
+  build,
+  pool: searchPool,
+  freePoints: freePassivePoints,
+  apply(state) {
+    const h = history.peek();
+    if (h) history.value = record(h, state);
+  },
+});
+
+/** The proposal shows on the tree like a path to allocate and a removal. */
+effect(() => {
+  const p = optimise.proposal.value;
+  proposalPreview.value = p && !p.empty ? { add: p.added, remove: p.removed } : null;
+});
+
 /** The heat map of node value: the mode the player chose and the values as far as they are calculated. */
 export const heat = createHeat({
   graph,
@@ -171,7 +210,7 @@ export const heat = createHeat({
   stats: session.stats,
   busy: computed(() => {
     const kind = session.engine.value.kind;
-    return kind === "calculating" || kind === "starting";
+    return kind === "calculating" || kind === "starting" || optimise.busy.value;
   }),
   source: powerSource,
 });
