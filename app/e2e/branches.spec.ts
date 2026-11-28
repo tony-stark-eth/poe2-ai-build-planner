@@ -287,6 +287,7 @@ for (const size of [
       );
       await expect(page.getByTestId("optimise-points")).toHaveAttribute("role", "alert");
       await expect(page.getByTestId("optimise-apply")).toBeDisabled();
+      await page.getByTestId("optimise-points").scrollIntoViewIfNeeded();
       await shot(page, `branches-warning-${size.width}.png`);
 
       // old branch let go, Gamma off: Apply takes exactly that tree
