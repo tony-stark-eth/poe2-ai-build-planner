@@ -95,6 +95,7 @@ class FakeWorker implements WorkerLike {
           skillGroups: [],
           mainSkillGroup: 1,
           stats: statsOf(this.nodes * 100 + this.index),
+          points: { extra: 0, freeNodes: [] },
         } satisfies BuildInfo;
         reply({ id: m.id, ok: true, type: "loadBuild", result: { ...measure, build } });
         break;
@@ -105,7 +106,12 @@ class FakeWorker implements WorkerLike {
           id: m.id,
           ok: true,
           type: "setTree",
-          result: { ...measure, stats: statsOf(this.nodes * 100 + this.index), unknownNodes: [] },
+          result: {
+            ...measure,
+            stats: statsOf(this.nodes * 100 + this.index),
+            unknownNodes: [],
+            points: { extra: 0, freeNodes: [] },
+          },
         });
         break;
       case "setMainSkill":

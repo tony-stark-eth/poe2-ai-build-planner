@@ -78,6 +78,22 @@ describe("engine commands", { skip: !clone && "POB2_CLONE is not set" }, () => {
           for (const id of set) assert.ok(loaded.nodes.includes(id), `weapon set node ${id} is allocated`);
       });
 
+      it("loadBuild and setTree tell what PoB2's own point count needs", () => {
+        const { extra, freeNodes } = loaded.points;
+        assert.ok(Number.isFinite(extra) && extra >= 0);
+        assert.deepEqual(
+          freeNodes,
+          [...freeNodes].sort((a, b) => a - b),
+        );
+        // PoB2's own numbers: maximum = 99 + quest points + ExtraPoints, and the same extra as the answer says
+        const [used, , w1, w2, pobExtra, max] = pob.engine.call("countPoints").split(",").map(Number);
+        assert.equal(pobExtra, extra);
+        assert.equal(max, 99 + 24 + extra);
+        assert.ok(used - Math.min(w1, w2) > 0);
+        const r = pob.setTree(treeOf(loaded));
+        assert.deepEqual(r.points, loaded.points);
+      });
+
       it("setTree with the nodes just loaded changes nothing", () => {
         const r = pob.setTree(treeOf(loaded));
         assert.deepEqual(r.stats, loaded.stats);

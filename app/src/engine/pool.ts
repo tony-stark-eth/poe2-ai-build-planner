@@ -367,7 +367,12 @@ export class EnginePool {
         const r = await this.step(slot, token, settle, "setTree", () =>
           this.call(slot, "setTree", { tree }, this.opts.calcTimeoutMs),
         );
-        this.finish(token, settle, "setTree", r && { stats: r.stats, unknownNodes: r.unknownNodes });
+        this.finish(
+          token,
+          settle,
+          "setTree",
+          r && { stats: r.stats, unknownNodes: r.unknownNodes, points: r.points },
+        );
       }
       a.treeToken = token;
       a.tree = target.tree;

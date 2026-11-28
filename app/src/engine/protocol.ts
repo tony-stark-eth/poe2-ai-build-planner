@@ -36,6 +36,16 @@ export interface SkillGroup {
   skills: string[];
 }
 
+/**
+ * What PoB2's own point count needs besides the tree (api.lua `points`): the points that mods grant ("Grants N Passive
+ * Skill Points", `mainOutput.ExtraPoints`) and the allocated nodes that cost nothing (`isFreeAllocate`: free passives and
+ * passives granted by items), sorted. The passive maximum is 99 + quest points + `extra`.
+ */
+export interface PointsInfo {
+  extra: number;
+  freeNodes: number[];
+}
+
 /** What PoB2 holds for a build (answer of loadBuild). Node ids are PoB2's. */
 export interface BuildInfo {
   className: string;
@@ -49,6 +59,7 @@ export interface BuildInfo {
   skillGroups: SkillGroup[];
   mainSkillGroup: number;
   stats: Stats;
+  points: PointsInfo;
 }
 
 /** The passive tree to put into the loaded build (items, skills and configuration stay). */
@@ -66,6 +77,7 @@ export interface TreeResult {
   stats: Stats;
   /** Node ids of the request that PoB2's tree does not have (they are ignored). */
   unknownNodes: number[];
+  points: PointsInfo;
 }
 
 export interface RequestMap {

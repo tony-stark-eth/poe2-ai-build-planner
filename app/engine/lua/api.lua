@@ -110,12 +110,34 @@ local function ascendancyName(spec)
   return (name == nil or name == "None") and "" or name
 end
 
+-- {"extra":n,"freeNodes":[ids]}: what PoB2's own point count (Build.lua EstimatePlayerProgress, PassiveSpec.lua
+-- CountAllocNodes) needs besides the tree: the points mods grant ("Grants N Passive Skill Points", mainOutput.ExtraPoints)
+-- and the allocated nodes that cost nothing (isFreeAllocate: free passives, passives granted by items).
+local function points()
+  local free = {}
+  for id, node in pairs(build.spec.allocNodes) do
+    if node.isFreeAllocate then free[#free + 1] = id end
+  end
+  table.sort(free)
+  local extra = build.calcsTab.mainOutput.ExtraPoints
+  return string.format('{"extra":%s,"freeNodes":%s}', string.format("%.17g", type(extra) == "number" and extra or 0),
+    jlist(free))
+end
+
 local function describe()
   local spec = build.spec
   return string.format(
-    '{"className":%s,"ascendancyName":%s,"level":%d,"nodes":%s,"weaponSetNodes":%s,"attributeChoices":%s,"skillGroups":%s,"mainSkillGroup":%d,"stats":%s}',
+    '{"className":%s,"ascendancyName":%s,"level":%d,"nodes":%s,"weaponSetNodes":%s,"attributeChoices":%s,"skillGroups":%s,"mainSkillGroup":%d,"stats":%s,"points":%s}',
     jstr(spec.curClassName), jstr(ascendancyName(spec)), build.characterLevel, jlist(allocatedNodes(spec)),
-    (weaponSets(spec)), attributeChoices(spec), skillGroups(), build.mainSocketGroup or 1, stats())
+    (weaponSets(spec)), attributeChoices(spec), skillGroups(), build.mainSocketGroup or 1, stats(), points())
+end
+
+-- PoB2's own point count as "used,ascendancyUsed,weaponSet1,weaponSet2,extra,max" (for the tests and engine-ids):
+-- the passive points PoB2 charges are used minus the smaller weapon set; the maximum is 99 + quest points + extra.
+function engine_api.countPoints()
+  local used, asc, _, _, w1, w2 = build.spec:CountAllocNodes()
+  local extra = build.calcsTab.mainOutput.ExtraPoints or 0
+  return string.format("%d,%d,%d,%d,%.17g,%.17g", used, asc, w1, w2, extra, 99 + build.maxWeaponSets + extra)
 end
 
 -- ---- commands ----
@@ -198,7 +220,7 @@ function engine_api.setTree(text)
     build.characterLevelAutoMode = false
   end
   recalculate()
-  return '{"stats":' .. stats() .. ',"unknownNodes":' .. jlist(unknown) .. "}"
+  return '{"stats":' .. stats() .. ',"unknownNodes":' .. jlist(unknown) .. ',"points":' .. points() .. "}"
 end
 
 -- Chooses the skill group the numbers refer to (1-based, as in the skill groups of loadBuild).
@@ -210,7 +232,7 @@ function engine_api.setMainSkill(text)
   end
   build.mainSocketGroup = index
   recalculate()
-  return '{"stats":' .. stats() .. "}"
+  return '{"stats":' .. stats() .. ',"points":' .. points() .. "}"
 end
 
 -- The build as PoB2 saves it (XML text).
