@@ -339,8 +339,19 @@ end
 -- tab for the current one (CalcsTab:BuildOutput makes a new one on each recalculation), so one that setTree, loadBuild or
 -- setMainSkill made stale is never used.
 
+-- PoB2 starts with a garbage-collector pause of 400 (a new cycle when the heap is four times its live size). Candidate
+-- calculations make about half a MiB of garbage each, so the heap swings up to four times the live data and the WebAssembly
+-- memory, which never shrinks, settles 100 to 200 MB higher (druid-oracle 763 MB, mercenary-gemling-1 859 MB after 5,000
+-- evaluations). With a pause of 100 it settles at 667 MB on both, at no cost in time (a full collection every 64
+-- candidates keeps 331 and 571 MB but costs 9 to 12 percent). The pause is set once, by the first candidate command.
+local pauseSet = false
+
 local function calculator()
   checkHealthy()
+  if not pauseSet then
+    collectgarbage("setpause", 100)
+    pauseSet = true
+  end
   local calcFunc, calcBase = build.calcsTab:GetMiscCalculator()
   if not calcFunc then error("the build has not been calculated", 0) end
   return calcFunc, calcBase
