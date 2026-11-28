@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { random } from "../../tests/helpers/make-tree";
+import { makeTree, random } from "../../tests/helpers/make-tree";
 import { randomGraph } from "../../tests/helpers/random-graph";
 import { ix, makeWorld } from "../../tests/helpers/world";
 import {
@@ -8,6 +8,7 @@ import {
   createBuild,
   deallocate,
   deallocationPreview,
+  defaultAttribute,
   invariantProblems,
   points,
   setAscendancy,
@@ -15,6 +16,7 @@ import {
   setClass,
   setLevel,
 } from "./build";
+import { buildGraph } from "./model";
 
 const graph = makeWorld();
 const nodeIds = (state: { allocated: ReadonlySet<number> }) =>
@@ -215,5 +217,53 @@ describe("property: any sequence of changes keeps the invariant", () => {
       else s = setAscendancy(graph, s, rand() < 0.5 ? 0 : -1);
       expect(invariantProblems(graph, s)).toEqual([]);
     }
+  });
+});
+
+describe("default attribute of an attribute node", () => {
+  const bases: [string, [number, number, number] | undefined][] = [
+    ["Brute", [15, 7, 7]],
+    ["Archer", [7, 15, 7]],
+    ["Mage", [7, 7, 15]],
+    ["StrDex", [11, 11, 7]],
+    ["DexInt", [7, 11, 11]],
+    ["StrInt", [11, 7, 11]],
+    ["Even", [10, 10, 10]],
+    ["Unknown", undefined],
+  ];
+  const world = buildGraph(
+    makeTree({
+      classes: bases.map(([name, base]) => (base ? { name, base } : { name })),
+      nodes: [
+        ...bases.map(([name], k) => ({ id: 1 + k, start: [k], name: `Start ${name}` })),
+        ...bases.map((_, k) => ({ id: 20 + k, attribute: true, name: "Attribute" })),
+      ],
+      edges: bases.map((_, k) => [1 + k, 20 + k] as [number, number]),
+    }),
+  );
+
+  it("is the class's highest base attribute; ties go to strength, then dexterity, then intelligence", () => {
+    const chosen = bases.map((_, k) => defaultAttribute(world, k));
+    expect(chosen).toEqual([
+      "strength",
+      "dexterity",
+      "intelligence",
+      "strength",
+      "dexterity",
+      "strength",
+      "strength",
+      "strength",
+    ]);
+  });
+
+  it("is used when an attribute node joins the build, and the choice can still be changed", () => {
+    const archer = 1;
+    let s = allocate(world, createBuild(archer, 10), ix(world, 20 + archer));
+    expect(s.attributes.get(ix(world, 20 + archer))).toBe("dexterity");
+    s = setAttribute(world, s, ix(world, 20 + archer), "intelligence");
+    expect(s.attributes.get(ix(world, 20 + archer))).toBe("intelligence");
+    const mage = 2;
+    const t = allocate(world, createBuild(mage, 10), ix(world, 20 + mage));
+    expect(t.attributes.get(ix(world, 20 + mage))).toBe("intelligence");
   });
 });

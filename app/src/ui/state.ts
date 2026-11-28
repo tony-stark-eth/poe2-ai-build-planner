@@ -3,13 +3,16 @@ import { appStore } from "../data/kv";
 import { type DataState, loadTree } from "../data/loader";
 import { countTree, type TreeCounts } from "../data/tree-format";
 import {
+  type Attribute,
   allocate,
   allocateNodes,
   type BuildState,
   createBuild,
   deallocate,
   deallocationPreview,
+  defaultAttribute,
   setAscendancy,
+  setAttribute,
   setClass,
   setLevel,
 } from "../tree/build";
@@ -148,6 +151,8 @@ export interface NodeInfo {
   readonly cost: number;
   readonly pool: "passive" | "ascendancy";
   readonly reason: string | null;
+  /** Attribute nodes only: the chosen attribute, and whether it can be changed (the node is allocated). */
+  readonly attribute: { readonly chosen: Attribute; readonly changeable: boolean } | null;
   /** Marked as a target to connect. */
   readonly target: boolean;
   /** A target can be marked (or, if it is one, unmarked). */
@@ -185,6 +190,9 @@ export function nodeInfo(
     kind,
     stats: node.stats,
     pool: poolOf(g, i),
+    attribute: node.attribute
+      ? { chosen: b.attributes.get(i) ?? defaultAttribute(g, b.classIndex), changeable: b.allocated.has(i) }
+      : null,
     target: marked.has(i),
   };
   const isRoot =
@@ -317,6 +325,11 @@ export function toggleTarget(i: number): void {
     return;
   }
   if (focusInfoFor(i)?.canTarget) targets.value = [...targets.value, i];
+}
+
+/** Sets the attribute an allocated attribute node gives; one undo step. */
+export function chooseAttribute(i: number, attribute: Attribute): void {
+  change((g, b) => setAttribute(g, b, i, attribute));
 }
 
 export function clearTargets(): void {

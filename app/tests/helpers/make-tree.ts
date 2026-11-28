@@ -20,7 +20,12 @@ export interface NodeSpec {
 }
 
 export interface TreeSpec {
-  classes?: { name: string; ascendancies?: { id: string; name: string | null }[] }[];
+  classes?: {
+    name: string;
+    ascendancies?: { id: string; name: string | null }[];
+    /** Base strength, dexterity and intelligence. */
+    base?: [number, number, number];
+  }[];
   nodes: NodeSpec[];
   /** Pairs of node ids. */
   edges: [number, number][];
@@ -75,6 +80,7 @@ export function makeTree(spec: TreeSpec): TreeExport {
     tree: "Invented",
     classes: (spec.classes ?? [{ name: "Tester" }]).map((c) => ({
       name: c.name,
+      ...(c.base ? { base_str: c.base[0], base_dex: c.base[1], base_int: c.base[2] } : {}),
       ascendancies: c.ascendancies ?? [],
     })),
     groups: {},

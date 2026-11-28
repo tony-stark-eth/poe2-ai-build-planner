@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import fixture from "../../tests/fixtures/tree.json";
-import { countTree, parseTreeExport, TreeFormatError } from "./tree-format";
+import { countTree, normalizeTree, parseTreeExport, TreeFormatError } from "./tree-format";
 
 // biome-ignore lint/suspicious/noExplicitAny: test helper that mutates a copy of the fixture
 const clone = () => structuredClone(fixture) as Record<string, any>;
@@ -54,5 +54,24 @@ describe("parseTreeExport", () => {
   it("rejects non-objects", () => {
     expect(() => parseTreeExport(null)).toThrow(TreeFormatError);
     expect(() => parseTreeExport([])).toThrow(TreeFormatError);
+  });
+});
+
+describe("base attributes of a class", () => {
+  it("are normalised when the class has all three, otherwise null", () => {
+    const raw = clone();
+    raw.classes[0].base_str = 7;
+    raw.classes[0].base_dex = 11;
+    raw.classes[0].base_int = 11;
+    delete raw.classes[1].base_str;
+    const [first, second] = normalizeTree(parseTreeExport(raw)).classes;
+    expect(first?.baseAttributes).toEqual({ strength: 7, dexterity: 11, intelligence: 11 });
+    expect(second?.baseAttributes).toBeNull();
+  });
+
+  it("must be numbers", () => {
+    const raw = clone();
+    raw.classes[0].base_dex = "lots";
+    expect(() => parseTreeExport(raw)).toThrow('field "classes[0].base_dex" must be a number');
   });
 });

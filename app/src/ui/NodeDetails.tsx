@@ -1,6 +1,8 @@
+import type { Attribute } from "../tree/build";
 import { formatStat } from "./format";
 import {
   allocatePlan,
+  chooseAttribute,
   clearTargets,
   type NodeInfo,
   pending,
@@ -29,6 +31,14 @@ export function actionText(info: NodeInfo): string {
   return info.reason ?? "";
 }
 
+const ATTRIBUTES: readonly { id: Attribute; label: string }[] = [
+  { id: "strength", label: "Strength" },
+  { id: "dexterity", label: "Dexterity" },
+  { id: "intelligence", label: "Intelligence" },
+];
+
+const attributeLabel = (a: Attribute): string => ATTRIBUTES.find((x) => x.id === a)?.label ?? a;
+
 function Body(props: { info: NodeInfo }) {
   const { info } = props;
   return (
@@ -37,6 +47,13 @@ function Body(props: { info: NodeInfo }) {
         <strong data-testid="node-name">{info.name}</strong>
         <span class="node-kind">{info.kind}</span>
       </div>
+      {info.attribute && (
+        <div class="node-attribute" data-testid="node-attribute">
+          {info.attribute.changeable
+            ? `Gives ${attributeLabel(info.attribute.chosen)}`
+            : `Will give ${attributeLabel(info.attribute.chosen)} (change it once allocated)`}
+        </div>
+      )}
       {info.target && (
         <div class="node-target" data-testid="node-target">
           Marked as target
@@ -76,6 +93,23 @@ export function SelectionBar(props: { info: NodeInfo }) {
       <div class="selection-text">
         <Body info={info} />
         <div class={`node-action ${info.action}`}>{actionText(info)}</div>
+        {info.attribute?.changeable && (
+          // biome-ignore lint/a11y/useSemanticElements: a fieldset would bring its own box and legend styling
+          <div class="attribute-choice" role="group" aria-label="Attribute of this node">
+            {ATTRIBUTES.map((a) => (
+              <button
+                key={a.id}
+                type="button"
+                class={info.attribute?.chosen === a.id ? "" : "secondary"}
+                data-testid={`attribute-${a.id}`}
+                aria-pressed={info.attribute?.chosen === a.id}
+                onClick={() => chooseAttribute(info.index, a.id)}
+              >
+                {a.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
       <div class="selection-buttons">
         {info.action !== "none" && (
