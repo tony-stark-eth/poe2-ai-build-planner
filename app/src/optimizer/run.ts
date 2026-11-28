@@ -39,6 +39,8 @@ export interface RunOptions {
   locked?: ReadonlySet<number>;
   /** Most points the tree may spend in each pool; default the pools' maximum. Lets the caller leave out points held outside the build. */
   limits?: { passive?: number; ascendancy?: number };
+  /** Share of the other side the result must keep (see `GoalOptions.keep`); none by default. */
+  keep?: number;
   /** Default 1. */
   seed?: number;
 }
@@ -191,7 +193,7 @@ export function createOptimiserRun(deps: RunDeps): {
       showProgress({ evaluations: 0, bestScore: null, phase: "baseline" });
       const result = await optimise(graph, base, {
         evaluator: new PoolEvaluator(pool, graph, attribute),
-        goal: { kind: options.goal, damageKey },
+        goal: { kind: options.goal, damageKey, ...(options.keep !== undefined && { keep: options.keep }) },
         seed: options.seed ?? 1,
         clock,
         timeLimitMs: options.timeLimitMs ?? 60_000,

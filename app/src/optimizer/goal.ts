@@ -10,6 +10,12 @@ export interface GoalOptions {
   requirements?: { Str: number; Dex: number; Int: number };
   /** Resistance maximum; a resistance that stood at or above it in the base build may not fall below its base value. */
   resistCap?: number;
+  /**
+   * Share of the other side that must stay: for "damage" the defence figure (`TotalEHP`), for "defence" the damage
+   * figure, each at least this share of the base build's. No effect for "balanced" and for a base figure that is
+   * missing or zero. No default.
+   */
+  keep?: number;
 }
 
 /** A goal is a pure function over PoB2's numbers. The score is only used to compare candidates, never shown. */
@@ -56,6 +62,13 @@ export function createGoal(options: GoalOptions, baseline: Stats): Goal {
     });
     const { now, was } = spirit(stats);
     if (now !== null && now < floor(was)) out.push("Spirit overdrawn");
+    if (options.keep !== undefined && options.kind !== "balanced") {
+      const key: StatKey = options.kind === "damage" ? "TotalEHP" : damageKey;
+      const was = baseline[key];
+      const now = stats[key];
+      if (was !== null && was > 0 && now !== null && now < options.keep * was)
+        out.push(options.kind === "damage" ? "Defence falls too far" : "Damage falls too far");
+    }
     for (const key of RESISTS) {
       const before = baseline[key];
       const after = stats[key];

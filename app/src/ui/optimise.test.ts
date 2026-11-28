@@ -7,7 +7,7 @@ import { statsOf } from "../optimizer/fake";
 import type { EvaluationPool } from "../optimizer/pool-evaluator";
 import { allocateNodes, type BuildState, createBuild } from "../tree/build";
 import { buildGraph } from "../tree/model";
-import { createOptimise, plainMessage, stepsOf } from "./optimise";
+import { createOptimise, GOAL_NOTE, KEEP_OTHER_SIDE, plainMessage, stepsOf } from "./optimise";
 
 const chain = Array.from({ length: 6 }, (_, k) => 301 + k);
 const graph = buildGraph(
@@ -157,6 +157,22 @@ describe("optimise controller", () => {
       expect(p.result.state.allocated.has(i)).toBe(false);
     }
     expect([...p.added]).toEqual([...p.added].sort((a, b) => a - b));
+  });
+
+  it("asks the search to keep 90 % of the other side", async () => {
+    const pool = new FakePool();
+    // every added node costs more than a tenth of the defence
+    pool.evaluateMany = async (c) => ({
+      status: "ok",
+      value: c.map((x) =>
+        statsOf({ CombinedDPS: 100 + x.add.length, TotalDPS: 100, TotalEHP: 100 - 20 * x.add.length }),
+      ),
+    });
+    const { optimise } = setup({ pool });
+    optimise.open();
+    optimise.start();
+    await reaches(optimise, "proposal");
+    expect(optimise.proposal.value?.empty).toBe(true);
   });
 
   it("lists removed nodes when points may move", async () => {
@@ -440,5 +456,14 @@ describe("levelling order of a proposal", () => {
     (t.pool as FakePool).fail = null;
     t.optimise.showOrder();
     await vi.waitFor(() => expect(orderPhase(t)).toBe("ready"), { timeout: 3000 });
+  });
+});
+
+describe("goal note", () => {
+  it("names what each goal keeps", () => {
+    expect(KEEP_OTHER_SIDE).toBe(0.9);
+    expect(GOAL_NOTE.damage).toBe("Keeps at least 90 % of your defence.");
+    expect(GOAL_NOTE.defence).toBe("Keeps at least 90 % of your damage.");
+    expect(GOAL_NOTE.balanced).toBe("Raises damage and defence together.");
   });
 });
