@@ -23,14 +23,9 @@ export const MAX_LEVEL = 100;
 // PoB2 only warns above 8, so the cap is the constant 8.
 export const ASCENDANCY_POINTS_MAX = 8;
 
-// TODO(rule): the 24 weapon-set quest points (Build.lua `maxWeaponSets`, QuestRewards.lua) and
-// the Mercenary node that turns 100 passive points into weapon-set points are not modelled; M1
-// has no weapon sets.
-
 /**
- * Quest points of the game (`Build.lua` `maxWeaponSets`, the questPoints of the last act). PoB2 always adds them to the
- * passive maximum; the app does so only for builds that come with weapon sets, which spend them (M1 does not model them
- * otherwise).
+ * Quest points of the game: `Build.lua` `maxWeaponSets` is the questPoints of the last act, and PoB2 always adds them to
+ * the passive maximum (`99 + maxWeaponSets + extra`). The app takes them in at once, whatever the level.
  */
 export const QUEST_POINTS = 24;
 
@@ -62,25 +57,27 @@ export interface Points {
  * Used and maximum points. `weaponSets` (graph indices of the nodes in each weapon set, as imported from a
  * PoB2 build) change the passive count: a point spent in a weapon set is shared between the sets, so the
  * passive points used are the nodes outside any weapon set plus the larger of the sets' sizes (PoB2 `Build.lua`:
- * used minus the smaller set). Builds with weapon sets also get the quest points in the maximum.
+ * used minus the smaller set). `detached` are nodes the build holds without a connection (jewel effects); they
+ * count like allocated nodes.
  */
 export function pointsOf(
   graph: TreeGraph,
   state: BuildState,
   weaponSets: readonly ReadonlySet<number>[] = [],
+  detached: ReadonlySet<number> = NO_NODES,
 ): Points {
   let passive = 0;
   let ascendancy = 0;
   let granted = 0;
   const inSet = weaponSets.map(() => 0);
-  for (const i of state.allocated) {
+  const count = (i: number) => {
     const node = graph.nodes[i];
-    if (!node) continue;
+    if (!node) return;
     granted += node.grantedPassivePoints;
-    if (nodeCost(graph, i) === 0) continue;
+    if (nodeCost(graph, i) === 0) return;
     if (poolOf(graph, i) === "ascendancy") {
       ascendancy++;
-      continue;
+      return;
     }
     let shared = false;
     weaponSets.forEach((set, k) => {
@@ -90,12 +87,13 @@ export function pointsOf(
       }
     });
     if (!shared) passive++;
-  }
+  };
+  for (const i of state.allocated) count(i);
+  for (const i of detached) if (!state.allocated.has(i)) count(i);
   return {
-    passive: {
-      used: passive + Math.max(0, ...inSet),
-      max: state.level - 1 + granted + (weaponSets.some((set) => set.size > 0) ? QUEST_POINTS : 0),
-    },
+    passive: { used: passive + Math.max(0, ...inSet), max: state.level - 1 + granted + QUEST_POINTS },
     ascendancy: { used: ascendancy, max: ASCENDANCY_POINTS_MAX },
   };
 }
+
+const NO_NODES: ReadonlySet<number> = new Set();

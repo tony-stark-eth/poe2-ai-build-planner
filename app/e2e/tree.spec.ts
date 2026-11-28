@@ -96,10 +96,10 @@ test.describe("tree with mouse", () => {
 
   test("level sets the passive maximum; reset clears the build", async ({ page }) => {
     await open(page);
-    await expect(page.getByTestId("points-passive-max")).toHaveText("99");
+    await expect(page.getByTestId("points-passive-max")).toHaveText("123");
     await page.getByTestId("level-input").fill("20");
     await page.getByTestId("level-input").press("Enter");
-    await expect(page.getByTestId("points-passive-max")).toHaveText("19");
+    await expect(page.getByTestId("points-passive-max")).toHaveText("43");
     await clickNode(page, N.K);
     await expect(page.getByTestId("points-passive-used")).toHaveText("4");
     await page.getByTestId("reset").click();

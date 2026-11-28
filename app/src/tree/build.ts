@@ -153,8 +153,9 @@ export function points(
   graph: TreeGraph,
   state: BuildState,
   weaponSets: readonly ReadonlySet<number>[] = [],
+  detached: ReadonlySet<number> = new Set(),
 ): Points {
-  return pointsOf(graph, state, weaponSets);
+  return pointsOf(graph, state, weaponSets, detached);
 }
 
 /**

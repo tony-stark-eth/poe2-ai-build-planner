@@ -115,7 +115,7 @@ describe("ascendancy", () => {
   it("counts ascendancy and passive points separately", () => {
     const s = take(withAscendancy(), 12, 43, 42);
     expect(points(graph, s)).toEqual({
-      passive: { used: 3, max: 9 },
+      passive: { used: 3, max: 33 },
       ascendancy: { used: 2, max: 8 },
     });
   });
@@ -138,7 +138,7 @@ describe("ascendancy", () => {
 
   it("adds points granted by nodes to the passive maximum", () => {
     const s = take(withAscendancy(), 71);
-    expect(points(graph, s)).toMatchObject({ passive: { max: 10 }, ascendancy: { used: 2 } });
+    expect(points(graph, s)).toMatchObject({ passive: { max: 34 }, ascendancy: { used: 2 } });
   });
 });
 
@@ -174,9 +174,9 @@ describe("deallocate", () => {
 });
 
 describe("points", () => {
-  it("gives one point per level above 1", () => {
-    expect(points(graph, createBuild(0, 1)).passive.max).toBe(0);
-    expect(points(graph, createBuild(0, 100)).passive.max).toBe(99);
+  it("gives one point per level above 1 and the 24 quest points", () => {
+    expect(points(graph, createBuild(0, 1)).passive.max).toBe(24);
+    expect(points(graph, createBuild(0, 100)).passive.max).toBe(123);
     expect(points(graph, createBuild(0, 100)).ascendancy.max).toBe(8);
   });
 });
