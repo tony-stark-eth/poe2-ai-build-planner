@@ -18,15 +18,27 @@ interface FakeHook {
   requests: unknown[];
   /** Figures added to every answer: attribute requirements and what the build has. */
   figures: Record<string, number>;
+  /** Ids the engine says give a figure; null: the engine cannot say. */
+  usable: string[] | null;
+  /** The support gems createBuild answers with. */
+  supports: { name: string; tier: number }[];
 }
 
 /** A fake engine with invented skills; `createBuild` answers with a code whose XML says it was created. */
 async function fakeEngine(page: Page): Promise<void> {
   await page.addInitScript((created: string) => {
-    const fake: { newBuildError: string | null; requests: unknown[]; figures: Record<string, number> } = {
+    const fake: {
+      newBuildError: string | null;
+      requests: unknown[];
+      figures: Record<string, number>;
+      usable: string[] | null;
+      supports: { name: string; tier: number }[];
+    } = {
       newBuildError: null,
       requests: [],
       figures: {},
+      usable: null,
+      supports: [],
     };
     const stats = (dps: number) => ({
       TotalDPS: dps,
@@ -110,12 +122,20 @@ async function fakeEngine(page: Page): Promise<void> {
         await new Promise((r) => setTimeout(r, 30));
         return skills;
       },
+      async usableSkills() {
+        await new Promise((r) => setTimeout(r, 2500));
+        if (!fake.usable) throw new Error("not available");
+        return fake.usable;
+      },
       async createBuildCode(request: { className: string; level: number }) {
         fake.requests.push(request);
         if (fake.newBuildError) throw new Error(fake.newBuildError);
         current = { className: request.className, level: request.level };
         sessionStorage.setItem("fakeCurrent", JSON.stringify(current));
-        return { status: "ok", value: { code: created, gear: [], skillDisabled: null } };
+        return {
+          status: "ok",
+          value: { code: created, gear: [], supports: fake.supports, skillDisabled: null },
+        };
       },
       async setTree() {
         return {
@@ -381,7 +401,9 @@ for (const size of [
       await expect(page.getByTestId("newbuild-hint")).toContainText(
         "Skills of other classes work too; they cost a few extra points.",
       );
-      await expect(page.getByTestId("newbuild-hint")).toContainText("Minions, totems and buffs");
+      await expect(page.getByTestId("newbuild-hint")).toContainText(
+        "Auras, curses and other buffs cannot be the main skill.",
+      );
       const create = await page.getByTestId("newbuild-create").boundingBox();
       expect((create?.y ?? 0) + (create?.height ?? 0)).toBeLessThanOrEqual(size.height + 0.5);
       await shot(page, `fit-dialog-${size.width}.png`);
@@ -438,3 +460,103 @@ test.describe("requirement line and gear note together", () => {
     await shot(page, "fit-notes-448.png");
   });
 });
+
+const setFake = (
+  page: Page,
+  patch: { usable?: string[] | null; supports?: { name: string; tier: number }[] },
+) =>
+  page.evaluate((p) => {
+    Object.assign((window as unknown as { __fake: FakeHook }).__fake, p);
+  }, patch);
+
+for (const size of [
+  { name: "desktop", width: 1280, height: 800, touch: false },
+  { name: "phone", width: 448, height: 900, touch: true },
+]) {
+  test.describe(`usable skills and supports, ${size.name}`, () => {
+    test.use({
+      viewport: { width: size.width, height: size.height },
+      ...(size.touch ? { hasTouch: true, isMobile: true } : {}),
+    });
+
+    test("the check shows and goes; a skill without a figure is greyed out; a minion skill can be created, with its supports", async ({
+      page,
+    }) => {
+      await open(page);
+      // one attack is left out, the minion and the totem skill are in
+      await setFake(page, {
+        usable: [
+          "SkillAlphaSlash",
+          "SkillBowVolley",
+          "SkillCrushTest",
+          "SkillFrostWave",
+          "SkillZetaBolt",
+          "SkillStormTest",
+          "SkillSparkTest",
+          "SkillHighSpell",
+          "SkillTestMinion",
+        ],
+        supports: [
+          { name: "Alpha Support", tier: 1 },
+          { name: "Beta Support", tier: 2 },
+          { name: "Gamma Support", tier: 1 },
+        ],
+      });
+      await page.getByTestId("newbuild-open").click();
+      await expect(page.getByTestId("newbuild-skill-list")).toBeVisible();
+      await page.getByTestId("newbuild-level").fill("20");
+      // until the answer is there the old rule decides: the attack can be picked, the minion is not listed
+      await expect(page.getByTestId("newbuild-checking")).toHaveText(
+        "Checking which skills can be a main skill…",
+      );
+      await expect(page.getByTestId("newbuild-checking")).toHaveAttribute("role", "status");
+      await expect(skill(page, "Dash Strike")).toBeEnabled();
+      await expect(skill(page, "Test Minion")).toHaveCount(0);
+
+      await expect(page.getByTestId("newbuild-checking")).toHaveCount(0);
+      await expect(skill(page, "Dash Strike")).toBeDisabled();
+      await expect(skill(page, "Dash Strike")).toContainText("cannot be a main skill");
+      await expect(skill(page, "Test Minion")).toBeEnabled();
+      await expect(skill(page, "Test Totem")).toHaveCount(0);
+      await expect(page.getByTestId("newbuild-hint")).toContainText(
+        "Auras, curses and other buffs cannot be the main skill.",
+      );
+      // a skill that is also too high for the level keeps the level reason
+      await page.getByTestId("newbuild-level").fill("1");
+      await expect(skill(page, "High Spell")).toContainText("from level 30");
+      await page.getByTestId("newbuild-level").fill("20");
+      await shot(page, `supports-dialog-${size.width}.png`);
+
+      await skill(page, "Test Minion").click();
+      await page.getByTestId("newbuild-create").click();
+      await expect(page.getByTestId("newbuild-dialog")).toBeHidden();
+      await expect(page.getByTestId("gear-note")).toContainText(
+        "Numbers assume typical rare gear for level 20.",
+      );
+      await expect(page.getByTestId("gear-note")).toContainText(
+        "Support gems: Alpha Support, Beta Support and Gamma Support. They are picked by calculated damage. Some only pay off under conditions the calculation does not check.",
+      );
+      const request = await page.evaluate(
+        () => (window as unknown as { __fake: FakeHook }).__fake.requests[0],
+      );
+      expect(request).toMatchObject({ skill: "SkillTestMinion", level: 20 });
+      await shot(page, `supports-note-${size.width}.png`);
+
+      // the note survives a reload
+      await page.reload();
+      await ready(page);
+      await expect(page.getByTestId("gear-note")).toContainText(
+        "Support gems: Alpha Support, Beta Support and Gamma Support.",
+      );
+    });
+
+    test("when the engine cannot say, the old rule stays and the line goes", async ({ page }) => {
+      await open(page);
+      await openDialog(page);
+      await page.getByTestId("newbuild-level").fill("20");
+      await expect(page.getByTestId("newbuild-checking")).toHaveCount(0);
+      await expect(skill(page, "Dash Strike")).toBeEnabled();
+      await expect(skill(page, "Test Minion")).toHaveCount(0);
+    });
+  });
+}
