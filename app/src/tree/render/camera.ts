@@ -53,6 +53,29 @@ export function fitBounds(view: Viewport, bounds: Rect, padding = 16): Camera {
   return centerOn(view, (bounds.minX + bounds.maxX) / 2, (bounds.minY + bounds.maxY) / 2, scale);
 }
 
+/**
+ * Shows all of `bounds` inside the viewport without the `inset` strips (CSS pixels, covered by panels), at most at
+ * `maxScale`; a box that is small is centred instead of enlarged.
+ */
+export function fitBoundsWithin(
+  view: Viewport,
+  bounds: Rect,
+  maxScale: number,
+  inset: { left: number; bottom: number },
+  padding = 48,
+): Camera {
+  const free = {
+    width: Math.max(1, view.width - inset.left),
+    height: Math.max(1, view.height - inset.bottom),
+  };
+  const fitted = fitBounds(free, bounds, padding);
+  const cam =
+    fitted.scale > maxScale
+      ? centerOn(free, (bounds.minX + bounds.maxX) / 2, (bounds.minY + bounds.maxY) / 2, maxScale)
+      : fitted;
+  return { x: cam.x + inset.left, y: cam.y, scale: cam.scale };
+}
+
 export function pan(cam: Camera, dx: number, dy: number): Camera {
   return { x: cam.x + dx, y: cam.y + dy, scale: cam.scale };
 }

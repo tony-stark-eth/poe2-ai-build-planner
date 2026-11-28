@@ -3,6 +3,7 @@ import {
   centerOn,
   clampScale,
   fitBounds,
+  fitBoundsWithin,
   MAX_SCALE,
   MIN_SCALE,
   pan,
@@ -91,5 +92,23 @@ describe("camera", () => {
   it("centres on a point", () => {
     const cam = centerOn(view, 500, -200, 0.25);
     expect(worldToScreen(cam, 500, -200)).toEqual({ x: 400, y: 300 });
+  });
+
+  it("fits a box beside a panel and never closer than the maximum scale", () => {
+    const box = { minX: 0, minY: 0, maxX: 4000, maxY: 2000 };
+    const cam = fitBoundsWithin(view, box, 0.22, { left: 300, bottom: 100 });
+    // the box lies inside the free area: x from 300, y down to 500
+    const a = worldToScreen(cam, box.minX, box.minY);
+    const b = worldToScreen(cam, box.maxX, box.maxY);
+    expect(a.x).toBeGreaterThanOrEqual(300);
+    expect(b.x).toBeLessThanOrEqual(800);
+    expect(a.y).toBeGreaterThanOrEqual(0);
+    expect(b.y).toBeLessThanOrEqual(500);
+    const tiny = fitBoundsWithin(view, { minX: 0, minY: 0, maxX: 10, maxY: 10 }, 0.22, {
+      left: 0,
+      bottom: 0,
+    });
+    expect(tiny.scale).toBe(0.22);
+    expect(worldToScreen(tiny, 5, 5)).toEqual({ x: 400, y: 300 });
   });
 });

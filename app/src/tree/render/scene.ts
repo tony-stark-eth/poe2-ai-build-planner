@@ -24,6 +24,7 @@ import {
   centerOn,
   FOCUS_SCALE,
   fitBounds,
+  fitBoundsWithin,
   intersects,
   type Rect,
   sameCamera,
@@ -575,6 +576,24 @@ export class TreeScene {
 
   fitAll(): void {
     this.setCamera(fitBounds(this.viewport, this.graph.bounds));
+  }
+
+  /** Moves the camera to show all of the nodes, clear of the panel strips on the left and at the bottom. */
+  fitNodes(nodes: readonly number[], inset: { left: number; bottom: number }): void {
+    let rect: Rect | null = null;
+    for (const i of nodes) {
+      const node = this.graph.nodes[i];
+      if (!node) continue;
+      rect = rect
+        ? {
+            minX: Math.min(rect.minX, node.x),
+            minY: Math.min(rect.minY, node.y),
+            maxX: Math.max(rect.maxX, node.x),
+            maxY: Math.max(rect.maxY, node.y),
+          }
+        : { minX: node.x, minY: node.y, maxX: node.x, maxY: node.y };
+    }
+    if (rect) this.setCamera(fitBoundsWithin(this.viewport, rect, FOCUS_SCALE, inset));
   }
 
   focus(i: number, scale = Math.max(this.camera.scale, FOCUS_SCALE)): void {
