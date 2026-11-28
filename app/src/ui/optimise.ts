@@ -14,6 +14,7 @@ import {
   PoolEvaluator,
   type ProposalBranch,
   pointsOver,
+  type RunDeps,
   type RunGoal,
   type RunState,
   type SearchResult,
@@ -97,6 +98,10 @@ export interface OptimiseDeps {
   build: ReadonlySignal<BuildState | null>;
   /** The pool for candidates, null when the engine cannot evaluate (no build, or a fake without evaluateMany). */
   pool: () => (EvaluationPool & { size?: number }) | null;
+  /** The node values the app calculates in the background (see the optimizer's prior cache); optional. */
+  prior?: RunDeps["prior"];
+  /** How far that calculation is for the tree on screen; null when there is none. */
+  priorStatus?: ReadonlySignal<{ done: number; total: number } | null>;
   /** Free passive points of the build on screen. */
   freePoints: ReadonlySignal<number>;
   /** Free ascendancy points of the build on screen. */
@@ -143,6 +148,8 @@ const sortedDifference = (from: ReadonlySet<number>, without: ReadonlySet<number
 export function createOptimise(deps: OptimiseDeps): {
   phase: ReadonlySignal<OptimisePhase>;
   goal: Signal<RunGoal>;
+  /** Percent of the node values ready for the tree on screen; null when nothing is being prepared or all are ready. */
+  priorPercent: ReadonlySignal<number | null>;
   /** Allocated points the search may move: 0, 5, 10 or 20. */
   movable: Signal<number>;
   run: ReadonlySignal<RunState>;
@@ -417,6 +424,7 @@ export function createOptimise(deps: OptimiseDeps): {
       gain: Number.isFinite(result.score) ? (result.score - 1) * 100 : null,
       helpers: Math.max(1, (deps.pool()?.size ?? 1) - 1),
       verify: check,
+      ...(result.priorUse && { prior: result.priorUse }),
     });
   };
 
@@ -438,7 +446,12 @@ export function createOptimise(deps: OptimiseDeps): {
     if (runner?.pool === pool && runner.graph === graph) return runner.run;
     runner?.run.cancel();
     runner?.unsubscribe();
-    const made = createOptimiserRun({ pool, graph, ...(deps.clock && { clock: deps.clock }) });
+    const made = createOptimiserRun({
+      pool,
+      graph,
+      ...(deps.clock && { clock: deps.clock }),
+      ...(deps.prior && { prior: deps.prior }),
+    });
     runner = { pool, graph, run: made, unsubscribe: made.state.subscribe(onRun) };
     return made;
   }
@@ -463,9 +476,16 @@ export function createOptimise(deps: OptimiseDeps): {
     runner?.run.cancel();
   };
 
+  const priorPercent = computed(() => {
+    const p = deps.priorStatus?.value;
+    if (!p || p.total === 0 || p.done >= p.total) return null;
+    return Math.floor((p.done / p.total) * 100);
+  });
+
   return {
     phase,
     goal,
+    priorPercent,
     movable,
     run,
     proposal,

@@ -26,6 +26,7 @@ const full: Timings = {
   search: run(),
   history: [run(), run({ goal: "defence", seconds: 4, evaluations: 400, stopReason: "timeout", gain: -1.5 })],
   heat: { value: "damage", nodes: 900, groups: 300, seconds: 5.5, finished: false },
+  prior: { done: 90, total: 120, seconds: 41.4 },
   applySeconds: 0.18,
   usable: { seconds: 13.2, count: 120, total: 150, fromCache: false },
 };
@@ -48,6 +49,7 @@ describe("timings text", () => {
       "verify: equal (0.40 s)",
       "search history 1: goal damage, 12.50 s, 2500 evaluations (200/s), finished, gain +12.3 %",
       "search history 2: goal defence, 4.00 s, 400 evaluations (100/s), timeout, gain -1.5 %",
+      "node values: 90 of 120, 41 s in the background",
       "node value: damage, 900 nodes, 300 groups, 5.50 s, cancelled",
       "apply: 0.18 s",
     ]);
@@ -61,6 +63,7 @@ describe("timings text", () => {
       search: null,
       history: [],
       heat: null,
+      prior: null,
       applySeconds: null,
       usable: null,
     };
@@ -80,6 +83,7 @@ describe("timings text", () => {
       "search",
       "verify",
       "search history",
+      "node values",
       "node value",
       "apply",
     ]) {

@@ -113,6 +113,12 @@ function Setup() {
             />
           ))}
         </div>
+        {optimise.priorPercent.value !== null && (
+          <p
+            class="optimise-help"
+            data-testid="prior-progress"
+          >{`Preparing: ${optimise.priorPercent.value} %`}</p>
+        )}
         <p class="optimise-help" data-testid="optimise-goal-note">
           {GOAL_NOTE[optimise.goal.value]}
         </p>

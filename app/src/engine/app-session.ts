@@ -2,6 +2,9 @@ import { computed, effect, type Signal, signal } from "@preact/signals";
 import { appStore } from "../data/kv";
 import { heldKeystones } from "../optimizer/anchors";
 import { type EvaluationPool, PoolEvaluator } from "../optimizer/pool-evaluator";
+import { PriorCache, treeKeyOf } from "../optimizer/prior-cache";
+import { createPriorJob } from "../optimizer/prior-job";
+import { recordPrior } from "../timings";
 import { record } from "../tree/history";
 import type { TreeGraph } from "../tree/model";
 import { createHeat, type PowerSource } from "../ui/heat";
@@ -84,6 +87,9 @@ async function startRealPool(onProgress: (p: StartProgress) => void): Promise<Po
   return pool;
 }
 
+/** Counts the imports and new builds: node values never carry over from one build to another. */
+let buildSeq = 0;
+
 export const session = createSession({
   graph,
   history,
@@ -96,9 +102,11 @@ export const session = createSession({
   extraPoints,
   clipboard: typeof navigator === "undefined" ? undefined : navigator.clipboard,
   onBuildCreated: () => {
+    buildSeq++;
     if (optimiseAvailable.peek()) optimise.open();
   },
   onImported: () => {
+    buildSeq++;
     selected.value = -1;
     clearTargets();
     classJump.value++;
@@ -255,11 +263,65 @@ const avoidedNodes = computed<ReadonlySet<number>>(() => {
   return new Set(g ? indicesOf(g, pins.value.avoided) : []);
 });
 
+/**
+ * The node values the searches start from: calculated while the app is idle, kept in memory and in the store. A value is
+ * fresh for the tree it was calculated for and stale (still usable) for another tree of the same build.
+ */
+const PRIOR_STORE_KEY = "optimise:node-values";
+const priorCache = new PriorCache();
+const priorBuildId = (): string => {
+  const b = build.peek();
+  return `${buildSeq}|${POB_MANIFEST.commit}|${session.mainSkill.peek()}|${b?.classIndex ?? -1}|${b?.ascendancyIndex ?? -1}`;
+};
+const priorContext = (): string => `${POB_MANIFEST.commit}|${session.mainSkill.peek()}`;
+const priorSource = {
+  cache: priorCache,
+  keyOf: (state: Parameters<typeof treeKeyOf>[0]) => treeKeyOf(state, priorContext()),
+  buildId: priorBuildId,
+};
+void appStore()
+  .get(PRIOR_STORE_KEY)
+  .then((kept) => priorCache.restore(kept))
+  .catch(() => {});
+let priorSaved = 0;
+const priorJob = createPriorJob({
+  graph: () => graph.peek(),
+  cache: priorCache,
+  idle: () => (session.evaluationPool() as { idle?: boolean } | null)?.idle ?? true,
+  async power(stat, indices, options) {
+    const ev = evaluator();
+    return ev ? ev.nodePower(stat, indices, undefined, options) : null;
+  },
+  state() {
+    const b = build.peek();
+    if (!b || !optimiseAvailable.peek() || session.engine.peek().kind === "calculating") return null;
+    return { build: b, key: priorSource.keyOf(b), buildId: priorBuildId() };
+  },
+  onPart() {
+    const done = priorJob.status.peek();
+    const now = performance.now();
+    if (done && (now - priorSaved > 5000 || done.done >= done.total)) {
+      priorSaved = now;
+      void appStore()
+        .put(PRIOR_STORE_KEY, priorCache.snapshot())
+        .catch(() => {});
+    }
+  },
+});
+effect(() => {
+  if (optimiseAvailable.value) priorJob.start();
+});
+effect(() => {
+  recordPrior(priorJob.status.value);
+});
+
 /** The optimiser: the choices, the search on the real pool and the proposal. */
 export const optimise = createOptimise({
   graph,
   build,
   pool: searchPool,
+  prior: priorSource,
+  priorStatus: priorJob.status,
   freePoints: freePassivePoints,
   freeAscendancyPoints,
   verify: session.verify,

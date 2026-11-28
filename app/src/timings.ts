@@ -15,6 +15,15 @@ export interface SearchTiming {
   helpers: number;
   /** The check of the proposal with setTree: how long it took and which stats differed from the search's own; null when none ran. */
   verify: { seconds: number; differed: readonly string[] } | null;
+  /** Node values the search started from: kept fresh, kept stale, and not there (asked for during the run). */
+  prior?: { fresh: number; stale: number; missing: number };
+}
+
+/** What the background job has calculated for the tree on screen. */
+export interface PriorTiming {
+  done: number;
+  total: number;
+  seconds: number;
 }
 
 export interface HeatTiming {
@@ -33,6 +42,8 @@ export interface Timings {
   /** The last runs, newest first. */
   history: readonly SearchTiming[];
   heat: HeatTiming | null;
+  /** Node values of the background job. */
+  prior: PriorTiming | null;
   applySeconds: number | null;
   /** The check which skills can be a main skill. */
   usable: { seconds: number; count: number; total: number; fromCache: boolean } | null;
@@ -46,12 +57,13 @@ export const timings = signal<Timings>({
   search: null,
   history: [],
   heat: null,
+  prior: null,
   applySeconds: null,
   usable: null,
 });
 
 const set = (part: Partial<Timings>): void => {
-  timings.value = { ...timings.value, ...part };
+  timings.value = { ...timings.peek(), ...part };
 };
 
 const since = (t0: number): number => (performance.now() - t0) / 1000;
@@ -63,6 +75,7 @@ export const recordNewBuild = (t0: number, level: number): void =>
 const CACHE_ANSWER_SECONDS = 0.3;
 export const recordUsable = (seconds: number, count: number, total: number): void =>
   set({ usable: { seconds, count, total, fromCache: seconds < CACHE_ANSWER_SECONDS } });
+export const recordPrior = (prior: PriorTiming | null): void => set({ prior });
 export const recordHeat = (heat: HeatTiming): void => set({ heat });
 export function recordSearch(run: SearchTiming): void {
   set({ search: run, history: [run, ...timings.value.history].slice(0, HISTORY_LENGTH) });
@@ -101,7 +114,10 @@ const percent = (p: number | null): string =>
 
 function runLine(r: SearchTiming): string {
   const rate = r.seconds > 0 ? `${Math.round(r.evaluations / r.seconds)}/s` : NONE;
-  return `goal ${r.goal}, ${sec(r.seconds)}, ${r.evaluations} evaluations (${rate}), ${r.stopReason}, gain ${percent(r.gain)}`;
+  const values = r.prior
+    ? `, values ${r.prior.fresh} fresh ${r.prior.stale} stale ${r.prior.missing} missing`
+    : "";
+  return `goal ${r.goal}, ${sec(r.seconds)}, ${r.evaluations} evaluations (${rate}), ${r.stopReason}, gain ${percent(r.gain)}${values}`;
 }
 
 function verifyLine(v: SearchTiming["verify"]): string {
@@ -134,6 +150,7 @@ export function formatTimings(t: Timings, c: TimingsContext): string {
   if (t.history.length === 0) lines.push(`search history: ${NONE}`);
   else for (const [k, r] of t.history.entries()) lines.push(`search history ${k + 1}: ${runLine(r)}`);
   lines.push(
+    `node values: ${t.prior ? `${t.prior.done} of ${t.prior.total}, ${t.prior.seconds.toFixed(0)} s in the background` : NONE}`,
     `node value: ${
       t.heat
         ? `${t.heat.value}, ${t.heat.nodes} nodes, ${t.heat.groups} groups, ${sec(t.heat.seconds)}, ${t.heat.finished ? "finished" : "cancelled"}`

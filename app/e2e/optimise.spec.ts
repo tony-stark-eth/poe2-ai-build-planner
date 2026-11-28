@@ -584,7 +584,7 @@ test.describe("timings in the debug panel", () => {
     await expect(text).toBeVisible();
     await expect(text).toHaveValue(/^app: tree data /);
     await expect(text).toHaveValue(
-      /\nsearch: goal damage, \d+\.\d\d s, \d+ evaluations \(\d+\/s\), \w+, gain [+-]\d+\.\d %, move \d+, free \d+, helpers \d+\n/,
+      /\nsearch: goal damage, \d+\.\d\d s, \d+ evaluations \(\d+\/s\), \w+, gain [+-]\d+\.\d %(, values \d+ fresh \d+ stale \d+ missing)?, move \d+, free \d+, helpers \d+\n/,
     );
     await expect(text).toHaveValue(/\nimport: \d+\.\d\d s\n/);
     // the apply line fills in when the engine has answered
@@ -601,5 +601,40 @@ test.describe("timings in the debug panel", () => {
     expect(await text.evaluate((el) => el.scrollHeight >= el.clientHeight)).toBe(true);
     const box = await page.getByTestId("debug-panel").boundingBox();
     expect((box?.x ?? -1) >= 0 && (box?.x ?? 0) + (box?.width ?? 0) <= 448.5).toBe(true);
+  });
+});
+
+test.describe("node values in the background", () => {
+  test.use({ viewport: { width: 448, height: 900 } });
+
+  test("the setup says how far the preparation is, counts up and goes", async ({ page }) => {
+    await open(page);
+    await importBuild(page);
+    // the first part of the job waits for the engine's answer
+    await setHold(page, "holdPower", true);
+    await page.getByTestId("optimise-open").click();
+    const line = page.getByTestId("prior-progress");
+    await expect(line).toHaveText(/^Preparing: \d+ %$/, { timeout: 10_000 });
+    await setHold(page, "holdPower", false);
+    await expect(line).toHaveCount(0, { timeout: 10_000 });
+    // Optimise can be tapped at any time
+    await expect(page.getByTestId("optimise-start")).toBeEnabled();
+  });
+
+  test("a search started with every value ready reports none missing", async ({ page }) => {
+    await open(page);
+    await importBuild(page);
+    await page.getByTestId("debug-toggle").click();
+    const text = page.getByTestId("timings-text");
+    await expect(text).toHaveValue(/\nnode values: (\d+) of \1, \d+ s in the background\n/, {
+      timeout: 15_000,
+    });
+    await page.getByTestId("debug-toggle").click();
+    await page.getByTestId("optimise-open").click();
+    await page.getByTestId("optimise-start").click();
+    await expect(page.getByTestId("optimise-headline")).toBeVisible();
+    await page.getByTestId("optimise-apply").click();
+    await page.getByTestId("debug-toggle").click();
+    await expect(text).toHaveValue(/values [1-9]\d* fresh 0 stale 0 missing/);
   });
 });

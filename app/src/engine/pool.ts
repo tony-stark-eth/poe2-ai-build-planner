@@ -223,6 +223,11 @@ export class EnginePool {
     return this.slots.length;
   }
 
+  /** True when no request waits for or runs on a worker: the time for work that must not delay anything else. */
+  get idle(): boolean {
+    return this.pending.size === 0 && this.inFlight === null && this.slots.every((s) => s.load === 0);
+  }
+
   /** The version of the build state; every loadBuild, setTree and setMainSkill makes it larger. */
   get version(): number {
     return this.desired.version;
