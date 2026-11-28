@@ -232,16 +232,17 @@ export function TreeView() {
             created.setHeat(h ? h.values : null, h ? h.max : 0);
           }),
         );
-        // A new proposal: show all the nodes it changes, clear of the panel.
+        // A new proposal or a selected step: show all the nodes it changes, clear of the panel.
         cleanups.push(
           effect(() => {
             const p = optimise.proposal.value;
+            const step = optimise.selectedNodes.value;
             if (!p || p.empty) return;
             const narrow = window.matchMedia("(max-width: 640px)").matches;
             const inset = narrow
               ? { left: 0, top: 64, bottom: Math.round(created.viewport.height * 0.55) }
               : { left: 380, top: 0, bottom: 0 };
-            created.fitNodes([...p.added, ...p.removed], inset);
+            created.fitNodes(step ?? [...p.added, ...p.removed], inset);
           }),
         );
         let lastJump = classJump.peek();

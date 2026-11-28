@@ -818,3 +818,67 @@ footer > * {
     min-height: 8rem;
   }
 }
+
+/* ---- levelling order ---- */
+.optimise-order-button {
+  margin-bottom: 0.7rem;
+}
+.optimise-failed {
+  margin: 0 0 0.4rem;
+  color: var(--error);
+}
+.optimise-order {
+  margin-bottom: 0.7rem;
+}
+.optimise-order-list {
+  max-height: 40vh;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.optimise-order-list ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.optimise-order-heading {
+  margin: 0;
+  padding: 0.3rem 0.6rem;
+  font-size: 0.75rem;
+  color: var(--muted);
+  background: var(--panel-2);
+}
+.optimise-step {
+  display: grid;
+  grid-template-columns: 6.5rem 1fr auto;
+  gap: 0.5rem;
+  align-items: baseline;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.3rem 0.6rem;
+  text-align: left;
+  font-size: 0.85rem;
+  background: transparent;
+  color: var(--fg);
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+.optimise-step[aria-pressed="true"] {
+  background: #1f2a3a;
+  box-shadow: inset 3px 0 0 var(--preview);
+}
+.optimise-step-points {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+.optimise-step-way {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+.optimise-sticky {
+  position: sticky;
+  bottom: -0.75rem;
+  padding: 0.4rem 0 0.2rem;
+  background: rgba(16, 18, 23, 0.97);
+}
