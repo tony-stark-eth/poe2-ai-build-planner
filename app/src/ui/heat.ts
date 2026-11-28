@@ -91,9 +91,16 @@ export function createHeat(deps: HeatDeps): {
   let current: AbortController | null = null;
   /** The tree the published picture belongs to, and the last picture marked as behind the build. */
   let publishedGraph: TreeGraph | null = null;
+  /** The engine numbers the values of the published picture were calculated for. */
+  let publishedStats: Stats | null = null;
   let marked: Heat | null = null;
 
-  async function run(kind: Exclude<HeatMode, "off">, controller: AbortController): Promise<void> {
+  async function run(
+    kind: Exclude<HeatMode, "off">,
+    controller: AbortController,
+    stats: Stats,
+    resume: boolean,
+  ): Promise<void> {
     const { signal } = controller;
     try {
       const found = await deps.source.groups(signal);
@@ -126,11 +133,23 @@ export function createHeat(deps: HeatDeps): {
       let fresh = new Uint8Array(g.nodes.length);
       let base: number | null = null;
       let attributes: Heat["attributes"] = null;
-      let done = 0;
       let first = true;
+      // Continuing an unfinished run for the same numbers: only the groups that are still missing are calculated.
+      const resumed = resume && prev !== null && keep && publishedStats === stats;
+      if (resumed) {
+        values = new Float32Array(prev.values);
+        fresh = new Uint8Array(prev.fresh);
+        base = prev.base;
+        attributes = prev.attributes;
+        first = false;
+      }
+      const todo = resumed ? groups.filter((p) => fresh[p.members[0] as number] !== 1) : groups;
+      if (resumed && todo.length === 0) return;
+      let done = groups.length - todo.length;
+      let taken = 0;
       let size = firstChunk;
       do {
-        const part = groups.slice(done, done + size);
+        const part = todo.slice(taken, taken + size);
         const startedAt = clock();
         const answer = await deps.source.power(
           HEAT_STAT[kind],
@@ -159,9 +178,11 @@ export function createHeat(deps: HeatDeps): {
         }
         first = false;
         done += part.length;
+        taken += part.length;
         publishedGraph = g;
+        publishedStats = stats;
         heat.value = { mode: kind, values, fresh, max, base, attributes, done, total: groups.length };
-      } while (done < groups.length);
+      } while (taken < todo.length);
     } catch {
       // The build changed or the engine failed: the next change of the numbers starts again.
     } finally {
@@ -180,17 +201,22 @@ export function createHeat(deps: HeatDeps): {
       heat.value = null;
       return;
     }
-    // The picture on screen is behind the build now: its values stay, but none counts as current.
     const old = heat.peek();
-    if (old && old !== marked) {
+    // The picture was calculated for these very numbers, mode and tree (the engine was only busy with something else,
+    // such as a search): it stays, and an unfinished one is continued.
+    const same =
+      old !== null && old.mode === m && publishedStats === stats && publishedGraph === deps.graph.peek();
+    if (!same && old && old !== marked) {
+      // The picture on screen is behind the build now: its values stay, but none counts as current.
       marked = { ...old, fresh: new Uint8Array(old.values.length), base: null, attributes: null, done: 0 };
       heat.value = marked;
     }
     if (busy) return;
+    if (same && old.done >= old.total) return;
     const controller = new AbortController();
     current = controller;
     running.value = true;
-    void run(m, controller);
+    void run(m, controller, stats, same);
   });
 
   return {
