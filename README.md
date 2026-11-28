@@ -18,6 +18,7 @@ An automatic, interactive build planner for Path of Exile 2. Status: planning, n
 | `reports/` | Market and feasibility research (German) |
 | `research_notes/` | Source notes behind the report |
 | `spikes/pob2-headless/` | Benchmark of Path of Building 2 running headless under LuaJIT |
+| `spikes/tauri2-wasm/` | Path of Building 2 on Lua compiled to WebAssembly, and a Tauri 2 test app for Android and Linux |
 
 ## Notice
 

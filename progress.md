@@ -14,11 +14,13 @@
 
 Offene Entscheidungen des Auftraggebers:
 
-1. Meilensteine in `task_plan.md` freigeben.
-2. Electron als Hülle (Vorschlag).
+1. Meilensteine in `task_plan.md` freigeben (Stand nach dem Spike).
+2. Tauri 2 als Hülle und WebAssembly als Rechenkern für alle Plattformen (Vorschlag nach dem Spike; ersetzt den Vorschlag Electron).
 3. MIT als Lizenz (Vorschlag).
 4. Kann der Auftraggeber Windows-Pakete testen? Entwickelt wird nur unter Linux.
-5. Android: Der Auftraggeber möchte die App auch auf Android nutzen. Electron kann das nicht. Vorschlag: nach dem Start als M7 mit Capacitor, nicht zum 11. Dezember.
+5. Android: Vorschau-APK schon zum Start, Feinschliff danach (Vorschlag).
+
+Entschieden am 28. November: Eigene Pull Requests in diesem Repository merge ich selbst, wenn die Prüfungen grün sind. Direkte Pushes auf `main` verbietet ein Hook.
 
 Spike „Tauri 2 und Lua in WebAssembly" (gestartet am 28. November, Auftrag des Auftraggebers), in `spikes/tauri2-wasm/`. Er entscheidet die Hülle und damit M0:
 
@@ -39,7 +41,12 @@ Ergebnis zu Frage 1 (Rechenkern), Stand 28. November, mit eigenem Kontrolllauf b
 - Speicher: Der WebAssembly-Speicher steht am Ende bei 763 MB je Prozess (LuaJIT: 539 MB zu Beginn der Messung). Ursache und Sparpotenzial sind offen.
 - PoB2 nutzt Schreibweisen, die nur sein LuaJIT kennt (`+=`, `?.`, `continue`, Kurzform für Funktionen); das LuaJIT im Test-Image nimmt sie an, geprüft. Für WebAssembly schreibt `dialect.lua` sie beim Laden zeilenweise um. Das reicht für den Spike; fürs Produkt braucht es einen robusten Weg (Parser von Lua 5.2 erweitern oder echter Übersetzer).
 - Zum Laden nötig: 202 Dateien mit 23 MB. Weitere 119 Bilddateien (83 MB) werden nur auf Vorhandensein geprüft.
-- Offen: Messung auf dem Telefon. Der Rechenkern wird dafür in die Test-App eingebaut und lädt die Daten zur Laufzeit von GitHub.
+- Im Browser bestätigt (Chromium 140 ohne Bildschirm, `spikes/tauri2-wasm/engine/browser-test.sh`, eigener Kontrolllauf): Der Rechenkern läuft in einem Web Worker, lädt 196 Dateien (23 MB) zur Laufzeit von GitHub, Neuberechnung 40 ms, Suchschritt 95 ms, Start 4 Sekunden, Kontrollwerte stimmen.
+- Speicher im Browser: 331 MB nach dem Start, 476 MB nach rund 70 Schritten. Die 763 MB von oben sind der Höchststand nach 500 Schritten. Vermutete Ursache: PoB2 stellt die Speicherbereinigung auf das Vierfache der lebenden Daten ein. Nicht nachgemessen.
+- Auf dem Telefon des Auftraggebers gemessen (zweite APK, Mali-G715, WebView auf Chrome 157): Kontrollwerte stimmen. Start 5,1 Sekunden, Neuberechnung 76 ms, Suchschritt 191 ms, Speicher 331 MB nach dem Start und 476 MB am Ende, Herunterladen der 23 MB in 5,2 Sekunden. Das Telefon rechnet also halb so schnell wie der Desktop-Browser und rund zehnmal langsamer als LuaJIT am Desktop.
+- Beim Installieren der zweiten APK über die erste meldete Android einen Fehler; nach Deinstallieren ging es. Vermutung, nicht geprüft: Die beiden Builds trugen verschiedene Debug-Signaturen. Für Veröffentlichungen braucht es einen festen Schlüssel.
+
+Empfehlung nach dem Spike (in `task_plan.md` als Vorschlag eingetragen, Freigabe steht aus): Tauri 2 als Hülle für Windows, Linux und Android; ein Rechenkern für alle Plattformen (Lua in WebAssembly in Web Workers); natives LuaJIT später als Beschleuniger am Desktop.
 
 PoB2-Fork angelegt (Vorschlag des Auftraggebers): https://github.com/tony-stark-eth/PathOfBuilding-PoE2, noch ohne Änderungen. Regeln stehen in `CLAUDE.md` und in den Leitentscheidungen. Erste Kandidaten für Patches: Speicherwachstum je Suchschritt, Schnittstelle ohne Oberfläche, Verträglichkeit mit Lua in WebAssembly.
 

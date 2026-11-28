@@ -31,3 +31,17 @@ Reproduce, with a shallow clone of `PathOfBuildingCommunity/PathOfBuilding-PoE2`
 spikes/pob2-headless/run.sh <path-to-clone> real 50   # timings and memory on the realistic build
 spikes/pob2-headless/run.sh <path-to-clone> diag 25   # which outputs react to each candidate node
 ```
+
+Path of Building 2 on Lua 5.2 compiled to WebAssembly (`spikes/tauri2-wasm/`, numbers in `progress.md`): same results as LuaJIT, about 95 ms per search step in desktop Chromium and 191 ms on a phone, 330 to 480 MB of WebAssembly memory. PoB2 uses syntax only its LuaJIT accepts (`+=`, `?.`, `continue`, `|a| -> expr`); `spikes/tauri2-wasm/engine/dialect.lua` rewrites it at load time.
+
+```bash
+spikes/tauri2-wasm/engine/build.sh && spikes/tauri2-wasm/engine/compare.sh <path-to-clone> 50 3   # LuaJIT vs WebAssembly under Node
+spikes/tauri2-wasm/engine/browser-test.sh    # engine in a Web Worker in headless Chromium, data loaded from GitHub
+spikes/tauri2-wasm/app/build.sh android      # Tauri 2 test app as APK (also: linux, web); everything runs in Docker
+```
+
+This machine has no display. Test user interface code in headless Chromium; rendering speed can only be measured on a real device.
+
+## Git
+
+A hook blocks direct pushes to `main`. Work on a feature branch, open a pull request, and merge it yourself once its checks are green.
