@@ -8,7 +8,7 @@ import type { Candidate, Evaluator } from "./types";
 
 export function statsOf(partial: Partial<Stats>): Stats {
   const out = {} as Stats;
-  for (const key of STAT_KEYS as readonly StatKey[]) out[key] = partial[key] ?? 0;
+  for (const key of STAT_KEYS as readonly StatKey[]) out[key] = key in partial ? (partial[key] ?? null) : 0;
   return out;
 }
 
@@ -69,7 +69,17 @@ export class FakeEvaluator implements Evaluator {
     for (const s of this.model.synergy ?? []) if (s.ids.every((id) => ids.has(id))) damage += s.bonus;
     let str = 100;
     for (const id of ids) str += this.model.strength?.[id] ?? 0;
-    return statsOf({ TotalDPS: damage, TotalEHP: 100, Str: str, Spirit: 10 });
+    // No requirement figures: the goal takes the ones from its options.
+    return statsOf({
+      TotalDPS: damage,
+      TotalEHP: 100,
+      Str: str,
+      Spirit: 10,
+      ReqStr: null,
+      ReqDex: null,
+      ReqInt: null,
+      SpiritUnreserved: null,
+    });
   }
 
   async evaluate(

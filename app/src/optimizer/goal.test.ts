@@ -2,7 +2,18 @@ import { describe, expect, it } from "vitest";
 import { statsOf } from "./fake";
 import { createGoal } from "./goal";
 
-const base = statsOf({ TotalDPS: 100, TotalEHP: 200, Spirit: 5, FireResist: 75, ColdResist: 40, Str: 60 });
+const base = statsOf({
+  TotalDPS: 100,
+  TotalEHP: 200,
+  Spirit: 5,
+  FireResist: 75,
+  ColdResist: 40,
+  Str: 60,
+  ReqStr: null,
+  ReqDex: null,
+  ReqInt: null,
+  SpiritUnreserved: null,
+});
 
 describe("goal", () => {
   it("scores damage and defence relative to the base build", () => {
@@ -37,5 +48,44 @@ describe("goal", () => {
     expect(g.violations({ ...base, FireResist: 70 })).toEqual(["FireResist falls below its maximum"]);
     expect(g.violations({ ...base, ColdResist: 10 })).toEqual([]);
     expect(g.violations(base)).toEqual([]);
+  });
+
+  it("takes the requirement from the stats when PoB2 gives one, and the options otherwise", () => {
+    const met = { ...base, Str: 60, ReqStr: 50 };
+    const g = createGoal({ kind: "damage", requirements: { Str: 999, Dex: 0, Int: 0 } }, met);
+    expect(g.violations(met)).toEqual([]);
+    expect(g.violations({ ...met, ReqStr: 60 })).toEqual([]);
+    expect(g.violations({ ...met, ReqStr: 61 })).toEqual(["Str below requirement"]);
+    expect(g.violations({ ...met, Str: 49 })).toEqual(["Str below requirement"]);
+    // a null `have` is no violation
+    expect(g.violations({ ...met, Str: null })).toEqual([]);
+    // the requirement the candidate does not carry comes from the options
+    const mixed = createGoal({ kind: "damage", requirements: { Str: 55, Dex: 0, Int: 0 } }, base);
+    expect(mixed.violations({ ...base, Str: 54 })).toEqual(["Str below requirement"]);
+    expect(mixed.violations({ ...base, Str: 54, ReqStr: 10 })).toEqual([]);
+  });
+
+  it("lets a build that misses a requirement stay as bad as it is, but not get worse", () => {
+    const short = { ...base, Str: 40, ReqStr: 50, Dex: 20, ReqDex: 10 };
+    const g = createGoal({ kind: "damage" }, short);
+    expect(g.violations(short)).toEqual([]);
+    expect(g.violations({ ...short, Str: 45 })).toEqual([]);
+    expect(g.violations({ ...short, Str: 39 })).toEqual(["Str below requirement"]);
+    expect(g.violations({ ...short, ReqStr: 51 })).toEqual(["Str below requirement"]);
+    // met requirements must stay met
+    expect(g.violations({ ...short, Dex: 9 })).toEqual(["Dex below requirement"]);
+  });
+
+  it("uses unreserved spirit when both sides have it, with the same floor rule", () => {
+    const g = createGoal({ kind: "damage" }, { ...base, SpiritUnreserved: 3 });
+    expect(g.violations({ ...base, SpiritUnreserved: 0 })).toEqual([]);
+    expect(g.violations({ ...base, SpiritUnreserved: -1 })).toEqual(["Spirit overdrawn"]);
+    // the plain figure is not looked at while unreserved spirit is there
+    expect(g.violations({ ...base, Spirit: -9, SpiritUnreserved: 0 })).toEqual([]);
+    // a candidate without it falls back to the plain figure
+    expect(g.violations({ ...base, Spirit: -1, SpiritUnreserved: null })).toEqual(["Spirit overdrawn"]);
+    const over = createGoal({ kind: "damage" }, { ...base, SpiritUnreserved: -2 });
+    expect(over.violations({ ...base, SpiritUnreserved: -2 })).toEqual([]);
+    expect(over.violations({ ...base, SpiritUnreserved: -3 })).toEqual(["Spirit overdrawn"]);
   });
 });
