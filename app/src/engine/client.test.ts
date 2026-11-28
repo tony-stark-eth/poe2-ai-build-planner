@@ -50,4 +50,33 @@ describe("EngineClient", () => {
     new EngineClient(worker);
     expect(() => reply({ id: 99, ok: false, type: "init", error: "x" })).not.toThrow();
   });
+
+  it("sends evaluate, evaluateMany and nodePower with their bodies", async () => {
+    const { worker, sent, reply } = fakeWorker();
+    const client = new EngineClient(worker);
+    const measure = { calcMs: 1, memoryBytes: 2, luaKb: 3 };
+    const one = client.evaluate({ add: [1, 2], remove: [3] });
+    const many = client.evaluateMany([{ add: [4], remove: [] }]);
+    const power = client.nodePower("TotalDPS");
+    const powerOf = client.nodePower("Life", [5, 6]);
+    expect(sent.map(({ id: _id, ...m }) => m)).toEqual([
+      { type: "evaluate", add: [1, 2], remove: [3] },
+      { type: "evaluateMany", candidates: [{ add: [4], remove: [] }] },
+      { type: "nodePower", stat: "TotalDPS" },
+      { type: "nodePower", stat: "Life", nodeIds: [5, 6] },
+    ]);
+    reply({ id: 1, ok: true, type: "evaluate", result: { ...measure, stats: {} as never } });
+    reply({ id: 2, ok: true, type: "evaluateMany", result: { ...measure, results: [null], errors: [] } });
+    reply({
+      id: 3,
+      ok: true,
+      type: "nodePower",
+      result: { ...measure, base: {} as never, power: { "7": 1 } },
+    });
+    reply({ id: 4, ok: false, type: "nodePower", error: "unknown stat: Life2" });
+    expect((await one).calcMs).toBe(1);
+    expect((await many).results).toEqual([null]);
+    expect((await power).power).toEqual({ "7": 1 });
+    await expect(powerOf).rejects.toThrow("unknown stat");
+  });
 });

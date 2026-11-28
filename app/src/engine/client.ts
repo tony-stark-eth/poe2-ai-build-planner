@@ -1,4 +1,13 @@
-import type { Reply, Request, RequestMap, RequestType, ResultMap, TreeSpec } from "./protocol";
+import type {
+  NodeChange,
+  PowerStat,
+  Reply,
+  Request,
+  RequestMap,
+  RequestType,
+  ResultMap,
+  TreeSpec,
+} from "./protocol";
 
 /** The part of Worker that the client uses; tests pass a fake. */
 export interface WorkerLike {
@@ -71,6 +80,18 @@ export class EngineClient {
 
   exportBuild() {
     return this.request("exportBuild", {});
+  }
+
+  evaluate(change: NodeChange) {
+    return this.request("evaluate", { add: change.add, remove: change.remove });
+  }
+
+  evaluateMany(candidates: NodeChange[]) {
+    return this.request("evaluateMany", { candidates });
+  }
+
+  nodePower(stat: PowerStat, nodeIds?: number[]) {
+    return this.request("nodePower", nodeIds ? { stat, nodeIds } : { stat });
   }
 
   terminate(): void {

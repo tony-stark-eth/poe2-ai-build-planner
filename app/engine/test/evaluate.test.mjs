@@ -1,0 +1,530 @@
+// The acceptance of the evaluate step: engine_api.evaluate (PoB2's misc calculator) gives the same numbers as setTree on
+// the changed tree, to the last digit, on the three reference builds, and leaves the build as it was.
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { before, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { pobEngine } from "../node/load.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const app = join(here, "..", "..");
+const reference = join(app, "engine", "reference");
+const clone = process.env.POB2_CLONE;
+const names = readdirSync(reference)
+  .filter((f) => f.endsWith(".xml"))
+  .map((f) => f.slice(0, -4));
+const read = (name) => readFileSync(join(reference, `${name}.xml`), "utf8");
+
+const HELPERS = `
+function nodeInfo()
+  local out = {}
+  for id, n in pairs(build.spec.nodes) do
+    local links = {}
+    for _, l in ipairs(n.linked or {}) do links[#links + 1] = l.id end
+    table.sort(links)
+    local deps = {}
+    for _, d in ipairs(n.depends or {}) do deps[#deps + 1] = d.id end
+    table.sort(deps)
+    out[#out + 1] = string.format('{"id":%d,"type":"%s","asc":%s,"attr":%s,"mods":%s,"links":[%s],"alloc":%s,"mode":%s,"granted":%s,"depends":[%s]}',
+      id, tostring(n.type), n.ascendancyName and ('"' .. n.ascendancyName .. '"') or "null", tostring(n.isAttribute and true or false),
+      tostring(n.modKey ~= ""), table.concat(links, ","), tostring(build.spec.allocNodes[id] and true or false),
+      tostring(n.allocMode), tostring(n.isGrantedPassive and true or false), table.concat(deps, ","))
+  end
+  return "[" .. table.concat(out, ",") .. "]"
+end
+function modes()
+  local out = {}
+  for id, n in pairs(build.spec.nodes) do out[#out + 1] = id .. "=" .. tostring(n.allocMode) .. tostring(n.alloc) end
+  table.sort(out)
+  return table.concat(out, ";")
+end
+function mainStats()
+  local report = dofile("/engine/report.lua")
+  return report.json(build.calcsTab.mainOutput, report.stats)
+end
+function setView(mode) build.viewMode = mode end
+function getView() return tostring(build.viewMode) end
+-- the calculator called the way PoB2 calls it with the tree tab open, no wrapper
+function rawTree(addId)
+  local report = dofile("/engine/report.lua")
+  local calcFunc = build.calcsTab:GetMiscCalculator()
+  local n = build.spec.nodes[addId]
+  local o = calcFunc({ addNodes = { [n] = true } }, false)
+  local text = report.json(o, report.stats)
+  n.allocMode = nil
+  return text
+end
+`;
+
+function graph(info) {
+  const byId = new Map(info.map((n) => [n.id, n]));
+  return { info, byId };
+}
+
+/** A fixed set of candidates for the build, each tagged with its class. Deterministic. */
+function candidates(info, loaded) {
+  const { byId } = graph(info);
+  const alloc = new Set(loaded.nodes);
+  const own = loaded.ascendancyName;
+  const isTree = (n) =>
+    !n.asc && n.type !== "ClassStart" && n.type !== "AscendClassStart" && n.type !== "OnlyImage";
+  const isOwnAsc = (n) => n.asc === own && n.type !== "AscendClassStart";
+  const out = [];
+  // what PoB2 says hangs on the nodes taken away (node.depends, itself included): the removal evaluate asks for is complete
+  const closure = (ids) => {
+    const all = new Set(ids);
+    for (const id of all) for (const d of byId.get(id).depends) all.add(d);
+    return [...all];
+  };
+  const add = (cls, addIds, removeIds = []) => {
+    removeIds = closure(removeIds);
+    const key = `${[...addIds].sort()}|${[...removeIds].sort()}`;
+    if (out.some((c) => c.key === key)) return;
+    out.push({
+      cls,
+      key,
+      add: [...addIds].sort((a, b) => a - b),
+      remove: [...removeIds].sort((a, b) => a - b),
+    });
+  };
+  const neighbours = (id) =>
+    byId
+      .get(id)
+      .links.map((l) => byId.get(l))
+      .filter(Boolean);
+  // a node added sits in no weapon set, so it can only hang on allocated nodes outside the weapon sets
+  const attach = (m, n) => alloc.has(m.id) && !m.mode && !m.asc === !n.asc;
+  const edge = (pred) =>
+    info.filter((n) => !alloc.has(n.id) && pred(n) && neighbours(n.id).some((m) => attach(m, n)));
+  const edgeTree = edge((n) => isTree(n) && n.type !== "Socket");
+
+  // single adds
+  for (const n of edgeTree.filter((n) => n.type === "Normal" && n.mods && !n.attr).slice(0, 2))
+    add("single small", [n.id]);
+  for (const n of edgeTree.filter((n) => n.type === "Notable").slice(0, 3)) add("single notable", [n.id]);
+  for (const n of edgeTree.filter((n) => n.type === "Keystone").slice(0, 1)) add("single keystone", [n.id]);
+
+  // paths of 2 to 5 nodes, ending at a notable, through plain unallocated tree nodes
+  const walk = (from) => {
+    const prev = new Map([[from, null]]);
+    const queue = [from];
+    for (const id of queue) {
+      for (const m of neighbours(id)) {
+        if (alloc.has(m.id) || prev.has(m.id) || !isTree(m) || m.type === "Socket" || m.type === "Keystone")
+          continue;
+        prev.set(m.id, id);
+        queue.push(m.id);
+      }
+    }
+    return prev;
+  };
+  const starts = edgeTree.filter((n) => n.type === "Normal" || n.type === "Notable");
+  for (const len of [2, 3, 4, 5]) {
+    let found = 0;
+    for (const s of starts) {
+      const prev = walk(s.id);
+      const depth = (id) => (prev.get(id) === null ? 1 : 1 + depth(prev.get(id)));
+      const ends = [...prev.keys()].filter((id) => byId.get(id).type === "Notable" && depth(id) === len);
+      if (!ends.length) continue;
+      const path = [];
+      for (let id = ends[0]; id !== null; id = prev.get(id)) path.push(id);
+      add(`path of ${len}`, path);
+      if (++found >= 2) break;
+    }
+  }
+
+  // leaf branches of the allocated tree: a node with one allocated neighbour, and chains of two or three
+  const nbAlloc = (id) => neighbours(id).filter((m) => alloc.has(m.id) && !m.asc);
+  const removable = (n) => alloc.has(n.id) && isTree(n) && n.type !== "Socket" && !n.granted;
+  const leaves = info.filter((n) => removable(n) && nbAlloc(n.id).length === 1);
+  const chain = (leaf, max) => {
+    const nodes = [leaf.id];
+    let cur = leaf;
+    while (nodes.length < max) {
+      const up = nbAlloc(cur.id).filter((m) => !nodes.includes(m.id));
+      if (up.length !== 1) break;
+      const p = up[0];
+      if (!removable(p) || nbAlloc(p.id).length !== 2 || p.mode !== leaf.mode) break;
+      nodes.push(p.id);
+      cur = p;
+    }
+    return nodes;
+  };
+  const normalLeaves = leaves.filter((n) => !n.mode && !n.attr);
+  for (const l of normalLeaves.slice(0, 3)) add("remove leaf", [], [l.id]);
+  for (const l of normalLeaves.filter((n) => chain(n, 3).length >= 2).slice(0, 2))
+    add("remove leaf branch", [], chain(l, 3));
+  for (const l of leaves.filter((n) => n.type === "Notable" && !n.mode).slice(0, 2))
+    add("remove leaf notable", [], [l.id]);
+  for (const l of leaves.filter((n) => n.attr).slice(0, 2)) add("remove attribute node", [], [l.id]);
+  for (const l of leaves.filter((n) => n.mode).slice(0, 3)) add("remove weapon set node", [], chain(l, 2));
+
+  // mixed: a leaf branch away and something else taken
+  const adds = [
+    ...edgeTree
+      .filter((n) => n.type === "Notable")
+      .slice(0, 2)
+      .map((n) => [n.id]),
+  ];
+  const pathCands = out.filter((c) => c.cls.startsWith("path"));
+  if (pathCands[0]) adds.push(pathCands[0].add);
+  for (const [i, a] of adds.entries()) {
+    const l = normalLeaves[i];
+    if (l && !a.includes(l.id)) add("mixed add and remove", a, chain(l, 2));
+  }
+  if (pathCands.length > 1 && normalLeaves.length > 3)
+    add("mixed add and remove", pathCands.at(-1).add, chain(normalLeaves[3], 3));
+
+  // attribute nodes: taken (evaluate refuses: no choice) and taken away (they hold a choice)
+  for (const n of edge((n) => isTree(n) && n.attr).slice(0, 2)) add("add attribute node", [n.id]);
+  const attrAlloc = info.filter((n) => alloc.has(n.id) && n.attr && !n.mode && closure([n.id]).length <= 3);
+  for (const n of attrAlloc.slice(0, 2)) add("remove attribute node", [], [n.id]);
+
+  // ascendancy
+  const ascEdge = info.filter(
+    (n) =>
+      !alloc.has(n.id) &&
+      isOwnAsc(n) &&
+      n.mods &&
+      neighbours(n.id).some((m) => alloc.has(m.id) && m.asc === own),
+  );
+  for (const n of ascEdge.slice(0, 3)) add("add ascendancy node", [n.id]);
+  const ascLeaves = info.filter(
+    (n) =>
+      alloc.has(n.id) &&
+      n.asc === own &&
+      n.type !== "AscendClassStart" &&
+      n.mods &&
+      neighbours(n.id).filter((m) => alloc.has(m.id) && m.asc === own).length === 1,
+  );
+  for (const n of ascLeaves.slice(0, 2)) add("remove ascendancy node", [], [n.id]);
+  if (ascEdge[0] && ascLeaves[0] && ascEdge[0].id !== ascLeaves[0].id)
+    add("mixed add and remove", [ascEdge[0].id], [ascLeaves[0].id]);
+
+  // jewel sockets, taken away (a socket can hold a jewel) and taken
+  for (const n of info
+    .filter((n) => alloc.has(n.id) && n.type === "Socket" && !n.asc && nbAlloc(n.id).length === 1)
+    .slice(0, 2))
+    add("remove jewel socket", [], [n.id]);
+  for (const n of edge((n) => isTree(n) && n.type === "Socket").slice(0, 2)) add("add jewel socket", [n.id]);
+  return out;
+}
+
+const treeOf = (b, changes) => {
+  const nodes = new Set(b.nodes);
+  for (const id of changes.remove) nodes.delete(id);
+  for (const id of changes.add) nodes.add(id);
+  const attributeChoices = { ...b.attributeChoices };
+  for (const id of changes.remove) delete attributeChoices[id];
+  return {
+    className: b.className,
+    ascendancyName: b.ascendancyName,
+    level: b.level,
+    nodes: [...nodes].sort((a, b) => a - b),
+    attributeChoices,
+    // explicit: points that were in a weapon set stay in it, new points are in none (what evaluate does)
+    weaponSetNodes: Object.fromEntries(
+      Object.entries(b.weaponSetNodes).map(([set, ids]) => [set, ids.filter((id) => nodes.has(id))]),
+    ),
+  };
+};
+
+describe("evaluate", { skip: !clone && "POB2_CLONE is not set" }, () => {
+  let pob;
+  const manifest = JSON.parse(readFileSync(join(app, "src", "engine", "pob-manifest.json"), "utf8"));
+  const start = async () => {
+    ({ pob } = await pobEngine({ clone, manifest }));
+    pob.engine.run(HELPERS, "=helpers");
+  };
+  before(start);
+  // setTree on a changed tree can make PoB2's memory and time double with every call (seen on druid-oracle after trees
+  // with attribute nodes, GC does not help; reported in the evaluate step): such an engine is replaced and the build loaded again.
+  const replaceIfSwollen = async (name) => {
+    if (pob.engine.luaKb() < 800 * 1024) return;
+    await start();
+    pob.loadBuild(read(name));
+  };
+  const info = () => JSON.parse(pob.engine.run("return nodeInfo()", "=n"));
+  const mainStats = () => JSON.parse(pob.engine.run("return mainStats()", "=s"));
+  const modes = () => pob.engine.run("return modes()", "=m");
+
+  for (const name of names) {
+    describe(name, () => {
+      let loaded, nodes, cands;
+      before(() => {
+        loaded = pob.loadBuild(read(name));
+        nodes = info();
+        cands = candidates(nodes, loaded);
+      });
+
+      it("has at least 20 candidates, in all classes the build can show", () => {
+        const classes = {};
+        for (const c of cands) classes[c.cls] = (classes[c.cls] ?? 0) + 1;
+        console.log(
+          `${name}: ${cands.length} candidates`,
+          JSON.stringify(classes),
+          cands.map((c) => `${c.add.length}+${c.remove.length}`).join(" "),
+        );
+        assert.ok(cands.length >= 20, `only ${cands.length} candidates`);
+      });
+
+      it("evaluate gives the stats of setTree on the changed tree, to the last digit, and changes nothing", async () => {
+        const before = { stats: mainStats(), modes: modes() };
+        const evaluated = cands.map((c) => {
+          try {
+            const stats = pob.evaluate({ add: c.add, remove: c.remove });
+            return { c, stats };
+          } catch (e) {
+            assert.match(e.message, /^cannot evaluate this candidate: /);
+            return { c, refused: e.message };
+          }
+        });
+        assert.deepEqual(mainStats(), before.stats, "the numbers of the build after the evaluations");
+        assert.deepEqual(mainStats(), loaded.stats);
+        assert.equal(modes(), before.modes, "allocMode and alloc of every node after the evaluations");
+
+        // the same candidates in one call give the same numbers; refused ones are null with a message
+        const many = pob.evaluateMany(cands.map((c) => ({ add: c.add, remove: c.remove })));
+        assert.deepEqual(
+          many.results,
+          evaluated.map((e) => e.stats ?? null),
+        );
+        assert.deepEqual(
+          many.errors.map((e) => e.index),
+          evaluated.flatMap((e, i) => (e.refused ? [i] : [])),
+        );
+        assert.equal(modes(), before.modes);
+
+        const equal = {};
+        const differing = [];
+        const refused = {};
+        let changed = 0;
+        for (const { c, stats, refused: why } of evaluated) {
+          pob.engine.run("collectgarbage()", "=gc");
+          await replaceIfSwollen(name);
+          const r = pob.setTree(treeOf(loaded, c));
+          assert.deepEqual(r.unknownNodes, []);
+          if (why) {
+            refused[c.cls] = (refused[c.cls] ?? 0) + 1;
+            console.log(`${name}: refused ${c.cls} add=[${c.add}] remove=[${c.remove}]: ${why}`);
+          } else {
+            if (JSON.stringify(r.stats) !== JSON.stringify(loaded.stats)) changed++;
+            const keys = Object.keys(r.stats).filter((k) => !Object.is(r.stats[k], stats[k]));
+            if (keys.length)
+              differing.push(
+                `${c.cls} add=[${c.add}] remove=[${c.remove}]: ${keys.map((k) => `${k} ${stats[k]} vs ${r.stats[k]}`).join(", ")}`,
+              );
+            equal[c.cls] = (equal[c.cls] ?? 0) + 1;
+          }
+        }
+        pob.setTree(treeOf(loaded, { add: [], remove: [] }));
+        assert.deepEqual(mainStats(), loaded.stats, "the tree restored");
+        console.log(
+          `${name}: equal to the last digit ${JSON.stringify(equal)}; refused ${JSON.stringify(refused)}; ${changed} change a number`,
+        );
+        for (const c of cands.filter(
+          (c) => c.cls === "add attribute node" || c.cls === "remove attribute node",
+        ))
+          assert.ok(
+            evaluated.find((e) => e.c === c).refused,
+            "adding or removing an attribute node is refused",
+          );
+        assert.deepEqual(differing, []);
+        assert.ok(changed >= 10, `only ${changed} of ${cands.length} candidates change a number`);
+      });
+    });
+  }
+});
+
+describe("evaluate: contract", { skip: !clone && "POB2_CLONE is not set" }, () => {
+  let pob;
+  let loaded;
+  let nodes;
+  const name = names[0];
+  before(async () => {
+    const manifest = JSON.parse(readFileSync(join(app, "src", "engine", "pob-manifest.json"), "utf8"));
+    ({ pob } = await pobEngine({ clone, manifest }));
+    pob.engine.run(HELPERS, "=helpers");
+    loaded = pob.loadBuild(read(name));
+    nodes = JSON.parse(pob.engine.run("return nodeInfo()", "=n"));
+  });
+  const run = (code) => pob.engine.run(code, "=t");
+  const byId = (id) => nodes.find((n) => n.id === id);
+  const pick = () => {
+    const cands = candidates(nodes, loaded);
+    return {
+      single: cands.find((c) => c.cls === "single notable") ?? cands.find((c) => c.cls === "single small"),
+      leaf: cands.find((c) => c.cls === "remove leaf"),
+    };
+  };
+
+  it("refuses unknown node ids, nodes already allocated, nodes not allocated and incomplete removals", () => {
+    const { single, leaf } = pick();
+    assert.throws(() => pob.evaluate({ add: [999999999], remove: [] }), /unknown node id in add: 999999999/);
+    assert.throws(() => pob.evaluate({ add: [], remove: [999999999] }), /unknown node id in remove/);
+    assert.throws(() => pob.evaluate({ add: [loaded.nodes[10]], remove: [] }), /already allocated/);
+    assert.throws(() => pob.evaluate({ add: [], remove: single.add }), /not allocated/);
+    assert.throws(() => pob.evaluate({ add: single.add, remove: single.add }), /not allocated/);
+    assert.throws(
+      () =>
+        pob.evaluateMany([
+          { add: single.add, remove: [] },
+          { add: [999999999], remove: [] },
+        ]),
+      /candidate 1: unknown node id/,
+    );
+    // a branch of two: the inner node alone hangs the outer one loose
+    const inner = nodes.find((n) => n.alloc && n.depends.length === 2 && !n.asc && n.type !== "Socket");
+    assert.ok(inner, "a node with one dependent exists");
+    assert.throws(
+      () => pob.evaluate({ add: [], remove: [inner.id] }),
+      /remove is incomplete: .*must be removed too: /,
+    );
+    const many = pob.evaluateMany([
+      { add: [], remove: [inner.id] },
+      { add: single.add, remove: [] },
+      { add: [], remove: leaf.remove },
+    ]);
+    assert.equal(many.results[0], null);
+    assert.match(many.errors[0].message, /remove is incomplete/);
+    assert.deepEqual(many.results[1], pob.evaluate(single));
+    assert.deepEqual(many.results[2], pob.evaluate(leaf));
+    assert.equal(many.errors.length, 1);
+    assert.deepEqual(pob.evaluateMany([]), { results: [], errors: [] });
+    assert.equal(
+      pob.evaluate({ add: [], remove: [] }).TotalDPS,
+      loaded.stats.TotalDPS,
+      "the empty candidate is the build",
+    );
+  });
+
+  it("gives the same numbers whatever view the build is in, and puts the view back", () => {
+    const { single, leaf } = pick();
+    const views = ["TREE", "CALCS", "ITEMS"].map((view) => {
+      run(`setView("${view}")`);
+      const r = [
+        pob.evaluate(single),
+        pob.evaluate(leaf),
+        pob.evaluateMany([single, leaf]).results,
+        pob.nodePower("TotalDPS", single.add),
+      ];
+      assert.equal(run("return getView()"), view);
+      return r;
+    });
+    run('setView("TREE")');
+    assert.deepEqual(views[1], views[0]);
+    assert.deepEqual(views[2], views[0]);
+    // the calculator in PoB2's own tree view (a FullDPS roll-up on every call) gives these numbers as well
+    const raw = JSON.parse(run(`return rawTree(${single.add[0]})`));
+    assert.deepEqual(raw, pob.evaluate(single));
+  });
+
+  it("puts allocMode of an added node back, also when it was unset, and does not mark it allocated", () => {
+    const { single } = pick();
+    const id = single.add[0];
+    run(`build.spec.nodes[${id}].allocMode = nil`);
+    pob.evaluate(single);
+    assert.equal(run(`return tostring(build.spec.nodes[${id}].allocMode)`), "nil");
+    run(`build.spec.nodes[${id}].allocMode = 0`);
+    pob.evaluateMany([single]);
+    assert.equal(run(`return tostring(build.spec.nodes[${id}].allocMode)`), "0");
+    assert.equal(
+      run(`return tostring(build.spec.nodes[${id}].alloc) .. tostring(build.spec.allocNodes[${id}])`),
+      "falsenil",
+    );
+  });
+
+  it("is not made stale by setTree, loadBuild or setMainSkill", () => {
+    const { single, leaf } = pick();
+    const tree = (nodesList) => ({
+      className: loaded.className,
+      ascendancyName: loaded.ascendancyName,
+      level: loaded.level,
+      nodes: nodesList,
+      attributeChoices: loaded.attributeChoices,
+      weaponSetNodes: loaded.weaponSetNodes,
+    });
+    // take the leaf away with setTree; evaluating the leaf back must give the numbers of the whole build
+    const without = pob.setTree(tree(loaded.nodes.filter((n) => !leaf.remove.includes(n))));
+    assert.notDeepEqual(without.stats, loaded.stats);
+    assert.deepEqual(pob.evaluate({ add: leaf.remove, remove: [] }), loaded.stats);
+    pob.setTree(tree(loaded.nodes));
+    assert.deepEqual(pob.evaluate({ add: [], remove: leaf.remove }), without.stats);
+    // another build: nodes of the first are unknown or allocated there, and the numbers are the new build's
+    const other = pob.loadBuild(read(names[1]));
+    assert.deepEqual(pob.evaluate({ add: [], remove: [] }), other.stats);
+    const back = pob.loadBuild(read(name));
+    assert.deepEqual(pob.evaluate(single).TotalDPS, pob.evaluate(single).TotalDPS);
+    assert.deepEqual(back.stats, loaded.stats);
+    // another main skill: the calculator follows it
+    const group = loaded.skillGroups.find(
+      (g) => g.index !== loaded.mainSkillGroup && g.enabled && g.skills.length > 0,
+    );
+    if (group) {
+      const changed = pob.setMainSkill(group.index);
+      assert.notEqual(changed.TotalDPS, loaded.stats.TotalDPS);
+      assert.deepEqual(pob.evaluate({ add: [], remove: [] }), changed);
+      pob.setMainSkill(loaded.mainSkillGroup);
+    }
+    assert.deepEqual(pob.evaluate({ add: [], remove: [] }), loaded.stats);
+  });
+
+  it("nodePower gives the stat of one added node minus the stat of the build, as evaluate does", () => {
+    const cands = candidates(nodes, loaded).filter(
+      (c) => c.add.length === 1 && c.remove.length === 0 && !c.cls.includes("attribute"),
+    );
+    const ids = cands.map((c) => c.add[0]);
+    for (const stat of ["TotalDPS", "CombinedDPS", "TotalEHP", "Life", "EnergyShield"]) {
+      const r = pob.nodePower(stat, ids);
+      assert.deepEqual(r.base, loaded.stats, "base");
+      assert.deepEqual(
+        Object.keys(r.power)
+          .map(Number)
+          .sort((a, b) => a - b),
+        ids.filter((id) => byId(id).mods).sort((a, b) => a - b),
+      );
+      for (const id of Object.keys(r.power).map(Number)) {
+        const e = pob.evaluate({ add: [id], remove: [] });
+        assert.equal(r.power[id], e[stat] - loaded.stats[stat], `${stat} of node ${id}`);
+      }
+    }
+    assert.ok(Object.values(pob.nodePower("TotalDPS", ids).power).some((v) => v !== 0));
+    assert.throws(() => pob.nodePower("NotAStat"), /unknown stat/);
+    assert.throws(() => pob.nodePower("TotalDPS", [999999999]), /unknown node id/);
+    assert.deepEqual(pob.nodePower("TotalDPS", []).power, {});
+    assert.deepEqual(
+      pob.nodePower("TotalDPS", [loaded.nodes[5]]).power,
+      {},
+      "an allocated node has no power",
+    );
+    // the build is as before
+    assert.deepEqual(JSON.parse(run("return mainStats()")), loaded.stats);
+  });
+
+  it("nodePower without a node list covers the unallocated nodes of the normal tree and of the build's ascendancy", () => {
+    const t0 = performance.now();
+    const r = pob.nodePower("TotalDPS");
+    console.log(
+      `nodePower over the default list: ${(performance.now() - t0).toFixed(0)} ms, ${Object.keys(r.power).length} nodes`,
+    );
+    const ids = Object.keys(r.power).map(Number);
+    assert.ok(ids.length > 500);
+    const alloc = new Set(loaded.nodes);
+    let own = 0;
+    for (const id of ids) {
+      const n = byId(id);
+      assert.ok(!alloc.has(id), `node ${id} is allocated`);
+      assert.ok(n.mods, `node ${id} has no mods`);
+      assert.ok(!n.asc || n.asc === loaded.ascendancyName, `node ${id} belongs to ascendancy ${n.asc}`);
+      assert.ok(n.type !== "ClassStart" && n.type !== "AscendClassStart");
+      if (n.asc) own++;
+    }
+    assert.ok(own > 0, "nodes of the own ascendancy are included");
+    assert.ok(ids.some((id) => r.power[id] > 0) && ids.some((id) => r.power[id] === 0));
+    // spot check against evaluate
+    for (const id of ids.filter((_, i) => i % 97 === 0)) {
+      assert.equal(r.power[id], pob.evaluate({ add: [id], remove: [] }).TotalDPS - loaded.stats.TotalDPS);
+    }
+  });
+});
