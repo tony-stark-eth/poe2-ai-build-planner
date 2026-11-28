@@ -26,6 +26,8 @@ export interface OrderResult {
   passive: readonly OrderStep[];
   /** Ascendancy nodes, ordered among themselves (their points do not come from levels). */
   ascendancy: readonly OrderStep[];
+  /** Stats of the tree before step 1 (the proposal without the nodes to take); null when there was nothing to order. */
+  startStats: Stats | null;
   evaluations: number;
   stopReason: "finished" | "aborted";
 }
@@ -57,7 +59,8 @@ export async function orderPoints(input: OrderInput): Promise<OrderResult> {
   const { graph, from, to, evaluator, signal } = input;
   const added = [...to.allocated].filter((i) => !from.allocated.has(i)).sort((a, b) => a - b);
   const total = added.length;
-  if (total === 0) return { passive: [], ascendancy: [], evaluations: 0, stopReason: "finished" };
+  if (total === 0)
+    return { passive: [], ascendancy: [], startStats: null, evaluations: 0, stopReason: "finished" };
 
   const isAscendancy = (i: number): boolean => (graph.nodes[i]?.ascendancy ?? -1) >= 0;
   const remaining = new Set(added);
@@ -105,6 +108,7 @@ export async function orderPoints(input: OrderInput): Promise<OrderResult> {
   if (!baseline) throw new Error("The engine could not evaluate the current build.");
   const goal = createGoal(input.goal, baseline);
   let stats: Stats = startStats ?? baseline;
+  const beforeStep1: Stats = stats;
   // The last number the goal gave for an accepted tree: what a gain is measured against when the tree now is rejected.
   let level = goal.score(stats) ?? goal.score(baseline) ?? 0;
   let done = 0;
@@ -230,7 +234,7 @@ export async function orderPoints(input: OrderInput): Promise<OrderResult> {
   const leftPassive = [...passiveNodes];
   const leftAscendancy = [...ascendancyNodes];
   if (!halted && leftPassive.length === 0 && leftAscendancy.length === 0)
-    return { passive, ascendancy, evaluations, stopReason: "finished" };
+    return { passive, ascendancy, startStats: beforeStep1, evaluations, stopReason: "finished" };
   // Aborted, or nodes no path reaches: the rest in one closing step, in an order that stays connected where it can.
   const closing = (left: number[], list: OrderStep[], from0: number): void => {
     if (left.length === 0) return;
@@ -255,5 +259,11 @@ export async function orderPoints(input: OrderInput): Promise<OrderResult> {
   };
   closing(leftPassive, passive, passive[passive.length - 1]?.pointsSpent ?? 0);
   closing(leftAscendancy, ascendancy, ascendancy[ascendancy.length - 1]?.pointsSpent ?? 0);
-  return { passive, ascendancy, evaluations, stopReason: halted ? "aborted" : "finished" };
+  return {
+    passive,
+    ascendancy,
+    startStats: beforeStep1,
+    evaluations,
+    stopReason: halted ? "aborted" : "finished",
+  };
 }
