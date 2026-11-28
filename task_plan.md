@@ -63,9 +63,11 @@ Abnahme am 28. November: Kamerafahrt auf dem Telefon des Auftraggebers (Mali-G71
 - [x] Gruppe von Web Workers mit Lua in WebAssembly: Nachrichten-Schnittstelle, Zeitlimit, Neustart nach einer festen Zahl von Bewertungen (Grenzen für den Neustart noch geschätzt, nicht gemessen)
 - [x] PoB2s eigene Lua-Schreibweisen (`+=`, `?.`, `continue`, Kurzform für Funktionen) robust übersetzen: über Token statt zeilenweise; jede Datei des festgelegten Commits muss sich laden lassen (Detailplan `docs/plan/M2-rechenkern.md`)
 - [ ] Speicher je Worker begrenzen und messen (im Spike 331 MB nach dem Start, 476 MB nach 70 Schritten, 763 MB nach 500)
-- [ ] PoB-Code einlesen und ausgeben; Skills und Ausrüstung aus dem eingelesenen Build übernehmen (Stand 28. November: im Rechenkern und in der Fehlersuche-Ansicht fertig, in der Oberfläche fehlt es)
+- [x] PoB-Code einlesen und ausgeben; Skills und Ausrüstung aus dem eingelesenen Build übernehmen (seit 28. November auch in der Oberfläche: Code einfügen, Code kopieren)
 - [ ] Start auf dem Telefon beschleunigen: gemessen 17 s bis PoB2 bereit ist und 3,8 s für das erste Laden eines Builds (Desktop 4 s und 0,5 s); zuerst messen, wo die Zeit bleibt, dann Speicherabbild oder vorübersetzte Dateien
-- [ ] Zahlenleiste (Schaden, Leben, Widerstände) und Knotenstärke als Wärmebild
+- [x] Zahlenleiste (Schaden, Leben, Widerstände) mit Auswahl des Haupt-Skills; rechnet nach jeder Änderung am Baum neu
+- [ ] Knotenstärke als Wärmebild
+- [ ] Knoten ohne Verbindung (Juwelen mit Wirkung im Umkreis) bearbeitbar machen; bisher nur angezeigt und mitgerechnet
 - [ ] Hinweis, wenn eine Zahl auf nicht unterstützten Modifikatoren beruht
 
 Fertig, wenn: drei Vergleichs-Builds dieselben Zahlen zeigen wie PoB2 selbst und der Durchsatz mit mehreren Workern am Desktop und auf dem Telefon gemessen ist.
@@ -148,4 +150,5 @@ Budget mit Marktpreisen, Zielregler, Charakterimport über GGGs API, Browser-Fas
 |---|---|---|
 | 28. November | Tauri 2 lehnt Unterstriche in der App-Kennung ab | Kennung mit Bindestrichen: `io.github.tony-stark-eth.poe2planner` |
 | 28. November | Ein Hintergrundauftrag mit eigener Arbeitskopie bekam das übergeordnete Homeserver-Repository statt dieses Repositorys | Arbeitskopie selbst mit `git worktree add` anlegen und dem Auftrag den Pfad nennen |
+| 28. November | Tests des Rechenkerns unter Node fielen einmal aus (10 von 122), als der Rechner stark ausgelastet war: Aufrufe zehnmal langsamer, danach fehlten die Waffenset-Punkte nach Ausgeben und Einlesen. Zwei weitere Läufe waren grün | offen: unter künstlicher Last nachstellen und Ursache finden, zusammen mit der Speichermessung in M2 |
 | 28. November | Android verweigert das Update einer APK mit anderer Debug-Signatur; jeder Pipeline-Lauf signiert anders | fester Vorschau-Schlüssel in der Pipeline seit 28. November; einmal noch deinstallieren, danach klappen Updates |

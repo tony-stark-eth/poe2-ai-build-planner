@@ -16,7 +16,7 @@ Every number comes from the calculation engine of [Path of Building 2](https://g
 
 [For players](#for-players) · [Progress](#progress) · [For developers](#for-developers) · [Credits](#credits)
 
-<img src="docs/screenshots/tree-close-up.png" alt="The passive tree in the app, zoomed in, with allocated nodes and a path in gold" width="900">
+<img src="docs/screenshots/stats-bar.png" alt="An imported ladder build in the app: damage, life and resistances from Path of Building 2 above the passive tree" width="900">
 
 </div>
 
@@ -45,6 +45,7 @@ Every number comes from the calculation engine of [Path of Building 2](https://g
 - Search by name or stat text. Everything that does not match is dimmed.
 - Tap a far-away node and see the shortest path and what it costs. Pick several targets and the planner connects them as cheaply as it can.
 - Undo and redo, running point totals, attribute choices.
+- Paste a build code from Path of Building 2 and see its damage, life, defences and resistances. Change the tree and the numbers follow; pick which skill the damage refers to; copy the build back out as a code.
 - The Path of Building 2 engine runs inside the app and gives the same numbers as Path of Building 2 itself, checked to the last digit on three ladder builds.
 
 | Search: 272 nodes match "energy shield", the rest is dimmed | Three targets, connected for 44 points |
@@ -53,7 +54,6 @@ Every number comes from the calculation engine of [Path of Building 2](https://g
 
 ### What comes next
 
-- Paste a build code from Path of Building 2 and see damage, life and resistances update while you edit the tree (in review).
 - A heat map that shows how much each node would add to your build.
 - The optimizer: best build for a class from a given level, then "make this skill work".
 - The 1.0 passive tree as soon as Grinding Gear Games publishes it.
@@ -65,13 +65,13 @@ There is no release yet. If you are curious, every build of `main` produces prev
 ## Progress
 
 <!-- status:start -->
-**First release (M0 to M5): 15 of 37 tasks done** `████░░░░░░`
+**First release (M0 to M5): 17 of 39 tasks done** `████░░░░░░`
 
 | | Milestone | Target (2026) | Tasks | State |
 |---|---|---|---|---|
 | M0 | Foundation | 29 Nov | `████████░░` 6/7 | 🚧 in progress |
 | M1 | Passive tree | 2 Dec | `██████████` 6/6 | ✅ done |
-| M2 | Calculation engine | 5 Dec | `███░░░░░░░` 3/8 | 🚧 in progress |
+| M2 | Calculation engine | 5 Dec | `█████░░░░░` 5/10 | 🚧 in progress |
 | M3 | Optimizer: best build for a class from a given level | 8 Dec | `░░░░░░░░░░` 0/7 | ⏳ planned |
 | M4 | 1.0 data and packaging | 10 Dec | `░░░░░░░░░░` 0/6 | ⏳ planned |
 | M5 | Launch day, version 0.1 | 11 Dec | `░░░░░░░░░░` 0/3 | ⏳ planned |
@@ -83,6 +83,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
+- **28 Nov** · Import a build code and see live numbers: stats bar, main skill choice, copy the code back out. Points are counted the way Path of Building 2 counts them ([#15](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/15)).
 - **28 Nov** · Engine commands (load a build, change the tree, pick the main skill, export), a pool of workers with time limits and restarts, and build codes in and out ([#13](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/13)).
 - **28 Nov** · Path of Building 2 runs inside the app on WebAssembly. Same numbers as the original on three ladder builds, also on a phone ([#12](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/12)).
 - **28 Nov** · Tree milestone accepted: 119.5 frames per second on a phone with all 5,152 nodes.
