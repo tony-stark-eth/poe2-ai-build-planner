@@ -2,6 +2,7 @@
 import "pixi.js/unsafe-eval";
 import {
   autoDetectRenderer,
+  BitmapText,
   Buffer,
   BufferUsage,
   Container,
@@ -32,6 +33,7 @@ import {
 } from "./camera";
 import { buildEdgeMesh, type EdgeMesh, paintEdge } from "./edges";
 import { createHitGrid, type HitGrid, hitTest } from "./hit-grid";
+import { chooseLabels, LABEL_FONT_PX, type LabelCandidate, labelRank, labelWidth } from "./labels";
 import { detailFor } from "./lod";
 import { frameKey, iconKeys, iconTint, RADIUS, SHAPE_COLORS, type Shape, shapeOf } from "./looks";
 import { DIM, EdgeLook, edgeColor, type Looks, lookOf, NodeLook } from "./states";
@@ -124,6 +126,12 @@ export class TreeScene {
   private fallback = new Map<Shape, Texture>();
   private marks: { hover: number; selected: number } = { hover: -1, selected: -1 };
   private targetNodes: readonly number[] = [];
+  /** Names near the nodes: a fixed pool of text objects, reused from frame to frame. */
+  private readonly labelLayer = new Container();
+  private readonly labelPool: BitmapText[] = [];
+  private labelNodes: number[] = [];
+  private labelsDirty = true;
+  private readonly labelScale: number;
   private drawnCamera: Camera | null = null;
   private drawnDetail = "";
   private frameRequest = 0;
@@ -161,7 +169,9 @@ export class TreeScene {
     canvas.style.display = "block";
     canvas.style.touchAction = "none";
     host.appendChild(canvas);
-    this.stage.addChild(this.world);
+    this.stage.addChild(this.world, this.labelLayer);
+    // Glyphs are drawn at the screen's pixel density and shown at CSS size, so names stay sharp.
+    this.labelScale = Math.min(window.devicePixelRatio || 1, 2);
 
     // Connections: one mesh, drawn when both ends are drawn, in the same region, and not hidden.
     const shapes = graph.nodes.map(shapeOf);
@@ -316,6 +326,7 @@ export class TreeScene {
     }
     if (edgesChanged) this.colorBuffer.update();
     this.paintNodes(looks, previous);
+    this.labelsDirty = true;
     this.requestRender();
   }
 
@@ -430,7 +441,7 @@ export class TreeScene {
     this.world.scale.set(cam.scale);
     const detail = detailFor(cam.scale);
     const moved = !this.drawnCamera || !sameCamera(cam, this.drawnCamera);
-    const detailKey = `${detail.icons}`;
+    const detailKey = `${detail.icons}${detail.labels}`;
     if (moved || detailKey !== this.drawnDetail) {
       const view = visibleWorld(cam, this.viewport, 8);
       for (const c of this.chunks) {
@@ -441,9 +452,76 @@ export class TreeScene {
       if (moved) this.drawMarks();
       this.drawnDetail = detailKey;
     }
+    if (moved || this.labelsDirty) this.updateLabels(detail.labels);
     this.renderer.render(this.stage);
     this.drawnCamera = cam;
     if (moved) this.onCameraChange?.(cam);
+  }
+
+  /**
+   * Names near the nodes on screen, at close zoom only. Candidates are the nodes in view; the
+   * choice (important nodes first, no overlaps, capped) is in `chooseLabels`. At most
+   * `MAX_LABELS` (see labels.ts) text objects exist, created on demand and reused.
+   */
+  private updateLabels(on: boolean): void {
+    this.labelsDirty = false;
+    let placements: ReturnType<typeof chooseLabels> = [];
+    if (on) {
+      const { camera: cam, viewport: view } = this;
+      const candidates: LabelCandidate[] = [];
+      for (let i = 0; i < this.sprites.length; i++) {
+        const s = this.sprites[i];
+        const node = this.graph.nodes[i];
+        if (!s || !node) continue;
+        const x = node.x * cam.scale + cam.x;
+        const y = node.y * cam.scale + cam.y;
+        if (x < -40 || x > view.width + 40 || y < -20 || y > view.height + 40) continue;
+        candidates.push({
+          index: i,
+          x,
+          y,
+          radius: RADIUS[s.shape] * cam.scale,
+          rank: labelRank(s.shape, node.attribute),
+          width: labelWidth(node.name),
+        });
+      }
+      placements = chooseLabels(candidates, view);
+    }
+    this.labelNodes = placements.map((p) => p.index);
+    placements.forEach((p, k) => {
+      let text = this.labelPool[k];
+      if (!text) {
+        text = new BitmapText({
+          text: "",
+          style: {
+            fontFamily: "system-ui, sans-serif",
+            fontSize: LABEL_FONT_PX * this.labelScale,
+            fill: 0xffffff,
+            stroke: { color: 0x0b0c10, width: 3 * this.labelScale },
+          },
+        });
+        text.anchor.set(0.5, 0);
+        text.scale.set(1 / this.labelScale);
+        this.labelPool.push(text);
+        this.labelLayer.addChild(text);
+      }
+      const name = this.graph.nodes[p.index]?.name ?? "";
+      if (text.text !== name) text.text = name;
+      text.position.set(Math.round(p.x), Math.round(p.y));
+      const value = this.looks?.nodes[p.index] ?? 0;
+      const look = lookOf(value);
+      text.tint = look === NodeLook.allocated || look === NodeLook.remove ? 0xe2b850 : 0xd8d4c6;
+      text.alpha = (value & DIM) === 0 ? 1 : DIM_ALPHA_OWNED / 2;
+      text.visible = true;
+    });
+    for (let k = placements.length; k < this.labelPool.length; k++) {
+      (this.labelPool[k] as BitmapText).visible = false;
+    }
+  }
+
+  /** Names drawn right now, for tests. */
+  visibleLabels(): string[] {
+    return this.labelNodes.map((i) => this.graph.nodes[i]?.name ?? "");
   }
 
   /** Number of chunks currently drawn, for tests of the culling. */

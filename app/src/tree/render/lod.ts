@@ -1,9 +1,9 @@
 /**
  * Level of detail by zoom (CSS pixels per tree unit). Far out only node frames are drawn;
- * icons appear from medium zoom. Names at close zoom come later and get their own threshold.
+ * icons appear from medium zoom and names (see labels.ts) at close zoom.
  */
 export const ICON_MIN_SCALE = 0.07;
-/** Reserved for node names (not drawn yet). */
+/** From this zoom on, names are drawn near the nodes. */
 export const LABEL_MIN_SCALE = 0.45;
 
 export interface Detail {

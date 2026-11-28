@@ -50,6 +50,8 @@ export interface PlannerHook {
   /** Skill id of the main-tree notable that is cheapest to reach from the current build. */
   cheapestNotable(): number | null;
   tour(ms: number): Promise<string>;
+  /** Names drawn near the nodes right now. */
+  labels(): string[];
   /** Number of nodes drawn dimmed by the search. */
   dimmedNodes(): number;
 }
@@ -109,6 +111,7 @@ function installHook(scene: TreeScene): void {
       });
       return g.nodes[best]?.id ?? null;
     },
+    labels: () => scene.visibleLabels(),
     dimmedNodes() {
       const nodes = looks.peek()?.nodes;
       let n = 0;
