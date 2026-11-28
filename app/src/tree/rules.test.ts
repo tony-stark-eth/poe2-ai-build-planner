@@ -1,0 +1,37 @@
+import { describe, expect, it } from "vitest";
+import { IDS, ix, makeWorld } from "../../tests/helpers/world";
+import { allocate, createBuild, setAscendancy } from "./build";
+import { pointsOf, QUEST_POINTS } from "./rules";
+
+const graph = makeWorld();
+const take = (...ids: number[]) =>
+  ids.reduce((s, id) => allocate(graph, s, ix(graph, id)), setAscendancy(graph, createBuild(0, 10), 0));
+const set = (...ids: number[]) => new Set(ids.map((id) => ix(graph, id)));
+
+describe("passive points with weapon sets", () => {
+  it("counts every node once without weapon sets", () => {
+    expect(pointsOf(graph, take(IDS.notable)).passive.used).toBe(3);
+  });
+
+  it("counts nodes outside the sets plus the larger set", () => {
+    const b = take(IDS.keystone, IDS.attribute);
+    // nodes 10, 11, 12, 13, 14: set 1 holds 11 and 12, set 2 holds 13
+    expect(pointsOf(graph, b).passive.used).toBe(5);
+    expect(pointsOf(graph, b, [set(11, 12), set(13)]).passive.used).toBe(2 + 2);
+    expect(pointsOf(graph, b, [set(11), set(12, 13, 14)]).passive.used).toBe(1 + 3);
+  });
+
+  it("adds the quest points to the maximum only for builds with weapon sets", () => {
+    const b = take(IDS.keystone);
+    expect(pointsOf(graph, b).passive.max).toBe(9);
+    expect(pointsOf(graph, b, []).passive.max).toBe(9);
+    expect(pointsOf(graph, b, [set(), set()]).passive.max).toBe(9);
+    expect(pointsOf(graph, b, [set(11), set()]).passive.max).toBe(9 + QUEST_POINTS);
+  });
+
+  it("leaves the ascendancy pool alone and ignores set members that are not allocated", () => {
+    const b = take(IDS.a, IDS.ascA);
+    expect(pointsOf(graph, b, [set(IDS.ascA, 11, 12)]).ascendancy.used).toBe(1);
+    expect(pointsOf(graph, b, [set(11, 12)]).passive.used).toBe(1);
+  });
+});
