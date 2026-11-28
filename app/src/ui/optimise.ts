@@ -76,8 +76,8 @@ export type OrderState =
 /** The steps of an order as the list shows them: the passive steps, then the ascendancy steps. */
 export const stepsOf = (result: OrderResult) => [...result.passive, ...result.ascendancy];
 
-/** How long a search may run. */
-export const TIME_LIMIT_MS = 30_000;
+/** How long a run may take, from the tap to the proposal: the node values it starts from and the search itself. */
+export const TIME_LIMIT_MS = 45_000;
 /** Share of the other side (defence for damage, damage for defence) a proposal must keep. */
 export const KEEP_OTHER_SIDE = 0.9;
 /** The one quiet line under the goal choice, per goal. */
