@@ -49,8 +49,8 @@ Stand: erfüllt am 28. November mit Pull Request 3. Die Pakete sind gebaut, aber
 - [x] Alle Knoten, Verbindungen und Symbole zeichnen; Zoom und Verschieben
 - [x] Klasse und Aszendenz wählen; Knoten zuweisen und entfernen
 - [x] Vorschau des kürzesten Pfads mit Punktekosten; laufende Punktesumme
-- [ ] Suche über Namen und Stat-Texte; nicht passende Knoten abdunkeln
-- [ ] Mehrere Zielknoten möglichst billig verbinden
+- [x] Suche über Namen und Stat-Texte; nicht passende Knoten abdunkeln
+- [x] Mehrere Zielknoten möglichst billig verbinden
 - [x] Rückgängig und Wiederholen; Tooltips
 
 Fertig, wenn: der ganze Baum beim Zoomen mit 60 Bildern pro Sekunde läuft (gemessen) und die Pfadsuche durch Tests gedeckt ist.
