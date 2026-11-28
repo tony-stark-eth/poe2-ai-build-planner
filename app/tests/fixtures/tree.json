@@ -1,0 +1,140 @@
+{
+  "tree": "Fixture",
+  "classes": [
+    { "name": "Tester", "base_str": 10, "base_dex": 10, "base_int": 10, "ascendancies": [] },
+    {
+      "name": "Mocker",
+      "base_str": 5,
+      "base_dex": 5,
+      "base_int": 20,
+      "ascendancies": [{ "id": "Mocker1", "name": "Stubber" }, { "id": "Mocker2", "name": null }]
+    }
+  ],
+  "groups": {
+    "1": { "x": 0, "y": 0, "orbits": [0], "nodes": ["100"] },
+    "2": { "x": 400, "y": 0, "orbits": [0, 1], "nodes": ["101", "102", "103"] },
+    "3": { "x": 800, "y": 300, "orbits": [0], "nodes": ["104", "105"] },
+    "4": { "x": 0, "y": 900, "orbits": [0], "nodes": ["106"] }
+  },
+  "nodes": {
+    "root": { "group": 0, "orbit": 0, "orbitIndex": 0, "out": ["100"], "in": [], "edges": [0] },
+    "100": {
+      "id": "tester_start",
+      "skill": 100,
+      "name": "TESTER",
+      "stats": [],
+      "classStartIndex": [0],
+      "group": 1,
+      "orbit": 0,
+      "orbitIndex": 0,
+      "x": 0,
+      "y": 0,
+      "out": ["101"],
+      "in": [],
+      "edges": [1]
+    },
+    "101": {
+      "id": "plain_a",
+      "skill": 101,
+      "name": "Plain Widget",
+      "stats": ["+1 to Widgets"],
+      "group": 2,
+      "orbit": 0,
+      "orbitIndex": 0,
+      "x": 400,
+      "y": 0,
+      "out": ["102", "103"],
+      "in": ["100"],
+      "edges": [1, 2, 3]
+    },
+    "102": {
+      "id": "notable_a",
+      "skill": 102,
+      "name": "Gizmo Mastery",
+      "isNotable": true,
+      "stats": ["+10 to Gizmos"],
+      "group": 2,
+      "orbit": 1,
+      "orbitIndex": 0,
+      "x": 400,
+      "y": -80,
+      "out": [],
+      "in": ["101"],
+      "edges": [2]
+    },
+    "103": {
+      "id": "keystone_a",
+      "skill": 103,
+      "name": "Pure Placeholder",
+      "isKeystone": true,
+      "stats": ["Placeholders cannot be Mocked"],
+      "group": 2,
+      "orbit": 1,
+      "orbitIndex": 1,
+      "x": 400,
+      "y": 80,
+      "out": ["104"],
+      "in": ["101"],
+      "edges": [3, 4]
+    },
+    "104": {
+      "id": "jewel_slot_a",
+      "skill": 104,
+      "name": "Socket",
+      "isJewelSocket": true,
+      "stats": [],
+      "group": 3,
+      "orbit": 0,
+      "orbitIndex": 0,
+      "x": 800,
+      "y": 300,
+      "out": ["105"],
+      "in": ["103"],
+      "edges": [4, 5]
+    },
+    "105": {
+      "id": "plain_b",
+      "skill": 105,
+      "name": "Plain Gadget",
+      "stats": ["+2 to Gadgets"],
+      "group": 3,
+      "orbit": 0,
+      "orbitIndex": 0,
+      "x": 820,
+      "y": 340,
+      "out": [],
+      "in": ["104"],
+      "edges": [5]
+    },
+    "106": {
+      "id": "AscendancyMocker1Start",
+      "skill": 106,
+      "name": "Stubber",
+      "ascendancyId": "Mocker1",
+      "isAscendancyStart": true,
+      "stats": [],
+      "group": 4,
+      "orbit": 0,
+      "orbitIndex": 0,
+      "x": 0,
+      "y": 900,
+      "out": [],
+      "in": [],
+      "edges": []
+    }
+  },
+  "edges": [
+    { "from": "root", "to": 100 },
+    { "from": 100, "to": 101 },
+    { "from": 101, "to": 102, "orbit": 3, "orbitX": 380, "orbitY": -40 },
+    { "from": 101, "to": 103 },
+    { "from": 103, "to": 104 },
+    { "from": 104, "to": 105, "orbit": 2 }
+  ],
+  "skillOverrides": {},
+  "jewelSlots": [104, 999],
+  "min_x": -100,
+  "min_y": -100,
+  "max_x": 900,
+  "max_y": 1000
+}

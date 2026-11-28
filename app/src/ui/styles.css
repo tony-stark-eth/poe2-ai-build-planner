@@ -1,0 +1,75 @@
+:root {
+  color-scheme: dark;
+  --bg: #14161b;
+  --fg: #e6e3da;
+  --muted: #9a978c;
+  --accent: #c9a227;
+  --error: #e0685a;
+}
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--fg);
+  font:
+    16px / 1.5 system-ui,
+    sans-serif;
+}
+main {
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 4rem;
+}
+h1 {
+  font-size: 1.5rem;
+  color: var(--accent);
+}
+.stats {
+  display: flex;
+  gap: 2rem;
+  margin: 1rem 0;
+}
+.stat dt {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.stat dd {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 600;
+}
+.data-state {
+  color: var(--muted);
+}
+.error {
+  border-left: 3px solid var(--error);
+  padding-left: 1rem;
+}
+button {
+  font: inherit;
+  padding: 0.5rem 1rem;
+  background: var(--accent);
+  color: #14161b;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.canvas-host {
+  margin-top: 1.5rem;
+  min-height: 120px;
+}
+footer {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 0.5rem 1rem calc(0.5rem + env(safe-area-inset-bottom));
+  background: #0d0f13;
+  color: var(--muted);
+  font-size: 0.8rem;
+  text-align: center;
+}
+footer p {
+  margin: 0;
+}
