@@ -1,0 +1,109 @@
+name: Sync PoB2 fork
+
+# Keeps the fork tony-stark-eth/PathOfBuilding-PoE2 in step with upstream:
+#   dev      fast-forwarded to upstream dev, never changed otherwise
+#   planner  our commits, rebased onto upstream dev
+# After a change it runs upstream's own test suite on planner.
+# A conflict or a failing test fails the run and opens an issue here.
+
+on:
+  schedule:
+    - cron: "23 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      run_tests:
+        description: Run the test suite even if nothing changed
+        type: boolean
+        default: false
+  # Lets a change to this workflow prove itself before it is merged.
+  pull_request:
+    paths:
+      - .github/workflows/sync-pob2-fork.yml
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: sync-pob2-fork
+  cancel-in-progress: false
+
+env:
+  UPSTREAM_URL: https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2.git
+  FORK_URL: git@github.com:tony-stark-eth/PathOfBuilding-PoE2.git
+  TEST_IMAGE: ghcr.io/pathofbuildingcommunity/pathofbuilding-tests:latest
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Configure SSH for the fork
+        env:
+          DEPLOY_KEY: ${{ secrets.POB2_FORK_DEPLOY_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > ~/.ssh/known_hosts
+
+      - name: Fetch fork and upstream
+        run: |
+          git clone --no-checkout "$FORK_URL" pob2
+          cd pob2
+          git remote add upstream "$UPSTREAM_URL"
+          git fetch upstream dev
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Fast-forward dev
+        working-directory: pob2
+        # Not forced: this fails if the fork's dev ever diverged from upstream.
+        run: git push origin refs/remotes/upstream/dev:refs/heads/dev
+
+      - name: Rebase planner onto upstream dev
+        id: rebase
+        working-directory: pob2
+        run: |
+          set -euo pipefail
+          up=$(git rev-parse upstream/dev)
+          if old=$(git rev-parse --verify -q origin/planner); then
+            if [ "$(git merge-base "$old" "$up")" = "$up" ]; then
+              echo "planner is already based on upstream dev ($up)"
+              git checkout -q --detach "$old"
+              echo "changed=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            git checkout -q -B planner "$old"
+            if ! git rebase "$up"; then
+              git status --short | head -40
+              git rebase --abort
+              echo "::error::planner does not rebase cleanly onto upstream dev ($up)"
+              exit 1
+            fi
+            git push --force-with-lease=planner:"$old" origin planner
+          else
+            git checkout -q -B planner "$up"
+            git push origin planner
+          fi
+          echo "own commits on planner: $(git rev-list --count "$up"..planner)"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Run upstream test suite on planner
+        if: steps.rebase.outputs.changed == 'true' || inputs.run_tests
+        working-directory: pob2
+        run: |
+          docker run --rm --security-opt no-new-privileges -e HOME=/tmp \
+            -v "$PWD":/workdir:ro -w /workdir "$TEST_IMAGE" busted --lua=luajit
+
+      - name: Open an issue on failure
+        if: failure() && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="PoB2 fork sync failed"
+          open=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --search "in:title \"$title\"" --json number --jq 'length')
+          if [ "$open" = "0" ]; then
+            gh issue create -R "$GITHUB_REPOSITORY" --title "$title" \
+              --body "The planner branch of the fork could not be rebased onto upstream dev, or the test suite failed. First failing run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          fi

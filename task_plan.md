@@ -8,9 +8,11 @@ Grundlage ist der Bericht `reports/PoE2 KI Build Planner Marktanalyse.md` und di
 
 | Thema | Vorschlag | Status |
 |---|---|---|
-| Hülle | Electron; die Oberfläche bleibt reiner Web-Code, damit die Hülle austauschbar ist | offen, Freigabe nötig |
+| Hülle | Electron für Windows und Linux; die Oberfläche bleibt reiner Web-Code, damit die Hülle austauschbar ist | offen, Freigabe nötig |
+| Android | Electron läuft nicht auf Android. Android kommt nach dem Start als zweite Hülle (Capacitor) über demselben Web-Code, siehe M7. Folge schon jetzt: Die Oberfläche spricht mit dem Rechenkern nur über Nachrichten, und keine Funktion hängt allein am Überfahren mit der Maus | Wunsch des Auftraggebers vom 28. November; Zeitpunkt offen, Freigabe nötig |
 | Baum | PixiJS 8 auf WebGL2 | Vorschlag |
 | Rechenkern | Path of Building 2 ohne Oberfläche in LuaJIT-Prozessen, auf einen Commit festgelegt | gemessen: rund 21 ms je Suchschritt |
+| PoB2-Fork | `tony-stark-eth/PathOfBuilding-PoE2`. Zweig `dev` bleibt Spiegel des Originals, Zweig `planner` ist Original plus kleine Einzel-Commits, die als Pull Request zurückgehen. Vorrang hat ein Shim von außen; in den Fork kommt nur, was anders nicht geht. Die App zeigt Basis-Commit und eigene Patches an | angelegt am 28. November, noch ohne Änderungen |
 | Daten | GGGs Baum-Export und PoB2-Daten werden zur Laufzeit geladen und nicht mitgeliefert | Vorschlag |
 | KI | Das Sprachmodell rechnet nie. Es übersetzt Ziele und erklärt Ergebnisse. Die App funktioniert auch ohne | Vorschlag |
 | Lizenz | MIT, wie PoB2 und die Browser-Portierungen | offen, Freigabe nötig |
@@ -91,9 +93,18 @@ Fertig, wenn: ein Freigabekandidat auf einem Windows-Rechner mit dem 1.0-Baum l�
 - [ ] Build von null je Klasse; errechneter Level-Zeitstrahl
 - [ ] KI-Gespräch ausbauen: Vorschläge im Dialog anpassen
 
+### M7 Android (nach M6, Termin offen)
+
+- [ ] Messung auf einem Android-Telefon: PoB2 als Lua in WebAssembly und als eingebettetes LuaJIT (Zeit je Suchschritt, Speicher). Ungemessen; `pob-web` zeigt nur, dass PoB in WebAssembly läuft
+- [ ] Hülle mit Capacitor; Baum mit Touch: Zwei-Finger-Zoom, Tippen, große Trefferflächen
+- [ ] Rechenweg nach der Messung: auf dem Gerät oder gekoppelt mit der Desktop-App im selben Netz
+- [ ] APK über GitHub Releases
+
+Fertig, wenn: Baum, Suche und Pfadfindung auf einem Android-Telefon flüssig laufen und der Optimierer dort ein Ergebnis liefert oder klar als „nur mit Desktop" gekennzeichnet ist.
+
 ### Später
 
-Budget mit Marktpreisen, Zielregler, Charakterimport über GGGs API, Browser-Fassung.
+Budget mit Marktpreisen, Zielregler, Charakterimport über GGGs API, Browser-Fassung (teilt den WebAssembly-Weg mit M7).
 
 ## Streichreihenfolge bei Zeitnot
 
@@ -112,6 +123,8 @@ Budget mit Marktpreisen, Zielregler, Charakterimport über GGGs API, Browser-Fas
 | Echte Endgame-Builds rechnen langsamer als das Test-Build | Suche dauert länger als 60 Sekunden | In M2 mit echten Builds messen, Suchraum eingrenzen |
 | `.build`-Schema nicht dokumentiert | Export fehlt zum Start | Früh aus PoB2 und dem Forum-Konverter ableiten |
 | Lizenz des Baum-Exports fehlt | rechtliche Grauzone | Daten nur nachladen, nichts davon ins Repository |
+| Eigener PoB2-Fork läuft dem Original davon, das um den Start herum täglich Daten nachliefert | Zahlen veralten oder weichen von PoB2 ab | Patches klein halten und früh zurückgeben; `planner` regelmäßig auf das Original setzen und PoB2s eigene Tests laufen lassen |
+| Rechenkern läuft auf Android nicht als LuaJIT-Prozess (rund 230 MB je Prozess, Android startet keine mitgelieferten Programme frei) | Optimierer auf dem Telefon langsam oder nur mit Desktop | Rechenkern hinter einer Nachrichten-Schnittstelle; in M7 erst messen, dann den Weg wählen |
 
 ## Fehlerprotokoll
 
