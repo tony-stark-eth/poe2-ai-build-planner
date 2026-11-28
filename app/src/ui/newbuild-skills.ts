@@ -4,9 +4,22 @@ import type { GraphClass, TreeGraph } from "../tree/model";
 /** Rows shown in the skill list; the rest is reached by typing in the filter. */
 export const MAX_ROWS = 50;
 
-/** Only attacks and spells: the engine gives no damage figure for buffs, minions, totems, marks, banners and warcries yet. */
-export function offeredSkills(skills: readonly SkillInfo[]): SkillInfo[] {
-  return skills.filter((s) => s.gemType === "Attack" || s.gemType === "Spell");
+/** The ids of the skills that give a damage figure; null until the engine has said. */
+export type UsableIds = ReadonlySet<string> | null;
+
+/**
+ * Attacks and spells, and with the engine's answer also every other skill that gives a figure (minions, totems). Buffs,
+ * auras and curses give none and are not listed.
+ */
+export function offeredSkills(skills: readonly SkillInfo[], usableIds: UsableIds = null): SkillInfo[] {
+  return skills.filter(
+    (s) => s.gemType === "Attack" || s.gemType === "Spell" || usableIds?.has(s.id) === true,
+  );
+}
+
+/** Without the engine's answer the level decides; with it, the skill must also be one that gives a figure. */
+export function pickable(skill: SkillInfo, level: number, usableIds: UsableIds): boolean {
+  return skill.minLevel <= level && (usableIds === null || usableIds.has(skill.id));
 }
 
 /** Tags that say nothing to a player: the engine's marker for gems that grant a skill, and the attribute names. */
@@ -80,8 +93,9 @@ export function sortSkills(
   skills: readonly SkillInfo[],
   level: number,
   mains: ReadonlySet<SkillAttribute> = NO_ATTRIBUTES,
+  usableIds: UsableIds = null,
 ): SkillInfo[] {
-  const rank = (s: SkillInfo) => (s.minLevel > level ? 2 : fits(s, mains) ? 0 : 1);
+  const rank = (s: SkillInfo) => (!pickable(s, level, usableIds) ? 2 : fits(s, mains) ? 0 : 1);
   return [...skills].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, "en"));
 }
 
@@ -100,8 +114,9 @@ export function visibleSkills(
   query: string,
   level: number,
   mains: ReadonlySet<SkillAttribute> = NO_ATTRIBUTES,
+  usableIds: UsableIds = null,
 ) {
-  return capRows(sortSkills(filterSkills(offeredSkills(skills), query), level, mains));
+  return capRows(sortSkills(filterSkills(offeredSkills(skills, usableIds), query), level, mains, usableIds));
 }
 
 /** Up to three tags for the small text of a row. */
