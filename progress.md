@@ -12,7 +12,7 @@
 - Stand der Daten: GGGs Baum-Export steht auf 0.5.5 (4. September). Einen Export für 1.0 gibt es noch nicht.
 - Repository angelegt, Meilensteinplan in `task_plan.md` zur Freigabe.
 
-Offene Entscheidung des Auftraggebers: Lizenztext bestätigen. Der Auftraggeber will kommerzielle Nutzung ausschließen, um sich den Weg offen zu halten. Vorschlag: PolyForm Noncommercial 1.0.0 statt MIT.
+Lizenz entschieden am 28. November: MIT. Erwogen und verworfen: PolyForm Noncommercial (schließt kommerzielle Nutzung aus, ist aber kein Open Source) und AGPL. Grund des Auftraggebers: GGGs Richtlinie verbietet Einnahmen ohnehin. Als Rechteinhaber steht vorerst der GitHub-Name in `LICENSE`. Offene Entscheidungen: keine.
 
 Zugesagt am 28. November: Der Auftraggeber testet Windows-Pakete.
 
