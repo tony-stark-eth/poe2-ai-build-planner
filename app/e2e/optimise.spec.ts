@@ -403,7 +403,7 @@ test.describe("optimiser, desktop", () => {
     expect(await look(page, N.T)).toBe(0);
   });
 
-  test("the heat map waits during the search and comes back after", async ({ page }) => {
+  test("the heat map waits during the search and keeps its picture after", async ({ page }) => {
     await open(page);
     await importBuild(page);
     await page.getByTestId("heat-damage").click();
@@ -418,10 +418,11 @@ test.describe("optimiser, desktop", () => {
     expect((await fakeCalls(page)).filter((c) => c.startsWith("powerGroups")).length).toBe(before);
     await setHold(page, "hold", false);
     await expect(page.getByTestId("optimise-apply")).toBeVisible();
-    // the heat map starts again by itself, once the search has ended
-    await expect
-      .poll(async () => (await fakeCalls(page)).filter((c) => c.startsWith("powerGroups")).length)
-      .toBeGreaterThan(before);
+    // nothing changed in the build, so the picture stays and is not calculated again
+    await page.waitForTimeout(1000);
+    expect((await fakeCalls(page)).filter((c) => c.startsWith("powerGroups")).length).toBe(before);
+    expect(await page.evaluate(() => window.__planner?.heatSprites() ?? -1)).toBeGreaterThan(0);
+    await expect(page.getByTestId("heat-progress")).toHaveCount(0);
     await page.getByTestId("optimise-discard").click();
   });
 });
