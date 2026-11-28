@@ -335,6 +335,77 @@ describe("optimiser run", () => {
     expect(keep.batches.flat().some((c) => c.remove.includes(101))).toBe(false);
   });
 
+  describe("weapon-set nodes do not conduct", () => {
+    // Start 1; 100 an ordinary node of the build; 200 a weapon-set node of the build next to 100; 500 a valuable notable
+    // next to 200. With `viaStart` a second way to 500 leads over the ordinary node 400 from the start.
+    const wall = (viaStart: boolean) => {
+      const g = buildGraph(
+        makeTree({
+          nodes: [
+            { id: 1, start: [0], name: "START" },
+            { id: 100 },
+            { id: 200 },
+            { id: 500, kind: "notable" },
+            ...(viaStart ? [{ id: 400 }] : []),
+          ],
+          edges: [
+            [1, 100],
+            [100, 200],
+            [200, 500],
+            ...(viaStart
+              ? ([
+                  [1, 400],
+                  [400, 500],
+                ] as [number, number][])
+              : []),
+          ],
+        }),
+      );
+      const at = (id: number) => indexOf(g, id);
+      const held = allocateNodes(g, createBuild(0, 10), [at(100), at(200)]);
+      return { g, at, held };
+    };
+    const runOn = async (viaStart: boolean) => {
+      const { g, at, held } = wall(viaStart);
+      const pool = new FakePool();
+      const run = createOptimiserRun({
+        pool,
+        graph: g,
+        clock: (
+          (t) => () =>
+            (t += 1)
+        )(0),
+      });
+      await run.start(held, {
+        ...options,
+        redistributable: 0,
+        locked: new Set([at(200)]),
+        lockedGroups: [new Set([at(200)])],
+        fixed: new Set([at(200)]),
+      });
+      const end = run.state.value;
+      if (end.kind !== "done") throw new Error(`run ended as ${end.kind}`);
+      return { pool, end, at };
+    };
+
+    it("never builds on a weapon-set node", async () => {
+      const { pool, end, at } = await runOn(false);
+      expect(pool.batches.flat().some((c) => c.add.includes(500))).toBe(false);
+      expect(end.result.state.allocated.has(at(500))).toBe(false);
+      // candidates name node ids; the weapon-set node and the node it hangs on stay in the result
+      expect(end.result.state.allocated.has(at(200))).toBe(true);
+      expect(end.result.state.allocated.has(at(100))).toBe(true);
+    });
+
+    it("builds on the node when an ordinary path reaches it", async () => {
+      const { pool, end, at } = await runOn(true);
+      expect(pool.batches.flat().some((c) => c.add.includes(500) && c.add.includes(400))).toBe(true);
+      expect(pool.batches.flat().every((c) => !c.remove.includes(200))).toBe(true);
+      expect(end.result.state.allocated.has(at(500))).toBe(true);
+      expect(end.result.state.allocated.has(at(200))).toBe(true);
+    });
+  });
+
   it("passes keep on to the goal: a gain that costs too much defence is not taken", async () => {
     const free = new FakePool();
     free.ehpFollowsLoss = true;

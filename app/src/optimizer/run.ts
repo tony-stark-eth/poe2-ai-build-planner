@@ -5,6 +5,7 @@ import type { Attribute } from "../engine/protocol";
 import { type BuildState, defaultAttribute } from "../tree/build";
 import type { TreeGraph } from "../tree/model";
 import { computeReach, rootNodes, UNREACHED } from "../tree/path";
+import { nodeCost, poolOf } from "../tree/rules";
 import { anchorsOf, jewelAnchors, looseAllocators } from "./anchors";
 import type { GoalKind } from "./goal";
 import { DEFAULT_MAX_TAKE_COST, keyNodesOf, type SearchSpace } from "./moves";
@@ -70,6 +71,30 @@ interface PowerPart {
 const relative = (gain: number | undefined, base: number | null): number =>
   gain === undefined || base === null || base === 0 ? 0 : gain / base;
 
+/** The state without `nodes` (and their attribute choices). */
+function withoutNodes(state: BuildState, nodes: ReadonlySet<number>): BuildState {
+  if (nodes.size === 0) return state;
+  const allocated = new Set([...state.allocated].filter((i) => !nodes.has(i)));
+  const attributes = new Map([...state.attributes].filter(([i]) => !nodes.has(i)));
+  return { ...state, allocated, attributes };
+}
+
+/** `state` with the `nodes` of `from` put back. */
+function withNodes(state: BuildState, from: BuildState, nodes: ReadonlySet<number>): BuildState {
+  if (nodes.size === 0) return state;
+  const allocated = new Set([...state.allocated, ...nodes]);
+  const attributes = new Map(state.attributes);
+  for (const i of nodes) {
+    const choice = from.attributes.get(i);
+    if (choice !== undefined) attributes.set(i, choice);
+  }
+  return { ...state, allocated, attributes };
+}
+
+/** Points the nodes cost in one pool. */
+const cost = (graph: TreeGraph, nodes: ReadonlySet<number>, pool: "passive" | "ascendancy"): number =>
+  [...nodes].reduce((sum, i) => sum + (poolOf(graph, i) === pool ? nodeCost(graph, i) : 0), 0);
+
 export function createOptimiserRun(deps: RunDeps): {
   state: ReadonlySignal<RunState>;
   /** Starts a search from `base`; a running one is cancelled first. Resolves when the run has ended. */
@@ -97,7 +122,7 @@ export function createOptimiserRun(deps: RunDeps): {
     else controller.abort();
   };
 
-  async function run(controller: AbortController, base: BuildState, options: RunOptions): Promise<void> {
+  async function run(controller: AbortController, given: BuildState, options: RunOptions): Promise<void> {
     const { graph, pool } = deps;
     const live = (): boolean => active === controller;
     const show = (next: RunState): void => {
@@ -105,6 +130,25 @@ export function createOptimiserRun(deps: RunDeps): {
     };
     show({ kind: "preparing" });
     try {
+      // The nodes of the locked groups (weapon sets) are walls for the search: PoB2 lets a weapon-set node conduct only to
+      // nodes of its own set, so a node the search adds must reach the start through ordinary nodes. The search runs on
+      // the build without them (connection, paths and removals then never use them) and they are put back into the
+      // result. Candidates are differences to the build the engine holds, so they stay there untouched. The points they
+      // cost leave the limits, the other counts stay as the caller gave them.
+      const walls = new Set<number>();
+      for (const group of options.lockedGroups ?? [])
+        for (const i of group) if (given.allocated.has(i)) walls.add(i);
+      const base = withoutNodes(given, walls);
+      const locked = new Set<number>(options.locked);
+      for (const group of options.lockedGroups ?? []) for (const i of group) locked.add(i);
+      const limits = options.limits && {
+        ...(options.limits.passive !== undefined && {
+          passive: options.limits.passive - cost(graph, walls, "passive"),
+        }),
+        ...(options.limits.ascendancy !== undefined && {
+          ascendancy: options.limits.ascendancy - cost(graph, walls, "ascendancy"),
+        }),
+      };
       // Nodes that outside nodes hang on, and nodes the engine never lets a candidate remove, stay. The caller's fixed
       // nodes count only when the build state holds them: nodes the engine gives for free and weapon-set nodes that
       // hang loose are not in the state, so the search can neither remove nor keep them, and `isValid` refuses every
@@ -113,7 +157,7 @@ export function createOptimiserRun(deps: RunDeps): {
       for (const i of anchorsOf(
         graph,
         base.allocated,
-        options.locked ?? new Set(),
+        locked,
         rootNodes(graph, base.classIndex, base.ascendancyIndex),
         options.lockedGroups,
       ))
@@ -121,7 +165,7 @@ export function createOptimiserRun(deps: RunDeps): {
       for (const i of jewelAnchors(
         graph,
         base.allocated,
-        options.locked ?? new Set(),
+        locked,
         rootNodes(graph, base.classIndex, base.ascendancyIndex),
         options.lockedGroups,
       ))
@@ -131,9 +175,9 @@ export function createOptimiserRun(deps: RunDeps): {
         graph,
         base,
         fixed,
-        locked: options.locked ?? new Set(),
+        locked,
         redistributable: options.redistributable ?? 0,
-        ...(options.limits && { limits: options.limits }),
+        ...(limits && { limits }),
       };
       const reach = computeReach(graph, base);
       const near = keyNodesOf(space).filter((i) => {
@@ -205,7 +249,7 @@ export function createOptimiserRun(deps: RunDeps): {
         });
       };
       showProgress({ evaluations: 0, bestScore: null, phase: "baseline" });
-      const result = await optimise(graph, base, {
+      const found = await optimise(graph, base, {
         evaluator: new PoolEvaluator(pool, graph, attribute),
         goal: { kind: options.goal, damageKey, ...(options.keep !== undefined && { keep: options.keep }) },
         seed: options.seed ?? 1,
@@ -215,7 +259,7 @@ export function createOptimiserRun(deps: RunDeps): {
         redistributable: options.redistributable ?? 0,
         fixed: space.fixed,
         locked: space.locked,
-        ...(options.limits && { limits: options.limits }),
+        ...(limits && { limits }),
         prior,
         attribute,
         chunkSize: Math.max(8, 6 * helpers),
@@ -225,6 +269,11 @@ export function createOptimiserRun(deps: RunDeps): {
           else pending = p;
         },
       });
+      const result: SearchResult = {
+        ...found,
+        state: withNodes(found.state, given, walls),
+        baselineState: withNodes(found.baselineState, given, walls),
+      };
       // A cancel has dropped `active`; an abort alone is a finish and keeps the best result.
       if (!live()) return;
       const last = pending as Progress | null;
