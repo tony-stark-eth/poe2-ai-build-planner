@@ -42,6 +42,21 @@ spikes/tauri2-wasm/app/build.sh android      # Tauri 2 test app as APK (also: li
 
 This machine has no display. Test user interface code in headless Chromium; rendering speed can only be measured on a real device.
 
+## App
+
+`app/` is the product app (Tauri 2, Vite, TypeScript, Preact, PixiJS 8). Everything runs in Docker, nothing is installed on the host:
+
+```bash
+app/build.sh lint      # Biome and tsc
+app/build.sh test      # Vitest
+app/build.sh e2e       # Playwright in headless Chromium: fixed specs, then the live spec against the real export
+app/build.sh web       # also: linux, android
+```
+
+All assumptions about the format of GGG's tree export live in `app/src/data/tree-format.ts`. Test fixtures are invented; never commit real export data. `.github/workflows/ci.yml` runs the checks on every pull request and builds Linux, Windows and Android packages when `app/` changes. The app identifier `io.github.tony-stark-eth.poe2planner` must never change after the first release.
+
 ## Git
 
 A hook blocks direct pushes to `main`. Work on a feature branch, open a pull request, and merge it yourself once its checks are green.
+
+Subagents started with worktree isolation get a worktree of the parent repository `/home/kmauel/Projects`, not of this one. Create a worktree with `git worktree add` yourself and give the agent its path.

@@ -13,7 +13,21 @@ Termin: 2. Dezember 2026. Meilensteinplan: `task_plan.md`. Voraussetzung: M0.
 - Aus dem Export entsteht ein unveränderlicher Graph: Knoten mit Nummer, Name, Stat-Texten, Art, Aszendenz, Position; Nachbarn als kompakte Zahlenfelder.
 - Arten: Klassenstart, normal, bemerkenswert, Schlüsselknoten, Juwelenplatz, Aszendenz. Die Zuordnung aus den Exportfeldern steht nur in `tree-format.ts`.
 - Platzhalter-Knoten ohne Namen werden nicht gezeichnet und sind nicht begehbar.
-- Offen bis zum Ende von M0: Aufbau eines Eintrags in `edges` (gerade oder Bogen) und Format der Atlas-Dateien.
+
+### Exportformat (in M0 geklärt, Stand 0.5.5)
+
+- Verbindungen: `{from, to}`; `from` ist eine Zahl oder `"root"`. 1.735 von 6.076 sind Bögen mit `orbit`, `orbitX`, `orbitY` (Mittelpunkt). 143 haben nur `orbit`; Annahme: Mittelpunkt ist die Gruppe, beim Zeichnen prüfen. `hideConnection` blendet eine Verbindung aus.
+- Kennzeichen am Knoten: `isNotable` (1.192), `isKeystone` (33), `isJewelSocket` (19), `isMastery` (368), `isGenericAttribute` (293), `ascendancyId` (669), `isAscendancyStart` (36), `classStartIndex` (6 Startknoten, je zwei Klassen).
+- Auswahlknoten: `isMultipleChoice` am Elternknoten (5), `isMultipleChoiceOption` an den Optionen (15).
+- Punkte: `isFree`, `passivePointsGranted`, `weaponPassivePointsGranted`, `grantedPassivePoints`; Bedingung `unlockConstraint`.
+- Der Knoten `"root"` hat keine Position und wird nicht gezeichnet.
+- Symbole: Atlas im Format „JSON hash" von TexturePacker (`frames` mit `x, y, w, h`, `meta.scale` 0.5). Schlüssel wie `normalActive:<Pfad>` in `skills.json` und `frame:<Name>` in `frame.json`. PixiJS liest dieses Format direkt.
+
+Folgen für M1:
+
+- Attributknoten: Der Build merkt sich je Knoten die Wahl Stärke, Geschick oder Intelligenz. Vorgabe ist das Hauptattribut der Klasse.
+- Auswahlknoten: Der Build merkt sich die gewählte Option.
+- Zu klären beim Zeichnen: ob `isMastery`-Knoten zuweisbar sind oder nur Schmuck der Gruppe, und wie `isFree` und `unlockConstraint` die Punktzahl ändern. Maßstab ist PoB2.
 
 ## Zustand des Builds (`src/tree/build.ts`)
 

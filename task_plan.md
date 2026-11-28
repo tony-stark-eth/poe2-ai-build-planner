@@ -34,12 +34,15 @@ Grundlage ist der Bericht `reports/PoE2 KI Build Planner Marktanalyse.md` und di
 
 - [x] Hülle entschieden: Tauri 2 (28. November)
 - [x] Lizenz entschieden: MIT (28. November)
-- [ ] Gerüst: Tauri 2, Vite, TypeScript, PixiJS 8; Tests und Lint
-- [ ] GitHub Actions baut für Linux, Windows und Android
-- [ ] Datenlader: Baum-Export 0.5.5 von GitHub laden, lokal ablegen, Datenstand anzeigen
-- [ ] Test der Oberfläche im Browser ohne Bildschirm (dieser Rechner hat keinen)
+- [x] Gerüst: Tauri 2, Vite, TypeScript, PixiJS 8; Tests und Lint
+- [x] GitHub Actions baut für Linux, Windows und Android
+- [x] Datenlader: Baum-Export 0.5.5 von GitHub laden, lokal ablegen, Datenstand anzeigen
+- [x] Test der Oberfläche im Browser ohne Bildschirm (dieser Rechner hat keinen)
+- [ ] Pakete auf echten Geräten starten (Windows und Android durch den Auftraggeber)
 
 Fertig, wenn: die App im Browser-Test die Knotenzahl des geladenen Baums zeigt und die Pipeline ein Windows-Paket und eine Android-APK erzeugt.
+
+Stand: erfüllt am 28. November mit Pull Request 3. Die Pakete sind gebaut, aber noch auf keinem Gerät gestartet.
 
 ### M1 Baum-Erlebnis (bis 2. Dezember)
 
@@ -138,4 +141,8 @@ Budget mit Marktpreisen, Zielregler, Charakterimport über GGGs API, Browser-Fas
 
 ## Fehlerprotokoll
 
-Noch keine Einträge.
+| Datum | Fehler | Lösung |
+|---|---|---|
+| 28. November | Tauri 2 lehnt Unterstriche in der App-Kennung ab | Kennung mit Bindestrichen: `io.github.tony-stark-eth.poe2planner` |
+| 28. November | Ein Hintergrundauftrag mit eigener Arbeitskopie bekam das übergeordnete Homeserver-Repository statt dieses Repositorys | Arbeitskopie selbst mit `git worktree add` anlegen und dem Auftrag den Pfad nennen |
+| 28. November | Android verweigert das Update einer APK mit anderer Debug-Signatur; jeder Pipeline-Lauf signiert anders | bis M4 vor dem Installieren deinstallieren; fester Schlüssel in M4 |
