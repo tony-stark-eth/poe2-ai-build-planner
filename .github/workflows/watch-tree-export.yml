@@ -1,0 +1,150 @@
+name: Watch tree export
+
+# Looks at grindinggear/poe2-skilltree-export every three hours. When its main branch has moved past the commit the
+# app pins (app/src/data/sources.ts), it downloads the new export, runs the app's real-export tests against it and
+# opens an issue with the result, so that a new passive tree (the 1.0 launch) is noticed within hours.
+# Nothing from the export is stored in this repository.
+
+on:
+  schedule:
+    - cron: "41 */3 * * *"
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Treat this commit of the export as the new one (for a trial run)
+        type: string
+        default: ""
+  # Lets a change to this workflow prove itself before it is merged: it then pretends that an older export is new
+  # and prints the issue instead of opening it.
+  pull_request:
+    paths:
+      - .github/workflows/watch-tree-export.yml
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: watch-tree-export
+  cancel-in-progress: false
+
+env:
+  EXPORT_REPO: grindinggear/poe2-skilltree-export
+  # Tag 0.5.2 of the export; only used as the pretended new commit in pull requests.
+  TRIAL_COMMIT: 1e9eb2d8c1946398c3aaaacfbaead5c75c0d1fa6
+
+jobs:
+  watch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compare the pinned commit with the export's main branch
+        id: compare
+        env:
+          INPUT_COMMIT: ${{ inputs.commit }}
+        run: |
+          set -euo pipefail
+          pinned=$(sed -n 's/^ *commit: "\([0-9a-f]\{40\}\)",$/\1/p' app/src/data/sources.ts)
+          [ -n "$pinned" ] || { echo "::error::no pinned commit found in app/src/data/sources.ts"; exit 1; }
+          refs=$(git ls-remote "https://github.com/$EXPORT_REPO")
+          head=$(printf '%s\n' "$refs" | awk '$2 == "HEAD" { print $1 }')
+          [ -n "$head" ] || { echo "::error::could not read the head of $EXPORT_REPO"; exit 1; }
+          new="$head"
+          if [ -n "$INPUT_COMMIT" ]; then new="$INPUT_COMMIT"; fi
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then new="$TRIAL_COMMIT"; fi
+          # A tag that points at the new commit, if there is one (annotated tags list the commit as ^{}).
+          tag=$(printf '%s\n' "$refs" | awk -v c="$new" '$1 == c && $2 ~ /^refs\/tags\// { sub(/^refs\/tags\//, "", $2); sub(/\^\{\}$/, "", $2); print $2 }' | tail -n 1)
+          echo "pinned $pinned, head $head, looking at $new (tag: ${tag:-none})"
+          {
+            echo "pinned=$pinned"
+            echo "new=$new"
+            echo "tag=$tag"
+            echo "label=${tag:-${new:0:8}}"
+            if [ "$new" = "$pinned" ]; then echo "changed=false"; else echo "changed=true"; fi
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Is there already an issue for this commit?
+        id: known
+        if: steps.compare.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEW: ${{ steps.compare.outputs.new }}
+        run: |
+          count=$(gh issue list -R "$GITHUB_REPOSITORY" --state all --search "in:body $NEW" --json number --jq 'length')
+          if [ "$count" != "0" ] && [ "$GITHUB_EVENT_NAME" = "schedule" ]; then echo "skip=true"; else echo "skip=false"; fi >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v4
+        if: steps.compare.outputs.changed == 'true' && steps.known.outputs.skip == 'false'
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Run the real-export tests against the new export
+        id: tests
+        if: steps.compare.outputs.changed == 'true' && steps.known.outputs.skip == 'false'
+        working-directory: app
+        env:
+          NEW: ${{ steps.compare.outputs.new }}
+        run: |
+          set -uo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/data.json" "https://raw.githubusercontent.com/$EXPORT_REPO/$NEW/data.json" \
+            || { echo "download=failed" >> "$GITHUB_OUTPUT"; exit 0; }
+          echo "download=ok" >> "$GITHUB_OUTPUT"
+          npm ci --no-audit --no-fund > /dev/null
+          TREE_EXPORT="$RUNNER_TEMP/data.json" NO_COLOR=1 npx vitest run --reporter=verbose \
+            src/tree/real.test.ts src/tree/render/real.test.ts > "$RUNNER_TEMP/tests.log" 2>&1
+          echo "exit=$?" >> "$GITHUB_OUTPUT"
+          grep -E '^\s*(✓|×|↓|Test Files|Tests )' "$RUNNER_TEMP/tests.log" | sed 's/^ *//' | cut -c1-200 > "$RUNNER_TEMP/tests.txt" || true
+          [ -s "$RUNNER_TEMP/tests.txt" ] || tail -n 15 "$RUNNER_TEMP/tests.log" | cut -c1-200 > "$RUNNER_TEMP/tests.txt"
+          cat "$RUNNER_TEMP/tests.txt"
+
+      - name: Report
+        if: steps.compare.outputs.changed == 'true' && steps.known.outputs.skip == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PINNED: ${{ steps.compare.outputs.pinned }}
+          NEW: ${{ steps.compare.outputs.new }}
+          LABEL: ${{ steps.compare.outputs.label }}
+          DOWNLOAD: ${{ steps.tests.outputs.download }}
+          TESTS_EXIT: ${{ steps.tests.outputs.exit }}
+        run: |
+          set -euo pipefail
+          files=$(gh api "repos/$EXPORT_REPO/compare/$PINNED...$NEW" --jq '.files[:25][] | "- `\(.filename)` (\(.status))"' 2>/dev/null || echo "- (could not list the changed files)")
+          if [ "$DOWNLOAD" != "ok" ]; then
+            result="\`data.json\` could not be downloaded at this commit. The layout of the export may have changed."
+          elif [ "$TESTS_EXIT" = "0" ]; then
+            result="All real-export tests pass against the new export."
+          else
+            result="Some real-export tests fail against the new export. The test with the node counts of the pinned export is expected to fail; the others tell whether the format still fits."
+          fi
+          {
+            echo "The passive tree export has a new commit."
+            echo
+            echo "- New: https://github.com/$EXPORT_REPO/commit/$NEW"
+            echo "- Pinned by the app: \`$PINNED\`"
+            echo "- Changes: https://github.com/$EXPORT_REPO/compare/$PINNED...$NEW"
+            echo
+            echo "**Result:** $result"
+            echo
+            if [ -s "$RUNNER_TEMP/tests.txt" ]; then
+              echo '```'
+              cat "$RUNNER_TEMP/tests.txt"
+              echo '```'
+              echo
+            fi
+            echo "Changed files (first 25):"
+            echo "$files"
+            echo
+            echo "To do: set \`version\` and \`commit\` in \`app/src/data/sources.ts\`, adapt \`app/src/data/tree-format.ts\` if the format changed, update the counts in \`app/src/tree/real.test.ts\`, run the checks."
+            echo
+            echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } > "$RUNNER_TEMP/issue.md"
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            echo "Trial run, no issue is opened. It would say:"
+            cat "$RUNNER_TEMP/issue.md"
+          else
+            gh issue create -R "$GITHUB_REPOSITORY" --title "New passive tree export: $LABEL" --body-file "$RUNNER_TEMP/issue.md"
+          fi
