@@ -3,7 +3,7 @@ import { makeTree } from "../../tests/helpers/make-tree";
 import { allocateNodes, createBuild } from "../tree/build";
 import { buildGraph } from "../tree/model";
 import { rootNodes } from "../tree/path";
-import { anchorsOf, looseAllocators } from "./anchors";
+import { anchorsOf, jewelAnchors, looseAllocators } from "./anchors";
 import { indexOf } from "./fake";
 
 // Class start 1. Chain 11 - 12 - 13 - 14. Branch 21 - 22. A second way round: 31 - 32 joins 12 and 14 (a loop).
@@ -13,6 +13,9 @@ const graph = buildGraph(
     nodes: [
       { id: 1, start: [0], name: "START" },
       ...[11, 12, 13, 14, 21, 22, 31, 32, 41, 42, 43, 91].map((id) => ({ id })),
+      { id: 61, kind: "keystone" },
+      { id: 81, kind: "socket" },
+      { id: 82 },
       {
         id: 51,
         stats: [
@@ -34,6 +37,10 @@ const graph = buildGraph(
       [41, 42],
       [42, 43],
       [1, 51],
+      [1, 61],
+      [11, 81],
+      [1, 82],
+      [82, 91],
     ],
   }),
 );
@@ -65,6 +72,21 @@ describe("anchorsOf", () => {
     expect(ids(anchorsOf(graph, build(11, 12), set(13, 14), start))).toEqual([11, 12]);
   });
 
+  it("does not let an outside node lead back into the build", () => {
+    // 12 and 14 are outside, 11, 13, 31 and 32 are built. The chain 11 - 12 - 13 - 14 and the loop 12 - 31 - 32 - 14 only
+    // work when the walk may leave 12 for a node of the build; it may not, so 14 is out of reach and only 11 matters
+    expect(ids(anchorsOf(graph, set(11, 13, 31, 32), set(12, 14), start))).toEqual([11]);
+  });
+
+  it("keeps outside groups apart: a node of another group is no second way", () => {
+    // 11, 12, 13 and 31 are built; 14 (group A) hangs on 13, and 32 (group B) joins 31 to 14
+    const allocated = set(11, 12, 13, 31);
+    expect(ids(anchorsOf(graph, allocated, set(14, 32), start))).toEqual([11, 12]);
+    expect(ids(anchorsOf(graph, allocated, set(14, 32), start, [set(14), set(32)]))).toEqual([
+      11, 12, 13, 31,
+    ]);
+  });
+
   it("leaves a node that is outside and allocated alone", () => {
     const allocated = build(41, 42);
     expect(ids(anchorsOf(graph, allocated, set(42, 43), start))).toEqual([41]);
@@ -74,6 +96,23 @@ describe("anchorsOf", () => {
 describe("looseAllocators", () => {
   it("finds allocated nodes that let others be allocated without a connection", () => {
     expect(ids(looseAllocators(graph, build(51, 11)))).toEqual([51]);
-    expect(looseAllocators(graph, build(11))).toEqual([]);
+    expect(looseAllocators(graph, build(11, 61))).toEqual([]);
+  });
+
+  it("adds the allocated keystones when there is such a node, because the loose nodes hang on them", () => {
+    expect(ids(looseAllocators(graph, build(51, 61, 11)))).toEqual([51, 61]);
+  });
+});
+
+describe("jewelAnchors", () => {
+  it("keeps the jewel sockets and the way to them when a detached outside node exists", () => {
+    // 81 is a socket on 11 - 81; 91 is outside and hangs on nothing built
+    const allocated = set(11, 81, 21);
+    expect(ids(jewelAnchors(graph, allocated, set(91), start))).toEqual([11, 81]);
+  });
+
+  it("does nothing when every outside node is reached, or there is no socket", () => {
+    expect(jewelAnchors(graph, set(11, 81), set(12), start)).toEqual([]);
+    expect(jewelAnchors(graph, set(11, 21), set(91), start)).toEqual([]);
   });
 });

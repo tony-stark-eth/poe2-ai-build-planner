@@ -235,6 +235,7 @@ export const optimise = createOptimise({
   freePoints: freePassivePoints,
   freeAscendancyPoints,
   outside: outsideNodes,
+  outsideGroups: weaponSetIndices,
   fixed: fixedNodes,
   apply(state) {
     const h = history.peek();
