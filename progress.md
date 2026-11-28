@@ -12,4 +12,37 @@
 - Stand der Daten: GGGs Baum-Export steht auf 0.5.5 (4. September). Einen Export für 1.0 gibt es noch nicht.
 - Repository angelegt, Meilensteinplan in `task_plan.md` zur Freigabe.
 
-Offen: Freigabe der Meilensteine, Entscheidung zu Electron und zur Lizenz.
+Offene Entscheidungen des Auftraggebers:
+
+1. Meilensteine in `task_plan.md` freigeben.
+2. Electron als Hülle (Vorschlag).
+3. MIT als Lizenz (Vorschlag).
+4. Kann der Auftraggeber Windows-Pakete testen? Entwickelt wird nur unter Linux.
+5. Android: Der Auftraggeber möchte die App auch auf Android nutzen. Electron kann das nicht. Vorschlag: nach dem Start als M7 mit Capacitor, nicht zum 11. Dezember.
+
+Spike „Tauri 2 und Lua in WebAssembly" (gestartet am 28. November, Auftrag des Auftraggebers), in `spikes/tauri2-wasm/`. Er entscheidet die Hülle und damit M0:
+
+- Frage 1: Wie viel langsamer rechnet PoB2 auf Lua in WebAssembly als auf LuaJIT (gleiches Build, gleiche Messung), und rechnet es dasselbe?
+- Frage 2: Lässt sich eine Tauri-2-App mit demselben Web-Code für Android und Linux bauen, und wie flüssig läuft eine Szene in Baumgröße auf einem echten Telefon?
+- Nicht messbar auf diesem Rechner: WebGL in WebKitGTK unter Linux, weil er keinen Bildschirm hat.
+
+Ergebnis zu Frage 2 (Hülle), Stand 28. November:
+
+- Tauri 2.12.7 baut in Docker eine Android-APK (arm64, ab Android 7, 13,5 MB) und ein Linux-Programm; nichts auf dem Rechner installiert. Befehle: `spikes/tauri2-wasm/app/build.sh android|linux`.
+- Messung auf dem Telefon des Auftraggebers (Mali-G715, 8 Kerne, 8 GB, WebView auf Chrome 157, WebGL2, 1344×2991 Pixel bei Pixelverhältnis 3): Testszene mit 5.200 Knoten und 6.100 Kanten, zehn Sekunden Kamerafahrt: 119,9 Bilder pro Sekunde im Mittel, 79,7 im langsamsten Prozent, längstes Bild 19,8 ms.
+- Einschränkungen: Die Szene ist einfacher als der echte Baum (keine Symbole, kein Text). Ein Telefon der Oberklasse; ein schwächeres Gerät ist nicht gemessen. Urteil zum Gefühl von Ziehen und Zoom steht aus.
+
+Ergebnis zu Frage 1 (Rechenkern), Stand 28. November, mit eigenem Kontrolllauf bestätigt (`spikes/tauri2-wasm/engine/compare.sh <Klon> 50 3`):
+
+- PoB2 läuft auf Lua 5.2.4, mit Emscripten nach WebAssembly übersetzt, unter Node. Zehn Kennzahlen des Test-Builds stimmen mit LuaJIT auf die letzte Stelle überein.
+- Volle Neuberechnung: 34 ms statt 11 ms. Suchschritt: 79 ms statt 20 bis 21 ms, also etwa viermal langsamer. Start: 3,0 statt 1,7 Sekunden.
+- Speicher: Der WebAssembly-Speicher steht am Ende bei 763 MB je Prozess (LuaJIT: 539 MB zu Beginn der Messung). Ursache und Sparpotenzial sind offen.
+- PoB2 nutzt Schreibweisen, die nur sein LuaJIT kennt (`+=`, `?.`, `continue`, Kurzform für Funktionen); das LuaJIT im Test-Image nimmt sie an, geprüft. Für WebAssembly schreibt `dialect.lua` sie beim Laden zeilenweise um. Das reicht für den Spike; fürs Produkt braucht es einen robusten Weg (Parser von Lua 5.2 erweitern oder echter Übersetzer).
+- Zum Laden nötig: 202 Dateien mit 23 MB. Weitere 119 Bilddateien (83 MB) werden nur auf Vorhandensein geprüft.
+- Offen: Messung auf dem Telefon. Der Rechenkern wird dafür in die Test-App eingebaut und lädt die Daten zur Laufzeit von GitHub.
+
+PoB2-Fork angelegt (Vorschlag des Auftraggebers): https://github.com/tony-stark-eth/PathOfBuilding-PoE2, noch ohne Änderungen. Regeln stehen in `CLAUDE.md` und in den Leitentscheidungen. Erste Kandidaten für Patches: Speicherwachstum je Suchschritt, Schnittstelle ohne Oberfläche, Verträglichkeit mit Lua in WebAssembly.
+
+Abgleich des Forks automatisiert: `.github/workflows/sync-pob2-fork.yml` läuft alle sechs Stunden und von Hand. Er zieht `dev` auf den Stand des Originals nach, setzt `planner` neu auf das Original, lässt danach PoB2s eigene Tests laufen und öffnet bei Konflikt oder Testfehler ein Issue. Schreibzugriff über einen Deploy-Key am Fork; der private Teil liegt nur als Secret `POB2_FORK_DEPLOY_KEY` in diesem Repository.
+
+Nächster Schritt nach der Freigabe: Detailplan für M0 und M1 in `docs/plan/`, danach Umsetzung. Vereinbarte Reihenfolge: Meilensteine, Detailplanung, Umsetzung.
