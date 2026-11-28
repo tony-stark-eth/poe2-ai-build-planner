@@ -34,6 +34,11 @@ function firstSupport()
   end
   return best
 end
+function slotBaseType(slot)
+  local control = build.itemsTab.slots[slot]
+  local item = control and build.itemsTab.items[control.selItemId]
+  return item and item.base.type or "none"
+end
 function gemIdExists(id) return tostring(data.gems[id] ~= nil) end
 function pathFromStart(length)
   local start
@@ -195,6 +200,45 @@ describe("a build from nothing", { skip: !clone && "POB2_CLONE is not set" }, ()
       console.log(
         `class | level | kind | skill | weapon | body | damage | life | no template\n${rows.join("\n")}`,
       );
+    });
+  });
+
+  describe("skills that need a shield", () => {
+    const cls = () => classes[0];
+    const make = (skill, level, gear = true) =>
+      create({ className: cls().name, level, skill: skill.id, gear });
+
+    it("are enabled with a shield for every skill of the list", () => {
+      // the skills the engine says are disabled without gear because of a shield
+      const shieldSkills = skills.filter((s) => /shield/i.test(make(s, 60, false).skillDisabled ?? ""));
+      assert.ok(shieldSkills.length > 0);
+      for (const level of [10, 60]) {
+        for (const skill of skills) {
+          const b = make(skill, level);
+          assert.equal(b.skillDisabled, null, `${skill.name} at ${level}: ${b.skillDisabled}`);
+          if (!shieldSkills.includes(skill)) continue;
+          const shield = b.gear.find((g) => g.slot === "Weapon 2");
+          assert.ok(shield, `${skill.name} at ${level}: no off hand`);
+          assert.equal(pob.engine.run('return slotBaseType("Weapon 2")', "=type"), "Shield");
+          for (const part of pob.engine.run("return itemRequirements()", "=req").split(",")) {
+            const [slot, req] = part.split("=");
+            assert.ok(+req <= level, `${skill.name} at ${level}: ${slot} needs level ${req}`);
+          }
+          assert.ok(Number.isFinite(b.stats.Armour ?? Number.NaN), `${skill.name}: no defence figure`);
+          assert.ok(Number.isFinite(damage(b)), `${skill.name}: no damage figure`);
+          assert.ok(!["Wand", "Focus"].includes(pob.engine.run('return slotBaseType("Weapon 1")', "=hand")));
+        }
+      }
+    });
+
+    it("keep to the same request, the same gear and the round trip", () => {
+      const skill = skills.find((s) => /shield/i.test(make(s, 60, false).skillDisabled ?? ""));
+      const first = make(skill, 60);
+      const second = make(skill, 60);
+      assert.deepEqual(second.gear, first.gear);
+      assert.deepEqual(second.stats, first.stats);
+      const loaded = JSON.parse(pob.engine.call("loadBuild", pob.engine.call("exportBuild")));
+      assert.deepEqual(loaded.stats, second.stats);
     });
   });
 

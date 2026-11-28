@@ -950,10 +950,11 @@ end
 
 -- The weapon types of the skill that exist as bases, from the skill's weaponTypes, minus "None"; or nil when the skill needs
 -- no weapon of its own.
-local function weaponChoice(effect, level)
+local function weaponChoice(effect, level, oneHandedOnly)
   local wanted = {}
   for name in pairs(effect.weaponTypes or {}) do
-    if name ~= "None" then wanted[#wanted + 1] = name end
+    local info = data.weaponTypeInfo[name]
+    if name ~= "None" and not (oneHandedOnly and not (info and info.oneHand)) then wanted[#wanted + 1] = name end
   end
   table.sort(wanted)
   local best
@@ -966,6 +967,16 @@ local function weaponChoice(effect, level)
     end
   end
   return best
+end
+
+-- Whether PoB2 disables the skill without a shield: the skill type, or a stat set flagged shieldAttack (the cause the type
+-- alone missed: the three skills carry the flag).
+local function requiresShield(effect)
+  if effect.skillTypes and effect.skillTypes[SkillType.RequiresShield] then return true end
+  for _, set in ipairs(effect.statSets or {}) do
+    if set.baseFlags and set.baseFlags.shieldAttack then return true end
+  end
+  return false
 end
 
 -- Equips typical gear and returns the list of what was put where, plus the base types that had no template.
@@ -982,10 +993,15 @@ local function equipGear(level, effect, skillTags, attribute)
   end
   local armourType = ARMOUR_BY_ATTRIBUTE[attribute]
   local weapon = weaponChoice(effect, level)
-  if effect.skillTypes and effect.skillTypes[SkillType.RequiresShield] then
-    -- a shield skill: a shield in the off hand, the main hand stays empty
-    local shield = bestBase("Shield", level, armourType) or bestBase("Shield", level)
+  if requiresShield(effect) then
+    -- A shield skill: a shield in the off hand, so a one-handed weapon in the main hand: the skill's own choice among one-handed
+    -- types, or, when it names none, the best one-handed mace (a plain melee weapon).
+    -- every shield base carries an implicit that grants the shield skill, so grants are allowed here
+    local shield = bestBase("Shield", level, armourType, true) or bestBase("Shield", level, nil, true)
     if shield then equip("Weapon 2", shield) end
+    local hand = weaponChoice(effect, level, true)
+    local handBase = hand and hand.baseName or (next(effect.weaponTypes or {}) == nil and bestBase("One Hand Mace", level, nil, true))
+    if handBase then equip("Weapon 1", handBase) end
   elseif weapon then
     equip("Weapon 1", weapon.baseName)
   elseif next(effect.weaponTypes or {}) == nil then
