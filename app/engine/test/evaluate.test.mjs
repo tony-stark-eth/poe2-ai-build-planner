@@ -284,13 +284,6 @@ describe("evaluate", { skip: !clone && "POB2_CLONE is not set" }, () => {
     pob.engine.run(HELPERS, "=helpers");
   };
   before(start);
-  // setTree with attribute choices makes PoB2's live memory and time grow with every call (druid-oracle, S/measure-eval/attrmem.mjs
-  // none: 274 MB to 2.6 GB in 12 calls; under investigation on main): an engine that has swollen is replaced, the build loaded again.
-  const replaceIfSwollen = async (name) => {
-    if (pob.engine.luaKb() < 700 * 1024) return;
-    await start();
-    pob.loadBuild(read(name));
-  };
   const info = () => JSON.parse(pob.engine.run("return nodeInfo()", "=n"));
   const mainStats = () => JSON.parse(pob.engine.run("return mainStats()", "=s"));
   const modes = () => pob.engine.run("return modes()", "=m");
@@ -315,7 +308,7 @@ describe("evaluate", { skip: !clone && "POB2_CLONE is not set" }, () => {
         assert.ok(cands.length >= 20, `only ${cands.length} candidates`);
       });
 
-      it("evaluate gives the stats of setTree on the changed tree, to the last digit, and changes nothing", async () => {
+      it("evaluate gives the stats of setTree on the changed tree, to the last digit, and changes nothing", () => {
         const before = { stats: mainStats(), modes: modes() };
         const evaluated = cands.map((c) => {
           try {
@@ -347,7 +340,6 @@ describe("evaluate", { skip: !clone && "POB2_CLONE is not set" }, () => {
         const refused = {};
         let changed = 0;
         for (const { c, stats, refused: why } of evaluated) {
-          await replaceIfSwollen(name);
           const r = pob.setTree(treeOf(loaded, c));
           assert.deepEqual(r.unknownNodes, []);
           if (why) {
