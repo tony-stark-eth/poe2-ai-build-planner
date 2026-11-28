@@ -61,13 +61,16 @@ Prüfung: `evaluate` mit den Knoten eines Kandidaten ergibt dieselben Zahlen wie
 
 Rechenhaushalt bei 95 ms je Bewertung: vier Worker am Desktop schaffen rund 2.500 Bewertungen je Minute, zwei Worker auf dem Telefon rund 600. Die Vorauswahl muss den Suchraum darauf zuschneiden; auf dem Telefon gilt ein längeres Zeitlimit oder ein kleinerer Suchraum.
 
+Stand des Suchkerns (28. November, gegen einen nachgestellten Rechenkern): Eine Runde bewertet höchstens `batchSize` Kandidaten (Vorgabe 48), die besten Schätzungen zuerst (beobachteter Gewinn je Punkt, sonst die Knotenstärke als `prior`, sonst die nächsten Äste); Wege länger als `maxTakeCost` Punkte (Vorgabe 10) scheiden aus. Eigene Rechenzeit auf dem echten Baum: 0,25 bis 0,5 ms je Bewertung, also unter einem Prozent der Bewertung selbst. Offen für Schritt 3: Beim leeren Baum verbraucht die gierige Wahl den ganzen Haushalt von 2.500 Bewertungen (rund 100 Schritte mal bis zu 48). Mit echter Knotenstärke bekommt sie kleinere Runden und höchstens die Hälfte des Haushalts; den Rest füllt die lokale Suche.
+
 Speicher: Der Verbrauch wächst je Bewertung. Die Grenze für den Austausch eines Workers wird in Schritt 1 gemessen (offene Aufgabe aus M2) und gilt auch während der Suche; ein ausgetauschter Worker lädt den Build neu.
 
 ## Zwei Einstiege
 
 - Mit vorhandenem Build: Build übernehmen (Import aus M2), Level festlegen, freie und umverteilbare Punkte wählen, Ziel wählen.
 - Von null: Klasse, Aszendenz, Level und Haupt-Skill wählen. Der Baum beginnt leer. Braucht einen neuen Befehl, der einen leeren Build mit einem Skill anlegt; die Skill-Liste kommt zur Laufzeit aus PoB2.
-- Ausrüstung beim Start von null ist die offene Frage dieses Plans. Vorlagen dürfen nicht als Spieldaten im Repository liegen. Weg: Gegenstände zur Laufzeit aus PoB2s Daten erzeugen (Basis und Modifikatoren nach Stufe). Vorher prüfen, ob PoB2 das ohne Oberfläche kann. Rückfall: Start von null ohne Ausrüstung, mit deutlichem Hinweis, dass die Zahlen nur den Baum vergleichen.
+- Ausrüstung beim Start von null: geklärt durch eine Lesestudie am 28. November. PoB2 kann ohne Oberfläche einen leeren Build anlegen (`newBuild()`), Skills aus `data.gems` setzen und Gegenstände aus Text erzeugen (`Crafted: true` mit Kennungen der Modifikatoren, `Item:Craft()`). Weg: ein eigener Befehl `equipTypicalGear(level)` wählt zur Laufzeit aus PoB2s Tabellen eine Basis je Platz und Modifikatoren, deren Stufe zum Level passt; die Waffe richtet sich nach `weaponTypes` des Skills. Nichts davon liegt im Repository. Noch zu prüfen: Lauf unter Lua 5.2 in WebAssembly und die Waffenregel für Zauber. Rückfall bleibt: Start von null ohne Ausrüstung, mit deutlichem Hinweis, dass die Zahlen nur den Baum vergleichen.
+- Weitere Befehle dafür: `newBuild`, `listClasses`, `listSkills`, `setSkill`, `equipTypicalGear` und für M4 `exportGameBuild` (ruft PoB2s `BuildExportPoE2.Export` mit der aktiven Auswahl auf und liefert den Text der `.build`-Datei).
 
 ## Ergebnis in der Oberfläche
 
@@ -111,5 +114,5 @@ Speicher: Der Verbrauch wächst je Bewertung. Die Grenze für den Austausch eine
 | `evaluate` weicht von `setTree` ab | Ergebnis stimmt nicht mit PoB2 überein | Gleichheitstest in Schritt 1; sonst Suche über `setTree` mit kleinerem Suchraum |
 | Zu wenige Bewertungen je Minute, vor allem auf dem Telefon | schwache Ergebnisse | Vorauswahl nach Knotenstärke, längeres Zeitlimit auf dem Telefon, LuaJIT am Desktop (M4) |
 | Speicher wächst während der Suche | Worker stürzt ab | gemessene Grenze, Austausch während der Suche |
-| Gegenstände lassen sich ohne Oberfläche nicht erzeugen | Start von null ohne Ausrüstung | Rückfall mit Hinweis; Vorlagen später |
+| Erzeugte Gegenstände laufen unter Lua 5.2 nicht oder ergeben unpassende Ausrüstung | Start von null ohne Ausrüstung | früher Versuch in Schritt 5; Rückfall mit Hinweis |
 | Gierige Wahl ist schon nahe am Besten | Abnahme 1 knapp | Tauschzüge über Äste mit Wechselwirkung; Abnahme misst auf allen drei Builds |
