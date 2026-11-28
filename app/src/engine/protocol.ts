@@ -85,6 +85,25 @@ export interface TreeResult {
   points: PointsInfo;
 }
 
+/**
+ * A tree to calculate as a difference to the loaded build (node ids are PoB2's, as in `BuildInfo.nodes`). `remove` must be
+ * complete: PoB2 does not take away nodes that only hang on a removed one, so the caller lists them too. The build is not
+ * changed by evaluating.
+ */
+export interface NodeChange {
+  add: number[];
+  remove: number[];
+}
+
+/** Why a candidate of `evaluateMany` has no numbers. `index` is its position in the request. */
+export interface EvaluationError {
+  index: number;
+  message: string;
+}
+
+/** The value of a stat key for nodePower; "FullDPS" is the roll-up over all skills. */
+export type PowerStat = StatKey | "FullDPS";
+
 export interface RequestMap {
   /** Starts PoB2. `files` are the manifest's files, path relative to the PoB2 root, loaded by files.ts. */
   init: { files: Array<[string, Uint8Array]> };
@@ -93,6 +112,10 @@ export interface RequestMap {
   setTree: { tree: TreeSpec };
   setMainSkill: { index: number };
   exportBuild: Record<string, never>;
+  evaluate: NodeChange;
+  evaluateMany: { candidates: NodeChange[] };
+  /** Default node list: every unallocated node of the normal tree and of the build's own ascendancy. */
+  nodePower: { stat: PowerStat; nodeIds?: number[] };
 }
 
 /** Time and memory of the request, taken in the worker. */
@@ -132,6 +155,14 @@ export interface ResultMap {
   setTree: Measure & TreeResult;
   setMainSkill: Measure & { stats: Stats };
   exportBuild: Measure & { xml: string };
+  evaluate: Measure & { stats: Stats };
+  /** `results[i]` is null where `errors` has an entry with `index` i. */
+  evaluateMany: Measure & { results: (Stats | null)[]; errors: EvaluationError[] };
+  /**
+   * `power[id]` = the stat with that one node added minus the stat of `base` (as PoB2's heat map reads it). Nodes PoB2
+   * gives no power (no mods, already allocated, granted) have no entry; a value is null where PoB2's number was not finite.
+   */
+  nodePower: Measure & { base: Stats; power: Record<string, number | null> };
 }
 
 export type RequestType = keyof RequestMap;

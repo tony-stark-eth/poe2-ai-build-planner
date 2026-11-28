@@ -1,6 +1,14 @@
 // Runs the Lua engine and PoB2 on it. Independent of the environment: the Web Worker and the Node scripts under
 // app/engine/ use this file. Imports only types, so that Node can run it directly.
-import type { BuildInfo, Stats, TreeResult, TreeSpec } from "./protocol";
+import type {
+  BuildInfo,
+  EvaluationError,
+  NodeChange,
+  PowerStat,
+  Stats,
+  TreeResult,
+  TreeSpec,
+} from "./protocol";
 
 /** The part of the Emscripten file system that is used here. */
 export interface EmFS {
@@ -172,6 +180,18 @@ export interface PobEngine {
   setMainSkill(index: number): Stats;
   /** The build as PoB2 saves it. */
   exportBuild(): string;
+  /** The numbers of the build with these nodes added and removed; the build stays as it is (api.lua `evaluate`). */
+  evaluate(change: NodeChange): Stats;
+  /** `evaluate` for a list in one call; null for a candidate that cannot be evaluated (see `errors`). */
+  evaluateMany(candidates: readonly NodeChange[]): {
+    results: (Stats | null)[];
+    errors: EvaluationError[];
+  };
+  /** The change of `stat` when one node is added, for each node (api.lua `nodePower`). */
+  nodePower(
+    stat: PowerStat,
+    nodeIds?: readonly number[],
+  ): { base: Stats; power: Record<string, number | null> };
 }
 
 /**
@@ -198,5 +218,17 @@ export function startPob(engine: LuaEngine): PobEngine {
     setMainSkill: (index) =>
       (JSON.parse(engine.call("setMainSkill", String(index))) as { stats: Stats }).stats,
     exportBuild: () => engine.call("exportBuild"),
+    evaluate: (change) =>
+      (JSON.parse(engine.call("evaluate", JSON.stringify(change))) as { stats: Stats }).stats,
+    evaluateMany: (candidates) =>
+      JSON.parse(engine.call("evaluateMany", JSON.stringify({ candidates }))) as {
+        results: (Stats | null)[];
+        errors: EvaluationError[];
+      },
+    nodePower: (stat, nodeIds) =>
+      JSON.parse(engine.call("nodePower", JSON.stringify({ stat, nodeIds }))) as {
+        base: Stats;
+        power: Record<string, number | null>;
+      },
   };
 }

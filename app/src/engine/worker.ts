@@ -108,6 +108,27 @@ async function handle(req: Request): Promise<Reply> {
         type: "exportBuild",
         result: measured((p) => ({ xml: p.exportBuild() })),
       };
+    case "evaluate":
+      return {
+        id: req.id,
+        ok: true,
+        type: "evaluate",
+        result: measured((p) => ({ stats: p.evaluate({ add: req.add, remove: req.remove }) })),
+      };
+    case "evaluateMany":
+      return {
+        id: req.id,
+        ok: true,
+        type: "evaluateMany",
+        result: measured((p) => p.evaluateMany(req.candidates)),
+      };
+    case "nodePower":
+      return {
+        id: req.id,
+        ok: true,
+        type: "nodePower",
+        result: measured((p) => p.nodePower(req.stat, req.nodeIds)),
+      };
   }
 }
 

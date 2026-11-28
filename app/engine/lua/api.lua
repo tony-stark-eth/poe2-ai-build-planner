@@ -326,3 +326,267 @@ function engine_api.fileLog()
   end
   return '{"opened":' .. list(FILELOG) .. ',"probed":' .. list(PROBELOG) .. "}"
 end
+
+-- ---- evaluating candidates without changing the build (PoB2's misc calculator, Calcs.lua getMiscCalculator) ----
+-- The calculator rebuilds the calculation environment per call (no CALCS pass, no breakdowns, no skill lists for the UI), so it
+-- is cheaper than setTree, and it leaves the build alone. It is not fetched once and kept: every command asks the calculations
+-- tab for the current one (CalcsTab:BuildOutput makes a new one on each recalculation), so one that setTree, loadBuild or
+-- setMainSkill made stale is never used.
+
+local function calculator()
+  checkHealthy()
+  local calcFunc, calcBase = build.calcsTab:GetMiscCalculator()
+  if not calcFunc then error("the build has not been calculated", 0) end
+  return calcFunc, calcBase
+end
+
+local function nodeSet(ids, what)
+  local set, list = {}, {}
+  if ids ~= nil and type(ids) ~= "table" then error(what .. " must be a list of node ids", 0) end
+  for _, id in ipairs(ids or {}) do
+    local node = type(id) == "number" and build.spec.nodes[id]
+    if not node then error("unknown node id in " .. what .. ": " .. tostring(id), 0) end
+    if not set[node] then
+      set[node] = true
+      list[#list + 1] = node
+    end
+  end
+  return set, list
+end
+
+-- Every calculation leaves about half a MiB of garbage (a whole calculation environment). Lua's own pace of collecting lets it
+-- grow far beyond the live data of the build, and the WebAssembly memory never shrinks, so a collection is forced once the heap
+-- has grown by GARBAGE_LIMIT_KB since the last one.
+local GARBAGE_LIMIT_KB = 96 * 1024
+local liveKb = 0
+local function collectGarbage()
+  local kb = collectgarbage("count")
+  if kb < liveKb then liveKb = kb end
+  if kb - liveKb > GARBAGE_LIMIT_KB then
+    collectgarbage("collect")
+    liveKb = collectgarbage("count")
+  end
+end
+
+-- Runs `body` with PoB2's view mode set to "CALCS" (so the numbers and the time do not depend on the tab the user has open:
+-- in "TREE" the calculator adds a roll-up over all skills to every call) and puts the mode back, also after an error.
+local function withCalcsView(body, ...)
+  local mode = build.viewMode
+  build.viewMode = "CALCS"
+  local ok, a, b = pcall(body, ...)
+  build.viewMode = mode
+  if not ok then error(a, 0) end
+  return a, b
+end
+
+-- Calculates once with `add` nodes added and `remove` nodes removed (lists of node objects). Returns the output table of the
+-- calculation (owned by the call; read it before the next one). The tree is as the build holds it: nodes added get no weapon
+-- set (allocMode 0), attribute nodes have the choice the build holds for them. `useFullDPS` asks for the FullDPS roll-up.
+-- The calculator sets allocMode = 0 on every node it adds that has none (CalcSetup.lua); that is undone here.
+local function calculate(calcFunc, addList, removeList, useFullDPS)
+  local addSet, removeSet = {}, {}
+  local unset = {}
+  for _, node in ipairs(addList) do
+    addSet[node] = true
+    if node.allocMode == nil then unset[#unset + 1] = node end
+  end
+  for _, node in ipairs(removeList) do removeSet[node] = true end
+  -- a fresh override per call: the calculator writes into it (extraJewelFuncs, conditions)
+  local override = {}
+  if next(addSet) then override.addNodes = addSet end
+  if next(removeSet) then override.removeNodes = removeSet end
+  local ok, out = pcall(calcFunc, override, useFullDPS)
+  for _, node in ipairs(unset) do node.allocMode = nil end
+  if not ok then error(out, 0) end
+  return out
+end
+
+-- The node lists of one candidate, checked: ids must exist (an error); an added node must not be allocated and a removed one
+-- must be (errors). Returns the two lists and, when the removal is not complete, a text that says so: PoB2 keeps for each
+-- allocated node the nodes that would hang loose without it (`node.depends`, PassiveSpec.lua BuildAllDependsAndPaths, itself
+-- included; it also covers nodes that stay connected only through "can be allocated without being connected" mods such as
+-- Entwined Realities). The calculator takes away only what it is told to, so a removal that leaves such a node behind would give
+-- numbers that no tree has.
+local function candidateNodes(c)
+  if type(c) ~= "table" then error("a candidate is {add:[ids], remove:[ids]}", 0) end
+  local _, addList = nodeSet(c.add, "add")
+  local removeSet, removeList = nodeSet(c.remove, "remove")
+  local allocated = build.spec.allocNodes
+  for _, node in ipairs(removeList) do
+    if not allocated[node.id] then error("node " .. node.id .. " is not allocated and cannot be removed", 0) end
+  end
+  for _, node in ipairs(addList) do
+    if allocated[node.id] then error("node " .. node.id .. " is already allocated", 0) end
+    if removeSet[node] then error("node " .. node.id .. " is both added and removed", 0) end
+  end
+  -- transitively: what hangs on a dependent hangs on the node too, although PoB2 does not always list it there
+  local missing, seen = {}, {}
+  local queue = {}
+  for _, node in ipairs(removeList) do queue[#queue + 1] = node end
+  local i = 1
+  while i <= #queue do
+    local node = queue[i]
+    i = i + 1
+    for _, dependent in ipairs(node.depends or {}) do
+      if not seen[dependent] and not removeSet[dependent] then
+        seen[dependent] = true
+        missing[#missing + 1] = dependent.id
+        queue[#queue + 1] = dependent
+      end
+    end
+  end
+  table.sort(missing)
+  local incomplete = #missing > 0
+    and ("remove is incomplete: these nodes hang on removed ones and must be removed too: " .. table.concat(missing, ","))
+  return addList, removeList, incomplete or nil
+end
+
+-- Candidate classes the calculator does not model like setTree: nil when the candidate can be evaluated, else the reason.
+-- The test engine/test/evaluate.test.mjs holds the evidence for each entry (the report of the evaluate step names the keys).
+local UNSUPPORTED = {}
+local function unsupported(addList, removeList)
+  for _, list in ipairs({ addList, removeList }) do
+    for _, node in ipairs(list) do
+      local why = UNSUPPORTED[node.type]
+      if why then return why end
+    end
+  end
+  -- An attribute node is taken with the choice of strength, dexterity or intelligence; evaluate has no field for it, and the plain
+  -- node has no mods, so the numbers would not be the ones of any tree the player can have.
+  for _, node in ipairs(addList) do
+    if node.isAttribute and not build.spec.hashOverrides[node.id] then
+      return "node " .. node.id .. " is an attribute node; it needs a choice, which evaluate cannot take (use setTree with attributeChoices)"
+    end
+  end
+  -- Taking an attribute node away: on mercenary-gemling-1, setTree without the node 42250 (+5 Dexterity) gives TotalDPS 277419.9 where
+  -- the calculator gives the unchanged 305662.7 (Dex 219 in both): the choice of an attribute node reaches the numbers on a path
+  -- the calculator does not repeat. Not understood, so the class is refused.
+  for _, node in ipairs(removeList) do
+    if node.isAttribute then
+      return "node " .. node.id .. " is an attribute node; its removal is not calculated like setTree does (use setTree)"
+    end
+  end
+  -- A node whose mods let other nodes be allocated without a connection (Entwined Realities): taking it away makes setTree drop
+  -- nodes that hang on nothing else, and `node.depends` does not name them. Only setTree gives their numbers.
+  for _, node in ipairs(removeList) do
+    if tostring(node.modKey):find("AllocateFromNodeRadius", 1, true) then
+      return "node " .. node.id .. " lets other nodes be allocated without a connection; its removal drops nodes that evaluate cannot see (use setTree)"
+    end
+  end
+end
+
+local function evaluateOne(calcFunc, c)
+  local addList, removeList, why = candidateNodes(c)
+  why = why or unsupported(addList, removeList)
+  if why then return nil, why end
+  return report.json(calculate(calcFunc, addList, removeList, false), report.stats)
+end
+
+-- {"add":[ids],"remove":[ids]} -> {"stats":{...}}. The build, its tree and its numbers are as before. `remove` must be complete:
+-- the calculator does not take nodes away that only hang on the removed ones, so the caller lists them too (PoB2 does the same
+-- with `node.depends`); an incomplete list is refused with the missing ids. Connectivity of the nodes added and the point
+-- budget are not checked (setTree drops an added node that is not connected; here it counts). Added nodes sit in no weapon
+-- set. Unknown ids, a node added that is allocated and a node removed that is not are errors.
+function engine_api.evaluate(text)
+  json = json or require("dkjson")
+  local calcFunc = calculator()
+  local c = assert(json.decode(text))
+  local stats, why = withCalcsView(evaluateOne, calcFunc, c)
+  collectGarbage()
+  if not stats then error("cannot evaluate this candidate: " .. why, 0) end
+  return '{"stats":' .. stats .. "}"
+end
+
+-- {"candidates":[{add,remove},...]} -> {"results":[stats|null,...],"errors":[{"index":i,"message":...}]}: one fetch of the
+-- calculator for all. A candidate of an unsupported class, or one whose calculation fails, gives null (and an entry in
+-- "errors"); a malformed candidate (unknown id, ...) fails the whole call.
+function engine_api.evaluateMany(text)
+  json = json or require("dkjson")
+  local calcFunc = calculator()
+  local req = assert(json.decode(text))
+  local results, errors = {}, {}
+  local prepared = {}
+  for i, c in ipairs(req.candidates or {}) do
+    local ok, a, b, refusal = pcall(candidateNodes, c)
+    if not ok then error("candidate " .. (i - 1) .. ": " .. tostring(a), 0) end
+    prepared[i] = { a, b, refusal }
+  end
+  withCalcsView(function()
+    for i, p in ipairs(prepared) do
+      local why = p[3] or unsupported(p[1], p[2])
+      if why then
+        results[i] = "null"
+        errors[#errors + 1] = string.format('{"index":%d,"message":%s}', i - 1, jstr(why))
+      else
+        local ok, out = pcall(calculate, calcFunc, p[1], p[2], false)
+        if ok then
+          results[i] = report.json(out, report.stats)
+        else
+          results[i] = "null"
+          errors[#errors + 1] = string.format('{"index":%d,"message":%s}', i - 1, jstr(out))
+        end
+      end
+      collectGarbage()
+    end
+  end)
+  return '{"results":[' .. table.concat(results, ",") .. '],"errors":[' .. table.concat(errors, ",") .. "]}"
+end
+
+-- {"stat":"TotalDPS","nodeIds":[...]?} -> {"base":{stats},"power":{"<id>":number}}. The value of a node is the stat of the build
+-- with that single node added minus the stat of the build, read as PoB2 reads it for its heat map (data.powerStatList
+-- GetFromOutput: player and minion damage added for the damage stats). `stat` is one of the stat keys, or "FullDPS" (then the
+-- roll-up over all skills is calculated). No path to the node is added. Without nodeIds: every unallocated node of the normal
+-- tree and of the build's own ascendancy. Left out of the answer: nodes without mods, nodes the build already holds or gets
+-- granted, nodes behind an ascendancy node not taken (PoB2's own filter, CalcsTab.lua PowerBuilder), and the kinds in
+-- UNSUPPORTED. Nodes with the same mod text are calculated once. Unknown ids are an error.
+function engine_api.nodePower(text)
+  json = json or require("dkjson")
+  local calcFunc, calcBase = calculator()
+  local req = assert(json.decode(text))
+  local stat = req.stat
+  local known = stat == "FullDPS"
+  for _, k in ipairs(report.stats) do if k == stat then known = true end end
+  if not known then error("unknown stat: " .. tostring(stat), 0) end
+  local entry = { stat = stat }
+  local getFromOutput = data.powerStatList.GetFromOutput
+  local baseValue = getFromOutput(calcBase, entry)
+
+  local nodes = {}
+  if req.nodeIds ~= nil then
+    local _, list = nodeSet(req.nodeIds, "nodeIds")
+    nodes = list
+  else
+    local ascendancy = build.spec.curAscendClassName
+    for _, node in pairs(build.spec.nodes) do
+      local own = node.ascendancyName == nil or node.ascendancyName == ascendancy
+      if own and node.type ~= "ClassStart" and node.type ~= "AscendClassStart" then nodes[#nodes + 1] = node end
+    end
+  end
+  table.sort(nodes, function(a, b) return a.id < b.id end)
+
+  local grantedPassives = build.calcsTab.mainEnv.grantedPassives
+  local values, cache, power = {}, {}, {}
+  withCalcsView(function()
+    for _, node in ipairs(nodes) do
+      local eligible = not build.spec.allocNodes[node.id] and node.modKey ~= "" and not grantedPassives[node.id]
+        and not UNSUPPORTED[node.type]
+      if eligible and node.unlockConstraint then
+        for _, unlockId in ipairs(node.unlockConstraint.nodes) do
+          local unlock = build.spec.nodes[unlockId]
+          if unlock and unlock.ascendancyName and not unlock.alloc then eligible = false end
+        end
+      end
+      if eligible then
+        local key = node.modKey
+        if cache[key] == nil then
+          local out = calculate(calcFunc, { node }, {}, stat == "FullDPS")
+          cache[key] = getFromOutput(out, entry) - baseValue
+          collectGarbage()
+        end
+        local v = cache[key]
+        power[#power + 1] = string.format('"%d":%s', node.id, (v == v and v ~= math.huge and v ~= -math.huge) and string.format("%.17g", v) or "null")
+      end
+    end
+  end)
+  return '{"base":' .. report.json(calcBase, report.stats) .. ',"power":{' .. table.concat(power, ",") .. "}}"
+end
