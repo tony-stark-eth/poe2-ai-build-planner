@@ -35,8 +35,12 @@ const ATTRIBUTES: readonly { have: StatKey; need: StatKey; option: "Str" | "Dex"
 ];
 const DEFAULT_RESIST_CAP = 75;
 
-/** `baseline` is PoB2's answer for the build the search starts from. */
-export function createGoal(options: GoalOptions, baseline: Stats): Goal {
+/**
+ * `baseline` is PoB2's answer for the build on screen: the score is a ratio to it. `start` is PoB2's answer for the tree
+ * the search starts from when that is not the build itself (the tree after the requirement phase): the hard constraints
+ * and the floor of `keep` take it as their reference, so what that tree meets stays met.
+ */
+export function createGoal(options: GoalOptions, baseline: Stats, start: Stats = baseline): Goal {
   const damageKey = options.damageKey ?? "TotalDPS";
   const requirements = options.requirements ?? { Str: 0, Dex: 0, Int: 0 };
   const cap = options.resistCap ?? DEFAULT_RESIST_CAP;
@@ -47,12 +51,12 @@ export function createGoal(options: GoalOptions, baseline: Stats): Goal {
   };
   // A build that already misses a requirement (or overdraws spirit) may not get worse; one that meets it keeps meeting it.
   const floor = (value: number | null): number => Math.min(0, value ?? 0);
-  const floors = ATTRIBUTES.map((a) => floor(margin(baseline, a)));
+  const floors = ATTRIBUTES.map((a) => floor(margin(start, a)));
   /** Unreserved spirit when both sides have it, else the spirit figure; null when the candidate has none. */
   const spirit = (stats: Stats): { now: number | null; was: number | null } =>
-    stats.SpiritUnreserved !== null && baseline.SpiritUnreserved !== null
-      ? { now: stats.SpiritUnreserved, was: baseline.SpiritUnreserved }
-      : { now: stats.Spirit, was: baseline.Spirit };
+    stats.SpiritUnreserved !== null && start.SpiritUnreserved !== null
+      ? { now: stats.SpiritUnreserved, was: start.SpiritUnreserved }
+      : { now: stats.Spirit, was: start.Spirit };
 
   const violations = (stats: Stats): string[] => {
     const out: string[] = [];
@@ -64,13 +68,13 @@ export function createGoal(options: GoalOptions, baseline: Stats): Goal {
     if (now !== null && now < floor(was)) out.push("Spirit overdrawn");
     if (options.keep !== undefined && options.kind !== "balanced") {
       const key: StatKey = options.kind === "damage" ? "TotalEHP" : damageKey;
-      const was = baseline[key];
+      const was = start[key];
       const now = stats[key];
       if (was !== null && was > 0 && now !== null && now < options.keep * was)
         out.push(options.kind === "damage" ? "Defence falls too far" : "Damage falls too far");
     }
     for (const key of RESISTS) {
-      const before = baseline[key];
+      const before = start[key];
       const after = stats[key];
       if (before !== null && after !== null && before >= cap && after < before)
         out.push(`${key} falls below its maximum`);

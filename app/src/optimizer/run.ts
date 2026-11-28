@@ -8,8 +8,9 @@ import { computeReach, rootNodes, UNREACHED } from "../tree/path";
 import { nodeCost, poolOf } from "../tree/rules";
 import { anchorsOf, jewelAnchors, looseAllocators } from "./anchors";
 import type { GoalKind } from "./goal";
-import { DEFAULT_MAX_TAKE_COST, keyNodesOf, type SearchSpace } from "./moves";
+import { DEFAULT_MAX_TAKE_COST, keyNodesOf, type SearchSpace, stateKey } from "./moves";
 import { BuildChangedError, type EvaluationPool, PoolEvaluator } from "./pool-evaluator";
+import { attributeGaps, meetRequirements, type RequirementsPhase } from "./requirements";
 import { optimise, type SearchResult } from "./search";
 import type { Progress } from "./types";
 
@@ -42,6 +43,8 @@ export interface RunOptions {
   lockedGroups?: readonly ReadonlySet<number>[];
   /** Most points the tree may spend in each pool; default the pools' maximum. Lets the caller leave out points held outside the build. */
   limits?: { passive?: number; ascendancy?: number };
+  /** Spend free points on attribute nodes first until the skill and the gear can be used. Default false. */
+  meetRequirements?: boolean;
   /** Share of the other side the result must keep (see `GoalOptions.keep`); none by default. */
   keep?: number;
   /** Default 1. */
@@ -233,6 +236,18 @@ export function createOptimiserRun(deps: RunDeps): {
         }
       }
 
+      // The requirement phase: its tree is where the search starts.
+      let phase: RequirementsPhase | null = null;
+      if (options.meetRequirements) {
+        phase = await meetRequirements({
+          space,
+          evaluator: new PoolEvaluator(pool, graph, attribute),
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted || !live()) return;
+      }
+      const startsApart = phase !== null && stateKey(phase.state) !== stateKey(base);
+
       const helpers = Math.max(1, (pool.size ?? 1) - 1);
       const started = clock();
       let shown = Number.NEGATIVE_INFINITY;
@@ -262,6 +277,7 @@ export function createOptimiserRun(deps: RunDeps): {
         ...(limits && { limits }),
         prior,
         attribute,
+        ...(phase && startsApart && { start: { state: phase.state, stats: phase.stats } }),
         chunkSize: Math.max(8, 6 * helpers),
         signal: controller.signal,
         onProgress: (p) => {
@@ -279,7 +295,16 @@ export function createOptimiserRun(deps: RunDeps): {
       const last = pending as Progress | null;
       if (last) showProgress(last);
       active = null;
-      state.value = { kind: "done", result };
+      state.value = {
+        kind: "done",
+        result: phase
+          ? {
+              ...result,
+              evaluations: result.evaluations + phase.evaluations,
+              requirements: { spent: phase.spent, missing: attributeGaps(result.stats) },
+            }
+          : result,
+      };
     } catch (error) {
       if (!live()) return;
       active = null;
