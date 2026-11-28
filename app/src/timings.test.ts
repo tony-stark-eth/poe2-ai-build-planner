@@ -26,6 +26,7 @@ const full: Timings = {
   history: [run(), run({ goal: "defence", seconds: 4, evaluations: 400, stopReason: "timeout", gain: -1.5 })],
   heat: { value: "damage", nodes: 900, groups: 300, seconds: 5.5, finished: false },
   applySeconds: 0.18,
+  usable: { seconds: 13.2, count: 120, total: 150, fromCache: false },
 };
 
 describe("timings text", () => {
@@ -39,6 +40,7 @@ describe("timings text", () => {
       "viewport: 448x900",
       "devicePixelRatio: 2",
       "engine: 3.46 s from start to ready (from cache), 4 workers",
+      "usable skills: 13.20 s, 120 of 150, calculated",
       "import: 1.23 s",
       "new build: 0.75 s, level 60",
       "search: goal damage, 12.50 s, 2500 evaluations (200/s), finished, gain +12.3 %, move 10, free 24, helpers 3",
@@ -58,6 +60,7 @@ describe("timings text", () => {
       history: [],
       heat: null,
       applySeconds: null,
+      usable: null,
     };
     const text = formatTimings(empty, {
       treeData: null,
@@ -69,6 +72,7 @@ describe("timings text", () => {
       "cores",
       "deviceMemory",
       "engine",
+      "usable skills",
       "import",
       "new build",
       "search",
@@ -88,6 +92,14 @@ describe("timings text", () => {
     expect(text).toContain("engine: 20.00 s from start to ready (first load), 2 workers");
     expect(text).toContain("gain -, move 10");
     expect(text).toContain("search history: -");
+  });
+
+  it("says from cache for an answer that came back at once", () => {
+    const text = formatTimings(
+      { ...full, usable: { seconds: 0.01, count: 3, total: 3, fromCache: true } },
+      context,
+    );
+    expect(text).toContain("usable skills: 0.01 s, 3 of 3, from cache");
   });
 
   it("holds nothing about the content of a build", () => {
