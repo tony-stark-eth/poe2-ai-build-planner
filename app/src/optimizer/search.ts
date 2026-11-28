@@ -91,6 +91,8 @@ export interface SearchResult {
   taken: Branch[];
   dropped: Branch[];
   stopReason: StopReason;
+  /** Set by the run: how many of the node values the search started from were fresh, stale or not there. */
+  priorUse?: { fresh: number; stale: number; missing: number };
   /** Set by the run when it ran the requirement phase. */
   requirements?: RequirementsReport;
 }

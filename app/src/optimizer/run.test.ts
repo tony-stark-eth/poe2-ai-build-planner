@@ -6,6 +6,7 @@ import { allocateNodes, createBuild, points } from "../tree/build";
 import { buildGraph } from "../tree/model";
 import { indexOf, statsOf } from "./fake";
 import type { EvaluationPool } from "./pool-evaluator";
+import { PriorCache } from "./prior-cache";
 import { createOptimiserRun, type RunState } from "./run";
 
 // Class start 1. Arm 1: attribute node 101, notable 102. Arm 2: attribute node 201, notable 202. A long chain 301..315
@@ -609,6 +610,85 @@ describe("optimiser run", () => {
       const b = setup(pool(20));
       await b.run.start(base, { ...options, meetRequirements: true });
       expect([...finished(a.seen).state.attributes]).toEqual([...finished(b.seen).state.attributes]);
+    });
+  });
+
+  describe("node values kept from the background", () => {
+    const withCache = (pool: FakePool, cache: PriorCache, key: string) => {
+      const run = createOptimiserRun({
+        pool,
+        graph,
+        clock: (() => {
+          let t = 0;
+          return () => (t += 1);
+        })(),
+        prior: { cache, keyOf: () => key, buildId: () => "b" },
+      });
+      const seen: RunState[] = [];
+      run.state.subscribe((x) => seen.push(x));
+      return { run, seen };
+    };
+    const result = (seen: RunState[]) => {
+      const last = seen[seen.length - 1];
+      if (last?.kind !== "done") throw new Error(`run ended as ${last?.kind}`);
+      return last.result;
+    };
+
+    it("asks for every value the first time, and for none when they are fresh", async () => {
+      const cache = new PriorCache();
+      const first = new FakePool();
+      const a = withCache(first, cache, "t1");
+      await a.run.start(base, options);
+      expect(first.powerRequests.length).toBeGreaterThan(0);
+      expect(result(a.seen).priorUse).toEqual({ fresh: 0, stale: 0, missing: 2 });
+      const second = new FakePool();
+      const b = withCache(second, cache, "t1");
+      await b.run.start(base, options);
+      expect(second.powerRequests).toEqual([]);
+      expect(result(b.seen).priorUse).toEqual({ fresh: 2, stale: 0, missing: 0 });
+    });
+
+    it("takes stale values as they are and asks for nothing", async () => {
+      const cache = new PriorCache();
+      await withCache(new FakePool(), cache, "t1").run.start(base, options);
+      const pool = new FakePool();
+      const r = withCache(pool, cache, "t2");
+      await r.run.start(base, options);
+      expect(pool.powerRequests).toEqual([]);
+      expect(result(r.seen).priorUse).toEqual({ fresh: 0, stale: 2, missing: 0 });
+    });
+
+    it("asks only for the nodes that have neither", async () => {
+      const cache = new PriorCache();
+      cache.useBuild("b");
+      cache.put("t1", "CombinedDPS", 100, new Map([[index(102), 3]]), {
+        strength: 1,
+        dexterity: 1,
+        intelligence: 1,
+      });
+      const pool = new FakePool();
+      const r = withCache(pool, cache, "t1");
+      await r.run.start(base, options);
+      expect(pool.powerRequests).toEqual([{ stat: "CombinedDPS", nodeIds: [202] }]);
+      expect(result(r.seen).priorUse).toEqual({ fresh: 1, stale: 0, missing: 1 });
+    });
+
+    it("drops the values of another build", async () => {
+      const cache = new PriorCache();
+      cache.useBuild("other");
+      cache.put(
+        "t1",
+        "CombinedDPS",
+        100,
+        new Map([
+          [index(102), 3],
+          [index(202), 3],
+        ]),
+      );
+      const pool = new FakePool();
+      const r = withCache(pool, cache, "t1");
+      await r.run.start(base, options);
+      expect(pool.powerRequests.length).toBeGreaterThan(0);
     });
   });
 });

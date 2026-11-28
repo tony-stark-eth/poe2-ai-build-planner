@@ -10,6 +10,7 @@ import { anchorsOf, jewelAnchors, looseAllocators, skillGranters } from "./ancho
 import { createGoal, type GoalKind, type GoalOptions } from "./goal";
 import { DEFAULT_MAX_TAKE_COST, freePoints, keyNodesOf, type SearchSpace, stateKey } from "./moves";
 import { BuildChangedError, type EvaluationPool, PoolEvaluator } from "./pool-evaluator";
+import { PriorCache, type PriorStat } from "./prior-cache";
 import {
   attributeGaps,
   meetRequirements,
@@ -64,6 +65,14 @@ export interface RunOptions {
 export interface RunDeps {
   /** The engine pool or a fake. `size` is the number of workers. */
   pool: EvaluationPool & { readonly size?: number };
+  /** The node values the app calculated in the background; without it a run asks for what it needs itself. */
+  prior?: {
+    cache: PriorCache;
+    /** The key of a tree (see `treeKeyOf`), with what the figures depend on besides the tree. */
+    keyOf(state: BuildState): string;
+    /** The build the values are for. */
+    buildId(): string;
+  };
   graph: TreeGraph;
   /** Milliseconds; default `performance.now`. */
   clock?: () => number;
@@ -88,12 +97,6 @@ const CHOICES: readonly Attribute[] = ["strength", "dexterity", "intelligence"];
 
 interface Attempt {
   result: SearchResult;
-}
-
-interface PowerPart {
-  base: number | null;
-  power: ReadonlyMap<number, number>;
-  attributes: Record<Attribute, number | null> | null;
 }
 
 /** Change relative to the base figure; 0 when the base figure is missing or zero. */
@@ -220,77 +223,83 @@ export function createOptimiserRun(deps: RunDeps): {
         );
       });
 
-      // The limit counts from the start of the run: the prior is asked for in parts, nearest nodes first, and ends when its share
-      // of the limit is used; the search gets what is left.
+      // The limit counts from the start of the run. The prior comes from the node values the app kept in the background
+      // (fresh ones as they are, stale ones for nodes without a fresh one); only nodes with neither are asked for, in
+      // parts, nearest first, until the prior's share of the limit is used. The search gets what is left.
       const runStarted = clock();
       const timeLimit = options.timeLimitMs ?? 60_000;
       const deadline = runStarted + timeLimit;
       const asker = new PoolEvaluator(pool, graph);
+      const cache = deps.prior?.cache ?? new PriorCache();
+      cache.useBuild(deps.prior?.buildId() ?? "run");
+      const treeKey = deps.prior?.keyOf(given) ?? "run";
       const order = [...near].sort((a, b) => (reach.cost[a] as number) - (reach.cost[b] as number) || a - b);
-      let damageKey: "CombinedDPS" | "TotalDPS" = "CombinedDPS";
-      const powers = new Map<
-        string,
-        { base: number | null; power: Map<number, number>; attributes: PowerPart["attributes"] }
-      >();
-      const merge = (stat: string, part: PowerPart): void => {
-        const held = powers.get(stat) ?? {
-          base: part.base,
-          power: new Map<number, number>(),
-          attributes: part.attributes,
-        };
-        for (const [i, v] of part.power) held.power.set(i, v);
-        powers.set(stat, held);
-      };
-      const askPart = async (
-        stat: "CombinedDPS" | "TotalDPS" | "TotalEHP",
-        nodes: readonly number[],
-        first: boolean,
-      ): Promise<PowerPart | null> => {
-        const answer = await asker.nodePower(stat, nodes, controller.signal, { attributes: first });
-        return answer && { base: answer.base[stat], power: answer.power, attributes: answer.attributes };
-      };
-      let taken = 0;
+      const known = cache.base("CombinedDPS", treeKey);
+      let damageKey: "CombinedDPS" | "TotalDPS" = known && !known.base ? "TotalDPS" : "CombinedDPS";
+      const goalStats = (): PriorStat[] =>
+        options.goal === "defence"
+          ? ["TotalEHP"]
+          : options.goal === "damage"
+            ? [damageKey]
+            : [damageKey, "TotalEHP"];
+      const priorUse = cache.coverage(treeKey, goalStats(), order);
+      const missingOf = (stat: PriorStat): number[] => order.filter((i) => !cache.lookup(stat, i, treeKey));
+      const todo = new Map<PriorStat, number[]>();
+      for (const stat of goalStats()) todo.set(stat, missingOf(stat));
       let size = FIRST_PRIOR_PART;
-      while (taken < order.length && !controller.signal.aborted) {
-        const slice = order.slice(taken, taken + size);
-        const first = taken === 0;
+      const pending = (): boolean => [...todo.values()].some((list) => list.length > 0);
+      while (pending() && !controller.signal.aborted) {
         const partStarted = clock();
-        if (options.goal !== "defence") {
-          let part = await askPart(damageKey, slice, first);
-          if (part && first && !part.base && damageKey === "CombinedDPS") {
+        let asked = 0;
+        for (const stat of goalStats()) {
+          const list = todo.get(stat) ?? [];
+          if (list.length === 0 || controller.signal.aborted) continue;
+          const slice = list.splice(0, size);
+          const withAttributes = cache.attributePower(stat) === undefined;
+          const answer = await asker.nodePower(stat, slice, controller.signal, {
+            attributes: withAttributes,
+          });
+          if (!answer) break;
+          asked += slice.length;
+          cache.put(
+            treeKey,
+            stat,
+            answer.base[stat],
+            answer.power,
+            withAttributes ? answer.attributes : null,
+          );
+          if (stat === "CombinedDPS" && !answer.base.CombinedDPS && options.goal !== "defence") {
             damageKey = "TotalDPS";
-            part = await askPart("TotalDPS", slice, true);
+            todo.delete("CombinedDPS");
+            todo.set("TotalDPS", missingOf("TotalDPS"));
           }
-          if (part) merge(damageKey, part);
         }
-        if (options.goal !== "damage" && !controller.signal.aborted) {
-          const part = await askPart("TotalEHP", slice, first);
-          if (part) merge("TotalEHP", part);
-        }
-        taken += slice.length;
-        const perNode = Math.max(1, clock() - partStarted) / slice.length;
+        const perNode = Math.max(1, clock() - partStarted) / Math.max(1, asked);
         size = Math.max(4, Math.min(MAX_PRIOR_PART, Math.round(PRIOR_PART_MS / perNode)));
         if (clock() - runStarted >= timeLimit * PRIOR_SHARE) break;
       }
       if (controller.signal.aborted || !live()) return;
-      const parts: PowerPart[] = [...powers.values()];
-      if (parts.length === 0) throw new Error("The engine gave no node power.");
-
       const prior = new Map<number, number>();
       for (const i of near) {
-        if (!parts.some((p) => p.power.has(i))) continue;
-        prior.set(
-          i,
-          parts.reduce((sum, p) => sum + relative(p.power.get(i), p.base), 0),
-        );
+        let sum = 0;
+        let any = false;
+        for (const stat of goalStats()) {
+          const l = cache.lookup(stat, i, treeKey);
+          if (l) {
+            sum += l.relative;
+            any = true;
+          }
+        }
+        if (any) prior.set(i, sum);
       }
+      if (order.length > 0 && prior.size === 0) throw new Error("The engine gave no node power.");
       let attribute = defaultAttribute(graph, base.classIndex);
       let bestPower = 0;
       for (const choice of CHOICES) {
-        const power = parts.reduce(
-          (sum, p) => sum + relative(p.attributes?.[choice] ?? undefined, p.base),
-          0,
-        );
+        const power = goalStats().reduce((sum, stat) => {
+          const a = cache.attributePower(stat);
+          return sum + relative(a?.powers[choice] ?? undefined, a?.base ?? null);
+        }, 0);
         if (power > bestPower) {
           bestPower = power;
           attribute = choice;
@@ -432,6 +441,7 @@ export function createOptimiserRun(deps: RunDeps): {
           state: withNodes(final.state, given, walls),
           baselineState: withNodes(final.baselineState, given, walls),
           evaluations,
+          priorUse,
         },
       };
     } catch (error) {
