@@ -88,6 +88,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
+- **28 Nov** · Long searches need less memory: each helper of the optimizer now settles at about 667 MB instead of 763 to 859 MB, and no helper is restarted in the middle of a search. A repeatable measurement on three ladder builds backs the optimizer: moving 15 points raised damage by 14 to 67 %, and every result matched Path of Building 2 to the last digit ([#32](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/32)).
 - **28 Nov** · Levelling order: a proposal now tells you which points to take first. Each step names the node that pays, the points on the way to it and what it adds, for example "Points 2 to 11: +54 % damage". The list is ready about a second after the proposal ([#31](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/31)).
 - **28 Nov** · New build: start without a build code. Pick a class, a level and a skill; the planner creates the character with typical rare gear for the level in under a second and opens the optimizer, which fills the tree in 6 to 10 s on a desktop ([#30](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/30)).
 - **28 Nov** · Fixed: after removing a passive node that belongs to a weapon set, Undo brought the node back but not its weapon set, so the numbers were slightly off. Undo now restores the numbers exactly ([#29](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/29)).
@@ -95,7 +96,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **28 Nov** · Node value on the tree: switch on Damage or Defence and every node you do not have yet glows green, brighter the more it adds; the node details show the gain in percent. On a ladder build the whole tree is calculated in about 10 s on a desktop, nearest nodes first, while the tree stays smooth ([#26](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/26)).
 - **28 Nov** · The engine can now try a changed tree in about 10 ms instead of 0.3 to 0.5 s, without touching the build, and tell how much each single node would add. The numbers match the slow way to the last digit. Heat map and optimizer build on this ([#23](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/23)).
 - **28 Nov** · The stats bar hides Energy Shield when a build has none, so Runic Ward is in view on a phone. The debug panel shows how long the app's own engine start took, without starting a second engine ([#22](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/22)).
-- **28 Nov** · The memory leak fix from the last change did not take effect: Path of Building 2 replaced it while starting. It is now put in place at the right moment, with a test that cannot pass by chance. Engine start measured on the phone: 5.9 s, down from 17.3 s ([#21](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/21)).
 
 ## For developers
 
@@ -141,6 +141,7 @@ flowchart LR
 | Optimise a ladder build (move 10 points, 30 s limit) | proposal after 7 to 30 s on 4 workers, 500 to 1,600 trees tried, frames stay at 16.7 ms | not measured yet |
 | New build from class, level and skill, then fill the tree | list of skills after 4 s (cold start), build with numbers after 0.7 s, full tree proposed after 6 to 10 s | not measured yet |
 | WebAssembly memory after the start | 330 to 397 MB | 331 MB |
+| WebAssembly memory of one worker in a long search (5,000 trees tried) | settles at 667 MB under Node (763 to 859 MB before); no worker restarted during a search | not measured yet |
 | Numbers compared with PoB2 under LuaJIT | identical on four builds | identical on the one build checked |
 
 Where the start-up time goes, one worker, files already cached (desktop measured under Node, phone measured in the app):
