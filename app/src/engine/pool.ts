@@ -535,6 +535,38 @@ export class EnginePool {
     return version === this.desired.version ? { status: "ok", value: groups } : SUPERSEDED;
   }
 
+  /**
+   * The numbers `setTree` gives for a tree, on a helper brought to the current state first. The helper holds the tree
+   * afterwards; it is set back to the tree on screen at once, behind this answer (the lock of the slot keeps the next
+   * batch waiting for that). A pool with one worker uses worker 0, which the display catches up again. Superseded when the
+   * build, the display tree or the main skill changed meanwhile.
+   */
+  async verifyTree(tree: TreeSpec): Promise<Outcome<Stats>> {
+    this.assertOpen();
+    if (this.desired.loadToken === null) throw new EngineError("No build is loaded");
+    const version = this.desired.version;
+    const slot = this.evaluationSlots().reduce((best, x) => (x.load < best.load ? x : best));
+    const stats = await this.exclusive(slot, async () => {
+      await this.syncForEvaluation(slot);
+      const answer = await this.call(slot, "setTree", { tree }, this.opts.calcTimeoutMs);
+      this.forgetTree(slot);
+      return answer.stats;
+    });
+    // set back behind the answer
+    void this.exclusive(slot, () => this.syncForEvaluation(slot)).catch(() => {});
+    return version === this.desired.version ? { status: "ok", value: stats } : SUPERSEDED;
+  }
+
+  /** Marks the tree a worker holds as not the one on screen, so that the next `sync` sets the right one. */
+  private forgetTree(slot: Slot): void {
+    const a = slot.applied;
+    // without a display tree the loaded build's own tree is the right one: only a new load brings it back
+    if (this.desired.treeToken === null) a.loadToken = null;
+    a.treeToken = null;
+    a.tree = null;
+    a.version = -1;
+  }
+
   /** The workers that calculate candidates: all but the display worker, or worker 0 when it is the only one. */
   private evaluationSlots(): Slot[] {
     return this.slots.length > 1 ? this.slots.slice(1) : this.slots;

@@ -9,3 +9,4 @@ export * from "./rng";
 export * from "./run";
 export * from "./search";
 export * from "./types";
+export * from "./verify";

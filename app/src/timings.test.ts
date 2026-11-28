@@ -16,6 +16,7 @@ const run = (over = {}) => ({
   stopReason: "finished",
   gain: 12.34,
   helpers: 3,
+  verify: { seconds: 0.4, differed: [] },
   ...over,
 });
 
@@ -44,6 +45,7 @@ describe("timings text", () => {
       "import: 1.23 s",
       "new build: 0.75 s, level 60",
       "search: goal damage, 12.50 s, 2500 evaluations (200/s), finished, gain +12.3 %, move 10, free 24, helpers 3",
+      "verify: equal (0.40 s)",
       "search history 1: goal damage, 12.50 s, 2500 evaluations (200/s), finished, gain +12.3 %",
       "search history 2: goal defence, 4.00 s, 400 evaluations (100/s), timeout, gain -1.5 %",
       "node value: damage, 900 nodes, 300 groups, 5.50 s, cancelled",
@@ -76,6 +78,7 @@ describe("timings text", () => {
       "import",
       "new build",
       "search",
+      "verify",
       "search history",
       "node value",
       "apply",
@@ -92,6 +95,16 @@ describe("timings text", () => {
     expect(text).toContain("engine: 20.00 s from start to ready (first load), 2 workers");
     expect(text).toContain("gain -, move 10");
     expect(text).toContain("search history: -");
+  });
+
+  it("says whether the proposal's numbers were equal to setTree's, and which stats differed", () => {
+    expect(formatTimings(full, context)).toContain("verify: equal (0.40 s)");
+    const differed = formatTimings(
+      { ...full, search: run({ verify: { seconds: 1.5, differed: ["TotalDPS", "TotalEHP"] } }) },
+      context,
+    );
+    expect(differed).toContain("verify: differed (1.50 s): TotalDPS, TotalEHP");
+    expect(formatTimings({ ...full, search: run({ verify: null }) }, context)).toContain("verify: -");
   });
 
   it("says from cache for an answer that came back at once", () => {
