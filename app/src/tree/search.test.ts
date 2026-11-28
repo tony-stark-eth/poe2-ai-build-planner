@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { makeTree } from "../../tests/helpers/make-tree";
 import { ix, makeWorld } from "../../tests/helpers/world";
+import { buildGraph } from "./model";
 import { createSearchIndex, normaliseText, searchNodes } from "./search";
 
 const graph = makeWorld();
@@ -36,5 +38,47 @@ describe("search", () => {
 
   it("counts the matches", () => {
     expect(searchNodes(index, "widgets").count).toBe(2);
+  });
+
+  it("searches the cleaned stat text, not the markup", () => {
+    const marked = buildGraph(
+      makeTree({
+        nodes: [
+          { id: 1, start: [0], name: "START" },
+          {
+            id: 2,
+            name: "Shield Thing",
+            stats: ["+10 to maximum [EnergyShield|Energy Shield]", "<bold>{Gains} [Charge] on hit"],
+          },
+          { id: 3, name: "Other", stats: ["+5 to [Spirit]"] },
+        ],
+        edges: [[1, 2]],
+      }),
+    );
+    const cleaned = createSearchIndex(marked);
+    const found = (q: string) => searchNodes(cleaned, q).hits.map((i) => marked.nodes[i]?.id);
+    expect(found("energy shield")).toEqual([2]);
+    expect(found("Energy  SHIELD maximum")).toEqual([2]);
+    expect(found("energyshield")).toEqual([]);
+    expect(found("gains charge")).toEqual([2]);
+    expect(found("spirit")).toEqual([3]);
+    expect(found("[")).toEqual([]);
+  });
+
+  it("lists name matches before stat matches", () => {
+    const g = buildGraph(
+      makeTree({
+        nodes: [
+          { id: 1, start: [0], name: "START" },
+          { id: 2, name: "Plain", stats: ["more Frost"] },
+          { id: 3, name: "Frost Wall" },
+          { id: 4, name: "Other", stats: ["Frost again"] },
+        ],
+        edges: [[1, 2]],
+      }),
+    );
+    const result = searchNodes(createSearchIndex(g), "frost");
+    expect(result.hits.map((i) => g.nodes[i]?.id)).toEqual([3, 2, 4]);
+    expect(result.count).toBe(3);
   });
 });

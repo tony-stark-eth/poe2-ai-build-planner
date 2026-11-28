@@ -17,6 +17,7 @@ import { buildGraph, type TreeGraph } from "../tree/model";
 import { computeReach, pathTo, type Reach, UNREACHED } from "../tree/path";
 import { computeLooks, type Looks, NO_PREVIEW, type Preview } from "../tree/render/states";
 import { MAX_LEVEL, nodeCost, type Points, pointsOf, poolOf } from "../tree/rules";
+import { createSearchIndex, type SearchResult, searchNodes } from "../tree/search";
 import { restoreBuild, saveBuild } from "./saved-build";
 
 export type Status =
@@ -141,10 +142,55 @@ export const preview = computed<Preview>(() => {
   return NO_PREVIEW;
 });
 
+const searchIndex = computed(() => {
+  const g = graph.value;
+  return g ? createSearchIndex(g) : null;
+});
+
+/** Text in the search field. */
+export const searchQuery = signal("");
+/** Matches of the current query; null while the field is empty. */
+export const searchResult = computed<SearchResult | null>(() => {
+  const index = searchIndex.value;
+  const query = searchQuery.value;
+  return index && query.trim() !== "" ? searchNodes(index, query) : null;
+});
+/** The search field is open (narrow screens show it only on request). */
+export const searchOpen = signal(false);
+/** Position in `searchResult.hits` of the hit the camera last jumped to, -1 for none. */
+export const hitCursor = signal(-1);
+/** Asks the view to move the camera to a node; `seq` makes repeated jumps to one node distinct. */
+export const jump = signal({ node: -1, seq: 0 });
+
+export function setSearch(query: string): void {
+  searchQuery.value = query;
+  hitCursor.value = -1;
+}
+
+export function clearSearch(): void {
+  setSearch("");
+}
+
+/** Moves to the next (1) or previous (-1) hit: the camera jumps there and the node is selected. */
+export function stepHit(direction: 1 | -1): void {
+  const hits = searchResult.value?.hits ?? [];
+  if (hits.length === 0) return;
+  const at = hitCursor.value;
+  const next =
+    at < 0 ? (direction === 1 ? 0 : hits.length - 1) : (at + direction + hits.length) % hits.length;
+  const node = hits[next] as number;
+  hitCursor.value = next;
+  hovered.value = -1;
+  selected.value = node;
+  jump.value = { node, seq: jump.value.seq + 1 };
+}
+
 export const looks = computed<Looks | null>(() => {
   const g = graph.value;
   const b = build.value;
-  return g && b ? computeLooks(g, b, preview.value, reach.value?.cost) : null;
+  return g && b
+    ? computeLooks(g, b, preview.value, reach.value?.cost, searchResult.value?.mask ?? null)
+    : null;
 });
 
 export const undoable = computed(() => (history.value ? canUndo(history.value) : false));

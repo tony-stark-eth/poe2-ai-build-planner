@@ -123,6 +123,28 @@ input {
   gap: 0.4rem;
   margin-left: auto;
 }
+.search {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.4rem;
+}
+.search-field {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.search-input {
+  width: 13rem;
+}
+.search-count {
+  min-width: 4.5rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+.search-toggle {
+  display: none;
+}
 .tree-area {
   position: relative;
   flex: 1;
@@ -237,11 +259,33 @@ footer > * {
   margin: 0;
 }
 @media (max-width: 640px) {
+  .search {
+    flex-wrap: wrap;
+  }
+  .search-toggle {
+    display: block;
+  }
+  .search-field {
+    flex-wrap: wrap;
+  }
+  .search:not(.open) .search-field {
+    display: none;
+  }
   .toolbar {
     gap: 0.35rem 0.6rem;
     padding: 0.4rem 0.5rem;
   }
   .actions {
     margin-left: 0;
+  }
+}
+@media (pointer: coarse), (max-width: 640px) {
+  .search button,
+  .search input,
+  .target-bar button {
+    min-height: 44px;
+  }
+  .search button {
+    min-width: 44px;
   }
 }
