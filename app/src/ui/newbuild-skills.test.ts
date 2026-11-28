@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import type { SkillInfo } from "../engine/protocol";
+import { capRows, filterSkills, offeredSkills, rowTags, sortSkills, visibleSkills } from "./newbuild-skills";
+
+const skill = (name: string, over: Partial<SkillInfo> = {}): SkillInfo => ({
+  id: name,
+  name,
+  gemType: "Spell",
+  tags: [],
+  weaponTypes: [],
+  minLevel: 1,
+  attribute: null,
+  ...over,
+});
+
+const list = [
+  skill("Zeta Bolt", { tags: ["Fire", "Projectile"] }),
+  skill("Alpha Slash", { gemType: "Attack", tags: ["Melee"] }),
+  skill("Gamma Shot", { gemType: "Attack", tags: ["Bow", "Projectile"], minLevel: 20 }),
+  skill("Beta Aura", { gemType: "Buff", tags: ["Aura"] }),
+  skill("Null Kind", { gemType: null }),
+];
+
+describe("new build skills", () => {
+  it("offers attacks and spells only", () => {
+    expect(offeredSkills(list).map((s) => s.name)).toEqual(["Zeta Bolt", "Alpha Slash", "Gamma Shot"]);
+  });
+
+  it("needs every word in the name or a tag, ignoring case", () => {
+    expect(filterSkills(list, "fire").map((s) => s.name)).toEqual(["Zeta Bolt"]);
+    expect(filterSkills(list, "BOW projectile").map((s) => s.name)).toEqual(["Gamma Shot"]);
+    expect(filterSkills(list, "alpha melee").map((s) => s.name)).toEqual(["Alpha Slash"]);
+    expect(filterSkills(list, "fire bow")).toEqual([]);
+    expect(filterSkills(list, "  ")).toHaveLength(list.length);
+  });
+
+  it("sorts usable skills first, then those from a higher level, each by name", () => {
+    const offered = offeredSkills(list);
+    expect(sortSkills(offered, 1).map((s) => s.name)).toEqual(["Alpha Slash", "Zeta Bolt", "Gamma Shot"]);
+    expect(sortSkills(offered, 20).map((s) => s.name)).toEqual(["Alpha Slash", "Gamma Shot", "Zeta Bolt"]);
+  });
+
+  it("caps the rows and counts the rest", () => {
+    expect(capRows([1, 2, 3], 2)).toEqual({ shown: [1, 2], more: 1 });
+    expect(capRows([1, 2], 2)).toEqual({ shown: [1, 2], more: 0 });
+    const many = Array.from({ length: 60 }, (_, k) => skill(`S${String(k).padStart(2, "0")}`));
+    const v = visibleSkills(many, "", 1);
+    expect(v.shown).toHaveLength(50);
+    expect(v.more).toBe(10);
+  });
+
+  it("shows up to three tags without the kind", () => {
+    expect(rowTags(skill("X", { tags: ["Spell", "A", "B", "C", "D"] }))).toEqual(["A", "B", "C"]);
+  });
+});
