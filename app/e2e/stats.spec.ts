@@ -460,9 +460,7 @@ test.describe("live", () => {
     expect(removed, "a leaf whose removal changes a number").toBeGreaterThan(0);
     await expect(page.getByTestId("stat-pairs")).toHaveAttribute("aria-busy", "false");
     const changed = await numbers();
-    console.log(
-      `removed node ${removed}\nbefore: ${original}\nafter:  ${changed}`,
-    );
+    console.log(`removed node ${removed}\nbefore: ${original}\nafter:  ${changed}`);
 
     // the export now holds the edited tree
     await page.getByTestId("copy-code").click();
