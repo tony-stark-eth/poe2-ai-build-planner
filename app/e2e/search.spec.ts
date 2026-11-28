@@ -103,8 +103,17 @@ test.describe("search on a phone", () => {
       expect(box?.height, id).toBeGreaterThanOrEqual(43.5);
       expect(box?.width, id).toBeGreaterThanOrEqual(43.5);
     }
+    // One row for the field and its buttons, and the toggle shares a row with Undo.
+    const middle = async (id: string) => {
+      const box = await page.getByTestId(id).boundingBox();
+      return box ? box.y + box.height / 2 : Number.NaN;
+    };
+    expect(Math.abs((await middle("search-clear")) - (await middle("search-input")))).toBeLessThan(10);
+    expect(Math.abs((await middle("search-toggle")) - (await middle("undo")))).toBeLessThan(10);
     await page.getByTestId("search-input").fill("widgets");
     await page.getByTestId("search-next").tap();
     await expect(page.getByTestId("selection-bar")).toContainText("Left One");
+    const out = process.env.E2E_OUT;
+    if (out) await page.screenshot({ path: `${out}/phone-header.png` });
   });
 });

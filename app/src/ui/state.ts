@@ -260,9 +260,24 @@ export const searchResult = computed<SearchResult | null>(() => {
   const query = searchQuery.value;
   return index && query.trim() !== "" ? searchNodes(index, query) : null;
 });
+/**
+ * The hits in the order the player steps through them: nodes of another ascendancy than the chosen
+ * one come last, because the build cannot take them.
+ */
+export const searchHits = computed<readonly number[]>(() => {
+  const g = graph.value;
+  const hits = searchResult.value?.hits ?? [];
+  const own = build.value?.ascendancyIndex ?? -1;
+  if (!g) return hits;
+  const foreign = (i: number) => {
+    const a = g.nodes[i]?.ascendancy ?? -1;
+    return a >= 0 && a !== own;
+  };
+  return [...hits.filter((i) => !foreign(i)), ...hits.filter(foreign)];
+});
 /** The search field is open (narrow screens show it only on request). */
 export const searchOpen = signal(false);
-/** Position in `searchResult.hits` of the hit the camera last jumped to, -1 for none. */
+/** Position in `searchHits` of the hit the camera last jumped to, -1 for none. */
 export const hitCursor = signal(-1);
 /** Asks the view to move the camera to a node; `seq` makes repeated jumps to one node distinct. */
 export const jump = signal({ node: -1, seq: 0 });
@@ -278,7 +293,7 @@ export function clearSearch(): void {
 
 /** Moves to the next (1) or previous (-1) hit: the camera jumps there and the node is selected. */
 export function stepHit(direction: 1 | -1): void {
-  const hits = searchResult.value?.hits ?? [];
+  const hits = searchHits.value;
   if (hits.length === 0) return;
   const at = hitCursor.value;
   const next =

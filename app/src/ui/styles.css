@@ -145,6 +145,9 @@ input {
 .search-toggle {
   display: none;
 }
+.search .short {
+  display: none;
+}
 .tree-area {
   position: relative;
   flex: 1;
@@ -259,17 +262,34 @@ footer > * {
   margin: 0;
 }
 @media (max-width: 640px) {
+  /* The toggle sits in the row of Undo, Redo and Reset; the open field takes one row below it. */
   .search {
-    flex-wrap: wrap;
+    display: contents;
   }
   .search-toggle {
     display: block;
   }
   .search-field {
-    flex-wrap: wrap;
+    order: 1;
+    flex: 1 0 100%;
+    min-width: 0;
   }
   .search:not(.open) .search-field {
     display: none;
+  }
+  .search-input {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
+  .search-count {
+    min-width: 0;
+  }
+  .search .long {
+    display: none;
+  }
+  .search .short {
+    display: inline;
   }
   .toolbar {
     gap: 0.35rem 0.6rem;
@@ -282,6 +302,7 @@ footer > * {
 @media (pointer: coarse), (max-width: 640px) {
   .search button,
   .search input,
+  .actions button,
   .target-bar button {
     min-height: 44px;
   }
