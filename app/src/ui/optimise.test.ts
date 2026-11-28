@@ -5,6 +5,7 @@ import type { NodePowerResult, Outcome } from "../engine/pool";
 import type { NodeChange, PowerStat, Stats } from "../engine/protocol";
 import { statsOf } from "../optimizer/fake";
 import type { EvaluationPool } from "../optimizer/pool-evaluator";
+import { timings } from "../timings";
 import { allocateNodes, type BuildState, createBuild } from "../tree/build";
 import { buildGraph } from "../tree/model";
 import { createOptimise, GOAL_NOTE, KEEP_OTHER_SIDE, plainMessage, stepsOf } from "./optimise";
@@ -83,6 +84,7 @@ function setup(
     fixed?: ReadonlySet<number>;
     pool?: FakePool | null;
     build?: BuildState;
+    verify?: (state: BuildState) => Promise<Stats | null>;
   } = {},
 ) {
   const pool = options.pool === undefined ? new FakePool() : options.pool;
@@ -97,6 +99,7 @@ function setup(
     freeAscendancyPoints: signal(options.freeAscendancy ?? 0),
     outside: signal(options.outside ?? new Set<number>()),
     fixed: signal(options.fixed ?? new Set<number>()),
+    ...(options.verify && { verify: options.verify }),
     apply: (state) => {
       applied.push(state);
       build.value = state;
@@ -608,5 +611,61 @@ describe("branches of a proposal", () => {
     // letting the old branch go again brings the points back within the limit
     for (const b of removed) t.optimise.toggleBranch(`${b.kind}:${b.nodes[0]}`);
     expect(t.optimise.pointsLine.value?.over).toBe(0);
+  });
+
+  describe("the check of the proposal with setTree", () => {
+    it("shows the numbers setTree gives, says so in the timings, and names the stats that differed", async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const calculated = statsOf({ CombinedDPS: 101, TotalDPS: 101, TotalEHP: 80 });
+      const verify = vi.fn(async (_state: BuildState) => calculated);
+      const { optimise } = setup({ verify });
+      optimise.open();
+      optimise.start();
+      await reaches(optimise, "proposal");
+      expect(verify).toHaveBeenCalledTimes(1);
+      expect(optimise.proposal.value?.result.stats).toEqual(calculated);
+      expect(timings.value.search?.verify?.differed).toEqual(
+        expect.arrayContaining(["TotalDPS", "TotalEHP"]),
+      );
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("differ from setTree"));
+      warn.mockRestore();
+    });
+
+    it("keeps the search's numbers and says equal when setTree agrees", async () => {
+      let seen: Stats | null = null;
+      const { optimise } = setup({
+        verify: async () => {
+          seen = optimise.run.value.kind === "done" ? optimise.run.value.result.stats : null;
+          return seen;
+        },
+      });
+      optimise.open();
+      optimise.start();
+      await reaches(optimise, "proposal");
+      expect(timings.value.search?.verify?.differed).toEqual([]);
+      expect(optimise.proposal.value?.result.stats).toEqual(seen);
+    });
+
+    it("waits for the check before the proposal shows, and drops it when the search was cancelled meanwhile", async () => {
+      let release: (s: Stats | null) => void = () => {};
+      const { optimise } = setup({ verify: () => new Promise<Stats | null>((r) => (release = r)) });
+      optimise.open();
+      optimise.start();
+      await vi.waitFor(() => expect(optimise.run.value.kind).toBe("done"), { timeout: 3000 });
+      expect(optimise.phase.value).toBe("running");
+      optimise.cancel();
+      release(statsOf({ TotalDPS: 1 }));
+      await new Promise((r) => setTimeout(r, 20));
+      expect(optimise.phase.value).toBe("setup");
+      expect(optimise.proposal.value).toBeNull();
+    });
+
+    it("shows the proposal with the search's numbers when the engine cannot check", async () => {
+      const { optimise } = setup({ verify: async () => null });
+      optimise.open();
+      optimise.start();
+      await reaches(optimise, "proposal");
+      expect(timings.value.search?.verify).toBeNull();
+    });
   });
 });

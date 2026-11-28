@@ -7,6 +7,7 @@ import {
   candidateOf,
   composeState,
   createOptimiserRun,
+  differingStats,
   type EvaluationPool,
   type OrderResult,
   orderPoints,
@@ -18,7 +19,7 @@ import {
   type SearchResult,
   splitBranches,
 } from "../optimizer";
-import { recordSearch, startApply } from "../timings";
+import { recordSearch, type SearchTiming, startApply } from "../timings";
 import { type BuildState, defaultAttribute, points } from "../tree/build";
 import type { TreeGraph } from "../tree/model";
 import { stepGain } from "./order-rows";
@@ -110,6 +111,11 @@ export interface OptimiseDeps {
    * from the search (weapon-set nodes, nodes PoB2 gives for free). Taking them back would look like spare points.
    */
   fixed?: ReadonlySignal<ReadonlySet<number>>;
+  /**
+   * The numbers the engine gives for a tree of the build on screen, calculated beside the display (`setTree` on a helper);
+   * null when it cannot say. The proposal shows these numbers; the search's own are compared with them.
+   */
+  verify?: (state: BuildState) => Promise<Stats | null>;
   /** Takes the proposal over as one step of the history. */
   apply(state: BuildState): void;
   clock?: () => number;
@@ -354,36 +360,67 @@ export function createOptimise(deps: OptimiseDeps): {
     phase.value = "notice";
   };
 
+  /**
+   * The search is done: the tree is calculated once with `setTree` (beside the display), and the proposal shows those numbers.
+   * The timings say whether they differed from the search's own, and the console names the stats that did.
+   */
+  const conclude = async (found: SearchResult): Promise<void> => {
+    const base = startBase;
+    if (!base) return;
+    const searchSeconds = (performance.now() - runInfo.t0) / 1000;
+    const mine = found.state.allocated;
+    const added = sortedDifference(mine, base.allocated);
+    const removed = sortedDifference(base.allocated, mine);
+    const empty = added.length === 0 && removed.length === 0;
+    let result = found;
+    let check: SearchTiming["verify"] = null;
+    if (deps.verify && !empty) {
+      const t = performance.now();
+      try {
+        const calculated = await deps.verify(found.state);
+        if (calculated) {
+          const differed = differingStats(found.stats, calculated);
+          check = { seconds: (performance.now() - t) / 1000, differed };
+          if (differed.length > 0)
+            console.warn(
+              `The proposal's numbers differ from setTree: ${differed.map((k) => `${k} ${found.stats[k]} against ${calculated[k]}`).join(", ")}`,
+            );
+          result = { ...found, stats: calculated };
+        }
+      } catch (e) {
+        console.warn(`The proposal could not be checked: ${e instanceof Error ? e.message : String(e)}`);
+      }
+      // cancelled, or the build changed, while the check ran
+      if (phase.peek() !== "running" || startBase !== base) return;
+    }
+    proposal.value = {
+      result,
+      added,
+      removed,
+      empty,
+      goal: startGoal,
+      base,
+      limits: startLimits,
+    };
+    phase.value = "proposal";
+    recordSearch({
+      goal: startGoal,
+      move: runInfo.move,
+      free: runInfo.free,
+      seconds: searchSeconds,
+      evaluations: result.evaluations,
+      stopReason: result.stopReason,
+      gain: Number.isFinite(result.score) ? (result.score - 1) * 100 : null,
+      helpers: Math.max(1, (deps.pool()?.size ?? 1) - 1),
+      verify: check,
+    });
+  };
+
   const onRun = (state: RunState): void => {
     run.value = state;
     if (phase.peek() !== "running") return;
     if (state.kind === "done") {
-      const base = startBase;
-      if (!base) return;
-      const mine = state.result.state.allocated;
-      const added = sortedDifference(mine, base.allocated);
-      const removed = sortedDifference(base.allocated, mine);
-      proposal.value = {
-        result: state.result,
-        added,
-        removed,
-        empty: added.length === 0 && removed.length === 0,
-        goal: startGoal,
-        base,
-        limits: startLimits,
-      };
-      phase.value = "proposal";
-      const { result } = state;
-      recordSearch({
-        goal: startGoal,
-        move: runInfo.move,
-        free: runInfo.free,
-        seconds: (performance.now() - runInfo.t0) / 1000,
-        evaluations: result.evaluations,
-        stopReason: result.stopReason,
-        gain: Number.isFinite(result.score) ? (result.score - 1) * 100 : null,
-        helpers: Math.max(1, (deps.pool()?.size ?? 1) - 1),
-      });
+      void conclude(state.result);
     } else if (state.kind === "stopped") {
       if (state.reason === "build-changed") showNotice("The build changed, so the search stopped.");
       else phase.value = "setup";

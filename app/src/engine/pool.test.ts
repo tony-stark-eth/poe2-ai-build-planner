@@ -842,6 +842,64 @@ describe("EnginePool", () => {
       pool.dispose();
     });
 
+    describe("verifyTree", () => {
+      it("gives setTree's numbers on a helper and sets the display tree back behind the answer", async () => {
+        const { workers, start } = setup({ size: 2 });
+        const pool = await start();
+        await pool.loadBuild("<x/>");
+        await pool.setTree(tree(7));
+        expect(ok(await pool.verifyTree(tree(9))).Life).toBe(901);
+        const helper = workers[1] as FakeWorker;
+        await settle();
+        // the helper went back to the tree on screen before its next use
+        expect(helper.nodes).toBe(7);
+        expect(helper.types().slice(-3)).toEqual(["setTree", "setTree", "setTree"].slice(0, 3));
+        expect(ok(await pool.evaluateMany([{ add: [1], remove: [] }]))[0]?.Life).toBe(701);
+        expect((workers[0] as FakeWorker).types()).not.toContain("evaluateMany");
+        pool.dispose();
+      });
+
+      it("loads the build again when the display shows the build's own tree", async () => {
+        const { workers, start } = setup({ size: 2 });
+        const pool = await start();
+        await pool.loadBuild("<x/>");
+        expect(ok(await pool.verifyTree(tree(9))).Life).toBe(901);
+        await settle();
+        const helper = workers[1] as FakeWorker;
+        expect(helper.nodes).toBe(5);
+        expect(helper.types().slice(-2)).toEqual(["setTree", "loadBuild"]);
+        pool.dispose();
+      });
+
+      it("uses worker 0 of a pool of one and the display catches up again", async () => {
+        const { workers, start } = setup();
+        const pool = await start();
+        await pool.loadBuild("<x/>");
+        await pool.setTree(tree(7));
+        expect(ok(await pool.verifyTree(tree(9))).Life).toBe(901);
+        await settle();
+        expect((workers[0] as FakeWorker).nodes).toBe(7);
+        pool.dispose();
+      });
+
+      it("says superseded when the display changed while it ran, and refuses before a build is loaded", async () => {
+        const { workers, start } = setup({ size: 2 });
+        const pool = await start();
+        await expect(pool.verifyTree(tree(1))).rejects.toThrow(/No build is loaded/);
+        await pool.loadBuild("<a/>");
+        await pool.verifyTree(tree(2)); // the helper has the build
+        await settle();
+        const helper = workers[1] as FakeWorker;
+        helper.hold = true;
+        const running = pool.verifyTree(tree(6));
+        await settle();
+        await pool.setMainSkill(2);
+        helper.release();
+        await expect(running).resolves.toEqual({ status: "superseded" });
+        pool.dispose();
+      });
+    });
+
     it("refuses before a build is loaded", async () => {
       const { start } = setup();
       const pool = await start();

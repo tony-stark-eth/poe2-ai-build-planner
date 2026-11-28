@@ -248,6 +248,7 @@ export const optimise = createOptimise({
   pool: searchPool,
   freePoints: freePassivePoints,
   freeAscendancyPoints,
+  verify: session.verify,
   outside: outsideNodes,
   outsideGroups: weaponSetIndices,
   fixed: fixedNodes,

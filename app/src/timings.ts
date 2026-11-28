@@ -13,6 +13,8 @@ export interface SearchTiming {
   /** Gain of the goal figure in per cent; null when it is not a plain ratio. */
   gain: number | null;
   helpers: number;
+  /** The check of the proposal with setTree: how long it took and which stats differed from the search's own; null when none ran. */
+  verify: { seconds: number; differed: readonly string[] } | null;
 }
 
 export interface HeatTiming {
@@ -102,6 +104,13 @@ function runLine(r: SearchTiming): string {
   return `goal ${r.goal}, ${sec(r.seconds)}, ${r.evaluations} evaluations (${rate}), ${r.stopReason}, gain ${percent(r.gain)}`;
 }
 
+function verifyLine(v: SearchTiming["verify"]): string {
+  if (!v) return NONE;
+  return v.differed.length === 0
+    ? `equal (${sec(v.seconds)})`
+    : `differed (${sec(v.seconds)}): ${v.differed.join(", ")}`;
+}
+
 /** The text of the Timings section: one `key: value` per line, `-` where there is nothing yet. */
 export function formatTimings(t: Timings, c: TimingsContext): string {
   const lines = [
@@ -120,6 +129,7 @@ export function formatTimings(t: Timings, c: TimingsContext): string {
         ? `${runLine(t.search)}, move ${t.search.move}, free ${t.search.free}, helpers ${t.search.helpers}`
         : NONE
     }`,
+    `verify: ${verifyLine(t.search?.verify ?? null)}`,
   ];
   if (t.history.length === 0) lines.push(`search history: ${NONE}`);
   else for (const [k, r] of t.history.entries()) lines.push(`search history ${k + 1}: ${runLine(r)}`);

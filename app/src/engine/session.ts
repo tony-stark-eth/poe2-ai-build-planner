@@ -39,6 +39,8 @@ export interface PoolLike {
   exportBuild(): Promise<string>;
   /** The skills to choose from for a new build (engines of older tests lack it). */
   listSkills?(): Promise<SkillInfo[]>;
+  /** The numbers `setTree` gives for a tree, calculated beside the display (a helper); the display tree stays. */
+  verifyTree?(tree: TreeSpec): Promise<Outcome<Stats>>;
   /** The ids of the skills that give a damage figure. */
   usableSkills?(): Promise<string[]>;
   /** A build made from nothing, as a PoB code. */
@@ -375,6 +377,27 @@ export function createSession(deps: SessionDeps) {
     }
   }
 
+  /**
+   * The tree to send to the engine for a state of the build on screen. setTree keeps the weapon set of nodes that stay in
+   * the tree only: a node taken out and put back (an Undo) would come back without its set, so the sets of the import go
+   * along every time, as long as the build still derives from it.
+   */
+  function specOf(g: TreeGraph, state: BuildState): TreeSpec {
+    const sets = weaponSetNodes.peek();
+    return {
+      ...treeSpecOf(g, state, extraNodes.peek()),
+      ...(active.peek() && Object.keys(sets).length > 0 && { weaponSetNodes: sets }),
+    };
+  }
+
+  /** The numbers the engine gives for a state of the build on screen, calculated beside the display; null without a pool. */
+  async function verify(state: BuildState): Promise<Stats | null> {
+    const g = deps.graph.peek();
+    if (!pool?.verifyTree || !g) return null;
+    const outcome = await pool.verifyTree(specOf(g, state));
+    return outcome.status === "ok" ? outcome.value : null;
+  }
+
   /** Sends the build on screen to the engine unless it already has it. */
   function send(): Promise<void> {
     timer = undefined;
@@ -385,13 +408,7 @@ export function createSession(deps: SessionDeps) {
     if (key === syncedKey) return Promise.resolve();
     syncedKey = key;
     const mine = ++seq;
-    const sets = weaponSetNodes.peek();
-    // setTree keeps the weapon set of nodes that stay in the tree only: a node taken out and put back (an Undo) would
-    // come back without its set, so the sets of the import go along every time, as long as the build still derives from it.
-    const spec: TreeSpec = {
-      ...treeSpecOf(g, h.present, extraNodes.peek()),
-      ...(active.peek() && Object.keys(sets).length > 0 && { weaponSetNodes: sets }),
-    };
+    const spec = specOf(g, h.present);
     engine.value = { kind: "calculating" };
     const p = pool;
     const run = (async () => {
@@ -655,6 +672,7 @@ export function createSession(deps: SessionDeps) {
     dispose,
     /** The started pool, null before the engine has started; for work beside the display (node power). */
     evaluationPool: (): PoolLike | null => pool,
+    verify,
     /** Resolves when the newest request to the engine is done (tests). */
     settled: () => flushing,
   };
