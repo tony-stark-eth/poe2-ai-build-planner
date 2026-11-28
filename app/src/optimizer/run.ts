@@ -105,8 +105,11 @@ export function createOptimiserRun(deps: RunDeps): {
     };
     show({ kind: "preparing" });
     try {
-      // Nodes that outside nodes hang on, and nodes the engine never lets a candidate remove, stay.
-      const fixed = new Set(options.fixed);
+      // Nodes that outside nodes hang on, and nodes the engine never lets a candidate remove, stay. The caller's fixed
+      // nodes count only when the build state holds them: nodes the engine gives for free and weapon-set nodes that
+      // hang loose are not in the state, so the search can neither remove nor keep them, and `isValid` refuses every
+      // state that lacks a fixed node.
+      const fixed = new Set([...(options.fixed ?? [])].filter((i) => base.allocated.has(i)));
       for (const i of anchorsOf(
         graph,
         base.allocated,
