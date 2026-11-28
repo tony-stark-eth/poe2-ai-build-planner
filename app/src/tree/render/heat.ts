@@ -2,10 +2,9 @@
 
 /** Nodes with a value below this share of the largest value get no glow. */
 export const HEAT_MIN_SHARE = 0.03;
-/** The strongest nodes keep a larger glow on screen when zoomed out, the others a smaller one. */
-export const HEAT_TOP_COUNT = 20;
+/** Only the strongest nodes keep a minimum size on screen when zoomed out; the others shrink with the zoom. */
+export const HEAT_TOP_COUNT = 25;
 export const HEAT_TOP_MIN_PX = 14;
-export const HEAT_MIN_PX = 6;
 
 const COLD = 0xb5651d;
 const HOT = 0xffe08a;
@@ -37,13 +36,12 @@ export function heatDiameter(frame: number, t: number): number {
 }
 
 /**
- * Diameter of the glow in tree units at `scale` CSS pixels per tree unit: never smaller on screen than the minimum for
- * its rank, never larger than its natural size.
+ * Diameter of the glow in tree units at `scale` CSS pixels per tree unit: the natural size, except that one of the
+ * strongest nodes (`top`) is never smaller on screen than its minimum.
  */
 export function heatSize(frame: number, t: number, scale: number, top: boolean): number {
   const natural = heatDiameter(frame, t);
-  const minPx = top ? HEAT_TOP_MIN_PX : HEAT_MIN_PX;
-  return Math.max(natural, minPx / scale);
+  return top ? Math.max(natural, HEAT_TOP_MIN_PX / scale) : natural;
 }
 
 /** Graph indices that get a glow: a value above the minimum share of `max`, and `eligible` says yes. */

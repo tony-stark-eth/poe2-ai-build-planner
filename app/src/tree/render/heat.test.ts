@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  HEAT_MIN_PX,
   HEAT_TOP_MIN_PX,
   heatAlpha,
   heatDiameter,
@@ -34,11 +33,11 @@ describe("heat colour and size", () => {
     expect(heatStrength(500, 100)).toBe(1);
   });
 
-  it("keeps a minimum size on screen when zoomed out, and the natural size when zoomed in", () => {
+  it("keeps a minimum size on screen for the strongest only, and the natural size when zoomed in", () => {
     const natural = heatDiameter(100, 0.5);
-    // zoomed out: 14 px for the strongest, 6 px for the others
+    // zoomed out: 14 px for the strongest, the others shrink with the zoom
     expect(heatSize(100, 0.5, 0.01, true) * 0.01).toBeCloseTo(HEAT_TOP_MIN_PX);
-    expect(heatSize(100, 0.5, 0.01, false) * 0.01).toBeCloseTo(HEAT_MIN_PX);
+    expect(heatSize(100, 0.5, 0.01, false)).toBe(natural);
     // zoomed in: never larger than natural
     expect(heatSize(100, 0.5, 1, true)).toBe(natural);
     expect(heatSize(100, 0.5, 5, false)).toBe(natural);
