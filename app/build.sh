@@ -73,5 +73,8 @@ case "$MODE" in
   engine)
     # Lua 5.2.4 as WebAssembly into public/engine (needs only Docker)
     bash engine/build.sh ;;
-  *) echo "usage: $0 web|lint|test|e2e|linux|android|image|engine" >&2; exit 2 ;;
+  engine-test)
+    # Translator tests on the WebAssembly engine under Node. Usage: build.sh engine-test <PoB2 clone>
+    bash engine/test.sh "${2:?path of the PoB2 clone}" ;;
+  *) echo "usage: $0 web|lint|test|e2e|linux|android|image|engine|engine-test" >&2; exit 2 ;;
 esac

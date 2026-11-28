@@ -1,0 +1,89 @@
+-- Shims that let Path of Building 2 (written for LuaJIT) run on PUC Lua 5.2 compiled to WebAssembly.
+-- Loaded before PoB2 starts. Nothing here touches the PoB2 sources; they are translated in memory by dialect.lua.
+
+-- 1. LuaJIT globals that Lua 5.2 lacks (LUA_COMPAT_ALL provides most; keep fallbacks).
+unpack = unpack or table.unpack
+loadstring = loadstring or load
+table.maxn = table.maxn or function(t)
+  local n = 0
+  for k in pairs(t) do if type(k) == "number" and k > n then n = k end end
+  return n
+end
+
+-- 2. `jit` module: Launch.lua calls jit.opt.start(...), Main.lua may call require("jit").off().
+local noop = function() end
+local jit = { version = "none", os = "Linux", arch = "wasm32", opt = { start = noop }, on = noop, off = noop,
+  flush = noop, status = function() return false end }
+_G.jit = jit
+package.preload["jit"] = function() return jit end
+
+-- 3. lcurl.safe: HeadlessWrapper already short-circuits it; an empty module is the safety net.
+package.preload["lcurl.safe"] = function() return {} end
+
+-- 4. Files PoB2 opens (io.open, io.lines, loadfile, dofile, require). Paths as given, relative to the working directory.
+FILELOG, PROBELOG = {}, {}
+local function note(path, mode)
+  if type(path) == "string" and (mode == nil or not tostring(mode):find("[wa]")) then FILELOG[path] = true end
+end
+local io_open, io_lines = io.open, io.lines
+-- Tree images (.dds.zst up to 40 MB, .png) are only probed for existence; headless PoB2 never decodes them.
+-- The probe is answered here, so the files are never downloaded.
+local probe = { close = function() return true end }
+local function isImage(p) return p:find("%.dds%.zst$") or p:find("%.dds$") or p:find("%.png$") end
+io.open = function(p, m)
+  if type(p) == "string" and isImage(p) and (m == nil or m == "r" or m == "rb") then
+    PROBELOG[p] = true
+    return probe
+  end
+  local f, e = io_open(p, m)
+  if f then note(p, m) end
+  return f, e
+end
+io.lines = function(p, ...)
+  if p then note(p) end
+  return io_lines(p, ...)
+end
+
+-- 5. PoB2's dialect (+=, ?., continue, |a| -> expr) is translated in memory at load time; line numbers stay identical.
+local dialect = dofile("/engine/dialect.lua")
+local function loadsrc(path)
+  local f, err = io_open(path, "rb")
+  if not f then return nil, err end
+  local text = f:read("*a")
+  f:close()
+  note(path)
+  return dialect.compile(text, "@" .. path)
+end
+loadfile = function(p) return loadsrc(p) end
+dofile = function(p)
+  local f, e = loadsrc(p)
+  if not f then error(e, 0) end
+  return f()
+end
+package.searchers[2] = function(name)
+  local p = package.searchpath(name, package.path)
+  if not p then return "\n\tno file for '" .. name .. "' on package.path" end
+  local f, e = loadsrc(p)
+  if not f then error("error loading module '" .. name .. "' from file '" .. p .. "':\n\t" .. tostring(e), 0) end
+  return f, p
+end
+
+-- 6. LuaJIT exposes `bit` as a global; PoB2 relies on that (Common.lua).
+bit = require("bit")
+
+-- 7. string.format("%d", x) with inf/nan/huge x errors on PUC Lua 5.2, LuaJIT prints a number. Only breakdown text is
+--    affected; retry with non-representable numbers clamped.
+local sformat, pcall_, select_ = string.format, pcall, select
+local BIG = 2 ^ 53
+string.format = function(fmt, ...)
+  local ok, res = pcall_(sformat, fmt, ...)
+  if ok then return res end
+  local args, n = { ... }, select_("#", ...)
+  for i = 1, n do
+    local v = args[i]
+    if type(v) == "number" then
+      if v ~= v then args[i] = 0 elseif v > BIG then args[i] = BIG elseif v < -BIG then args[i] = -BIG end
+    end
+  end
+  return sformat(fmt, unpack(args, 1, n))
+end
