@@ -1,4 +1,5 @@
 import { useState } from "preact/hooks";
+import { EngineDebug } from "../engine/EngineDebug";
 import { formatTour } from "../tree/render/tour";
 import { sceneSignal } from "./TreeView";
 
@@ -52,6 +53,7 @@ export function DebugPanel(props: { onClose: () => void }) {
         </button>
       </div>
       <textarea readOnly data-testid="tour-result" value={report || info.join("\n")} rows={9} />
+      <EngineDebug />
     </section>
   );
 }
