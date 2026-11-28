@@ -88,7 +88,7 @@ Speicher: Der Verbrauch wächst je Bewertung. Die Grenze für den Austausch eine
 - Mehrere Kandidaten: je einer für Schaden, Verteidigung und ausgewogen, statt eines „besten" Builds.
 - Reihenfolge je Level: die neuen Punkte gierig nach Gewinn ordnen, wobei jeder Zwischenstand zusammenhängend bleibt.
 - Fortschritt: Zahl der Bewertungen, bester Stand, Restzeit; Knopf zum Abbrechen.
-- Wärmebild (offene Aufgabe aus M2): `nodePower` färbt die erreichbaren Knoten. Es fällt aus Schritt 1 mit ab.
+- Wärmebild (offene Aufgabe aus M2): `nodePower` färbt die erreichbaren Knoten. Es fällt aus Schritt 1 mit ab. Erledigt am 28. November (Pull Request 26): Schalter „Node value“, grüner Schein, Gewinn in Prozent; rund 10 s für den ganzen Baum auf 4 Workern. Offen: Zwischenspeicher für unveränderte Gruppen, Messung auf dem Telefon.
 
 ## Tests
 
