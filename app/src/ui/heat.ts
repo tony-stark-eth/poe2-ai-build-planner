@@ -32,12 +32,14 @@ export interface Heat {
   mode: Exclude<HeatMode, "off">;
   /** Value per graph index; NaN where there is none (yet). The same array object is never mutated after it was published. */
   values: Float32Array;
-  /** Largest value so far (0 when none is positive). */
+  /** 1 where the value was calculated for the build on screen, 0 where it is kept from the run before. */
+  fresh: Uint8Array;
+  /** Largest value, fresh or kept (0 when none is positive). */
   max: number;
   /** The stat of the build itself; a value divided by it is the gain. Null when PoB2 gave none. */
   base: number | null;
   attributes: Record<Attribute, number | null> | null;
-  /** Groups calculated and groups in total; done === total means finished. */
+  /** Groups calculated by the current run and groups in total; done === total means finished. */
   done: number;
   total: number;
 }
@@ -87,6 +89,9 @@ export function createHeat(deps: HeatDeps): {
   const heat = signal<Heat | null>(null);
   const running = signal(false);
   let current: AbortController | null = null;
+  /** The tree the published picture belongs to, and the last picture marked as behind the build. */
+  let publishedGraph: TreeGraph | null = null;
+  let marked: Heat | null = null;
 
   async function run(kind: Exclude<HeatMode, "off">, controller: AbortController): Promise<void> {
     const { signal } = controller;
@@ -108,8 +113,17 @@ export function createHeat(deps: HeatDeps): {
       }
       groups.sort((a, b) => a.cost - b.cost || (a.members[0] as number) - (b.members[0] as number));
 
+      // The run before, for the same mode and tree: its values stay until a part replaces them.
+      const prev = heat.peek();
+      const keep = prev !== null && prev.mode === kind && publishedGraph === g;
       let values = new Float32Array(g.nodes.length).fill(Number.NaN);
-      let max = 0;
+      if (keep) {
+        values = new Float32Array(prev.values);
+        const inGroup = new Uint8Array(g.nodes.length);
+        for (const p of groups) for (const i of p.members) inGroup[i] = 1;
+        for (let i = 0; i < values.length; i++) if (inGroup[i] === 0) values[i] = Number.NaN;
+      }
+      let fresh = new Uint8Array(g.nodes.length);
       let base: number | null = null;
       let attributes: Heat["attributes"] = null;
       let done = 0;
@@ -128,19 +142,25 @@ export function createHeat(deps: HeatDeps): {
         const took = Math.max(1, clock() - startedAt);
         size = Math.min(MAX_PART, Math.max(MIN_PART, Math.round((size * targetMs) / took)));
         values = new Float32Array(values);
+        fresh = new Uint8Array(fresh);
         for (const p of part) {
           const v = answer.power.get(p.members[0] as number);
           const value = v !== undefined && Number.isFinite(v) && v > 0 ? v : 0;
-          for (const i of p.members) values[i] = value;
-          if (value > max) max = value;
+          for (const i of p.members) {
+            values[i] = value;
+            fresh[i] = 1;
+          }
         }
+        let max = 0;
+        for (const v of values) if (v > max) max = v;
         if (first) {
           base = answer.base;
           attributes = answer.attributes;
         }
         first = false;
         done += part.length;
-        heat.value = { mode: kind, values, max, base, attributes, done, total: groups.length };
+        publishedGraph = g;
+        heat.value = { mode: kind, values, fresh, max, base, attributes, done, total: groups.length };
       } while (done < groups.length);
     } catch {
       // The build changed or the engine failed: the next change of the numbers starts again.
@@ -159,6 +179,12 @@ export function createHeat(deps: HeatDeps): {
     if (m === "off" || stats === null) {
       heat.value = null;
       return;
+    }
+    // The picture on screen is behind the build now: its values stay, but none counts as current.
+    const old = heat.peek();
+    if (old && old !== marked) {
+      marked = { ...old, fresh: new Uint8Array(old.values.length), base: null, attributes: null, done: 0 };
+      heat.value = marked;
     }
     if (busy) return;
     const controller = new AbortController();

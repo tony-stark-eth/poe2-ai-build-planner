@@ -209,7 +209,10 @@ describe("createHeat", () => {
 
     t.statsSignal.value = stats();
     await flush();
-    expect(t.controller.heat.value).toBe(old);
+    // the values stay, but none of them counts as current
+    expect(t.controller.heat.value?.values).toBe(old.values);
+    expect(t.controller.heat.value?.fresh.some((f) => f === 1)).toBe(false);
+    expect(t.controller.heat.value?.done).toBe(0);
     expect(t.calls).toHaveLength(2);
     t.calls[1]?.answer(new Map([[0, 3]]));
     await flush();
@@ -283,6 +286,141 @@ describe("createHeat", () => {
     await flush();
     expect(none.calls).toHaveLength(0);
     expect(none.controller.heat.value).toBeNull();
+  });
+
+  it("keeps the old values while a new run replaces them part by part", async () => {
+    const t = setup(each(8), { firstChunk: 2 });
+    t.controller.mode.value = "damage";
+    await flush();
+    t.calls[0]?.answer(
+      new Map([
+        [0, 10],
+        [2, 20],
+      ]),
+    );
+    await flush();
+    t.calls[1]?.answer(
+      new Map([
+        [7, 5],
+        [4, 40],
+        [3, 6],
+        [6, 3],
+      ]),
+    );
+    await flush();
+    t.calls[2]?.answer(
+      new Map([
+        [1, 8],
+        [5, 9],
+      ]),
+    );
+    await flush();
+    const before = t.controller.heat.value as Heat;
+    expect(before.fresh.slice(0, 8).every((f) => f === 1)).toBe(true);
+    expect(before.max).toBe(40);
+
+    t.statsSignal.value = stats();
+    await flush();
+    // the new run asks again from the nearest group
+    expect(t.calls).toHaveLength(4);
+    t.calls[3]?.answer(new Map([[0, 1]]));
+    await flush();
+    const mid = t.controller.heat.value as Heat;
+    expect(mid.done).toBe(2);
+    expect(mid.fresh[0]).toBe(1);
+    expect(mid.values[0]).toBe(1);
+    // kept: calculated before, not yet again
+    const kept = [...mid.fresh]
+      .map((f, i) => (f === 0 && !Number.isNaN(mid.values[i] as number) ? i : -1))
+      .filter((i) => i >= 0);
+    expect(kept.length).toBeGreaterThan(0);
+    expect(mid.values[4]).toBe(40);
+    expect(mid.max).toBe(40);
+    expect(mid.done).toBeLessThan(mid.total);
+  });
+
+  it("drops the value of a node that is in no group of the new run at once, and counts only the new run", async () => {
+    const groupsNow: number[][] = [[0], [1], [2], [3]];
+    const calls: Call[] = [];
+    const clock = { now: 0 };
+    const source: PowerSource = {
+      groups: async () => groupsNow,
+      power: (_stat, indices, withAttributes, signal) =>
+        new Promise((resolve) => {
+          calls.push({
+            stat: "CombinedDPS",
+            indices: [...indices],
+            withAttributes,
+            signal,
+            answer: (v) => {
+              clock.now += 300;
+              resolve({ base: 1, power: v as Map<number, number>, attributes: null });
+            },
+          });
+        }),
+    };
+    const statsSignal = signal<Stats | null>(stats());
+    const c = createHeat({
+      graph: signal<TreeGraph | null>(graph),
+      reach: signal<Reach | null>(reach),
+      stats: statsSignal,
+      busy: signal(false),
+      source,
+      clock: () => clock.now,
+      firstChunk: 2,
+    });
+    c.mode.value = "damage";
+    await flush();
+    calls[0]?.answer(
+      new Map([
+        [0, 5],
+        [1, 6],
+      ]),
+    );
+    await flush();
+    calls[1]?.answer(
+      new Map([
+        [2, 7],
+        [3, 8],
+      ]),
+    );
+    await flush();
+    expect(c.heat.value?.max).toBe(8);
+
+    // the build now holds node 3 and node 1
+    groupsNow.splice(0, groupsNow.length, [0], [2]);
+    statsSignal.value = stats();
+    await flush();
+    calls[2]?.answer(
+      new Map([
+        [0, 2],
+        [2, 3],
+      ]),
+    );
+    await flush();
+    const h = c.heat.value as Heat;
+    expect(Number.isNaN(h.values[1] as number)).toBe(true);
+    expect(Number.isNaN(h.values[3] as number)).toBe(true);
+    expect([h.done, h.total]).toEqual([2, 2]);
+    // finished: the maximum is over the fresh values only
+    expect(h.max).toBe(3);
+  });
+
+  it("starts empty after a change of the mode", async () => {
+    const t = setup(each(4));
+    t.controller.mode.value = "damage";
+    await flush();
+    t.calls[0]?.answer(new Map([[0, 9]]));
+    await flush();
+    t.controller.mode.value = "defence";
+    await flush();
+    t.calls[1]?.answer(new Map([[1, 2]]));
+    await flush();
+    const h = t.controller.heat.value as Heat;
+    expect(h.mode).toBe("defence");
+    expect(h.values[0]).toBe(0);
+    expect(h.max).toBe(2);
+    expect(Number.isNaN(h.values[5] as number)).toBe(true);
   });
 
   it("reports whether a run is going", async () => {

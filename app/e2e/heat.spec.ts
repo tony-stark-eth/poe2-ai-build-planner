@@ -257,6 +257,34 @@ test.describe("heat map, desktop", () => {
     expect(await glow(page, N.K)).not.toBeNull();
   });
 
+  test("while it recalculates after a change the old glows stay, marked as updating", async ({ page }) => {
+    await open(page);
+    await importBuild(page);
+    await page.getByTestId("heat-damage").click();
+    await expect.poll(() => sprites(page)).toBe(5);
+
+    await setHold(page, true);
+    const p = await nodePoint(page, N.T);
+    await page.mouse.click(p.x, p.y);
+    await expect(page.getByTestId("heat-progress")).toBeVisible();
+    // the allocated node has lost its glow at once, the others keep theirs
+    await expect.poll(() => glow(page, N.T)).toBeNull();
+    expect(await sprites(page)).toBe(4);
+    expect(await glow(page, N.K)).not.toBeNull();
+    // the value of a node is not shown as a number before it is calculated again
+    await page.evaluate((id) => window.__planner?.focus(id, 0.3), N.B3);
+    const k = await nodePoint(page, N.K);
+    await page.mouse.move(k.x, k.y);
+    await expect(page.getByTestId("node-value")).toHaveText("Damage: updating");
+    await expect(page.getByTestId("node-value")).toHaveAttribute("data-stale", "true");
+
+    await setHold(page, false);
+    await expect(page.getByTestId("heat-progress")).toHaveCount(0);
+    await expect(page.getByTestId("node-value")).toHaveText("Damage +2.0 %");
+    await expect(page.getByTestId("node-value")).not.toHaveAttribute("data-stale", "true");
+    expect(await sprites(page)).toBe(4);
+  });
+
   test("Off removes every glow", async ({ page }) => {
     await open(page);
     await importBuild(page);
