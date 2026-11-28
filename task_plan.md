@@ -85,7 +85,7 @@ Fertig, wenn: der Optimierer auf drei Vergleichs-Builds in höchstens 60 Sekunde
 - [ ] Baum-Modus ohne Rechenkern, deutlich gekennzeichnet
 - [ ] Export als `.build` für den Build Planner im Spiel (Schema beschaffen)
 - [ ] Hinweis „nicht mit GGG verbunden"; Installer für Windows, AppImage für Linux; Update-Weg
-- [ ] Android-APK als Vorschau, mit festem Signaturschlüssel (im Spike scheiterte ein Update an wechselnder Signatur)
+- [ ] Android-APK als Vorschau. Fester Vorschau-Schlüssel seit 28. November in der Pipeline; den endgültigen Schlüssel für Veröffentlichungen legt der Auftraggeber fest und verwahrt ihn
 - [ ] KI-Schicht in kleinster Form: Werkzeug-Schnittstelle (Build lesen, bewerten, optimieren, Knoten suchen) und MCP-Server am Desktop; Ziel in Worten, Erklärung des Ergebnisses
 
 Fertig, wenn: ein Freigabekandidat auf einem Windows-Rechner mit dem 1.0-Baum läuft.
@@ -145,4 +145,4 @@ Budget mit Marktpreisen, Zielregler, Charakterimport über GGGs API, Browser-Fas
 |---|---|---|
 | 28. November | Tauri 2 lehnt Unterstriche in der App-Kennung ab | Kennung mit Bindestrichen: `io.github.tony-stark-eth.poe2planner` |
 | 28. November | Ein Hintergrundauftrag mit eigener Arbeitskopie bekam das übergeordnete Homeserver-Repository statt dieses Repositorys | Arbeitskopie selbst mit `git worktree add` anlegen und dem Auftrag den Pfad nennen |
-| 28. November | Android verweigert das Update einer APK mit anderer Debug-Signatur; jeder Pipeline-Lauf signiert anders | bis M4 vor dem Installieren deinstallieren; fester Schlüssel in M4 |
+| 28. November | Android verweigert das Update einer APK mit anderer Debug-Signatur; jeder Pipeline-Lauf signiert anders | fester Vorschau-Schlüssel in der Pipeline seit 28. November; einmal noch deinstallieren, danach klappen Updates |

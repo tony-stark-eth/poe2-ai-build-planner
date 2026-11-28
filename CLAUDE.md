@@ -53,7 +53,7 @@ app/build.sh e2e       # Playwright in headless Chromium: fixed specs, then the 
 app/build.sh web       # also: linux, android
 ```
 
-All assumptions about the format of GGG's tree export live in `app/src/data/tree-format.ts`. Test fixtures are invented; never commit real export data. `.github/workflows/ci.yml` runs the checks on every pull request and builds Linux, Windows and Android packages when `app/` changes. The app identifier `io.github.tony-stark-eth.poe2planner` must never change after the first release.
+All assumptions about the format of GGG's tree export live in `app/src/data/tree-format.ts`. Test fixtures are invented; never commit real export data. `.github/workflows/ci.yml` runs the checks on every pull request and builds Linux, Windows and Android packages when `app/` changes. The app identifier `io.github.tony-stark-eth.poe2planner` must never change after the first release. CI signs every APK with a fixed preview key (secrets `ANDROID_PREVIEW_KEYSTORE_B64` and `ANDROID_PREVIEW_KEYSTORE_PASSWORD`; the files are in `~/.config/poe2-planner/` on the development machine, never print them). It is not the release key.
 
 ## Git
 
