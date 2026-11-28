@@ -236,6 +236,87 @@ describe("createHeat", () => {
     expect(t.calls).toHaveLength(2);
   });
 
+  it("keeps a finished picture when the engine was only busy with something else", async () => {
+    const t = setup(each(4));
+    t.controller.mode.value = "damage";
+    await flush();
+    t.calls[0]?.answer(new Map([[0, 7]]));
+    await flush();
+    const done = t.controller.heat.value as Heat;
+    expect(done.done).toBe(done.total);
+
+    t.busy.value = true;
+    await flush();
+    t.busy.value = false;
+    await flush();
+    expect(t.calls).toHaveLength(1);
+    expect(t.controller.heat.value).toBe(done);
+    expect(t.controller.running.value).toBe(false);
+    expect(t.controller.heat.value?.fresh.some((f) => f === 1)).toBe(true);
+  });
+
+  it("continues an unfinished run with the groups that are missing", async () => {
+    const t = setup(each(8), { firstChunk: 2 });
+    t.controller.mode.value = "damage";
+    await flush();
+    t.calls[0]?.answer(
+      new Map([
+        [0, 5],
+        [2, 6],
+      ]),
+    );
+    await flush();
+    expect(t.calls[1]?.indices).toEqual([7, 4, 3, 6]);
+    t.busy.value = true; // the second part is cut off
+    await flush();
+    expect(t.controller.heat.value?.done).toBe(2);
+    expect(t.controller.heat.value?.fresh[0]).toBe(1);
+    t.busy.value = false;
+    await flush();
+    // only what is missing: the first two groups are not asked again
+    expect(t.calls).toHaveLength(3);
+    expect(t.calls[2]?.indices).toEqual([7, 4]);
+    t.calls[2]?.answer(
+      new Map([
+        [7, 1],
+        [4, 2],
+      ]),
+    );
+    await flush();
+    t.calls[3]?.answer(
+      new Map([
+        [3, 1],
+        [6, 1],
+        [1, 1],
+        [5, 1],
+      ]),
+    );
+    await flush();
+    const h = t.controller.heat.value as Heat;
+    expect([h.done, h.total]).toEqual([8, 8]);
+    expect(h.values[0]).toBe(5);
+    expect(h.values[2]).toBe(6);
+    expect(h.fresh.slice(0, 8).every((f) => f === 1)).toBe(true);
+    expect(h.base).toBe(100);
+    expect(h.attributes).toEqual(attrs);
+  });
+
+  it("recalculates when the numbers changed while the engine was busy", async () => {
+    const t = setup(each(4));
+    t.controller.mode.value = "damage";
+    await flush();
+    t.calls[0]?.answer(new Map([[0, 7]]));
+    await flush();
+    t.busy.value = true;
+    t.statsSignal.value = stats();
+    await flush();
+    expect(t.controller.heat.value?.fresh.some((f) => f === 1)).toBe(false);
+    t.busy.value = false;
+    await flush();
+    expect(t.calls).toHaveLength(2);
+    expect(t.calls[1]?.indices).toHaveLength(4);
+  });
+
   it("clears the picture when the mode goes off or the stats go away", async () => {
     const t = setup(each(4));
     t.controller.mode.value = "damage";
