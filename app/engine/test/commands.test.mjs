@@ -177,7 +177,10 @@ describe("engine commands", { skip: !clone && "POB2_CLONE is not set" }, () => {
       pob.loadBuild(pob.exportBuild());
     }
     const after = live();
-    assert.ok(after < before + 20, `live Lua memory went from ${before.toFixed(0)} to ${after.toFixed(0)} MB`);
+    assert.ok(
+      after < before + 20,
+      `live Lua memory went from ${before.toFixed(0)} to ${after.toFixed(0)} MB`,
+    );
   });
 
   // PoB2 catches the errors of its frames and shows them as a prompt. A command must not go on and return the state of
