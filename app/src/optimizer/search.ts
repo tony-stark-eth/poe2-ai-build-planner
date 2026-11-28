@@ -72,6 +72,8 @@ export interface SearchOptions {
    * The goal's hard constraints take it as their reference; the score still compares with the base build.
    */
   start?: { state: BuildState; stats: Stats };
+  /** The stats of the base build when the caller has them already; the base is then not evaluated again. */
+  baseStats?: Stats;
 }
 
 export interface SearchResult {
@@ -189,6 +191,11 @@ export async function optimise(
   };
 
   // The base build first: its numbers are the reference of the goal.
+  if (options.baseStats) {
+    const known = createGoal(options.goal, options.baseStats, options.start?.stats);
+    goal = known;
+    cache.set(keyOf(base), { state: base, stats: options.baseStats, score: known.score(options.baseStats) });
+  }
   const [baseScored] = await score([base], true);
   if (!baseScored) throw new Error("The engine could not evaluate the base build.");
   const baseStats = baseScored.stats;

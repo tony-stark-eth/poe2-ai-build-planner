@@ -51,6 +51,8 @@ export interface RequirementsPhase {
   state: BuildState;
   /** Stats of `state`. */
   stats: Stats;
+  /** Stats of the build itself (the phase's first evaluation). */
+  baseStats: Stats;
   spent: AttributeCounts;
   evaluations: number;
 }
@@ -89,7 +91,7 @@ export async function meetRequirements(input: {
     stats = answer;
     spent[wanted.count] += next.points;
   }
-  return { state, stats, spent, evaluations };
+  return { state, stats, baseStats: first, spent, evaluations };
 }
 
 /** The state after taking the nearest attribute node, with the points it cost; null when none can be taken. */

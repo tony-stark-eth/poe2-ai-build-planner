@@ -141,6 +141,55 @@ describe("repeatability", () => {
   });
 });
 
+describe("known base stats and a start tree", () => {
+  it("does not evaluate the base build again when its stats are given", async () => {
+    const evaluator = new FakeEvaluator(graph, base, synergyModel);
+    const baseStats = evaluator.statsFor(
+      new Set(base.allocated.size ? [...base.allocated].map((i) => graph.nodes[i]?.id as number) : []),
+    );
+    const asked: Candidate[] = [];
+    const spy = {
+      evaluate: (c: readonly Candidate[]) => {
+        asked.push(...c);
+        return evaluator.evaluate(c);
+      },
+    };
+    const r = await optimise(graph, base, {
+      evaluator: spy,
+      goal: { kind: "damage" },
+      seed: 1,
+      clock: () => 0,
+      fixed,
+      limits: { passive: 8 },
+      baseStats: baseStats as NonNullable<typeof baseStats>,
+    });
+    expect(asked.some((c) => c.add.length === 0 && c.remove.length === 0)).toBe(false);
+    expect(r.baseStats).toBe(baseStats);
+    expect(r.score).toBeGreaterThan(1);
+  });
+
+  it("starts from the given tree and never ends below it", async () => {
+    const start = allocateNodes(graph, base, [ix(302)]);
+    const evaluator = new FakeEvaluator(graph, base, synergyModel);
+    const startStats = evaluator.statsFor(
+      new Set([...start.allocated].map((i) => graph.nodes[i]?.id as number)),
+    );
+    const r = await optimise(graph, base, {
+      evaluator,
+      goal: { kind: "damage" },
+      seed: 1,
+      clock: () => 0,
+      fixed,
+      limits: { passive: 8 },
+      start: { state: start, stats: startStats as NonNullable<typeof startStats> },
+      maxEvaluations: 40,
+    });
+    // 302 is worth +10: the greedy result starts there and keeps it
+    expect(r.baselineState.allocated.has(ix(302))).toBe(true);
+    expect(r.baselineScore).toBeGreaterThanOrEqual(110 / 92 - 1e-9);
+  });
+});
+
 describe("stopping", () => {
   it("returns the best so far when cancelled", async () => {
     const controller = new AbortController();
