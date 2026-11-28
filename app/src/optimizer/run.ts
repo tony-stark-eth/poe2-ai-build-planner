@@ -6,7 +6,7 @@ import { type BuildState, defaultAttribute } from "../tree/build";
 import type { TreeGraph } from "../tree/model";
 import { computeReach, rootNodes, UNREACHED } from "../tree/path";
 import { nodeCost, poolOf } from "../tree/rules";
-import { anchorsOf, jewelAnchors, looseAllocators } from "./anchors";
+import { anchorsOf, jewelAnchors, looseAllocators, skillGranters } from "./anchors";
 import { createGoal, type GoalKind, type GoalOptions } from "./goal";
 import { DEFAULT_MAX_TAKE_COST, freePoints, keyNodesOf, type SearchSpace, stateKey } from "./moves";
 import { BuildChangedError, type EvaluationPool, PoolEvaluator } from "./pool-evaluator";
@@ -200,6 +200,7 @@ export function createOptimiserRun(deps: RunDeps): {
       ))
         fixed.add(i);
       for (const i of looseAllocators(graph, base.allocated)) fixed.add(i);
+      for (const i of skillGranters(graph, base.allocated)) fixed.add(i);
       const space: SearchSpace = {
         graph,
         base,

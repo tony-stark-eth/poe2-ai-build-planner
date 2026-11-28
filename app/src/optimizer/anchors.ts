@@ -71,6 +71,19 @@ export function looseAllocators(graph: TreeGraph, allocated: ReadonlySet<number>
 }
 
 /**
+ * The nodes of `allocated` that grant a skill ("Grants Skill: Summon Infernal Hound"). The engine's candidate calculation
+ * keeps a skill that a removed node granted (its damage stays in the numbers, `setTree` drops it), so these nodes stay.
+ * Sorted.
+ */
+export function skillGranters(graph: TreeGraph, allocated: ReadonlySet<number>): number[] {
+  return [...allocated]
+    .filter((i) => graph.nodes[i]?.stats.some((line) => GRANTS_SKILL.test(line)))
+    .sort((a, b) => a - b);
+}
+
+const GRANTS_SKILL = /^Grants Skill:/i;
+
+/**
  * The keystones of `allocated`. A keystone changes what the whole build is (Chaos Inoculation sets life to 1, Mind Over
  * Matter takes damage from mana), so the search keeps the ones the build holds; it may still take new ones. Sorted.
  */
