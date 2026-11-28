@@ -41,6 +41,11 @@ export interface OptimiseDeps {
    * connection, nodes the tree cannot show). The search never takes them, and the points they cost are not free.
    */
   outside: ReadonlySignal<ReadonlySet<number>>;
+  /**
+   * Graph indices of nodes of the build that the search must not remove: those whose points the app counts differently
+   * from the search (weapon-set nodes, nodes PoB2 gives for free). Taking them back would look like spare points.
+   */
+  fixed?: ReadonlySignal<ReadonlySet<number>>;
   /** Takes the proposal over as one step of the history. */
   apply(state: BuildState): void;
   clock?: () => number;
@@ -188,6 +193,7 @@ export function createOptimise(deps: OptimiseDeps): {
         goal: goal.peek(),
         redistributable: movable.peek(),
         locked: deps.outside.peek(),
+        ...(deps.fixed && { fixed: deps.fixed.peek() }),
         limits: {
           passive: used.passive.used + deps.freePoints.peek(),
           ascendancy: used.ascendancy.used + deps.freeAscendancyPoints.peek(),

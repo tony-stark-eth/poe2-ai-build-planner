@@ -80,6 +80,7 @@ function setup(
     free?: number;
     freeAscendancy?: number;
     outside?: ReadonlySet<number>;
+    fixed?: ReadonlySet<number>;
     pool?: FakePool | null;
     build?: BuildState;
   } = {},
@@ -95,6 +96,7 @@ function setup(
     freePoints: free,
     freeAscendancyPoints: signal(options.freeAscendancy ?? 0),
     outside: signal(options.outside ?? new Set<number>()),
+    fixed: signal(options.fixed ?? new Set<number>()),
     apply: (state) => {
       applied.push(state);
       build.value = state;
@@ -325,6 +327,19 @@ describe("optimise controller", () => {
       expect(c.add.length - c.remove.length).toBeLessThanOrEqual(free);
     }
     for (const i of t.optimise.proposal.value?.added ?? []) expect(outside.has(i)).toBe(false);
+  });
+
+  it("never removes a node that is fixed", async () => {
+    const i201 = graph.indexById.get(201) as number;
+    const base = allocateNodes(graph, createBuild(0, 10), [i201]);
+    const t = setup({ free: 0, build: base, fixed: new Set([i201]) });
+    t.optimise.open();
+    t.optimise.movable.value = 10;
+    t.optimise.start();
+    await reaches(t.optimise, "proposal");
+    const pool = t.pool as FakePool;
+    for (const c of pool.asked) expect(c.remove).not.toContain(201);
+    expect(t.optimise.proposal.value?.removed ?? []).not.toContain(i201);
   });
 
   it("shows the first line of an engine message, without the Lua traceback", async () => {

@@ -211,6 +211,19 @@ const outsideNodes = computed<ReadonlySet<number>>(() => {
   return out;
 });
 
+/** Nodes of the build the search leaves alone: weapon-set nodes and the nodes PoB2 gives for free (their points are counted apart). */
+const fixedNodes = computed<ReadonlySet<number>>(() => {
+  const g = graph.value;
+  const out = new Set<number>();
+  if (!g) return out;
+  for (const set of weaponSetIndices.value) for (const i of set) out.add(i);
+  for (const id of enginePoints.value?.freeNodes ?? []) {
+    const i = g.indexById.get(id);
+    if (i !== undefined) out.add(i);
+  }
+  return out;
+});
+
 /** The optimiser: the choices, the search on the real pool and the proposal. */
 export const optimise = createOptimise({
   graph,
@@ -219,6 +232,7 @@ export const optimise = createOptimise({
   freePoints: freePassivePoints,
   freeAscendancyPoints,
   outside: outsideNodes,
+  fixed: fixedNodes,
   apply(state) {
     const h = history.peek();
     if (h) history.value = record(h, state);
