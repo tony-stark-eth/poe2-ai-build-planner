@@ -113,7 +113,13 @@ async function handle(req: Request): Promise<Reply> {
         id: req.id,
         ok: true,
         type: "evaluate",
-        result: measured((p) => ({ stats: p.evaluate({ add: req.add, remove: req.remove }) })),
+        result: measured((p) => ({
+          stats: p.evaluate({
+            add: req.add,
+            remove: req.remove,
+            ...(req.attributes && { attributes: req.attributes }),
+          }),
+        })),
       };
     case "evaluateMany":
       return {

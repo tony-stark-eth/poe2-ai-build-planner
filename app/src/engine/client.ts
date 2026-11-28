@@ -83,7 +83,11 @@ export class EngineClient {
   }
 
   evaluate(change: NodeChange) {
-    return this.request("evaluate", { add: change.add, remove: change.remove });
+    return this.request("evaluate", {
+      add: change.add,
+      remove: change.remove,
+      ...(change.attributes && { attributes: change.attributes }),
+    });
   }
 
   evaluateMany(candidates: NodeChange[]) {

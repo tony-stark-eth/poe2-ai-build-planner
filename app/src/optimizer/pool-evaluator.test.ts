@@ -14,7 +14,7 @@ class FakePool implements EvaluationPool {
   next: Promise<Outcome<(Stats | null)[]>> | null = null;
   /** Life = sum of added ids minus sum of removed ids; null when an id is 999. */
   async evaluateMany(candidates: readonly NodeChange[]): Promise<Outcome<(Stats | null)[]>> {
-    this.batches.push(candidates.map((c) => ({ add: [...c.add], remove: [...c.remove] })));
+    this.batches.push(candidates.map((c) => ({ ...c, add: [...c.add], remove: [...c.remove] })));
     if (this.next) return this.next;
     return {
       status: "ok",
@@ -30,7 +30,10 @@ class FakePool implements EvaluationPool {
     const power: Record<string, number | null> = {};
     for (const id of nodeIds ?? []) power[String(id)] = id === 302 ? null : id / 10;
     power["7"] = 1; // an id that was not asked for is ignored
-    return { status: "ok" as const, value: { base: stats(5), power } };
+    return {
+      status: "ok" as const,
+      value: { base: stats(5), power, attributes: { strength: 1, dexterity: 2, intelligence: 3 } },
+    };
   }
 }
 
@@ -54,6 +57,26 @@ describe("PoolEvaluator", () => {
       ],
     ]);
     expect(answers.map((s) => s?.Life)).toEqual([203, -201, -100]);
+  });
+
+  it("names the choice of added attribute nodes: the candidate's own, else the default, else none", async () => {
+    const pool = new FakePool();
+    // the arms tree has no attribute node: mark nodes 101 and 201 as attribute nodes in a view of the graph
+    const marked = {
+      nodes: graph.nodes.map((n) => (n.id === 101 || n.id === 201 ? { ...n, attribute: true } : n)),
+    };
+    const a = index(101);
+    const b = index(201);
+    await new PoolEvaluator(pool, marked, "dexterity").evaluate([
+      { add: [a, b], remove: [], attributes: { [a]: "strength" } },
+      { add: [index(102)], remove: [] },
+    ]);
+    await new PoolEvaluator(pool, marked).evaluate([{ add: [a], remove: [] }]);
+    expect(pool.batches[0]).toEqual([
+      { add: [101, 201], remove: [], attributes: { "101": "strength", "201": "dexterity" } },
+      { add: [102], remove: [] },
+    ]);
+    expect(pool.batches[1]).toEqual([{ add: [101], remove: [] }]);
   });
 
   it("passes the engine's refusals on as null", async () => {
@@ -130,6 +153,7 @@ describe("PoolEvaluator", () => {
     const r = await evaluator.nodePower("TotalDPS", [index(101), index(302), index(202)]);
     expect(pool.powerRequests).toEqual([{ stat: "TotalDPS", nodeIds: [101, 302, 202] }]);
     expect(r?.base.Life).toBe(5);
+    expect(r?.attributes).toEqual({ strength: 1, dexterity: 2, intelligence: 3 });
     expect([...(r?.power ?? [])].sort((a, b) => a[0] - b[0])).toEqual(
       [
         [index(101), 10.1],

@@ -1,16 +1,13 @@
 import { EngineError } from "../engine/client";
-import type { Outcome } from "../engine/pool";
-import type { NodeChange, PowerStat, Stats } from "../engine/protocol";
+import type { NodePowerResult, Outcome } from "../engine/pool";
+import type { Attribute, NodeChange, PowerStat, Stats } from "../engine/protocol";
 import type { TreeGraph } from "../tree/model";
 import type { Candidate, Evaluator } from "./types";
 
 /** The part of EnginePool the evaluator uses; tests pass a fake. */
 export interface EvaluationPool {
   evaluateMany(candidates: readonly NodeChange[]): Promise<Outcome<(Stats | null)[]>>;
-  nodePower(
-    stat: PowerStat,
-    nodeIds?: readonly number[],
-  ): Promise<Outcome<{ base: Stats; power: Record<string, number | null> }>>;
+  nodePower(stat: PowerStat, nodeIds?: readonly number[]): Promise<Outcome<NodePowerResult>>;
 }
 
 /**
@@ -22,10 +19,29 @@ export interface EvaluationPool {
  * allocation, incomplete removals, errors); the search does not use them.
  */
 export class PoolEvaluator implements Evaluator {
+  /**
+   * `defaultAttribute` is the choice of an added attribute node (`GraphNode.attribute`) that a candidate gives none for;
+   * without it such a candidate is refused by the engine (null).
+   */
   constructor(
     private readonly pool: EvaluationPool,
     private readonly graph: Pick<TreeGraph, "nodes">,
+    private readonly defaultAttribute?: Attribute,
   ) {}
+
+  private change(c: Candidate): NodeChange {
+    const attributes: Record<string, Attribute> = {};
+    for (const i of c.add) {
+      if (!this.graph.nodes[i]?.attribute) continue;
+      const choice = c.attributes?.[i] ?? this.defaultAttribute;
+      if (choice) attributes[String(this.idOf(i))] = choice;
+    }
+    return {
+      add: c.add.map((i) => this.idOf(i)),
+      remove: c.remove.map((i) => this.idOf(i)),
+      ...(Object.keys(attributes).length > 0 && { attributes }),
+    };
+  }
 
   private idOf(index: number): number {
     const node = this.graph.nodes[index];
@@ -41,10 +57,7 @@ export class PoolEvaluator implements Evaluator {
   async evaluate(candidates: readonly Candidate[], signal?: AbortSignal): Promise<readonly (Stats | null)[]> {
     const none = (): (Stats | null)[] => candidates.map(() => null);
     if (signal?.aborted || candidates.length === 0) return none();
-    const changes: NodeChange[] = candidates.map((c) => ({
-      add: c.add.map((i) => this.idOf(i)),
-      remove: c.remove.map((i) => this.idOf(i)),
-    }));
+    const changes: NodeChange[] = candidates.map((c) => this.change(c));
     const outcome = await raceAbort(this.pool.evaluateMany(changes), signal);
     if (outcome === ABORTED) return none();
     if (outcome.status === "superseded")
@@ -55,13 +68,18 @@ export class PoolEvaluator implements Evaluator {
   /**
    * The change of `stat` when each node is added alone (api.lua `nodePower`), keyed by graph index. Nodes the engine
    * gives no power (no mods, allocated, granted, attribute nodes) are absent; a number PoB2 did not give is absent too.
-   * `base` is the stats of the loaded build.
+   * `base` is the stats of the loaded build; `attributes` the power of one attribute node per choice.
    */
   async nodePower(
     stat: PowerStat,
     indices: readonly number[],
     signal?: AbortSignal,
-  ): Promise<{ base: Stats; power: Map<number, number> } | null> {
+  ): Promise<{
+    base: Stats;
+    power: Map<number, number>;
+    /** Power of one attribute node per choice (any attribute node is like any other); null when none is free. */
+    attributes: Record<Attribute, number | null> | null;
+  } | null> {
     if (signal?.aborted) return null;
     const ids = indices.map((i) => this.idOf(i));
     const indexOfId = new Map(ids.map((id, k) => [id, indices[k] as number]));
@@ -74,7 +92,7 @@ export class PoolEvaluator implements Evaluator {
       const index = indexOfId.get(Number(id));
       if (index !== undefined && value !== null) power.set(index, value);
     }
-    return { base: outcome.value.base, power };
+    return { base: outcome.value.base, power, attributes: outcome.value.attributes };
   }
 }
 

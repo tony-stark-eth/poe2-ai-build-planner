@@ -1,6 +1,7 @@
 // Runs the Lua engine and PoB2 on it. Independent of the environment: the Web Worker and the Node scripts under
 // app/engine/ use this file. Imports only types, so that Node can run it directly.
 import type {
+  Attribute,
   BuildInfo,
   EvaluationError,
   NodeChange,
@@ -191,7 +192,11 @@ export interface PobEngine {
   nodePower(
     stat: PowerStat,
     nodeIds?: readonly number[],
-  ): { base: Stats; power: Record<string, number | null> };
+  ): {
+    base: Stats;
+    power: Record<string, number | null>;
+    attributes: Record<Attribute, number | null> | null;
+  };
 }
 
 /**
@@ -229,6 +234,7 @@ export function startPob(engine: LuaEngine): PobEngine {
       JSON.parse(engine.call("nodePower", JSON.stringify({ stat, nodeIds }))) as {
         base: Stats;
         power: Record<string, number | null>;
+        attributes: Record<Attribute, number | null> | null;
       },
   };
 }
