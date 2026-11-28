@@ -1,7 +1,7 @@
 import { heat } from "../engine/app-session";
 import type { Attribute } from "../tree/build";
 import { formatStat } from "./format";
-import { attributeValueText, nodeValueText } from "./heat";
+import { attributeValueText, HEAT_LABEL, nodeValueText } from "./heat";
 import {
   allocatePlan,
   chooseAttribute,
@@ -41,7 +41,10 @@ const ATTRIBUTES: readonly { id: Attribute; label: string }[] = [
 
 const attributeLabel = (a: Attribute): string => ATTRIBUTES.find((x) => x.id === a)?.label ?? a;
 
-/** What the node would add to damage or defence, when the heat map is on and has a number for it. */
+/**
+ * What the node would add to damage or defence, when the heat map is on and has a number for it. A value kept from
+ * before the last change of the build is not shown as a number: it says that it is being updated.
+ */
 function ValueLine(props: { info: NodeInfo }) {
   const { info } = props;
   const h = heat.heat.value;
@@ -55,6 +58,13 @@ function ValueLine(props: { info: NodeInfo }) {
   }
   const value = h.values[info.index];
   if (value === undefined || Number.isNaN(value)) return null;
+  if (h.fresh[info.index] !== 1) {
+    return (
+      <div class="node-value" data-testid="node-value" data-stale="true">
+        {`${HEAT_LABEL[h.mode]}: updating`}
+      </div>
+    );
+  }
   return (
     <div class="node-value" data-testid="node-value">
       {nodeValueText(h.mode, value, h.base)}
