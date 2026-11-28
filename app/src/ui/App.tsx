@@ -1,7 +1,10 @@
 import { useEffect, useState } from "preact/hooks";
+import { session } from "../engine/app-session";
 import { DebugPanel } from "./DebugPanel";
 import { Header } from "./Header";
+import { ImportDialog } from "./ImportDialog";
 import { focusSearch } from "./Search";
+import { StatsBar } from "./StatsBar";
 import { clearSearch, focusNode, load, searchQuery, selected, status, toggleTarget } from "./state";
 import { sceneSignal, TreeView } from "./TreeView";
 
@@ -49,7 +52,9 @@ function Content() {
   return (
     <>
       <Header />
+      <StatsBar />
       <TreeView />
+      <ImportDialog />
     </>
   );
 }
@@ -57,7 +62,7 @@ function Content() {
 export function App() {
   const [debug, setDebug] = useState(false);
   useEffect(() => {
-    void load();
+    void load().then(() => void session.resume());
   }, []);
 
   useEffect(() => {
