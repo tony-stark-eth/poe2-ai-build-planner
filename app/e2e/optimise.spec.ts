@@ -426,3 +426,89 @@ test.describe("optimiser, desktop", () => {
     await page.getByTestId("optimise-discard").click();
   });
 });
+
+const NODE_IDS = [103, 104, 105, 106, 107];
+const addedLooks = (page: Page) =>
+  page.evaluate((ids) => ids.filter((id) => (window.__planner?.lookOf(id) ?? 0) === 2), NODE_IDS);
+
+/** Runs a search to its proposal. */
+async function toProposal(page: Page) {
+  await open(page);
+  await importBuild(page);
+  await page.getByTestId("optimise-open").click();
+  await page.getByTestId("optimise-start").click();
+  await expect(page.getByTestId("optimise-apply")).toBeVisible();
+}
+
+for (const size of [
+  { name: "desktop", width: 1280, height: 800, touch: false },
+  { name: "phone", width: 448, height: 900, touch: true },
+]) {
+  test.describe(`levelling order, ${size.name}`, () => {
+    test.use({
+      viewport: { width: size.width, height: size.height },
+      ...(size.touch ? { hasTouch: true, isMobile: true } : {}),
+    });
+
+    test("Show the order lists the steps; a step shows alone on the tree; Apply takes everything", async ({
+      page,
+    }) => {
+      await toProposal(page);
+      const headline = (await page.getByTestId("optimise-headline").textContent()) ?? "";
+      const added = Number(headline.split(" ")[0]);
+      const before = Number(await used(page).textContent());
+      await expect(page.getByTestId("optimise-order-list")).toHaveCount(0);
+      expect((await addedLooks(page)).length).toBe(added);
+
+      await page.getByTestId("optimise-order").click();
+      const list = page.getByTestId("optimise-order-list");
+      await expect(list).toBeVisible();
+      await expect(page.getByText("You get about one point per level, and more from quests.")).toBeVisible();
+      const steps = page.getByTestId("optimise-order-step");
+      const count = await steps.count();
+      expect(count).toBeGreaterThan(0);
+      // the point numbers run from 1 up to the number of added nodes
+      const labels = await steps.locator(".optimise-step-points").allTextContents();
+      expect(labels[0]).toMatch(/^Point 1$|^Points 1 to \d+$/);
+      expect(Number(labels[labels.length - 1]?.match(/(\d+)$/)?.[1])).toBe(added);
+      await expect(steps.first().locator(".optimise-change")).toHaveText(/^[+-]\d+\.\d %$/);
+      await shot(page, `order-${size.width}.png`);
+
+      // a step alone on the tree
+      await steps.first().click();
+      await expect(steps.first()).toHaveAttribute("aria-pressed", "true");
+      const one = await addedLooks(page);
+      expect(one.length).toBeGreaterThan(0);
+      expect(one.length).toBeLessThan(added);
+      // the same row again shows the whole proposal
+      await steps.first().click();
+      await expect(steps.first()).toHaveAttribute("aria-pressed", "false");
+      expect((await addedLooks(page)).length).toBe(added);
+
+      // Apply and Discard stay in the viewport
+      for (const id of ["optimise-apply", "optimise-discard"]) {
+        const box = await page.getByTestId(id).boundingBox();
+        expect(box?.y ?? -1).toBeGreaterThanOrEqual(0);
+        expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(size.height + 0.5);
+        expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(size.width + 0.5);
+      }
+      const listBox = await list.boundingBox();
+      expect(listBox?.height ?? 0).toBeLessThanOrEqual(size.height * 0.4 + 1);
+
+      // Apply with a step selected still applies the whole proposal
+      await steps.first().click();
+      await page.getByTestId("optimise-apply").click();
+      await expect(page.getByTestId("optimise-panel")).toHaveCount(0);
+      await expect(used(page)).toHaveText(String(before + added));
+    });
+
+    test("Discard drops the order with the proposal", async ({ page }) => {
+      await toProposal(page);
+      await page.getByTestId("optimise-order").click();
+      await expect(page.getByTestId("optimise-order-list")).toBeVisible();
+      await page.getByTestId("optimise-discard").click();
+      await expect(page.getByTestId("optimise-panel")).toHaveCount(0);
+      expect(await allocatedIds(page)).toEqual([N.A1, N.A2]);
+    });
+  });
+}
