@@ -11,16 +11,18 @@ engine_api = {}
 -- the copy. PassiveSpec:SwitchAttributeNode copies a tree node that way on every load and every setTree: the mod lists
 -- of the node's options then grow with each copy, about fourfold per load, until the memory is full (seen as
 -- "not enough memory" inside a frame after a few loads, in about half of the engine starts).
+-- PoB2 defines its own function when Common.lua loads, so this one is put in its place at that moment (engine_api.start).
 -- Candidate for a pull request to PoB2; until then this stays a shim from outside.
+local fixedCopyTableSafe
 do
   local subTableMap = {}
-  function copyTableSafe(tbl, noRecurse, preserveMeta, isSubTable)
+  function fixedCopyTableSafe(tbl, noRecurse, preserveMeta, isSubTable)
     local out = {}
     if not noRecurse then subTableMap[tbl] = out end
     if preserveMeta then setmetatable(out, getmetatable(tbl)) end
     for k, v in pairs(tbl) do
       if not noRecurse and type(v) == "table" then
-        rawset(out, k, subTableMap[v] or copyTableSafe(v, false, preserveMeta, true))
+        rawset(out, k, subTableMap[v] or fixedCopyTableSafe(v, false, preserveMeta, true))
       else
         rawset(out, k, v)
       end
@@ -65,7 +67,18 @@ function engine_api.start()
   local t = engine_dialect.time
   t.translateMs, t.compileMs, t.files, t.translated, t.translatedBytes = 0, 0, 0, 0, 0
   local t0 = wasm_now()
-  dofile("HeadlessWrapper.lua")
+  -- While PoB2 loads, its definition of copyTableSafe is replaced by the corrected one the moment it is assigned, so that
+  -- no copy is ever made with PoB2's version (the start-up itself copies tree nodes).
+  setmetatable(_G, {
+    __newindex = function(globals, key, value)
+      if key == "copyTableSafe" then value = fixedCopyTableSafe end
+      rawset(globals, key, value)
+    end,
+  })
+  local started, failure = pcall(dofile, "HeadlessWrapper.lua")
+  setmetatable(_G, nil)
+  if not started then error(failure, 0) end
+  if copyTableSafe ~= fixedCopyTableSafe then error("PoB2 did not take the corrected copyTableSafe", 0) end
   if not build then error("PoB2 did not start: " .. tostring(__mainObject__ and __mainObject__.promptMsg), 0) end
   local ms = wasm_now() - t0
   return string.format('{"startMs":%.0f,"translateMs":%.1f,"compileMs":%.1f,"files":%d,"translated":%d,"translatedBytes":%d}', ms,

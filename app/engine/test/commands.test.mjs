@@ -165,6 +165,24 @@ describe("engine commands", { skip: !clone && "POB2_CLONE is not set" }, () => {
 
   // PoB2's copyTableSafe wrote into the original when it copied an attribute node (see api.lua); the memory in use
   // then grew about fourfold with every load, in about half of the engine starts.
+  // PoB2 defines copyTableSafe itself while it starts; a correction that is loaded before that is silently replaced.
+  it("the corrected copyTableSafe is the one in use, and no tree node was written into", () => {
+    assert.match(pob.engine.run('return debug.getinfo(copyTableSafe, "S").source', "=which"), /api\.lua$/);
+    pob.loadBuild(read(names[0]));
+    const written = pob.engine.run(
+      `local n = 0
+       for _, node in pairs(build.spec.tree.nodes) do
+         for _, option in pairs(type(node.options) == "table" and node.options or {}) do
+           local list = type(option) == "table" and rawget(option, "modList")
+           if type(list) == "table" and rawget(list, "_object") ~= nil then n = n + 1 end
+         end
+       end
+       return tostring(n)`,
+      "=written",
+    );
+    assert.equal(written, "0");
+  });
+
   it("loading and changing a build again and again does not grow the memory", () => {
     const live = () => {
       pob.engine.run("collectgarbage()", "=gc");
