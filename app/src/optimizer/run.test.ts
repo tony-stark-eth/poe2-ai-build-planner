@@ -490,6 +490,28 @@ describe("optimiser run", () => {
       expect(finished(off.seen).requirements).toBeUndefined();
     });
 
+    it("works on the build without the weapon-set nodes and puts them back into the result", async () => {
+      // 301 is a weapon-set node: a wall, in the build, never touched by the search or the relabelling
+      const given = allocateNodes(graph, base, [index(301)]);
+      const fake = pool(20);
+      const { run, seen } = setup(fake);
+      await run.start(given, {
+        ...options,
+        meetRequirements: true,
+        locked: new Set([index(301)]),
+        lockedGroups: [new Set([index(301)])],
+      });
+      const result = finished(seen);
+      expect(result.state.allocated.has(index(301))).toBe(true);
+      expect(result.baselineState.allocated.has(index(301))).toBe(true);
+      expect(result.state.attributes.get(index(101))).toBe("intelligence");
+      expect(result.requirements).toEqual({ chosen: { str: 0, dex: 0, int: 2 }, missing: zero });
+      for (const c of fake.batches.flat()) {
+        expect(c.add).not.toContain(301);
+        expect(c.remove).not.toContain(301);
+      }
+    });
+
     it("gives the same result twice", async () => {
       const a = setup(pool(20));
       await a.run.start(base, { ...options, meetRequirements: true });
