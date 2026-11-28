@@ -128,12 +128,14 @@ async function handle(req: Request): Promise<Reply> {
         type: "evaluateMany",
         result: measured((p) => p.evaluateMany(req.candidates)),
       };
+    case "powerGroups":
+      return { id: req.id, ok: true, type: "powerGroups", result: measured((p) => p.powerGroups()) };
     case "nodePower":
       return {
         id: req.id,
         ok: true,
         type: "nodePower",
-        result: measured((p) => p.nodePower(req.stat, req.nodeIds)),
+        result: measured((p) => p.nodePower(req.stat, req.nodeIds, req.attributes)),
       };
   }
 }

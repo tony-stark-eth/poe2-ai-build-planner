@@ -10,6 +10,7 @@ const stats = (life: number): Stats =>
 
 class FakePool implements EvaluationPool {
   batches: NodeChange[][] = [];
+  attributeOptions: (boolean | undefined)[] = [];
   powerRequests: { stat: PowerStat; nodeIds?: readonly number[] }[] = [];
   next: Promise<Outcome<(Stats | null)[]>> | null = null;
   /** Life = sum of added ids minus sum of removed ids; null when an id is 999. */
@@ -25,7 +26,11 @@ class FakePool implements EvaluationPool {
       ),
     };
   }
-  async nodePower(stat: PowerStat, nodeIds?: readonly number[]) {
+  async powerGroups() {
+    return { status: "ok" as const, value: [[101, 102], [7777], [201]] };
+  }
+  async nodePower(stat: PowerStat, nodeIds?: readonly number[], options?: { attributes?: boolean }) {
+    this.attributeOptions.push(options?.attributes);
     this.powerRequests.push(nodeIds ? { stat, nodeIds } : { stat });
     const power: Record<string, number | null> = {};
     for (const id of nodeIds ?? []) power[String(id)] = id === 302 ? null : id / 10;
@@ -160,8 +165,18 @@ describe("PoolEvaluator", () => {
         [index(202), 20.2],
       ].sort((a, b) => (a[0] as number) - (b[0] as number)),
     );
+    await evaluator.nodePower("TotalDPS", [index(101)], undefined, { attributes: false });
+    expect(pool.attributeOptions).toEqual([undefined, false]);
     const controller = new AbortController();
     controller.abort();
     expect(await evaluator.nodePower("TotalDPS", [index(101)], controller.signal)).toBeNull();
+  });
+
+  it("maps the groups of equal effect to graph indices and leaves out ids the graph does not have", async () => {
+    const groups = await new PoolEvaluator(new FakePool(), graph).powerGroups();
+    expect(groups).toEqual([[index(101), index(102)], [index(201)]]);
+    const controller = new AbortController();
+    controller.abort();
+    expect(await new PoolEvaluator(new FakePool(), graph).powerGroups(controller.signal)).toBeNull();
   });
 });

@@ -94,8 +94,16 @@ export class EngineClient {
     return this.request("evaluateMany", { candidates });
   }
 
-  nodePower(stat: PowerStat, nodeIds?: number[]) {
-    return this.request("nodePower", nodeIds ? { stat, nodeIds } : { stat });
+  powerGroups() {
+    return this.request("powerGroups", {});
+  }
+
+  nodePower(stat: PowerStat, nodeIds?: number[], attributes?: boolean) {
+    return this.request("nodePower", {
+      stat,
+      ...(nodeIds && { nodeIds }),
+      ...(attributes === false && { attributes }),
+    });
   }
 
   terminate(): void {

@@ -175,8 +175,16 @@ class FakeWorker implements WorkerLike {
             ...measure,
             base: statsOf(this.nodes * 100 + this.index),
             power: Object.fromEntries((m.nodeIds ?? [1, 2, 3, 4, 5, 6]).map((id) => [String(id), id * 2])),
-            attributes: { strength: 1, dexterity: 2, intelligence: 3 },
+            attributes: m.attributes === false ? null : { strength: 1, dexterity: 2, intelligence: 3 },
           },
+        });
+        break;
+      case "powerGroups":
+        reply({
+          id: m.id,
+          ok: true,
+          type: "powerGroups",
+          result: { ...measure, groups: [[this.nodes, 20], [30]] },
         });
         break;
     }
@@ -264,13 +272,13 @@ describe("EnginePool", () => {
     pool.dispose();
   });
 
-  it("refuses setTree, setMainSkill, export and evaluate before a build is loaded", async () => {
+  it("refuses setTree, setMainSkill, export and evaluateMany before a build is loaded", async () => {
     const { start } = setup();
     const pool = await start();
     await expect(pool.setTree(tree(1))).rejects.toThrow(/No build is loaded/);
     await expect(pool.setMainSkill(1)).rejects.toThrow(/No build is loaded/);
     await expect(pool.exportBuild()).rejects.toThrow(/No build is loaded/);
-    await expect(pool.evaluate(tree(1))).rejects.toThrow(/No build is loaded/);
+    await expect(pool.evaluateMany([])).rejects.toThrow(/No build is loaded/);
     pool.dispose();
   });
 
@@ -519,7 +527,9 @@ describe("EnginePool", () => {
   });
 
   describe("version sync", () => {
-    it("brings another worker to the current build and main skill before it evaluates, and leaves the display tree out", async () => {
+    const one = [{ add: [1], remove: [] }];
+
+    it("brings a helper to the current build, display tree and main skill before it evaluates", async () => {
       const { workers, start } = setup({ size: 2 });
       const pool = await start();
       await pool.loadBuild("<x/>");
@@ -529,74 +539,75 @@ describe("EnginePool", () => {
       expect(helper.types()).toEqual(["init"]);
       expect(pool.status().map((s) => s.version)).toEqual([3, 0]);
 
-      const r = ok(await pool.evaluate(tree(11)));
-      expect(r.Life).toBe(1102); // the build's main skill 2, the evaluated tree
-      expect(helper.types()).toEqual(["init", "loadBuild", "setMainSkill", "setTree"]);
+      const r = ok(await pool.evaluateMany(one));
+      expect(r[0]?.Life).toBe(701); // the display tree of 7 nodes plus one
+      expect(helper.types()).toEqual(["init", "loadBuild", "setTree", "setMainSkill", "evaluateMany"]);
       expect(pool.status().map((s) => s.version)).toEqual([3, 3]);
 
       // nothing changed: the helper is not brought up to date again
-      await pool.evaluate(tree(12));
-      expect(helper.types().slice(4)).toEqual(["setTree"]);
+      await pool.evaluateMany(one);
+      expect(helper.types().slice(5)).toEqual(["evaluateMany"]);
 
-      // the display changes the main skill: the helper gets it before the next evaluation
+      // the display tree changes: the helper gets it before the next evaluation
+      await pool.setTree(tree(9));
+      expect(ok(await pool.evaluateMany(one))[0]?.Life).toBe(901);
+      expect(helper.types().slice(6)).toEqual(["setTree", "evaluateMany"]);
+      // the display changes the main skill
       await pool.setMainSkill(3);
-      expect(pool.version).toBe(4);
-      const again = ok(await pool.evaluate(tree(13)));
-      expect(again.Life).toBe(1303);
-      expect(helper.types().slice(5)).toEqual(["setMainSkill", "setTree"]);
+      await pool.evaluateMany(one);
+      expect(helper.types().slice(8)).toEqual(["setMainSkill", "evaluateMany"]);
       // worker 0 was not used for it
-      expect((workers[0] as FakeWorker).types()).toEqual([
-        "init",
-        "loadBuild",
-        "setTree",
-        "setMainSkill",
-        "setMainSkill",
-      ]);
+      expect((workers[0] as FakeWorker).types()).not.toContain("evaluateMany");
       pool.dispose();
     });
 
-    it("loads a new build into a helper that has an old one", async () => {
+    it("loads a new build into a helper that has an old one, and sets the display tree again", async () => {
       const { workers, start } = setup({ size: 2 });
       const pool = await start();
       await pool.loadBuild("<a/>");
-      await pool.evaluate(tree(5));
+      await pool.setTree(tree(8));
+      await pool.evaluateMany(one);
       await pool.loadBuild("<b/>");
-      await pool.evaluate(tree(6));
+      expect(ok(await pool.evaluateMany(one))[0]?.Life).toBe(501); // the new build has no display tree yet
       expect((workers[1] as FakeWorker).types()).toEqual([
         "init",
         "loadBuild",
         "setTree",
+        "evaluateMany",
         "loadBuild",
-        "setTree",
+        "evaluateMany",
       ]);
       pool.dispose();
     });
 
-    it("says superseded when the build changed while it was evaluating", async () => {
+    it.each([
+      ["display tree", (pool: EnginePool) => pool.setTree(tree(6))],
+      ["main skill", (pool: EnginePool) => pool.setMainSkill(2)],
+    ])("says superseded when the %s changed while it was evaluating", async (_name, change) => {
       const { workers, start } = setup({ size: 2 });
       const pool = await start();
       await pool.loadBuild("<a/>");
-      await pool.evaluate(tree(5)); // the helper has the build
+      await pool.evaluateMany(one); // the helper has the build
       const helper = workers[1] as FakeWorker;
       helper.hold = true;
-      const running = pool.evaluate(tree(6));
+      const running = pool.evaluateMany(one);
       await settle();
-      await pool.setMainSkill(2);
+      await change(pool);
       helper.release();
       await expect(running).resolves.toEqual({ status: "superseded" });
       pool.dispose();
     });
 
-    it("works on worker 0 when the pool has one worker, and the display tree comes back afterwards", async () => {
+    it("works on worker 0 as it is when the pool has one worker: no reload, no putting back", async () => {
       const { workers, start } = setup();
       const pool = await start();
       await pool.loadBuild("<x/>");
       await pool.setTree(tree(7));
-      expect(ok(await pool.evaluate(tree(15))).Life).toBe(1501);
+      expect(ok(await pool.evaluateMany(one))[0]?.Life).toBe(701);
       const w = workers[0] as FakeWorker;
-      // the next display request finds the worker changed and puts the state back
+      expect(w.types()).toEqual(["init", "loadBuild", "setTree", "evaluateMany"]);
       expect(ok(await pool.setMainSkill(2)).Life).toBe(702);
-      expect(w.types().slice(-4)).toEqual(["setTree", "loadBuild", "setTree", "setMainSkill"]);
+      expect(w.types().slice(-2)).toEqual(["evaluateMany", "setMainSkill"]);
       pool.dispose();
     });
   });
@@ -616,7 +627,7 @@ describe("EnginePool", () => {
       await pool.setMainSkill(2);
       const batch = changes(20);
       const r = ok(await pool.evaluateMany(batch));
-      expect(r.map((s) => s?.Life)).toEqual(batch.map((c) => 500 + c.add.length)); // the loaded build's 5 nodes
+      expect(r.map((s) => s?.Life)).toEqual(batch.map((c) => 700 + c.add.length)); // the display tree of 7 nodes
       const [w0, w1, w2] = workers as [FakeWorker, FakeWorker, FakeWorker];
       expect(w0.types()).not.toContain("evaluateMany");
       const sizes = [w1, w2].map((w) =>
@@ -627,9 +638,8 @@ describe("EnginePool", () => {
       expect(sizes[0]?.length).toBeGreaterThan(0);
       expect(sizes[1]?.length).toBeGreaterThan(0);
       expect(sizes.flat().reduce((a, b) => a + b, 0)).toBe(20);
-      // the helpers hold the loaded build and the main skill, not the display tree
-      for (const w of [w1, w2]) expect(w.types().filter((t) => t === "setTree")).toEqual([]);
-      expect(w1.types().slice(0, 3)).toEqual(["init", "loadBuild", "setMainSkill"]);
+      // the helpers hold the build, the display tree and the main skill
+      expect(w1.types().slice(0, 4)).toEqual(["init", "loadBuild", "setTree", "setMainSkill"]);
       pool.dispose();
     });
 
@@ -646,33 +656,6 @@ describe("EnginePool", () => {
       expect(r[0]).toBeNull();
       expect(r[1]?.Life).toBe(501);
       expect(ok(await pool.evaluateMany([]))).toEqual([]);
-      pool.dispose();
-    });
-
-    it("on a helper that holds a tree of its own, loads the build again", async () => {
-      const { workers, start } = setup({ size: 2 });
-      const pool = await start();
-      await pool.loadBuild("<x/>");
-      await pool.evaluate(tree(11));
-      const helper = workers[1] as FakeWorker;
-      expect(helper.nodes).toBe(11);
-      const r = ok(await pool.evaluateMany([{ add: [1], remove: [] }]));
-      expect(r[0]?.Life).toBe(501); // the loaded build's tree, not the 11 nodes
-      expect(helper.types().slice(-2)).toEqual(["loadBuild", "evaluateMany"]);
-      pool.dispose();
-    });
-
-    it("works on worker 0 when the pool has one, and the display tree comes back afterwards", async () => {
-      const { workers, start } = setup();
-      const pool = await start();
-      await pool.loadBuild("<x/>");
-      await pool.setTree(tree(7));
-      const r = ok(await pool.evaluateMany([{ add: [1], remove: [] }]));
-      expect(r[0]?.Life).toBe(501); // the loaded build's tree
-      const w = workers[0] as FakeWorker;
-      expect(w.types().slice(-3)).toEqual(["setTree", "loadBuild", "evaluateMany"]);
-      expect(ok(await pool.setMainSkill(2)).Life).toBe(702);
-      expect(w.types().slice(-2)).toEqual(["setTree", "setMainSkill"]);
       pool.dispose();
     });
 
@@ -714,6 +697,14 @@ describe("EnginePool", () => {
       expect(Object.keys(r.power)).toHaveLength(30);
       expect(r.power["1007"]).toBe(2014);
       expect(r.base.Life).toBe(501);
+      // only the first part asks for the attributes
+      const asked = (workers.slice(1) as FakeWorker[])
+        .flatMap((w) => w.received.filter((m) => m.type === "nodePower"))
+        .map((m) => (m as { attributes?: boolean }).attributes);
+      expect(asked.filter((a) => a !== false)).toHaveLength(1);
+      expect(asked.length).toBeGreaterThan(1);
+      expect(r.attributes).toEqual({ strength: 1, dexterity: 2, intelligence: 3 });
+      expect(ok(await pool.nodePower("TotalDPS", ids, { attributes: false })).attributes).toBeNull();
       const used = (workers.slice(1) as FakeWorker[]).map((w) => w.types().includes("nodePower"));
       expect(used).toEqual([true, true]);
       expect(workers[0]?.types()).not.toContain("nodePower");
@@ -735,9 +726,27 @@ describe("EnginePool", () => {
       pool.dispose();
     });
 
+    it("powerGroups asks a helper at the current state and says superseded when the display changed", async () => {
+      const { workers, start } = setup({ size: 2 });
+      const pool = await start();
+      await pool.loadBuild("<x/>");
+      await pool.setTree(tree(7));
+      expect(ok(await pool.powerGroups())).toEqual([[7, 20], [30]]);
+      expect((workers[1] as FakeWorker).types()).toEqual(["init", "loadBuild", "setTree", "powerGroups"]);
+      const helper = workers[1] as FakeWorker;
+      helper.hold = true;
+      const running = pool.powerGroups();
+      await settle();
+      await pool.setTree(tree(8));
+      helper.release();
+      await expect(running).resolves.toEqual({ status: "superseded" });
+      pool.dispose();
+    });
+
     it("refuses before a build is loaded", async () => {
       const { start } = setup();
       const pool = await start();
+      await expect(pool.powerGroups()).rejects.toThrow(/No build is loaded/);
       await expect(pool.evaluateMany([])).rejects.toThrow(/No build is loaded/);
       await expect(pool.nodePower("Life")).rejects.toThrow(/No build is loaded/);
       pool.dispose();
