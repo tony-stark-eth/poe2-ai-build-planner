@@ -377,17 +377,25 @@ local function findEdits(T, X, N, chunk, ids)
   return edits
 end
 
--- Cheap test before the tokenizer: false when the text cannot hold anything `transform` rewrites. It must be a
--- superset of the rewrites: compound assignments (`+=` `-=` `*=` `/=` `%=` `^=` `..=`), `?.`, `continue`, and the lambda
--- `|a| -> expr` (which always has both `|` and `->`). A trigger inside a string or comment is a false positive and only
--- takes the full path. The translator test checks every Lua file of the pinned commit against it.
-local function hasWord(text, word)
-  local find, sub = string.find, string.sub
+-- Cheap test before the tokenizer: false when the text holds nothing `transform` rewrites: compound assignments
+-- (`+=` `-=` `*=` `/=` `%=` `^=` `..=`), `?.`, `continue`, and the lambda `|a| -> expr` (which always has both `|` and
+-- `->`). A trigger inside a string or comment is a false positive and only takes the full path. The translator test
+-- checks every Lua file of the pinned commit against it: no file with something to rewrite may be skipped.
+
+-- The word `continue` as PoB2 writes the statement: last on its line (also before a comment or `;`) or right before
+-- the end of its block. The word inside a sentence of a description does not count; the largest skill data file has
+-- it only there. A statement written another way would fail to compile, and the translator test would name the file.
+local blockEnd = { ["end"] = true, ["else"] = true, ["elseif"] = true, ["until"] = true }
+local function hasContinue(text)
+  local find, sub, match = string.find, string.sub, string.match
   local init = 1
   while true do
-    local a, b = find(text, word, init, true)
+    local a, b = find(text, "continue", init, true)
     if not a then return false end
-    if not find(sub(text, a - 1, a - 1), "[%w_]") and not find(sub(text, b + 1, b + 1), "[%w_]") then return true end
+    if not find(sub(text, a - 1, a - 1), "[%w_]") and not find(sub(text, b + 1, b + 1), "[%w_]") then
+      if b == #text or find(text, "^[ \t]*[\r\n;]", b + 1) or find(text, "^[ \t]*%-%-", b + 1) then return true end
+      if blockEnd[match(text, "^%s+(%a+)", b + 1) or ""] then return true end
+    end
     init = b + 1
   end
 end
@@ -397,7 +405,7 @@ local function precheck(text)
   local find = string.find
   return find(text, "+=", 1, true) or find(text, "-=", 1, true) or find(text, "*=", 1, true)
     or find(text, "/=", 1, true) or find(text, "%=", 1, true) or find(text, "^=", 1, true)
-    or find(text, "..=", 1, true) or find(text, "?.", 1, true) or hasWord(text, "continue")
+    or find(text, "..=", 1, true) or find(text, "?.", 1, true) or hasContinue(text)
     or (find(text, "|", 1, true) and find(text, "->", 1, true))
 end
 M.precheck = precheck
