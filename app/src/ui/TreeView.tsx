@@ -1,7 +1,7 @@
 import { effect, signal } from "@preact/signals";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { type Atlas, loadAtlas } from "../data/atlas";
-import { points as pointsOf } from "../tree/build";
+import { deallocationPreview, points as pointsOf } from "../tree/build";
 import { UNREACHED } from "../tree/path";
 import { FOCUS_SCALE } from "../tree/render/camera";
 import { attachInput } from "../tree/render/input";
@@ -54,6 +54,8 @@ export interface PlannerHook {
   frameWidth(id: number): number;
   /** Names drawn near the nodes right now. */
   labels(): string[];
+  /** Skill ids of allocated main-tree nodes that can be removed on their own (nothing else hangs off them). */
+  removableLeaves(): number[];
   /** Number of nodes drawn dimmed by the search. */
   dimmedNodes(): number;
 }
@@ -114,6 +116,14 @@ function installHook(scene: TreeScene): void {
       return g.nodes[best]?.id ?? null;
     },
     labels: () => scene.visibleLabels(),
+    removableLeaves() {
+      const b = build.peek();
+      if (!b) return [];
+      return [...b.allocated]
+        .filter((i) => g.nodes[i]?.ascendancy === -1 && deallocationPreview(g, b, i).size === 1)
+        .map((i) => g.nodes[i]?.id ?? -1)
+        .sort((x, y) => x - y);
+    },
     frameWidth(id) {
       const i = g.indexById.get(id);
       return i === undefined ? 0 : scene.frameScreenWidth(i);

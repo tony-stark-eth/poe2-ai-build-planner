@@ -1,0 +1,438 @@
+// The calculation engine as the user sees it: when it starts, which build it holds, the numbers it gave, and how the
+// tree on screen is kept in step with it. No JSX here. The signals are read by StatsBar and ImportDialog.
+//
+// Every number comes from the engine (Path of Building 2); nothing is computed here.
+import { computed, effect, type ReadonlySignal, type Signal, signal } from "@preact/signals";
+import type { KeyValueStore } from "../data/kv";
+import {
+  type Attribute,
+  allocateNodes,
+  type BuildState,
+  createBuild,
+  setAscendancy,
+  setAttribute,
+} from "../tree/build";
+import { createHistory, type History } from "../tree/history";
+import type { TreeGraph } from "../tree/model";
+import { decodePobCode, encodePobCode } from "./pob-code";
+import type { Outcome } from "./pool";
+import type { BuildInfo, SkillGroup, Stats, TreeResult, TreeSpec } from "./protocol";
+
+/** The part of EnginePool the session uses (a fake in tests). */
+export interface PoolLike {
+  loadBuild(xml: string): Promise<Outcome<BuildInfo>>;
+  setTree(tree: TreeSpec): Promise<Outcome<TreeResult>>;
+  setMainSkill(index: number): Promise<Outcome<Stats>>;
+  exportBuild(): Promise<string>;
+}
+
+/** Progress while the engine starts: files downloaded, or "start" once they are all there. */
+export type StartProgress = { done: number; total: number } | "start";
+
+export type EngineState =
+  | { kind: "idle" }
+  | { kind: "starting"; done: number; total: number; stage: "download" | "start" }
+  | { kind: "ready" }
+  | { kind: "calculating" }
+  | { kind: "error"; message: string };
+
+export interface ImportMapping {
+  state: BuildState;
+  /** PoB2 node ids the tree of the app cannot hold; sent along on every setTree. */
+  extra: number[];
+  /** Number of start nodes the build lists; the app implies them. */
+  implied: number;
+  /** Things worth saying that are not nodes (an ascendancy the app does not know). */
+  warnings: string[];
+  /** Weapon sets as graph indices (nodes the app knows only). */
+  weaponSets: ReadonlySet<number>[];
+}
+
+/**
+ * Puts what PoB2 holds for a build onto the tree of the app: class and ascendancy by name, level, nodes by PoB2 id
+ * (= `GraphNode.id`) and attribute choices. Ids the app cannot allocate (unknown, masteries, not connected) are
+ * returned in `extra`, so that nothing is lost.
+ */
+export function mapBuildInfo(graph: TreeGraph, info: BuildInfo): ImportMapping | { error: string } {
+  const classIndex = graph.classes.findIndex((c) => c.name === info.className);
+  if (classIndex < 0) return { error: `The build's class "${info.className}" is not in the passive tree.` };
+  const warnings: string[] = [];
+  let state = createBuild(classIndex, info.level);
+  if (info.ascendancyName !== "") {
+    const asc = graph.ascendancies.findIndex(
+      (a) => a.classIndex === classIndex && a.name === info.ascendancyName && a.released,
+    );
+    if (asc >= 0) state = setAscendancy(graph, state, asc);
+    else warnings.push(`The ascendancy ${info.ascendancyName} is not available in this tree.`);
+  }
+  const candidates: number[] = [];
+  const extra: number[] = [];
+  let implied = 0;
+  for (const id of new Set(info.nodes)) {
+    const i = graph.indexById.get(id);
+    const node = i === undefined ? undefined : graph.nodes[i];
+    if (i === undefined || !node) extra.push(id);
+    else if (node.kind === "classStart" || node.ascendancyStart) implied++;
+    else candidates.push(i);
+  }
+  state = allocateNodes(graph, state, candidates);
+  for (const i of candidates) if (!state.allocated.has(i)) extra.push(graph.nodes[i]?.id ?? -1);
+  for (const [id, attribute] of Object.entries(info.attributeChoices)) {
+    const i = graph.indexById.get(Number(id));
+    if (i !== undefined) state = setAttribute(graph, state, i, attribute);
+  }
+  const weaponSets = Object.values(info.weaponSetNodes).map(
+    (ids) => new Set(ids.flatMap((id) => graph.indexById.get(id) ?? [])),
+  );
+  return { state, extra: extra.sort((a, b) => a - b), implied, warnings, weaponSets };
+}
+
+/** The tree to send to PoB2 for a build state, with the nodes the app cannot hold added. */
+export function treeSpecOf(graph: TreeGraph, state: BuildState, extra: readonly number[]): TreeSpec {
+  const nodes = [...state.allocated].map((i) => graph.nodes[i]?.id ?? -1).filter((id) => id >= 0);
+  const attributeChoices: Record<string, Attribute> = {};
+  for (const [i, attribute] of state.attributes) {
+    const id = graph.nodes[i]?.id;
+    if (id !== undefined) attributeChoices[String(id)] = attribute;
+  }
+  return {
+    className: graph.classes[state.classIndex]?.name ?? "",
+    ascendancyName: graph.ascendancies[state.ascendancyIndex]?.name ?? "",
+    level: state.level,
+    nodes: [...nodes.sort((a, b) => a - b), ...extra],
+    attributeChoices,
+  };
+}
+
+export interface SessionDeps {
+  graph: ReadonlySignal<TreeGraph | null>;
+  history: Signal<History<BuildState> | null>;
+  /** Downloads PoB2 and starts the workers. */
+  startPool: (onProgress: (p: StartProgress) => void) => Promise<PoolLike>;
+  store: () => KeyValueStore;
+  /** Called after an import replaced the build (selection, targets, camera). */
+  onImported?: () => void;
+  /** Weapon sets of the imported build, for the point counter. */
+  weaponSets?: Signal<readonly ReadonlySet<number>[]>;
+  clipboard?: { writeText(text: string): Promise<void> } | undefined;
+  /** Pause after the last change of the build before it is sent, ms. Default 60. */
+  debounceMs?: number;
+}
+
+export const LAST_IMPORT_KEY = "engine:last-import";
+const COPIED_MS = 2000;
+
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+interface Imported {
+  xml: string;
+  code: string;
+}
+
+export function createSession(deps: SessionDeps) {
+  const debounceMs = deps.debounceMs ?? 60;
+  const weaponSets = deps.weaponSets ?? signal<readonly ReadonlySet<number>[]>([]);
+
+  const engine = signal<EngineState>({ kind: "idle" });
+  /** The numbers of the engine for the build on screen; null until a build is calculated. */
+  const stats = signal<Stats | null>(null);
+  const skillGroups = signal<readonly SkillGroup[]>([]);
+  const mainSkill = signal(0);
+  const extraNodes = signal<readonly number[]>([]);
+  const unknownNodes = signal(0);
+  const warnings = signal<readonly string[]>([]);
+  /** Weapon-set points as the build has them (PoB2 ids), carried unchanged. */
+  const weaponSetNodes = signal<Record<string, number[]>>({});
+  const importOpen = signal(false);
+  /** "copied" for two seconds after a copy; "fallback" when the clipboard refused and the code is shown. */
+  const copyState = signal<"idle" | "copied" | "fallback">("idle");
+  const fallbackCode = signal("");
+
+  // What the engine holds as the build on screen.
+  let pool: PoolLike | null = null;
+  let poolStart: Promise<PoolLike> | null = null;
+  let imported: Imported | null = null;
+  const importedKey = signal("");
+  const importedMain = signal(0);
+  /** Key of the tree last sent (or imported); a change of the build with another key is sent. */
+  let syncedKey = "";
+  let seq = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let copyTimer: ReturnType<typeof setTimeout> | undefined;
+  let retry: (() => void) | null = null;
+  let flushing: Promise<void> = Promise.resolve();
+
+  const hasBuild = computed(() => stats.value !== null);
+
+  const specKey = computed(() => {
+    const g = deps.graph.value;
+    const h = deps.history.value;
+    if (!g || !h || !imported) return "";
+    return JSON.stringify(treeSpecOf(g, h.present, extraNodes.value));
+  });
+  /** Nothing changed since the import: tree, attribute choices, level and main skill. */
+  const edited = computed(
+    () => hasBuild.value && (specKey.value !== importedKey.value || mainSkill.value !== importedMain.value),
+  );
+
+  /** One line under the strip, empty when there is nothing to say. */
+  const notice = computed(() => {
+    const parts: string[] = [];
+    const hidden = extraNodes.value.length;
+    if (hidden > 0)
+      parts.push(
+        `${plural(hidden, "node", "nodes")} of this build ${hidden === 1 ? "is" : "are"} not shown on the tree.`,
+      );
+    const unknown = unknownNodes.value;
+    if (unknown > 0)
+      parts.push(
+        `${plural(unknown, "node", "nodes")} ${unknown === 1 ? "is" : "are"} unknown to Path of Building 2.`,
+      );
+    parts.push(...warnings.value);
+    const e = engine.value;
+    if (e.kind === "error") parts.push(e.message);
+    return parts.join(" ");
+  });
+
+  function fail(e: unknown, again: () => void): void {
+    retry = again;
+    engine.value = { kind: "error", message: message(e) };
+  }
+
+  function ensurePool(): Promise<PoolLike> {
+    if (pool) return Promise.resolve(pool);
+    if (!poolStart) {
+      engine.value = { kind: "starting", done: 0, total: 0, stage: "download" };
+      poolStart = deps
+        .startPool((p) => {
+          engine.value =
+            p === "start"
+              ? { kind: "starting", done: 0, total: 0, stage: "start" }
+              : { kind: "starting", done: p.done, total: p.total, stage: "download" };
+        })
+        .then((p) => {
+          pool = p;
+          return p;
+        })
+        .catch((e) => {
+          poolStart = null;
+          throw e;
+        });
+    }
+    return poolStart;
+  }
+
+  /** Loads the XML into the engine and puts the build on the tree. `resume`: keep a build the user already has. */
+  async function runImport(next: Imported, resume: boolean): Promise<void> {
+    const g = deps.graph.value;
+    if (!g) return;
+    const mine = ++seq;
+    clearTimeout(timer);
+    timer = undefined;
+    try {
+      const p = await ensurePool();
+      engine.value = { kind: "calculating" };
+      const outcome = await p.loadBuild(next.xml);
+      if (outcome.status !== "ok" || mine !== seq) return;
+      const info = outcome.value;
+      const mapped = mapBuildInfo(g, info);
+      if ("error" in mapped) throw new Error(mapped.error);
+
+      imported = next;
+      extraNodes.value = mapped.extra;
+      warnings.value = mapped.warnings;
+      unknownNodes.value = 0;
+      weaponSetNodes.value = info.weaponSetNodes;
+      weaponSets.value = mapped.weaponSets;
+      skillGroups.value = info.skillGroups;
+      mainSkill.value = info.mainSkillGroup;
+      importedMain.value = info.mainSkillGroup;
+      importedKey.value = JSON.stringify(treeSpecOf(g, mapped.state, mapped.extra));
+      stats.value = info.stats;
+      syncedKey = importedKey.value;
+
+      const keep = resume && (deps.history.peek()?.present.allocated.size ?? 0) > 0;
+      if (!keep) {
+        deps.history.value = createHistory(mapped.state);
+        deps.onImported?.();
+      }
+      engine.value = { kind: "ready" };
+      retry = null;
+      await deps
+        .store()
+        .put(LAST_IMPORT_KEY, { version: 1, ...next })
+        .catch(() => {});
+      // A build restored from the last session may differ from the imported one: bring the engine to it.
+      if (keep) schedule(0);
+    } catch (e) {
+      if (mine === seq) fail(e, () => void runImport(next, resume));
+    }
+  }
+
+  /** Sends the build on screen to the engine unless it already has it. */
+  function send(): Promise<void> {
+    timer = undefined;
+    const g = deps.graph.peek();
+    const h = deps.history.peek();
+    if (!pool || !imported || !g || !h) return Promise.resolve();
+    const key = specKey.peek();
+    if (key === syncedKey) return Promise.resolve();
+    syncedKey = key;
+    const mine = ++seq;
+    const spec = treeSpecOf(g, h.present, extraNodes.peek());
+    engine.value = { kind: "calculating" };
+    const p = pool;
+    const run = (async () => {
+      try {
+        const outcome = await p.setTree(spec);
+        if (outcome.status !== "ok") return;
+        unknownNodes.value = outcome.value.unknownNodes.length;
+        if (mine !== seq) return;
+        stats.value = outcome.value.stats;
+        engine.value = { kind: "ready" };
+        retry = null;
+      } catch (e) {
+        if (mine !== seq) return;
+        syncedKey = ""; // the engine may be behind: send again on retry and on the next change
+        fail(e, () => void send());
+      }
+    })();
+    flushing = run;
+    return run;
+  }
+
+  function schedule(ms: number): void {
+    clearTimeout(timer);
+    timer = setTimeout(() => void send(), ms);
+  }
+
+  // Every change of the build after an import goes to the engine; the newest one counts.
+  const stopSync = effect(() => {
+    const key = specKey.value;
+    if (!pool || !imported || key === "" || key === syncedKey) return;
+    schedule(debounceMs);
+  });
+
+  async function importCode(code: string): Promise<{ error: string | null; done: Promise<void> }> {
+    const trimmed = code.trim();
+    if (trimmed === "") return { error: "Paste a Path of Building 2 code first.", done: Promise.resolve() };
+    let xml: string;
+    try {
+      xml = await decodePobCode(trimmed);
+    } catch (e) {
+      return { error: message(e), done: Promise.resolve() };
+    }
+    if (!deps.graph.peek()) return { error: "The passive tree is not loaded yet.", done: Promise.resolve() };
+    importOpen.value = false;
+    return { error: null, done: runImport({ xml, code: trimmed }, false) };
+  }
+
+  /** On app start: start the engine in the background and reload the last imported build. */
+  async function resume(): Promise<void> {
+    if (imported || engine.peek().kind !== "idle") return;
+    let last: unknown;
+    try {
+      last = await deps.store().get(LAST_IMPORT_KEY);
+    } catch {
+      return;
+    }
+    const v = last as { xml?: unknown; code?: unknown } | undefined;
+    if (!v || typeof v.xml !== "string" || typeof v.code !== "string") return;
+    await runImport({ xml: v.xml, code: v.code }, true);
+  }
+
+  async function chooseMainSkill(index: number): Promise<void> {
+    if (!pool || !imported || index === mainSkill.peek()) return;
+    const mine = ++seq;
+    const p = pool;
+    engine.value = { kind: "calculating" };
+    try {
+      const outcome = await p.setMainSkill(index);
+      if (outcome.status !== "ok" || mine !== seq) return;
+      stats.value = outcome.value;
+      mainSkill.value = index;
+      engine.value = { kind: "ready" };
+      retry = null;
+    } catch (e) {
+      if (mine === seq) fail(e, () => void chooseMainSkill(index));
+    }
+  }
+
+  function showCopied(): void {
+    copyState.value = "copied";
+    clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => {
+      if (copyState.peek() === "copied") copyState.value = "idle";
+    }, COPIED_MS);
+  }
+
+  /** Copies the build as a PoB code: the original when nothing changed, otherwise what the engine exports. */
+  async function copyCode(): Promise<void> {
+    if (!pool || !imported) return;
+    try {
+      let code: string;
+      if (!edited.peek()) code = imported.code;
+      else {
+        if (timer !== undefined) {
+          clearTimeout(timer);
+          await send();
+        } else await flushing;
+        code = await encodePobCode(await pool.exportBuild());
+      }
+      try {
+        const clipboard = deps.clipboard;
+        if (!clipboard) throw new Error("no clipboard");
+        await clipboard.writeText(code);
+        fallbackCode.value = "";
+        showCopied();
+      } catch {
+        fallbackCode.value = code;
+        copyState.value = "fallback";
+      }
+    } catch (e) {
+      fail(e, () => void copyCode());
+    }
+  }
+
+  function closeFallback(): void {
+    fallbackCode.value = "";
+    copyState.value = "idle";
+  }
+
+  function retryLast(): void {
+    const again = retry;
+    if (again) again();
+  }
+
+  function dispose(): void {
+    stopSync();
+    clearTimeout(timer);
+    clearTimeout(copyTimer);
+  }
+
+  return {
+    engine,
+    stats,
+    skillGroups,
+    mainSkill,
+    extraNodes,
+    unknownNodes,
+    weaponSetNodes,
+    importOpen,
+    copyState,
+    fallbackCode,
+    hasBuild,
+    edited,
+    notice,
+    importCode,
+    resume,
+    chooseMainSkill,
+    copyCode,
+    closeFallback,
+    retryLast,
+    dispose,
+    /** Resolves when the newest request to the engine is done (tests). */
+    settled: () => flushing,
+  };
+}
