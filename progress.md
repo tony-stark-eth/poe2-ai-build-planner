@@ -66,4 +66,6 @@ M0 abgeschlossen am 28. November (Pull Request 3, alle fünf Prüfungen grün):
 - Das Format des Exports ist geklärt und steht im M1-Plan (Bögen, Kennzeichen, Atlas-Format).
 - Abweichungen vom Plan: App-Kennung mit Bindestrichen. Die Actions in der Pipeline sind über Versionsnamen eingebunden, nicht über feste Commits; das ist nachzuholen.
 
+Gerätetest Android am 28. November (Bildschirmfoto des Auftraggebers): Die APK aus der Pipeline startet, lädt den Export aus dem Netz und zeigt 5.153 Knoten, 6.076 Verbindungen, 12 Klassen. Damit sind die Inhaltsrichtlinie und PixiJS in einem echten WebView bestätigt. Mangel: Unter der Fußzeile bleibt ein heller Streifen, vermutlich die Navigationsleiste des Systems in heller Farbe. Windows steht aus.
+
 M1 begonnen am 28. November: Logik-Schicht (Modell, Build-Zustand, Pfade, Suche) auf dem Zweig `m1/tree-logic`.

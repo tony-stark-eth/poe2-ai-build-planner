@@ -38,7 +38,7 @@ Grundlage ist der Bericht `reports/PoE2 KI Build Planner Marktanalyse.md` und di
 - [x] GitHub Actions baut für Linux, Windows und Android
 - [x] Datenlader: Baum-Export 0.5.5 von GitHub laden, lokal ablegen, Datenstand anzeigen
 - [x] Test der Oberfläche im Browser ohne Bildschirm (dieser Rechner hat keinen)
-- [ ] Pakete auf echten Geräten starten (Windows und Android durch den Auftraggeber)
+- [ ] Pakete auf echten Geräten starten: Android erledigt am 28. November (Startbildschirm mit 5.153 Knoten, aus dem Netz geladen), Windows steht aus
 
 Fertig, wenn: die App im Browser-Test die Knotenzahl des geladenen Baums zeigt und die Pipeline ein Windows-Paket und eine Android-APK erzeugt.
 
