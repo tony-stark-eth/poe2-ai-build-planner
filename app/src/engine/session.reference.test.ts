@@ -37,7 +37,7 @@ describe.skipIf(!file)("importing the reference builds into the real tree", () =
   it("has the three reference builds", () => expect(names).toHaveLength(3));
 
   for (const name of names) {
-    it(`${name}: every node is shown or kept as extra`, () => {
+    it(`${name}: every node is connected, detached (drawn) or hidden`, () => {
       const xml = readFileSync(join(dir, `${name}.xml`), "utf8");
       const ids = (JSON.parse(readFileSync(join(dir, `${name}.nodes.json`), "utf8")) as { nodes: number[] })
         .nodes;
@@ -55,16 +55,12 @@ describe.skipIf(!file)("importing the reference builds into the real tree", () =
       const m = mapBuildInfo(graph, info);
       if ("error" in m) throw new Error(m.error);
       const shown = m.state.allocated.size;
-      const extraIds = m.extra.map(
-        (id) =>
-          `${id}:${graph.indexById.has(id) ? graph.nodes[graph.indexById.get(id) as number]?.kind : "unknown"}`,
-      );
-      const points = pointsOf(graph, m.state, m.weaponSets);
-      const plain = pointsOf(graph, m.state);
+      const points = pointsOf(graph, m.state, m.weaponSets, new Set(m.detached));
       console.log(
-        `${name}: ${ids.length} listed, ${shown} shown, ${m.implied} implied starts, ${m.extra.length} extra [${extraIds.join(" ")}], warnings ${JSON.stringify(m.warnings)}; passive ${points.passive.used}/${points.passive.max} with weapon sets (plain count ${plain.passive.used}), ascendancy ${points.ascendancy.used}/${points.ascendancy.max}`,
+        `${name}: ${ids.length} listed, ${shown} connected, ${m.detached.length} detached (drawn allocated), ${m.hidden.length} hidden, ${m.implied} implied starts, warnings ${JSON.stringify(m.warnings)}; passive ${points.passive.used}/${points.passive.max}, ascendancy ${points.ascendancy.used}/${points.ascendancy.max}`,
       );
-      expect(shown + m.implied + m.extra.length).toBe(new Set(ids).size);
+      expect(shown + m.implied + m.detached.length + m.hidden.length).toBe(new Set(ids).size);
+      expect(m.hidden).toEqual([]);
       expect(m.warnings).toEqual([]);
     });
   }

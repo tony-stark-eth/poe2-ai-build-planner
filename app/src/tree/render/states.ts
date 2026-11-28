@@ -70,6 +70,8 @@ export interface Preview {
   readonly remove: readonly number[];
 }
 
+const NO_DETACHED: ReadonlySet<number> = new Set();
+
 export const NO_PREVIEW: Preview = { add: [], remove: [] };
 
 export interface Looks {
@@ -81,7 +83,8 @@ export interface Looks {
  * `reachCost` is the cost per node from `computeReach` for the build (optional); nodes with cost
  * 1 that touch the build are shown as allocatable. `hits` is the search mask (1 per match), or
  * null when no search is active: then non-matching nodes get the DIM flag, matching ones HIT, and
- * a connection is dimmed unless one of its ends matches.
+ * a connection is dimmed unless one of its ends matches. `detached` are nodes the build holds without a connection
+ * (jewel effects): they look allocated.
  */
 export function computeLooks(
   graph: TreeGraph,
@@ -89,11 +92,13 @@ export function computeLooks(
   preview: Preview,
   reachCost?: Int32Array,
   hits: Uint8Array | null = null,
+  detached: ReadonlySet<number> = NO_DETACHED,
 ): Looks {
   const n = graph.count;
   const owned = new Uint8Array(n);
   for (const i of state.allocated) owned[i] = 1;
   for (const i of rootNodes(graph, state.classIndex, state.ascendancyIndex)) owned[i] = 1;
+  for (const i of detached) owned[i] = 1;
   const add = new Uint8Array(n);
   for (const i of preview.add) add[i] = 1;
   const remove = new Uint8Array(n);

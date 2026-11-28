@@ -38,8 +38,13 @@ export type EngineState =
 
 export interface ImportMapping {
   state: BuildState;
-  /** PoB2 node ids the tree of the app cannot hold; sent along on every setTree. */
-  extra: number[];
+  /**
+   * Nodes the graph has and a person can see, but that connect to nothing in the build (jewels that allocate
+   * passives in a radius): graph indices. Drawn as allocated, read-only, counted, sent along on every setTree.
+   */
+  detached: number[];
+  /** PoB2 node ids the tree cannot show at all (unknown, or not walkable); sent along on every setTree. */
+  hidden: number[];
   /** Number of start nodes the build lists; the app implies them. */
   implied: number;
   /** Things worth saying that are not nodes (an ascendancy the app does not know). */
@@ -66,17 +71,22 @@ export function mapBuildInfo(graph: TreeGraph, info: BuildInfo): ImportMapping |
     else warnings.push(`The ascendancy ${info.ascendancyName} is not available in this tree.`);
   }
   const candidates: number[] = [];
-  const extra: number[] = [];
+  const hidden: number[] = [];
+  const detached: number[] = [];
   let implied = 0;
   for (const id of new Set(info.nodes)) {
     const i = graph.indexById.get(id);
     const node = i === undefined ? undefined : graph.nodes[i];
-    if (i === undefined || !node) extra.push(id);
+    if (i === undefined || !node) hidden.push(id);
     else if (node.kind === "classStart" || node.ascendancyStart) implied++;
     else candidates.push(i);
   }
   state = allocateNodes(graph, state, candidates);
-  for (const i of candidates) if (!state.allocated.has(i)) extra.push(graph.nodes[i]?.id ?? -1);
+  for (const i of candidates) {
+    if (state.allocated.has(i)) continue;
+    if (graph.nodes[i]?.walkable) detached.push(i);
+    else hidden.push(graph.nodes[i]?.id ?? -1);
+  }
   for (const [id, attribute] of Object.entries(info.attributeChoices)) {
     const i = graph.indexById.get(Number(id));
     if (i !== undefined) state = setAttribute(graph, state, i, attribute);
@@ -84,10 +94,17 @@ export function mapBuildInfo(graph: TreeGraph, info: BuildInfo): ImportMapping |
   const weaponSets = Object.values(info.weaponSetNodes).map(
     (ids) => new Set(ids.flatMap((id) => graph.indexById.get(id) ?? [])),
   );
-  return { state, extra: extra.sort((a, b) => a - b), implied, warnings, weaponSets };
+  return {
+    state,
+    detached: detached.sort((a, b) => a - b),
+    hidden: hidden.sort((a, b) => a - b),
+    implied,
+    warnings,
+    weaponSets,
+  };
 }
 
-/** The tree to send to PoB2 for a build state, with the nodes the app cannot hold added. */
+/** The tree to send to PoB2 for a build state, with the nodes the app cannot edit (`extra`, PoB2 ids) added. */
 export function treeSpecOf(graph: TreeGraph, state: BuildState, extra: readonly number[]): TreeSpec {
   const nodes = [...state.allocated].map((i) => graph.nodes[i]?.id ?? -1).filter((id) => id >= 0);
   const attributeChoices: Record<string, Attribute> = {};
@@ -99,7 +116,7 @@ export function treeSpecOf(graph: TreeGraph, state: BuildState, extra: readonly 
     className: graph.classes[state.classIndex]?.name ?? "",
     ascendancyName: graph.ascendancies[state.ascendancyIndex]?.name ?? "",
     level: state.level,
-    nodes: [...nodes.sort((a, b) => a - b), ...extra],
+    nodes: [...new Set([...nodes.sort((a, b) => a - b), ...extra])],
     attributeChoices,
   };
 }
@@ -114,6 +131,8 @@ export interface SessionDeps {
   onImported?: () => void;
   /** Weapon sets of the imported build, for the point counter. */
   weaponSets?: Signal<readonly ReadonlySet<number>[]>;
+  /** Detached nodes of the imported build as graph indices, for the tree and the point counter. */
+  detached?: Signal<ReadonlySet<number>>;
   clipboard?: { writeText(text: string): Promise<void> } | undefined;
   /** Pause after the last change of the build before it is sent, ms. Default 60. */
   debounceMs?: number;
@@ -139,7 +158,12 @@ export function createSession(deps: SessionDeps) {
   const stats = signal<Stats | null>(null);
   const skillGroups = signal<readonly SkillGroup[]>([]);
   const mainSkill = signal(0);
-  const extraNodes = signal<readonly number[]>([]);
+  /** PoB2 ids of the nodes held without a connection (shown, read-only) and of those that cannot be shown. */
+  const detachedNodes = signal<readonly number[]>([]);
+  const hiddenNodes = signal<readonly number[]>([]);
+  const detachedSet = deps.detached ?? signal<ReadonlySet<number>>(new Set());
+  /** Everything the tree cannot edit; sent along on every setTree. */
+  const extraNodes = computed(() => [...detachedNodes.value, ...hiddenNodes.value]);
   const unknownNodes = signal(0);
   const warnings = signal<readonly string[]>([]);
   /** Weapon-set points as the build has them (PoB2 ids), carried unchanged. */
@@ -179,7 +203,12 @@ export function createSession(deps: SessionDeps) {
   /** One line under the strip, empty when there is nothing to say. */
   const notice = computed(() => {
     const parts: string[] = [];
-    const hidden = extraNodes.value.length;
+    const detached = detachedNodes.value.length;
+    if (detached > 0)
+      parts.push(
+        `${plural(detached, "node", "nodes")} ${detached === 1 ? "is" : "are"} allocated without a connection and cannot be edited yet.`,
+      );
+    const hidden = hiddenNodes.value.length;
     if (hidden > 0)
       parts.push(
         `${plural(hidden, "node", "nodes")} of this build ${hidden === 1 ? "is" : "are"} not shown on the tree.`,
@@ -240,7 +269,9 @@ export function createSession(deps: SessionDeps) {
       if ("error" in mapped) throw new Error(mapped.error);
 
       imported = next;
-      extraNodes.value = mapped.extra;
+      detachedNodes.value = mapped.detached.map((i) => g.nodes[i]?.id ?? -1);
+      hiddenNodes.value = mapped.hidden;
+      detachedSet.value = new Set(mapped.detached);
       warnings.value = mapped.warnings;
       unknownNodes.value = 0;
       weaponSetNodes.value = info.weaponSetNodes;
@@ -248,7 +279,7 @@ export function createSession(deps: SessionDeps) {
       skillGroups.value = info.skillGroups;
       mainSkill.value = info.mainSkillGroup;
       importedMain.value = info.mainSkillGroup;
-      importedKey.value = JSON.stringify(treeSpecOf(g, mapped.state, mapped.extra));
+      importedKey.value = JSON.stringify(treeSpecOf(g, mapped.state, extraNodes.peek()));
       stats.value = info.stats;
       syncedKey = importedKey.value;
 
@@ -346,16 +377,20 @@ export function createSession(deps: SessionDeps) {
     if (!pool || !imported || index === mainSkill.peek()) return;
     const mine = ++seq;
     const p = pool;
+    const before = mainSkill.peek();
+    // The choice shows at once; the numbers are dimmed until the engine answers; an error brings the old choice back.
+    mainSkill.value = index;
     engine.value = { kind: "calculating" };
     try {
       const outcome = await p.setMainSkill(index);
       if (outcome.status !== "ok" || mine !== seq) return;
       stats.value = outcome.value;
-      mainSkill.value = index;
       engine.value = { kind: "ready" };
       retry = null;
     } catch (e) {
-      if (mine === seq) fail(e, () => void chooseMainSkill(index));
+      if (mine !== seq) return;
+      mainSkill.value = before;
+      fail(e, () => void chooseMainSkill(index));
     }
   }
 
@@ -417,6 +452,8 @@ export function createSession(deps: SessionDeps) {
     skillGroups,
     mainSkill,
     extraNodes,
+    detachedNodes,
+    hiddenNodes,
     unknownNodes,
     weaponSetNodes,
     importOpen,

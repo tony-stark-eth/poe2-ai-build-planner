@@ -83,6 +83,7 @@ function setup(options: { clipboard?: { writeText(t: string): Promise<void> } | 
   const pool = new FakePool();
   const history = signal<History<BuildState> | null>(createHistory(createBuild(0, 100)));
   const weaponSets = signal<readonly ReadonlySet<number>[]>([]);
+  const detached = signal<ReadonlySet<number>>(new Set());
   const store = createMemoryStore();
   const starts: Array<(p: { done: number; total: number } | "start") => void> = [];
   let started = 0;
@@ -99,10 +100,11 @@ function setup(options: { clipboard?: { writeText(t: string): Promise<void> } | 
     startPool,
     store: () => store,
     weaponSets,
+    detached,
     clipboard: options.clipboard,
     debounceMs: 60,
   });
-  return { pool, history, weaponSets, store, session, startPool, started: () => started };
+  return { pool, history, weaponSets, detached, store, session, startPool, started: () => started };
 }
 
 const code = () => encodePobCode(XML);
@@ -195,25 +197,42 @@ describe("import mapping", () => {
     expect(t.session.notice.value).toBe("");
   });
 
-  it("keeps unknown and unallocatable nodes as extra nodes, with one notice line", async () => {
+  it("keeps detached nodes (shown, read-only) apart from nodes the tree cannot show, with one notice line", async () => {
     const t = setup();
-    // 999: not in the tree; 60: mastery; 40: ascendancy start (implied, not extra); 81: behind a placeholder
+    // 999: not in the tree; 60: mastery (not walkable); 40: ascendancy start (implied); 81: walkable, behind a placeholder
     t.pool.build = info({ nodes: [10, 11, 999, 60, 40, 81] });
     await (await t.session.importCode(await code())).done;
-    expect(t.session.extraNodes.value).toEqual([60, 81, 999]);
-    expect(t.session.notice.value).toBe("3 nodes of this build are not shown on the tree.");
+    expect(t.session.detachedNodes.value).toEqual([81]);
+    expect(t.session.hiddenNodes.value).toEqual([60, 999]);
+    expect(t.session.extraNodes.value).toEqual([81, 60, 999]);
+    expect([...t.detached.value]).toEqual([ix(graph, 81)]);
+    expect(t.session.notice.value).toBe(
+      "1 node is allocated without a connection and cannot be edited yet. 2 nodes of this build are not shown on the tree.",
+    );
     expect(t.pool.trees).toEqual([]);
+    // the extra tree is not an edit
+    expect(t.session.edited.value).toBe(false);
+  });
+
+  it("says nothing about hidden nodes when only detached ones exist", async () => {
+    const t = setup();
+    t.pool.build = info({ nodes: [10, 81, 61] });
+    await (await t.session.importCode(await code())).done;
+    expect(t.session.hiddenNodes.value).toEqual([]);
+    expect(t.session.notice.value).toBe(
+      "2 nodes are allocated without a connection and cannot be edited yet.",
+    );
   });
 
   it("sends the extra nodes along with every setTree", async () => {
     const t = setup();
-    t.pool.build = info({ nodes: [10, 999] });
+    t.pool.build = info({ nodes: [10, 999, 81] });
     await (await t.session.importCode(await code())).done;
     edit(t.history, IDS.b);
     await vi.advanceTimersByTimeAsync(60);
     await t.session.settled();
     expect(t.pool.trees).toHaveLength(1);
-    expect(t.pool.trees[0]?.nodes).toEqual([10, 11, 999]);
+    expect(t.pool.trees[0]?.nodes).toEqual([10, 11, 81, 999]);
   });
 
   it("says so when the ascendancy or the class is not in the tree", () => {
@@ -317,14 +336,33 @@ describe("sync", () => {
     expect(t.session.stats.value?.TotalDPS).toBe(400);
   });
 
-  it("changes the main skill through the engine", async () => {
+  it("shows the new main skill at once, dims until the engine answers", async () => {
     const t = setup();
     await (await t.session.importCode(await code())).done;
-    await t.session.chooseMainSkill(2);
-    expect(t.pool.mains).toEqual([2]);
+    t.pool.hold = true;
+    const pending = t.session.chooseMainSkill(2);
     expect(t.session.mainSkill.value).toBe(2);
+    expect(t.session.engine.value.kind).toBe("calculating");
+    expect(t.session.stats.value?.TotalDPS).toBe(1000);
+    t.pool.release();
+    await pending;
+    expect(t.pool.mains).toEqual([2]);
     expect(t.session.stats.value?.TotalDPS).toBe(14);
+    expect(t.session.engine.value.kind).toBe("ready");
     expect(t.session.edited.value).toBe(true);
+  });
+
+  it("switches the main skill back and says why when the engine fails", async () => {
+    const t = setup();
+    await (await t.session.importCode(await code())).done;
+    t.pool.setMainSkill = async () => {
+      throw new Error("no such skill");
+    };
+    await t.session.chooseMainSkill(2);
+    expect(t.session.mainSkill.value).toBe(1);
+    expect(t.session.stats.value?.TotalDPS).toBe(1000);
+    expect(t.session.notice.value).toContain("no such skill");
+    expect(t.session.edited.value).toBe(false);
   });
 });
 

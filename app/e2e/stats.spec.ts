@@ -272,8 +272,42 @@ test.describe("stats bar, desktop", () => {
   test("the main skill is chosen in the select", async ({ page }) => {
     await open(page);
     await importCode(page);
+    await page.evaluate(() => {
+      (window as unknown as { __fake: { hold: boolean } }).__fake.hold = true;
+    });
     await page.getByTestId("main-skill").selectOption({ label: "Frost Bolt, Ice Nova" });
+    // the choice shows at once, the numbers are dimmed and old until the engine answers
+    await expect(page.getByTestId("main-skill")).toHaveValue("2");
+    await expect(page.getByTestId("stat-pairs")).toHaveAttribute("aria-busy", "true");
+    await expect(value(page, "TotalDPS")).toHaveText("1,234,567");
+    await page.evaluate(() => {
+      const f = (window as unknown as { __fake: { hold: boolean; release(): void } }).__fake;
+      f.hold = false;
+      f.release();
+    });
     await expect(value(page, "TotalDPS")).toHaveText("8,484");
+    await expect(page.getByTestId("stat-pairs")).toHaveAttribute("aria-busy", "false");
+  });
+
+  test("a node without a connection counts, is read-only and is named in the notice", async ({ page }) => {
+    // K (107) exists in the tree but hangs off nothing the build has
+    await open(page, { nodes: [101, 102, N.K] });
+    await importCode(page);
+    await expect(page.getByTestId("stats-notice")).toHaveText(
+      "1 node is allocated without a connection and cannot be edited yet.",
+    );
+    await expect(page.getByTestId("points-passive-used")).toHaveText("3");
+    expect(await page.evaluate(() => window.__planner?.build()?.detached)).toEqual([N.K]);
+    expect(await page.evaluate((id) => window.__planner?.lookOf(id), N.K)).toBe(3);
+    expect(await allocatedIds(page)).toEqual([N.A1, N.A2]);
+    const p = await nodePoint(page, N.K);
+    await page.mouse.move(p.x, p.y);
+    await expect(page.getByTestId("tooltip")).toContainText(
+      "Allocated without a connection (jewel effect); it cannot be edited yet",
+    );
+    await page.mouse.click(p.x, p.y);
+    expect(await allocatedIds(page)).toEqual([N.A1, N.A2]);
+    expect(await page.evaluate(() => window.__planner?.build()?.detached)).toEqual([N.K]);
   });
 
   test("nodes the tree cannot hold and unknown nodes are said in one notice line", async ({ page }) => {
@@ -432,7 +466,27 @@ test.describe("live", () => {
     const original = await numbers();
     const ids = await allocatedIds(page);
     console.log(`allocated on the tree: ${ids.length}`);
-    expect(ids.length).toBeGreaterThan(80);
+    expect(ids.length).toBe(109);
+    // the 23 nodes without a connection are drawn as allocated, counted, and named in the notice
+    const detached = (await page.evaluate(() => window.__planner?.build()?.detached)) as number[];
+    expect(detached).toHaveLength(23);
+    const looks = await page.evaluate((all) => all.map((id) => window.__planner?.lookOf(id)), detached);
+    expect(looks.every((l) => l === 3)).toBe(true);
+    await expect(page.getByTestId("stats-notice")).toHaveText(
+      "23 nodes are allocated without a connection and cannot be edited yet.",
+    );
+    await expect(page.getByTestId("points-passive-used")).toHaveText("124");
+    await expect(page.getByTestId("points-passive-max")).toHaveText("125");
+    await expect
+      .poll(() => page.evaluate(() => window.__planner?.atlas()), { timeout: 60_000 })
+      .toBe("ready");
+    if (out) {
+      await page.evaluate((id) => window.__planner?.focus(id, 0.45), detached[0] as number);
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: join(out, "stats-bar-detached-1280.png") });
+      await page.evaluate(() => window.__planner?.fitAll());
+      await page.waitForTimeout(200);
+    }
 
     if (out) {
       mkdirSync(out, { recursive: true });
