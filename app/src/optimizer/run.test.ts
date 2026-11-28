@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { makeTree } from "../../tests/helpers/make-tree";
 import type { NodePowerResult, Outcome } from "../engine/pool";
 import type { NodeChange, PowerStat, Stats } from "../engine/protocol";
-import { createBuild, points } from "../tree/build";
+import { allocateNodes, createBuild, points } from "../tree/build";
 import { buildGraph } from "../tree/model";
-import { statsOf } from "./fake";
+import { indexOf, statsOf } from "./fake";
 import type { EvaluationPool } from "./pool-evaluator";
 import { createOptimiserRun, type RunState } from "./run";
 
@@ -33,6 +33,7 @@ const graph = buildGraph(
     ],
   }),
 );
+const index = (id: number) => indexOf(graph, id);
 const base = createBuild(0, 10);
 
 type Attributes = NodePowerResult["attributes"];
@@ -293,5 +294,19 @@ describe("optimiser run", () => {
     expect(seen[seen.length - 1]?.kind).toBe("done");
     expect(seen.filter((s) => s.kind === "done")).toHaveLength(1);
     expect(pool.powerRequests).toHaveLength(2);
+  });
+
+  it("keeps the nodes that outside nodes hang on", async () => {
+    const pool = new FakePool();
+    const { run } = setup(pool);
+    // 102 is a weapon-set node: not in the state, never taken; it hangs on 101
+    const held = allocateNodes(graph, base, [index(101)]);
+    await run.start(held, { ...options, redistributable: 5, locked: new Set([index(102)]) });
+    expect(pool.batches.flat().length).toBeGreaterThan(1);
+    expect(pool.batches.flat().some((c) => c.remove.includes(101))).toBe(false);
+    // without the outside node the same node may be moved
+    const free = new FakePool();
+    await setup(free).run.start(held, { ...options, redistributable: 5 });
+    expect(free.batches.flat().some((c) => c.remove.includes(101))).toBe(true);
   });
 });
