@@ -39,13 +39,19 @@ export class EngineTimeoutError extends EngineError {
   }
 }
 
-/** Number of workers for a device: desktop cores minus one (1 to 4); phone 1, or 2 from 8 GB of device memory. */
+/**
+ * Number of workers for a device: desktop cores minus one (1 to 4); phone 1, 2 from 8 GB of device memory, and 3 from 8 GB
+ * and 8 cores (a browser reports 8 GB for every device with that much or more).
+ */
 export function poolSize(device: {
   cores: number;
   deviceMemoryGb: number | undefined;
   coarsePointer: boolean;
 }): number {
-  if (device.coarsePointer) return (device.deviceMemoryGb ?? 0) >= 8 ? 2 : 1;
+  if (device.coarsePointer) {
+    if ((device.deviceMemoryGb ?? 0) < 8) return 1;
+    return device.cores >= 8 ? 3 : 2;
+  }
   return Math.min(4, Math.max(1, Math.floor(device.cores) - 1));
 }
 

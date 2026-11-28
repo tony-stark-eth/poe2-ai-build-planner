@@ -294,13 +294,18 @@ describe("poolSize", () => {
     expect(size(32)).toBe(4);
   });
 
-  it("is 1 on a phone, 2 from 8 GB of memory", () => {
-    const size = (gb: number | undefined) => poolSize({ cores: 8, deviceMemoryGb: gb, coarsePointer: true });
+  it("is 1 on a phone, 2 from 8 GB of memory, 3 from 8 GB and 8 cores", () => {
+    const size = (gb: number | undefined, cores = 6) =>
+      poolSize({ cores, deviceMemoryGb: gb, coarsePointer: true });
     expect(size(undefined)).toBe(1);
     expect(size(4)).toBe(1);
     expect(size(6)).toBe(1);
     expect(size(8)).toBe(2);
     expect(size(12)).toBe(2);
+    expect(size(8, 8)).toBe(3);
+    expect(size(8, 12)).toBe(3);
+    expect(size(4, 8)).toBe(1);
+    expect(size(undefined, 8)).toBe(1);
   });
 });
 
