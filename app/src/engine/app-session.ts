@@ -1,5 +1,6 @@
 import { computed, effect, type Signal, signal } from "@preact/signals";
 import { appStore } from "../data/kv";
+import { heldKeystones } from "../optimizer/anchors";
 import { type EvaluationPool, PoolEvaluator } from "../optimizer/pool-evaluator";
 import { record } from "../tree/history";
 import { createHeat, type PowerSource } from "../ui/heat";
@@ -222,7 +223,10 @@ const outsideNodes = computed<ReadonlySet<number>>(() => {
   return out;
 });
 
-/** Nodes of the build the search leaves alone: weapon-set nodes and the nodes PoB2 gives for free (their points are counted apart). */
+/**
+ * Nodes of the build the search leaves alone: weapon-set nodes and the nodes PoB2 gives for free (their points are counted
+ * apart), and the keystones the build holds (a keystone changes what the build is; the search may still take new ones).
+ */
 const fixedNodes = computed<ReadonlySet<number>>(() => {
   const g = graph.value;
   const out = new Set<number>();
@@ -232,6 +236,8 @@ const fixedNodes = computed<ReadonlySet<number>>(() => {
     const i = g.indexById.get(id);
     if (i !== undefined) out.add(i);
   }
+  const held = build.value;
+  if (held) for (const i of heldKeystones(g, held.allocated)) out.add(i);
   return out;
 });
 

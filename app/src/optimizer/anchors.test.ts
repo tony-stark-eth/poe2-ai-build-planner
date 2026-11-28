@@ -3,7 +3,7 @@ import { makeTree } from "../../tests/helpers/make-tree";
 import { allocateNodes, createBuild } from "../tree/build";
 import { buildGraph } from "../tree/model";
 import { rootNodes } from "../tree/path";
-import { anchorsOf, jewelAnchors, looseAllocators } from "./anchors";
+import { anchorsOf, heldKeystones, jewelAnchors, looseAllocators } from "./anchors";
 import { indexOf } from "./fake";
 
 // Class start 1. Chain 11 - 12 - 13 - 14. Branch 21 - 22. A second way round: 31 - 32 joins 12 and 14 (a loop).
@@ -114,5 +114,14 @@ describe("jewelAnchors", () => {
   it("does nothing when every outside node is reached, or there is no socket", () => {
     expect(jewelAnchors(graph, set(11, 81), set(12), start)).toEqual([]);
     expect(jewelAnchors(graph, set(11, 21), set(91), start)).toEqual([]);
+  });
+});
+
+describe("heldKeystones", () => {
+  it("names the keystones the build holds and no other node", () => {
+    const held = allocateNodes(graph, createBuild(0, 10), [indexOf(graph, 11)]);
+    expect(heldKeystones(graph, held.allocated)).toEqual([]);
+    const withKeystone = { ...held, allocated: new Set([...held.allocated, indexOf(graph, 61)]) };
+    expect(heldKeystones(graph, withKeystone.allocated)).toEqual([indexOf(graph, 61)]);
   });
 });
