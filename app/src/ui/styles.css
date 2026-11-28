@@ -893,3 +893,8 @@ footer > * {
   color: var(--error);
   border-left-color: var(--error);
 }
+.debug-heading {
+  margin: 0.4rem 0 0.3rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
