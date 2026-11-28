@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { makeTree } from "../../tests/helpers/make-tree";
 import type { NodePowerResult, Outcome } from "../engine/pool";
 import type { NodeChange, PowerStat, Stats } from "../engine/protocol";
-import { createBuild } from "../tree/build";
+import { createBuild, points } from "../tree/build";
 import { buildGraph } from "../tree/model";
 import { statsOf } from "./fake";
 import type { EvaluationPool } from "./pool-evaluator";
@@ -167,6 +167,18 @@ describe("optimiser run", () => {
     const { run, seen } = setup(new FakePool(), { now: 0, step: 0 });
     await run.start(base, options);
     expect(seen.filter((s) => s.kind === "searching")).toHaveLength(2);
+  });
+
+  it("keeps the tree within the limits it is given", async () => {
+    const net = (pool: FakePool) =>
+      Math.max(...pool.batches.flat().map((c) => c.add.length - c.remove.length));
+    const unlimited = setup();
+    await unlimited.run.start(base, options);
+    expect(net(unlimited.pool)).toBeGreaterThan(2);
+
+    const limited = setup();
+    await limited.run.start(base, { ...options, limits: { passive: points(graph, base).passive.used + 2 } });
+    expect(net(limited.pool)).toBeLessThanOrEqual(2);
   });
 
   it("ends with a result at least as good as the base build", async () => {
