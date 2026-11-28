@@ -1,0 +1,21 @@
+[package]
+name = "poe2-planner"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[lib]
+name = "poe2_planner_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+
+# Small, fast debug builds (CI and local Docker builds are debug builds).
+[profile.dev]
+debug = false
+strip = true
+opt-level = 1

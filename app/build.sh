@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Usage: ./build.sh web | lint | test | e2e | linux | android | image
+# Everything runs in Docker; nothing is installed on the host.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+IMAGE=poe2-planner-app:latest
+PLAYWRIGHT_IMAGE=mcr.microsoft.com/playwright:v1.55.0-noble
+MODE="${1:-}"
+mkdir -p out
+
+build_image() { docker build -t "$IMAGE" docker; }
+
+# Own target volume for this app; cargo, gradle and npm caches are shared with the spike.
+run() {
+  docker run --rm --user "$(id -u):$(id -g)" \
+    -v "$PWD":/app \
+    -v poe2spike-cargo:/cache/cargo \
+    -v poe2spike-gradle:/cache/gradle \
+    -v poe2spike-npm:/cache/npm \
+    -v poe2app-target:/cache/target \
+    -v poe2app-home:/cache/home \
+    -w /app "$IMAGE" bash -euo pipefail -c "$1"
+}
+
+# cargo is installed in /opt/cargo/bin but CARGO_HOME points at the cache volume
+PREP='export PATH=/opt/cargo/bin:$PATH; [ node_modules/.package-lock.json -nt package.json ] || npm install --no-audit --no-fund'
+
+case "$MODE" in
+  image) build_image ;;
+  web)
+    build_image
+    run "$PREP && npm run build" ;;
+  lint)
+    build_image
+    run "$PREP && npm run lint" ;;
+  test)
+    build_image
+    run "$PREP && npm test" ;;
+  e2e)
+    build_image
+    run "$PREP && npm run build"
+    # headless Chromium from the Playwright image against the built dist/ served by vite preview
+    docker run --rm --ipc=host --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=1 \
+      -v "$PWD":/app -w /app "$PLAYWRIGHT_IMAGE" bash -euo pipefail -c \
+      'npm run e2e && npm run e2e:live' ;;
+  linux)
+    build_image
+    find out -maxdepth 1 -name 'poe2-planner' -delete
+    run "$PREP && npx tauri build --debug --no-bundle && cp /cache/target/debug/poe2-planner out/"
+    ls -l out/poe2-planner ;;
+  android)
+    build_image
+    find out -maxdepth 1 -name '*.apk' -delete
+    run "$PREP
+      [ -d src-tauri/gen/android ] || npx tauri android init --ci
+      npx tauri android build --debug --apk --target aarch64 --ci
+      cp \$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | head -n1) out/poe2-planner-arm64-debug.apk
+      aapt dump badging out/poe2-planner-arm64-debug.apk | grep -E 'package:|sdkVersion|native-code|application-label:'"
+    ls -l out/*.apk ;;
+  *) echo "usage: $0 web|lint|test|e2e|linux|android|image" >&2; exit 2 ;;
+esac
