@@ -1,0 +1,38 @@
+import type { Stats } from "../engine/protocol";
+
+/**
+ * A tree to evaluate, as a difference to the base build the search started from. Node numbers are graph indices
+ * (`TreeGraph.nodes`), sorted ascending.
+ */
+export interface Candidate {
+  readonly add: readonly number[];
+  readonly remove: readonly number[];
+}
+
+/**
+ * The calculation engine as the search sees it. One call evaluates a whole round; the answers come in the order of the
+ * candidates. `null` means the engine could not evaluate the candidate (it is then not used). The evaluator never
+ * decides whether a tree is valid; the search only sends valid trees.
+ */
+export interface Evaluator {
+  evaluate(candidates: readonly Candidate[]): Promise<readonly (Stats | null)[]>;
+}
+
+/** Random numbers in [0, 1). Always seeded; the search never calls `Math.random`. */
+export type Rng = () => number;
+
+/** A group of nodes that is taken or dropped together. `key` is the notable (or the far end) that names it. */
+export interface Branch {
+  readonly key: number;
+  /** Graph indices, sorted ascending. */
+  readonly nodes: readonly number[];
+}
+
+export type StopReason = "finished" | "aborted" | "timeout" | "budget";
+
+export interface Progress {
+  evaluations: number;
+  /** Goal score of the best valid tree so far; null while none satisfies the constraints. */
+  bestScore: number | null;
+  phase: "baseline" | "local" | "restart";
+}
