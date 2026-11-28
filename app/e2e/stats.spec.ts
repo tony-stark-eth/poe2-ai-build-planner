@@ -28,6 +28,8 @@ interface FakeOptions {
   points?: { extra: number; freeNodes: number[] };
   /** The clipboard refuses writes. */
   noClipboard?: boolean;
+  /** The Runic Ward the fake build has; default 0. */
+  ward?: number;
 }
 
 /** An engine in the page that answers by script: DPS is 1000 per listed node. */
@@ -51,6 +53,11 @@ async function fakeEngine(page: Page, options: FakeOptions = {}): Promise<void> 
       Str: 0,
       Dex: 0,
       Int: 0,
+      Ward: o.ward ?? 0,
+      ReqStr: 0,
+      ReqDex: 0,
+      ReqInt: 0,
+      SpiritUnreserved: 100,
     });
     const nodes = o.nodes ?? [101, 102];
     const gates: Array<() => void> = [];
@@ -426,12 +433,75 @@ test.describe("stats bar, desktop", () => {
     await expect(box).toHaveValue(CODE);
   });
 
+  test("Runic Ward shows after Energy Shield, only when it is above 0", async ({ page }) => {
+    await open(page, { ward: 321 });
+    await importCode(page);
+    await expect(page.getByTestId("stat-pairs").locator(".counter-label")).toHaveText([
+      "DPS",
+      "Life",
+      "Mana",
+      "Energy Shield",
+      "Runic Ward",
+      "Spirit",
+      "EHP",
+      "Armour",
+      "Evasion",
+      "Fire",
+      "Cold",
+      "Lightning",
+      "Chaos",
+    ]);
+    await expect(value(page, "Ward")).toHaveText("321");
+  });
+
   test("screenshot with a build", async ({ page }) => {
     await open(page);
     await importCode(page);
     if (out) {
       mkdirSync(out, { recursive: true });
       await page.screenshot({ path: join(out, "stats-bar-fake-1280.png") });
+    }
+  });
+});
+
+test.describe("stats bar, narrow phone (448 px)", () => {
+  test.use({ viewport: { width: 448, height: 900 }, hasTouch: true });
+
+  test("before an import the button is in the visible part, without scrolling", async ({ page }) => {
+    await open(page);
+    const button = page.getByTestId("import-open");
+    await expect(button).toBeVisible();
+    const box = await button.boundingBox();
+    expect(box).not.toBeNull();
+    expect((box?.x ?? -1) >= 0 && (box?.x ?? 0) + (box?.width ?? 0) <= 448, "inside the viewport").toBe(true);
+    expect(await page.getByTestId("stats-bar").evaluate((el) => el.scrollLeft)).toBe(0);
+    if (out) {
+      mkdirSync(out, { recursive: true });
+      await page.screenshot({ path: join(out, "stats-bar-idle-448.png") });
+    }
+  });
+
+  test("a build with Runic Ward, as the phone shows it", async ({ page }) => {
+    await open(page, { ward: 321 });
+    await importCode(page);
+    await expect(value(page, "Ward")).toHaveText("321");
+    if (out) {
+      mkdirSync(out, { recursive: true });
+      await page.screenshot({ path: join(out, "stats-bar-ward-448.png") });
+    }
+  });
+
+  test("disabled Undo and Redo look inactive, not like the accent", async ({ page }) => {
+    await open(page);
+    for (const id of ["undo", "redo"]) {
+      const b = page.getByTestId(id);
+      await expect(b).toBeDisabled();
+      const [bg, accent] = await b.evaluate((el) => [
+        getComputedStyle(el).backgroundColor,
+        getComputedStyle(document.documentElement).getPropertyValue("--accent").trim(),
+      ]);
+      expect(bg, `${id} is not the accent colour`).not.toBe(accent);
+      expect(bg).toBe("rgb(28, 31, 38)");
     }
   });
 });
