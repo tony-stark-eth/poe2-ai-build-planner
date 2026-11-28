@@ -312,6 +312,29 @@ describe("optimiser run", () => {
     expect(free.batches.flat().some((c) => c.remove.includes(101))).toBe(true);
   });
 
+  it("ignores a fixed node that the build state does not hold, and still finds the better tree", async () => {
+    // 316 is a node the engine holds for free or in a weapon set: fixed by the caller, not in the state
+    const outside = new FakePool();
+    const { run, seen } = setup(outside);
+    await run.start(base, { ...options, fixed: new Set([index(316)]), locked: new Set([index(316)]) });
+    expect(outside.batches.flat().length).toBeGreaterThan(1);
+    const last = seen[seen.length - 1];
+    expect(last?.kind).toBe("done");
+    if (last?.kind !== "done") return;
+    expect(last.result.stats.TotalDPS as number).toBeGreaterThan(100);
+    expect(last.result.state.allocated.size).toBeGreaterThan(0);
+    // a fixed node the state does hold still stays
+    const held = allocateNodes(graph, base, [index(101)]);
+    const keep = new FakePool();
+    await setup(keep).run.start(held, {
+      ...options,
+      redistributable: 5,
+      fixed: new Set([index(101), index(316)]),
+    });
+    expect(keep.batches.flat().length).toBeGreaterThan(1);
+    expect(keep.batches.flat().some((c) => c.remove.includes(101))).toBe(false);
+  });
+
   it("passes keep on to the goal: a gain that costs too much defence is not taken", async () => {
     const free = new FakePool();
     free.ehpFollowsLoss = true;
