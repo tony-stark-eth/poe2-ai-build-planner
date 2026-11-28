@@ -88,6 +88,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
+- **29 Nov** · Fixes from a test on a phone. Optimise now keeps its time limit: 45 seconds from the tap to the proposal (on a phone it ran over a minute). It keeps the keystones your build holds and the nodes that grant a skill, so a proposal no longer changes what the build is, and its numbers match the engine again. Phones with 8 GB and 8 cores calculate on three workers instead of two ([#42](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/42)).
 - **29 Nov** · Accept or reject a proposal branch by branch. Each branch the proposal adds shows what it is worth, each branch it gives up shows what letting it go costs. A switch turns a branch off or keeps an old one; the tree, the totals and Apply follow, and the app says when the points no longer fit ([#41](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/41)).
 - **28 Nov** · A proposal now meets the attribute requirements of your skill and gear by itself: the attribute points on its paths become the Strength, Dexterity or Intelligence you are short of, and the proposal says how many. On four test characters this closed every gap without costing a point or any damage ([#40](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/40)).
 - **28 Nov** · An imported character with more passive points than Path of Building counts (a bonus point from the game, for example) no longer shows a red counter: the points it came with are its limit, and a quiet note says so ([#39](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/39)).
@@ -95,7 +96,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **28 Nov** · The Debug panel (link at the bottom) lists how long the engine start, an import, a new build, Optimise and the node values took on your device, with a "Copy timings" button. It holds counts and seconds only, nothing of your build ([#37](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/37)).
 - **28 Nov** · Fixed: Optimise answered "No better tree found" on builds with a second weapon set or with nodes granted by items, because the search threw away every tree it tried. It also no longer attaches new nodes to weapon-set nodes, where the game would not connect them. On the build that showed the problem, moving 10 points now raises damage by 51 % or defence by 63 %, checked against the engine ([#36](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/36)).
 - **28 Nov** · Optimise no longer trades one side away: a proposal for damage keeps at least 90 % of your defence, and the other way round. Before, a search for defence could cost up to 45 % of the damage. On three ladder builds, moving 15 points now raises damage by 11 to 47 % while defence falls by at most 0.6 %. The search also stopped wasting up to 30 % of its tries on trees the engine refuses ([#35](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/35)).
-- **28 Nov** · Fixed: the three skills that need a shield came out unusable in a new build, because the typical gear had no shield. They now get a shield and a one-handed weapon, and every skill on the list gives a usable build ([#34](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/34)).
 
 ## For developers
 
@@ -138,7 +138,7 @@ flowchart LR
 | Load a build and calculate it once | 0.4 to 0.5 s | 3.8 s |
 | Try one changed tree (candidate for the optimizer) | 9 to 18 ms under Node (0.28 to 0.47 s the slow way) | not measured yet |
 | Node value for the whole tree (1,529 groups of nodes, one ladder build) | about 10 s on 4 workers, first glows after 0.6 to 2 s, frames stay at 16.7 ms | not measured yet |
-| Optimise a ladder build (move 10 points, 30 s limit) | proposal after 7 to 30 s on 4 workers, 500 to 1,600 trees tried, frames stay at 16.7 ms | not measured yet |
+| Optimise a ladder build (move 10 points; measured with the earlier 30 s search limit) | proposal after 7 to 30 s on 4 workers, 500 to 1,600 trees tried, frames stay at 16.7 ms | not measured yet |
 | New build from class, level and skill, then fill the tree | list of skills after 4 s (cold start), build with numbers after 0.7 s, full tree proposed after 6 to 10 s | not measured yet |
 | WebAssembly memory after the start | 330 to 397 MB | 331 MB |
 | WebAssembly memory of one worker in a long search (5,000 trees tried) | settles at 667 MB under Node (763 to 859 MB before); no worker restarted during a search | not measured yet |
