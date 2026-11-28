@@ -14,6 +14,9 @@ import type {
   TreeSpec,
 } from "./protocol";
 
+/** Answer of `nodePower`: see ResultMap["nodePower"]. */
+export type NodePowerResult = Pick<ResultMap["nodePower"], "base" | "power" | "attributes">;
+
 export class EngineTimeoutError extends EngineError {
   constructor(message: string) {
     super(message);
@@ -293,7 +296,13 @@ export class EnginePool {
             const r = await this.call(
               slot,
               "evaluateMany",
-              { candidates: part.map((c) => ({ add: [...c.add], remove: [...c.remove] })) },
+              {
+                candidates: part.map((c) => ({
+                  add: [...c.add],
+                  remove: [...c.remove],
+                  ...(c.attributes && { attributes: c.attributes }),
+                })),
+              },
               this.opts.calcTimeoutMs + this.opts.perItemTimeoutMs * part.length,
               part.length,
             );
@@ -315,16 +324,14 @@ export class EnginePool {
    * workers when `nodeIds` is given. Without `nodeIds` one worker does the default list (every unallocated node of the
    * tree and of the ascendancy), which takes seconds. `base` is the stats of the build.
    */
-  async nodePower(
-    stat: PowerStat,
-    nodeIds?: readonly number[],
-  ): Promise<Outcome<{ base: Stats; power: Record<string, number | null> }>> {
+  async nodePower(stat: PowerStat, nodeIds?: readonly number[]): Promise<Outcome<NodePowerResult>> {
     this.assertOpen();
     if (this.desired.loadToken === null) throw new EngineError("No build is loaded");
     const version = this.desired.version;
     const slots = this.evaluationSlots();
     const power: Record<string, number | null> = {};
     let base: Stats | undefined;
+    let attributes: NodePowerResult["attributes"] | undefined;
     const parts: (readonly number[] | undefined)[] = [];
     if (nodeIds === undefined) parts.push(undefined);
     else {
@@ -351,6 +358,7 @@ export class EnginePool {
               part?.length ?? 4000,
             );
             base ??= r.base;
+            attributes ??= r.attributes;
             Object.assign(power, r.power);
           }
         }).catch((e: unknown) => {
@@ -360,7 +368,7 @@ export class EnginePool {
     );
     if (failure) throw failure;
     if (version !== this.desired.version || !base) return SUPERSEDED;
-    return { status: "ok", value: { base, power } };
+    return { status: "ok", value: { base, power, attributes: attributes ?? null } };
   }
 
   /** Stops every worker. Pending requests fail. */

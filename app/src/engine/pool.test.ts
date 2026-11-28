@@ -175,6 +175,7 @@ class FakeWorker implements WorkerLike {
             ...measure,
             base: statsOf(this.nodes * 100 + this.index),
             power: Object.fromEntries((m.nodeIds ?? [1, 2, 3, 4, 5, 6]).map((id) => [String(id), id * 2])),
+            attributes: { strength: 1, dexterity: 2, intelligence: 3 },
           },
         });
         break;

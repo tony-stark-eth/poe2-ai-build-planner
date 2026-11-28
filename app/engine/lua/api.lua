@@ -114,6 +114,7 @@ local REPLACED_FIELDS = { "overlay", "icon", "dn", "sd", "mods", "modKey", "modL
   "reminderText" }
 local ATTRIBUTES = { "strength", "dexterity", "intelligence" }
 local ATTRIBUTE_BY_NAME = { Strength = "strength", Dexterity = "dexterity", Intelligence = "intelligence" }
+local ATTRIBUTE_INDEX = { strength = 1, dexterity = 2, intelligence = 3 }
 
 -- Node ids as the "nodes" attribute of a saved build lists them (granted free nodes are left out), sorted.
 local function allocatedNodes(spec)
@@ -387,44 +388,157 @@ local function calculate(calcFunc, addList, removeList, useFullDPS)
   return out
 end
 
+-- ---- attribute nodes ----
+-- An attribute node holds one of three choices (strength, dexterity, intelligence). PoB2 stores the choice by copying the node
+-- (PassiveSpec:SwitchAttributeNode into spec.hashOverrides) and writes the copy's mods onto the spec's node once it is allocated
+-- (ReplaceNode, BuildAllDependsAndPaths). A candidate that adds an attribute node names the choice in `attributes`; the calculator
+-- gets a private copy of the node with the choice's mods: a shallow copy of the spec's node (its `linked` stays shared, nothing
+-- is deep-copied) on which ReplaceNode and ProcessStats write the replaced fields. ReplaceNode assigns fields only; ProcessStats
+-- builds new `mods`/`modList` and may split lines of `sd` in place, so `sd` is a copy of the option's. Neither the spec's node nor
+-- the tree's options are changed. The copies are kept per node and choice while the spec's tree and node stay the same.
+local attributeCopies = { tree = nil, byKey = {} }
+
+local function attributeCopy(base, choice)
+  local index = ATTRIBUTE_INDEX[choice]
+  if not index then error("unknown attribute: " .. tostring(choice), 0) end
+  if attributeCopies.tree ~= build.spec.tree then attributeCopies = { tree = build.spec.tree, byKey = {} } end
+  local key = base.id .. ":" .. index
+  local entry = attributeCopies.byKey[key]
+  if entry and entry.base == base then
+    entry.copy.alloc = false
+    entry.copy.allocMode = 0
+    return entry.copy
+  end
+  local option = build.spec.tree.nodes[base.id].options[index]
+  local copy = {}
+  for k, v in pairs(base) do rawset(copy, k, v) end
+  setmetatable(copy, getmetatable(base))
+  build.spec:ReplaceNode(copy, option)
+  local lines = {}
+  for i, line in ipairs(option.sd or {}) do lines[i] = line end
+  copy.sd = lines
+  build.spec.tree:ProcessStats(copy)
+  copy.alloc = false
+  copy.allocMode = 0
+  attributeCopies.byKey[key] = { base = base, copy = copy }
+  return copy
+end
+
+-- ---- connectivity ----
+-- The ids of the nodes that are connected to a start: members is {[id] = node}; roots are the class and ascendancy start nodes
+-- and the nodes that are free; a node reaches through a neighbour it may path through (PassiveSpec:CanPathThroughAllocMode: a node
+-- outside the weapon sets uses only such nodes, a weapon-set node also its own set).
+local function reachedFrom(members)
+  local reached, queue = {}, {}
+  for id, node in pairs(members) do
+    if node.type == "ClassStart" or node.type == "AscendClassStart" or node.isFreeAllocate then
+      reached[id] = true
+      queue[#queue + 1] = node
+    end
+  end
+  local i = 1
+  while i <= #queue do
+    local other = queue[i]
+    i = i + 1
+    local otherMode = other.allocMode or 0
+    for _, l in ipairs(other.linked or {}) do
+      local n = members[l.id]
+      if n and not reached[l.id] then
+        local mode = n.allocMode or 0
+        if otherMode == 0 or (mode > 0 and otherMode == mode) then
+          reached[l.id] = true
+          queue[#queue + 1] = n
+        end
+      end
+    end
+  end
+  return reached
+end
+
 -- The node lists of one candidate, checked: ids must exist (an error); an added node must not be allocated and a removed one
--- must be (errors). Returns the two lists and, when the removal is not complete, a text that says so: PoB2 keeps for each
--- allocated node the nodes that would hang loose without it (`node.depends`, PassiveSpec.lua BuildAllDependsAndPaths, itself
--- included; it also covers nodes that stay connected only through "can be allocated without being connected" mods such as
--- Entwined Realities). The calculator takes away only what it is told to, so a removal that leaves such a node behind would give
--- numbers that no tree has.
+-- must be (errors). Returns the lists of nodes to add (attribute nodes as private copies with the choice of `c.attributes`) and
+-- to remove and, when the candidate cannot be calculated, a text that says why. Refused: an added attribute node without a
+-- choice, and a removal that is not complete. The calculator takes away only what it is told to, so a removal that leaves nodes
+-- hanging loose would give numbers that no tree has. Complete means: every allocated node that is connected to a start before and
+-- not after the change (nodes added count as connected, they are checked by the caller's own path) is in `remove`; and the
+-- nodes PoB2 lists in `node.depends` (transitively) are in it unless the change keeps them connected. The walk is needed
+-- because `depends` does not list weapon-set nodes that hang on a removed node.
 local function candidateNodes(c)
   if type(c) ~= "table" then error("a candidate is {add:[ids], remove:[ids]}", 0) end
-  local _, addList = nodeSet(c.add, "add")
+  local attributes = c.attributes
+  if attributes ~= nil and type(attributes) ~= "table" then error("attributes must be {nodeId: choice}", 0) end
+  local addSet, addBase = nodeSet(c.add, "add")
   local removeSet, removeList = nodeSet(c.remove, "remove")
   local allocated = build.spec.allocNodes
   for _, node in ipairs(removeList) do
     if not allocated[node.id] then error("node " .. node.id .. " is not allocated and cannot be removed", 0) end
   end
-  for _, node in ipairs(addList) do
+  for _, node in ipairs(addBase) do
     if allocated[node.id] then error("node " .. node.id .. " is already allocated", 0) end
     if removeSet[node] then error("node " .. node.id .. " is both added and removed", 0) end
   end
-  -- transitively: what hangs on a dependent hangs on the node too, although PoB2 does not always list it there
-  local missing, seen = {}, {}
-  local queue = {}
-  for _, node in ipairs(removeList) do queue[#queue + 1] = node end
-  local i = 1
-  while i <= #queue do
-    local node = queue[i]
-    i = i + 1
-    for _, dependent in ipairs(node.depends or {}) do
-      if not seen[dependent] and not removeSet[dependent] then
-        seen[dependent] = true
-        missing[#missing + 1] = dependent.id
-        queue[#queue + 1] = dependent
-      end
+  for key in pairs(attributes or {}) do
+    local node = build.spec.nodes[tonumber(key)]
+    if not node then error("unknown node id in attributes: " .. tostring(key), 0) end
+    if not (node.isAttribute and addSet[node]) then
+      error("attributes names node " .. tostring(key) .. ", which is not an attribute node in add", 0)
     end
   end
-  table.sort(missing)
-  local incomplete = #missing > 0
-    and ("remove is incomplete: these nodes hang on removed ones and must be removed too: " .. table.concat(missing, ","))
-  return addList, removeList, incomplete or nil
+  local addList, refusal = {}, nil
+  for _, node in ipairs(addBase) do
+    if node.isAttribute then
+      local choice = attributes and attributes[tostring(node.id)]
+      if choice == nil then
+        refusal = refusal or ("node " .. node.id .. " is an attribute node; name its choice in attributes (strength, dexterity or intelligence)")
+        addList[#addList + 1] = node
+      else
+        addList[#addList + 1] = attributeCopy(node, choice)
+      end
+    else
+      addList[#addList + 1] = node
+    end
+  end
+
+  -- completeness of the removal
+  if #removeList > 0 then
+    local before, after = {}, {}
+    for id, node in pairs(allocated) do
+      before[id] = node
+      if not removeSet[node] then after[id] = node end
+    end
+    for _, node in ipairs(addBase) do after[node.id] = node end
+    local reachedBefore, reachedAfter = reachedFrom(before), reachedFrom(after)
+    local missing, seen = {}, {}
+    local function need(node)
+      if not seen[node] and not removeSet[node] and not reachedAfter[node.id] then
+        seen[node] = true
+        missing[#missing + 1] = node.id
+      end
+    end
+    for id, node in pairs(allocated) do
+      if reachedBefore[id] and not reachedAfter[id] then need(node) end
+    end
+    -- transitively: what hangs on a dependent hangs on the node too, although PoB2 does not always list it there
+    local queue, i = {}, 1
+    for _, node in ipairs(removeList) do queue[#queue + 1] = node end
+    local done = {}
+    while queue[i] do
+      local node = queue[i]
+      i = i + 1
+      for _, dependent in ipairs(node.depends or {}) do
+        if not done[dependent] and not removeSet[dependent] then
+          done[dependent] = true
+          need(dependent)
+          queue[#queue + 1] = dependent
+        end
+      end
+    end
+    table.sort(missing)
+    if #missing > 0 and not refusal then
+      refusal = "remove is incomplete: these nodes hang on removed ones and must be removed too: " .. table.concat(missing, ",")
+    end
+  end
+  return addList, removeList, refusal
 end
 
 -- Candidate classes the calculator does not model like setTree: nil when the candidate can be evaluated, else the reason.
@@ -435,21 +549,6 @@ local function unsupported(addList, removeList)
     for _, node in ipairs(list) do
       local why = UNSUPPORTED[node.type]
       if why then return why end
-    end
-  end
-  -- An attribute node is taken with the choice of strength, dexterity or intelligence; evaluate has no field for it, and the plain
-  -- node has no mods, so the numbers would not be the ones of any tree the player can have.
-  for _, node in ipairs(addList) do
-    if node.isAttribute and not build.spec.hashOverrides[node.id] then
-      return "node " .. node.id .. " is an attribute node; it needs a choice, which evaluate cannot take (use setTree with attributeChoices)"
-    end
-  end
-  -- Taking an attribute node away: on mercenary-gemling-1, setTree without the node 42250 (+5 Dexterity) gives TotalDPS 277419.9 where
-  -- the calculator gives the unchanged 305662.7 (Dex 219 in both): the choice of an attribute node reaches the numbers on a path
-  -- the calculator does not repeat. Not understood, so the class is refused.
-  for _, node in ipairs(removeList) do
-    if node.isAttribute then
-      return "node " .. node.id .. " is an attribute node; its removal is not calculated like setTree does (use setTree)"
     end
   end
   -- A node whose mods let other nodes be allocated without a connection (Entwined Realities): taking it away makes setTree drop
@@ -522,7 +621,7 @@ end
 -- roll-up over all skills is calculated). No path to the node is added. Without nodeIds: every unallocated node of the normal
 -- tree and of the build's own ascendancy. Left out of the answer: nodes without mods, nodes the build already holds or gets
 -- granted, nodes behind an ascendancy node not taken (PoB2's own filter, CalcsTab.lua PowerBuilder), and the kinds in
--- UNSUPPORTED. Nodes with the same mod text are calculated once. Unknown ids are an error.
+-- UNSUPPORTED. "attributes" is the power of taking one attribute node with each choice (null when none is free). Nodes with the same mod text are calculated once. Unknown ids are an error.
 function engine_api.nodePower(text)
   json = json or require("dkjson")
   local calcFunc, calcBase = calculator()
@@ -571,5 +670,24 @@ function engine_api.nodePower(text)
       end
     end
   end)
-  return '{"base":' .. report.json(calcBase, report.stats) .. ',"power":{' .. table.concat(power, ",") .. "}}"
+  -- one unallocated attribute node stands for all of them (they share the same three options; the engine test checks it)
+  local representative
+  for _, node in pairs(build.spec.nodes) do
+    if node.isAttribute and not build.spec.allocNodes[node.id] and (not representative or node.id < representative.id) then
+      representative = node
+    end
+  end
+  local attributes = "null"
+  if representative then
+    local parts = {}
+    withCalcsView(function()
+      for _, choice in ipairs(ATTRIBUTES) do
+        local out = calculate(calcFunc, { attributeCopy(representative, choice) }, {}, stat == "FullDPS")
+        local v = getFromOutput(out, entry) - baseValue
+        parts[#parts + 1] = string.format('"%s":%s', choice, (v == v and v ~= math.huge and v ~= -math.huge) and string.format("%.17g", v) or "null")
+      end
+    end)
+    attributes = "{" .. table.concat(parts, ",") .. "}"
+  end
+  return '{"base":' .. report.json(calcBase, report.stats) .. ',"power":{' .. table.concat(power, ",") .. '},"attributes":' .. attributes .. "}"
 end

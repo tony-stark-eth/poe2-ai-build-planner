@@ -93,6 +93,8 @@ export interface TreeResult {
 export interface NodeChange {
   add: number[];
   remove: number[];
+  /** The choice of each attribute node in `add`, keyed by node id. An added attribute node without one is refused. */
+  attributes?: Record<string, Attribute>;
 }
 
 /** Why a candidate of `evaluateMany` has no numbers. `index` is its position in the request. */
@@ -162,7 +164,12 @@ export interface ResultMap {
    * `power[id]` = the stat with that one node added minus the stat of `base` (as PoB2's heat map reads it). Nodes PoB2
    * gives no power (no mods, already allocated, granted) have no entry; a value is null where PoB2's number was not finite.
    */
-  nodePower: Measure & { base: Stats; power: Record<string, number | null> };
+  nodePower: Measure & {
+    base: Stats;
+    power: Record<string, number | null>;
+    /** The power of taking one attribute node with each choice; null when no attribute node is free. */
+    attributes: Record<Attribute, number | null> | null;
+  };
 }
 
 export type RequestType = keyof RequestMap;

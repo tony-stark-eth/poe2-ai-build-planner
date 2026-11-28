@@ -71,7 +71,7 @@ describe("EngineClient", () => {
       id: 3,
       ok: true,
       type: "nodePower",
-      result: { ...measure, base: {} as never, power: { "7": 1 } },
+      result: { ...measure, base: {} as never, power: { "7": 1 }, attributes: null },
     });
     reply({ id: 4, ok: false, type: "nodePower", error: "unknown stat: Life2" });
     expect((await one).calcMs).toBe(1);

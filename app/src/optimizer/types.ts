@@ -1,4 +1,4 @@
-import type { Stats } from "../engine/protocol";
+import type { Attribute, Stats } from "../engine/protocol";
 
 /**
  * A tree to evaluate, as a difference to the base build the search started from. Node numbers are graph indices
@@ -7,6 +7,8 @@ import type { Stats } from "../engine/protocol";
 export interface Candidate {
   readonly add: readonly number[];
   readonly remove: readonly number[];
+  /** The choice of an attribute node in `add`, by graph index. An attribute node without one gets the evaluator's default. */
+  readonly attributes?: Readonly<Record<number, Attribute>>;
 }
 
 /**
