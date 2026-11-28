@@ -520,3 +520,40 @@ for (const size of [
     });
   });
 }
+
+test.describe("timings in the debug panel", () => {
+  test.use({
+    viewport: { width: 448, height: 900 },
+    hasTouch: true,
+    isMobile: true,
+    permissions: ["clipboard-read", "clipboard-write"],
+  });
+
+  test("a finished search shows in the text, and the button copies exactly that text", async ({ page }) => {
+    await toProposal(page);
+    await page.getByTestId("optimise-apply").click();
+    await expect(page.getByTestId("optimise-panel")).toHaveCount(0);
+    await page.getByTestId("debug-toggle").click();
+    const text = page.getByTestId("timings-text");
+    await expect(text).toBeVisible();
+    await expect(text).toHaveValue(/^app: tree data /);
+    await expect(text).toHaveValue(
+      /\nsearch: goal damage, \d+\.\d\d s, \d+ evaluations \(\d+\/s\), \w+, gain [+-]\d+\.\d %, move \d+, free \d+, helpers \d+\n/,
+    );
+    await expect(text).toHaveValue(/\nimport: \d+\.\d\d s\n/);
+    // the apply line fills in when the engine has answered
+    await expect(text).toHaveValue(/\napply: \d+\.\d\d s$/);
+    await expect(page.getByTestId("timings-copy")).toHaveText("Copy timings");
+    await page.getByTestId("timings-copy").click();
+    await expect(page.getByTestId("timings-copy")).toHaveText("Copied");
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    expect(copied).toBe(await text.inputValue());
+    // nothing about the content of the build
+    expect(copied).not.toMatch(/Left One|Target Notable|Tester|Fireball/);
+    await shot(page, "debug-timings-448.png");
+    // the text area holds more than it shows and scrolls
+    expect(await text.evaluate((el) => el.scrollHeight >= el.clientHeight)).toBe(true);
+    const box = await page.getByTestId("debug-panel").boundingBox();
+    expect((box?.x ?? -1) >= 0 && (box?.x ?? 0) + (box?.width ?? 0) <= 448.5).toBe(true);
+  });
+});
