@@ -1,0 +1,495 @@
+import { mkdirSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { deflateSync, inflateSync } from "node:zlib";
+import { expect, type Page, test } from "@playwright/test";
+import { allocatedIds, N, nodePoint, ready, serveFixture } from "./support";
+
+// The stats bar and the import dialog. The fixed tests use a fake engine (window.__plannerEngine, no network); the
+// @live test downloads Path of Building 2 and imports a reference build.
+const out = process.env.E2E_OUT;
+const here = dirname(fileURLToPath(import.meta.url));
+const reference = resolve(here, "../engine/reference");
+
+const encode = (xml: string) =>
+  deflateSync(Buffer.from(xml, "utf8")).toString("base64").replace(/\+/g, "-").replace(/\//g, "_");
+const decode = (code: string) =>
+  inflateSync(Buffer.from(code.replace(/-/g, "+").replace(/_/g, "/"), "base64")).toString("utf8");
+
+const XML = '<PathOfBuilding2><Build className="Tester" level="60"/></PathOfBuilding2>';
+const EXPORT_XML = '<PathOfBuilding2><Build className="Tester" level="60" exported="yes"/></PathOfBuilding2>';
+const CODE = encode(XML);
+
+interface FakeOptions {
+  /** Node ids the fake build lists; default two nodes of the invented tree. */
+  nodes?: number[];
+  unknown?: number[];
+  /** The clipboard refuses writes. */
+  noClipboard?: boolean;
+}
+
+/** An engine in the page that answers by script: DPS is 1000 per listed node. */
+async function fakeEngine(page: Page, options: FakeOptions = {}): Promise<void> {
+  await page.addInitScript((o) => {
+    const stats = (dps: number) => ({
+      TotalDPS: dps,
+      CombinedDPS: 0,
+      AverageDamage: 0,
+      Life: 4321.4,
+      Mana: 812,
+      EnergyShield: 150,
+      Spirit: 100,
+      TotalEHP: 123456.6,
+      Armour: 2500,
+      Evasion: 900,
+      FireResist: 75,
+      ColdResist: 75,
+      LightningResist: -10,
+      ChaosResist: 0,
+      Str: 0,
+      Dex: 0,
+      Int: 0,
+    });
+    const nodes = o.nodes ?? [101, 102];
+    const gates: Array<() => void> = [];
+    const fake = {
+      hold: false,
+      startHold: false,
+      starts: [] as Array<() => void>,
+      calls: [] as string[],
+      release() {
+        for (const g of gates.splice(0)) g();
+      },
+      releaseStart() {
+        for (const g of fake.starts.splice(0)) g();
+      },
+    };
+    const gate = () => (fake.hold ? new Promise<void>((r) => gates.push(r)) : Promise.resolve());
+    const skills = [
+      { index: 1, label: "Fireball", enabled: true, skills: ["Fireball"] },
+      { index: 2, label: "", enabled: true, skills: ["Frost Bolt", "Ice Nova"] },
+      { index: 3, label: "Disabled", enabled: false, skills: ["Nope"] },
+    ];
+    const pool = {
+      async loadBuild() {
+        fake.calls.push("loadBuild");
+        await gate();
+        return {
+          status: "ok",
+          value: {
+            className: "Tester",
+            ascendancyName: "",
+            level: 60,
+            nodes,
+            weaponSetNodes: {},
+            attributeChoices: {},
+            skillGroups: skills,
+            mainSkillGroup: 1,
+            stats: stats(1234567.4),
+          },
+        };
+      },
+      async setTree(tree: { nodes: number[] }) {
+        fake.calls.push(`setTree:${tree.nodes.join(",")}`);
+        await gate();
+        return {
+          status: "ok",
+          value: { stats: stats(tree.nodes.length * 1000), unknownNodes: o.unknown ?? [] },
+        };
+      },
+      async setMainSkill(index: number) {
+        fake.calls.push(`setMainSkill:${index}`);
+        await gate();
+        return { status: "ok", value: stats(index * 4242) };
+      },
+      async exportBuild() {
+        fake.calls.push("exportBuild");
+        return '<PathOfBuilding2><Build className="Tester" level="60" exported="yes"/></PathOfBuilding2>';
+      },
+    };
+    (window as unknown as Record<string, unknown>).__fake = fake;
+    (window as unknown as Record<string, unknown>).__plannerEngine = async (
+      onProgress: (p: unknown) => void,
+    ) => {
+      onProgress({ done: 1, total: 3 });
+      if (fake.startHold) await new Promise<void>((r) => fake.starts.push(r));
+      onProgress("start");
+      return pool;
+    };
+    if (o.noClipboard) {
+      Object.defineProperty(navigator, "clipboard", {
+        value: { writeText: () => Promise.reject(new Error("denied")) },
+        configurable: true,
+      });
+    }
+  }, options);
+}
+
+async function open(page: Page, options: FakeOptions = {}) {
+  await fakeEngine(page, options);
+  await serveFixture(page);
+  await page.goto("/");
+  await ready(page);
+}
+
+async function importCode(page: Page, code = CODE) {
+  await page.getByTestId("import-open").click();
+  await page.getByTestId("import-code").fill(code);
+  await page.getByTestId("import-submit").click();
+  await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready");
+}
+
+const value = (page: Page, key: string) => page.getByTestId(`stat-${key}-value`);
+
+test.describe("stats bar, desktop", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test("idle: says where the numbers come from and offers the import", async ({ page }) => {
+    await open(page);
+    await expect(page.getByTestId("stats-idle")).toHaveText(
+      "Numbers come from Path of Building 2. Import a build to see them.",
+    );
+    await expect(page.getByTestId("import-open")).toHaveText("Import PoB code");
+    await expect(page.getByTestId("stats-notice")).toHaveCount(0);
+    // nothing was started
+    expect(
+      await page.evaluate(() => (window as unknown as { __fake: { calls: string[] } }).__fake.calls),
+    ).toEqual([]);
+  });
+
+  test("dialog by keyboard: focus, damaged code, Escape, Ctrl+Enter", async ({ page }) => {
+    await open(page);
+    await page.getByTestId("import-open").focus();
+    await page.keyboard.press("Enter");
+    const dialog = page.getByTestId("import-dialog");
+    await expect(dialog).toBeVisible();
+    await expect(page.getByTestId("import-code")).toBeFocused();
+    await expect(dialog).toContainText("Paste a Path of Building 2 code");
+
+    await page.keyboard.type("this is not a code!");
+    await page.getByTestId("import-submit").click();
+    await expect(page.getByTestId("import-error")).not.toHaveText("");
+    await expect(dialog).toBeVisible();
+    await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "idle");
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+
+    await page.getByTestId("import-open").click();
+    await page.getByTestId("import-code").fill(CODE);
+    await page.keyboard.press("Control+Enter");
+    await expect(dialog).toBeHidden();
+    await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready");
+    await expect(page.getByTestId("import-error")).toHaveText("");
+  });
+
+  test("Cancel closes the dialog without importing", async ({ page }) => {
+    await open(page);
+    await page.getByTestId("import-open").click();
+    await page.getByTestId("import-cancel").click();
+    await expect(page.getByTestId("import-dialog")).toBeHidden();
+    await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "idle");
+  });
+
+  test("progress shows while the engine starts; the dialog is already closed", async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => {
+      (window as unknown as { __fake: { startHold: boolean } }).__fake.startHold = true;
+    });
+    await page.getByTestId("import-open").click();
+    await page.getByTestId("import-code").fill(CODE);
+    await page.getByTestId("import-submit").click();
+    await expect(page.getByTestId("import-dialog")).toBeHidden();
+    await expect(page.getByTestId("stats-progress")).toHaveText("Downloading Path of Building 2: 1/3 files");
+    await page.evaluate(() =>
+      (window as unknown as { __fake: { releaseStart(): void } }).__fake.releaseStart(),
+    );
+    await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready");
+  });
+
+  test("shows the numbers of the engine, formatted, and puts the build on the tree", async ({ page }) => {
+    await open(page);
+    await importCode(page);
+    await expect(value(page, "TotalDPS")).toHaveText("1,234,567");
+    await expect(value(page, "Life")).toHaveText("4,321");
+    await expect(value(page, "TotalEHP")).toHaveText("123,457");
+    await expect(value(page, "FireResist")).toHaveText("75%");
+    await expect(value(page, "LightningResist")).toHaveText("-10%");
+    await expect(page.getByTestId("stat-pairs").locator(".counter-label")).toHaveText([
+      "DPS",
+      "Life",
+      "Mana",
+      "Energy Shield",
+      "Spirit",
+      "EHP",
+      "Armour",
+      "Evasion",
+      "Fire",
+      "Cold",
+      "Lightning",
+      "Chaos",
+    ]);
+    expect(await allocatedIds(page)).toEqual([N.A1, N.A2]);
+    await expect(page.getByTestId("level-input")).toHaveValue("60");
+    await expect(page.getByTestId("main-skill").locator("option")).toHaveText([
+      "Fireball",
+      "Frost Bolt, Ice Nova",
+    ]);
+    // no setTree right after the import
+    const calls = await page.evaluate(
+      () => (window as unknown as { __fake: { calls: string[] } }).__fake.calls,
+    );
+    expect(calls).toEqual(["loadBuild"]);
+    await expect(page.getByTestId("stats-notice")).toHaveCount(0);
+  });
+
+  test("an edit sends the tree and the numbers follow; dimmed and busy while it calculates", async ({
+    page,
+  }) => {
+    await open(page);
+    await importCode(page);
+    await page.evaluate(() => {
+      (window as unknown as { __fake: { hold: boolean } }).__fake.hold = true;
+    });
+    const p = await nodePoint(page, N.T);
+    await page.mouse.click(p.x, p.y);
+    const pairs = page.getByTestId("stat-pairs");
+    await expect(pairs).toHaveAttribute("aria-busy", "true");
+    await expect(pairs).toHaveCSS("opacity", /^0\.4/);
+    await expect(value(page, "TotalDPS")).toHaveText("1,234,567");
+    await page.evaluate(() => {
+      const f = (window as unknown as { __fake: { hold: boolean; release(): void } }).__fake;
+      f.hold = false;
+      f.release();
+    });
+    await expect(pairs).toHaveAttribute("aria-busy", "false");
+    await expect(pairs).toHaveCSS("opacity", "1");
+    await expect(value(page, "TotalDPS")).toHaveText("3,000");
+    await page.getByTestId("undo").click();
+    await expect(value(page, "TotalDPS")).toHaveText("2,000");
+  });
+
+  test("the main skill is chosen in the select", async ({ page }) => {
+    await open(page);
+    await importCode(page);
+    await page.getByTestId("main-skill").selectOption({ label: "Frost Bolt, Ice Nova" });
+    await expect(value(page, "TotalDPS")).toHaveText("8,484");
+  });
+
+  test("nodes the tree cannot hold and unknown nodes are said in one notice line", async ({ page }) => {
+    await open(page, { nodes: [101, 102, 9999], unknown: [9999] });
+    await importCode(page);
+    await expect(page.getByTestId("stats-notice")).toHaveText(
+      "1 node of this build is not shown on the tree.",
+    );
+    const p = await nodePoint(page, N.T);
+    await page.mouse.click(p.x, p.y);
+    await expect(page.getByTestId("stats-notice")).toHaveText(
+      "1 node of this build is not shown on the tree. 1 node is unknown to Path of Building 2.",
+    );
+    // the extra node is sent along
+    const calls = await page.evaluate(
+      () => (window as unknown as { __fake: { calls: string[] } }).__fake.calls,
+    );
+    expect(calls.at(-1)).toBe(`setTree:${[N.A1, N.A2, N.T, 9999].join(",")}`);
+  });
+
+  test("Copy code: the original when nothing changed, the engine's export after an edit", async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await open(page);
+    await importCode(page);
+    await page.getByTestId("copy-code").click();
+    await expect(page.getByTestId("copy-code")).toHaveText("Copied");
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(CODE);
+    await expect(page.getByTestId("copy-code")).toHaveText("Copy code", { timeout: 5_000 });
+
+    const p = await nodePoint(page, N.T);
+    await page.mouse.click(p.x, p.y);
+    await page.getByTestId("copy-code").click();
+    await expect(page.getByTestId("copy-code")).toHaveText("Copied");
+    expect(decode(await page.evaluate(() => navigator.clipboard.readText()))).toBe(EXPORT_XML);
+  });
+
+  test("Copy code shows the code in a read-only box when the clipboard refuses", async ({ page }) => {
+    await open(page, { noClipboard: true });
+    await importCode(page);
+    await page.getByTestId("copy-code").click();
+    const box = page.getByTestId("copy-fallback");
+    await expect(box).toBeVisible();
+    await expect(box).toHaveAttribute("readonly", "");
+    await expect(box).toHaveValue(CODE);
+  });
+
+  test("screenshot with a build", async ({ page }) => {
+    await open(page);
+    await importCode(page);
+    if (out) {
+      mkdirSync(out, { recursive: true });
+      await page.screenshot({ path: join(out, "stats-bar-fake-1280.png") });
+    }
+  });
+});
+
+test.describe("stats bar, phone", () => {
+  test.use({ viewport: { width: 390, height: 780 }, hasTouch: true });
+
+  test("one row that scrolls sideways, a fade while more is hidden, buttons 44 px high", async ({ page }) => {
+    await open(page);
+    const idle = await page.getByTestId("import-open").boundingBox();
+    expect(idle?.height).toBeGreaterThanOrEqual(44);
+    await importCode(page);
+
+    const bar = page.getByTestId("stats-bar");
+    const m = await bar.evaluate((el) => ({
+      scroll: el.scrollWidth,
+      client: el.clientWidth,
+      overflowX: getComputedStyle(el).overflowX,
+      wrap: getComputedStyle(el).flexWrap,
+      pairsWrap: getComputedStyle(el.querySelector("[data-testid=stat-pairs]") as Element).flexWrap,
+    }));
+    expect(m.overflowX).toBe("auto");
+    expect(m.wrap).toBe("nowrap");
+    expect(m.pairsWrap).toBe("nowrap");
+    expect(m.scroll).toBeGreaterThan(m.client);
+
+    // everything sits in one row
+    const tops = await page.evaluate(() =>
+      [
+        ...document.querySelectorAll("[data-testid=main-skill], [data-testid^=stat-][data-testid$=-value]"),
+      ].map((el) => Math.round(el.getBoundingClientRect().top)),
+    );
+    expect(new Set(tops.slice(1)).size).toBe(1);
+    // skill select first, DPS next
+    const skill = await page.getByTestId("main-skill").boundingBox();
+    const dps = await page.getByTestId("stat-TotalDPS").boundingBox();
+    const life = await page.getByTestId("stat-Life").boundingBox();
+    expect(skill?.x).toBeLessThan(dps?.x ?? 0);
+    expect(dps?.x).toBeLessThan(life?.x ?? 0);
+    expect((dps?.x ?? 999) + (dps?.width ?? 0)).toBeLessThanOrEqual(390);
+
+    const wrap = page.locator(".stats-wrap");
+    await expect(wrap).toHaveAttribute("data-more", "true");
+    await bar.evaluate((el) => {
+      el.scrollLeft = el.scrollWidth;
+    });
+    await expect(wrap).toHaveAttribute("data-more", "false");
+
+    for (const id of ["copy-code", "import-open"]) {
+      const box = await page.getByTestId(id).boundingBox();
+      expect(box?.height, id).toBeGreaterThanOrEqual(44);
+    }
+    // the page itself does not scroll sideways
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await bar.evaluate((el) => {
+      el.scrollLeft = 0;
+    });
+    if (out) {
+      mkdirSync(out, { recursive: true });
+      await page.screenshot({ path: join(out, "stats-bar-fake-390.png") });
+    }
+  });
+});
+
+test.describe("live", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test("imports a reference build, follows an edit and an undo, copies the code", { tag: "@live" }, async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(8 * 60_000);
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    const xml = readFileSync(resolve(reference, "druid-oracle.xml"), "utf8");
+    const expected = (
+      JSON.parse(readFileSync(resolve(reference, "druid-oracle.expected.json"), "utf8")) as {
+        numbers: Record<string, number>;
+      }
+    ).numbers;
+    const code = encode(xml);
+    const dps = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(
+      expected.TotalDPS as number,
+    );
+
+    await page.goto("/");
+    await ready(page);
+    await expect(page.getByTestId("stats-idle")).toBeVisible();
+    await page.getByTestId("import-open").click();
+    await page.getByTestId("import-code").fill(code);
+    await page.getByTestId("import-submit").click();
+    await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready", { timeout: 300_000 });
+    await expect(value(page, "TotalDPS")).toHaveText(dps);
+    console.log(
+      "notice:",
+      await page
+        .getByTestId("stats-notice")
+        .textContent()
+        .catch(() => "(none)"),
+    );
+    const numbers = async () => (await page.getByTestId("stat-pairs").textContent()) ?? "";
+    const original = await numbers();
+    const ids = await allocatedIds(page);
+    console.log(`allocated on the tree: ${ids.length}`);
+    expect(ids.length).toBeGreaterThan(80);
+
+    if (out) {
+      mkdirSync(out, { recursive: true });
+      await page.screenshot({ path: join(out, "stats-bar-1280.png") });
+    }
+
+    // remove one leaf at a time until the numbers change
+    const leaves = (await page.evaluate(() => window.__planner?.removableLeaves() ?? [])) as number[];
+    expect(leaves.length).toBeGreaterThan(0);
+    let removed = -1;
+    for (const id of leaves) {
+      await page.evaluate((n) => window.__planner?.focus(n, 0.6), id);
+      await page.waitForTimeout(250);
+      const p = await nodePoint(page, id);
+      await page.mouse.click(p.x, p.y);
+      expect(await allocatedIds(page)).not.toContain(id);
+      try {
+        await expect.poll(numbers, { timeout: 6_000 }).not.toBe(original);
+        removed = id;
+        break;
+      } catch {
+        await page.getByTestId("undo").click();
+      }
+    }
+    expect(removed, "a leaf whose removal changes a number").toBeGreaterThan(0);
+    await expect(page.getByTestId("stat-pairs")).toHaveAttribute("aria-busy", "false");
+    const changed = await numbers();
+    console.log(
+      `removed node ${removed}\nbefore: ${original}\nafter:  ${changed}`,
+    );
+
+    // the export now holds the edited tree
+    await page.getByTestId("copy-code").click();
+    const exported = await copied(page);
+    expect(decode(exported)).toMatch(/<PathOfBuilding2>/);
+    expect(decode(exported)).not.toBe(xml);
+
+    await page.getByTestId("undo").click();
+    await expect(value(page, "TotalDPS")).toHaveText(dps, { timeout: 30_000 });
+    expect(await numbers()).toBe(original);
+
+    // unedited again: the code as pasted
+    await page.getByTestId("copy-code").click();
+    expect(await copied(page)).toBe(code);
+
+    await page.setViewportSize({ width: 390, height: 780 });
+    await page.waitForTimeout(400);
+    if (out) await page.screenshot({ path: join(out, "stats-bar-390.png") });
+  });
+});
+
+/** The code the last "Copy code" produced: from the clipboard, or from the box that shows it when the clipboard refused. */
+async function copied(page: Page): Promise<string> {
+  const box = page.getByTestId("copy-fallback");
+  await expect(page.getByTestId("copy-code"))
+    .toHaveText("Copied")
+    .catch(() => {});
+  if (await box.count()) return box.inputValue();
+  return page.evaluate(() => navigator.clipboard.readText());
+}
