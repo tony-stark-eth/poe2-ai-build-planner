@@ -487,6 +487,8 @@ export function createSession(deps: SessionDeps) {
     closeFallback,
     retryLast,
     dispose,
+    /** The started pool, null before the engine has started; for work beside the display (node power). */
+    evaluationPool: (): PoolLike | null => pool,
     /** Resolves when the newest request to the engine is done (tests). */
     settled: () => flushing,
   };

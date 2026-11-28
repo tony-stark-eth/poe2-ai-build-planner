@@ -1,5 +1,7 @@
+import { heat } from "../engine/app-session";
 import type { Attribute } from "../tree/build";
 import { formatStat } from "./format";
+import { attributeValueText, nodeValueText } from "./heat";
 import {
   allocatePlan,
   chooseAttribute,
@@ -39,6 +41,27 @@ const ATTRIBUTES: readonly { id: Attribute; label: string }[] = [
 
 const attributeLabel = (a: Attribute): string => ATTRIBUTES.find((x) => x.id === a)?.label ?? a;
 
+/** What the node would add to damage or defence, when the heat map is on and has a number for it. */
+function ValueLine(props: { info: NodeInfo }) {
+  const { info } = props;
+  const h = heat.heat.value;
+  if (!h || info.allocated) return null;
+  if (info.attribute) {
+    return h.attributes ? (
+      <div class="node-value" data-testid="node-value">
+        {attributeValueText(h.attributes, h.base)}
+      </div>
+    ) : null;
+  }
+  const value = h.values[info.index];
+  if (value === undefined || Number.isNaN(value)) return null;
+  return (
+    <div class="node-value" data-testid="node-value">
+      {nodeValueText(h.mode, value, h.base)}
+    </div>
+  );
+}
+
 function Body(props: { info: NodeInfo }) {
   const { info } = props;
   return (
@@ -54,6 +77,7 @@ function Body(props: { info: NodeInfo }) {
             : `Will give ${attributeLabel(info.attribute.chosen)} (change it once allocated)`}
         </div>
       )}
+      <ValueLine info={info} />
       {info.target && (
         <div class="node-target" data-testid="node-target">
           Marked as target

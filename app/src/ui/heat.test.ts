@@ -3,7 +3,14 @@ import { describe, expect, it } from "vitest";
 import type { Attribute, Stats } from "../engine/protocol";
 import type { TreeGraph } from "../tree/model";
 import type { Reach } from "../tree/path";
-import { createHeat, type Heat, type HeatStat, type PowerSource } from "./heat";
+import {
+  attributeValueText,
+  createHeat,
+  type Heat,
+  type HeatStat,
+  nodeValueText,
+  type PowerSource,
+} from "./heat";
 
 const N = 8;
 const graph = { nodes: Array.from({ length: N }, (_, i) => ({ index: i })) } as unknown as TreeGraph;
@@ -273,6 +280,27 @@ describe("createHeat", () => {
     expect(none.controller.heat.value).toBeNull();
   });
 
+  it("reports whether a run is going", async () => {
+    const t = setup(each(4));
+    expect(t.controller.running.value).toBe(false);
+    t.controller.mode.value = "damage";
+    await flush();
+    expect(t.controller.running.value).toBe(true);
+    t.calls[0]?.answer(new Map([[0, 1]]));
+    await flush();
+    expect(t.controller.running.value).toBe(false);
+    t.statsSignal.value = stats();
+    await flush();
+    expect(t.controller.running.value).toBe(true);
+    t.calls[1]?.answer(new Error("boom"));
+    await flush();
+    expect(t.controller.running.value).toBe(false);
+    t.controller.mode.value = "defence";
+    await flush();
+    t.controller.mode.value = "off";
+    expect(t.controller.running.value).toBe(false);
+  });
+
   it("stops after dispose", async () => {
     const t = setup(each(4));
     t.controller.mode.value = "damage";
@@ -283,5 +311,33 @@ describe("createHeat", () => {
     t.statsSignal.value = stats();
     await flush();
     expect(t.calls).toHaveLength(1);
+  });
+});
+
+describe("texts", () => {
+  it("shows the gain as a percentage of the build's number", () => {
+    expect(nodeValueText("damage", 1800, 100000)).toBe("Damage +1.8 %");
+    expect(nodeValueText("defence", 400, 100000)).toBe("Defence +0.4 %");
+  });
+
+  it("says no change below 0.05 %", () => {
+    expect(nodeValueText("damage", 40, 100000)).toBe("Damage: no change");
+    expect(nodeValueText("damage", 0, 100000)).toBe("Damage: no change");
+    expect(nodeValueText("damage", 60, 100000)).toBe("Damage +0.1 %");
+  });
+
+  it("shows the absolute number when there is no base", () => {
+    expect(nodeValueText("damage", 1234.4, null)).toBe("Damage +1,234");
+    expect(nodeValueText("damage", 1234.4, 0)).toBe("Damage +1,234");
+    expect(nodeValueText("defence", 0.2, null)).toBe("Defence: no change");
+  });
+
+  it("lists the three choices of an attribute node without the no-change wording", () => {
+    expect(attributeValueText({ strength: 200, dexterity: 0, intelligence: 1100 }, 100000)).toBe(
+      "Strength +0.2 %, Dexterity +0.0 %, Intelligence +1.1 %",
+    );
+    expect(attributeValueText({ strength: null, dexterity: 5, intelligence: -3 }, null)).toBe(
+      "Strength n/a, Dexterity +5, Intelligence +0",
+    );
   });
 });

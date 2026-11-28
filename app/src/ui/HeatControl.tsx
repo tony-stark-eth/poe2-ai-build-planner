@@ -1,0 +1,52 @@
+import { heat, heatAvailable } from "../engine/app-session";
+import type { HeatMode } from "./heat";
+
+const CHOICES: readonly { mode: HeatMode; label: string }[] = [
+  { mode: "off", label: "Off" },
+  { mode: "damage", label: "Damage" },
+  { mode: "defence", label: "Defence" },
+];
+
+/** Text next to the control while the values are being calculated. */
+export function progressText(done: number, total: number): string {
+  return total > 0
+    ? `Calculating ${done.toLocaleString("en-US")} of ${total.toLocaleString("en-US")}`
+    : "Calculating";
+}
+
+/** Top left over the tree: switches the heat map of node value and says how far the calculation is. */
+export function HeatControl() {
+  if (!heatAvailable.value) return null;
+  const mode = heat.mode.value;
+  const h = heat.heat.value;
+  return (
+    <div class="heat-control">
+      <div class="heat-group" role="radiogroup" aria-labelledby="heat-label" data-testid="heat-control">
+        <span class="heat-label" id="heat-label">
+          Node value
+        </span>
+        {CHOICES.map((c) => (
+          // biome-ignore lint/a11y/useSemanticElements: a styled button row, not a form control
+          <button
+            key={c.mode}
+            type="button"
+            role="radio"
+            aria-checked={mode === c.mode}
+            class={mode === c.mode ? "" : "secondary"}
+            data-testid={`heat-${c.mode}`}
+            onClick={() => {
+              heat.mode.value = c.mode;
+            }}
+          >
+            {c.label}
+          </button>
+        ))}
+      </div>
+      {mode !== "off" && heat.running.value && (
+        <span class="heat-progress" role="status" data-testid="heat-progress">
+          {progressText(h?.done ?? 0, h?.total ?? 0)}
+        </span>
+      )}
+    </div>
+  );
+}

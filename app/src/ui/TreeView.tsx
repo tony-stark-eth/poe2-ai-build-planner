@@ -1,6 +1,7 @@
 import { effect, signal } from "@preact/signals";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { type Atlas, loadAtlas } from "../data/atlas";
+import { heat } from "../engine/app-session";
 import { deallocationPreview, points as pointsOf } from "../tree/build";
 import { UNREACHED } from "../tree/path";
 import { FOCUS_SCALE } from "../tree/render/camera";
@@ -8,6 +9,7 @@ import { attachInput } from "../tree/render/input";
 import { TreeScene } from "../tree/render/scene";
 import { DIM } from "../tree/render/states";
 import { formatTour } from "../tree/render/tour";
+import { HeatControl } from "./HeatControl";
 import { SelectionBar, TargetBar, Tooltip } from "./NodeDetails";
 import {
   build,
@@ -64,6 +66,10 @@ export interface PlannerHook {
   removableLeaves(): number[];
   /** Number of nodes drawn dimmed by the search. */
   dimmedNodes(): number;
+  /** Number of heat glows drawn. */
+  heatSprites(): number;
+  /** Look of the heat glow of the node with this skill id (diameter in CSS pixels), null when it has none. */
+  heatOf(id: number): { alpha: number; tint: number; diameter: number } | null;
 }
 
 declare global {
@@ -145,6 +151,11 @@ function installHook(scene: TreeScene): void {
       if (nodes) for (const v of nodes) if ((v & DIM) !== 0) n++;
       return n;
     },
+    heatSprites: () => scene.heatSprites(),
+    heatOf(id) {
+      const i = g.indexById.get(id);
+      return i === undefined ? null : scene.heatOf(i);
+    },
     async tour(ms) {
       const result = await scene.tour(ms);
       return formatTour(result, [`renderer: ${scene.info.renderer}`, `gpu: ${scene.info.gpu}`]);
@@ -214,6 +225,12 @@ export function TreeView() {
         );
         cleanups.push(effect(() => created.setMarks(hovered.value, selected.value)));
         cleanups.push(effect(() => created.setTargets(pending.value)));
+        cleanups.push(
+          effect(() => {
+            const h = heat.heat.value;
+            created.setHeat(h ? h.values : null, h ? h.max : 0);
+          }),
+        );
         let lastJump = classJump.peek();
         cleanups.push(
           effect(() => {
@@ -261,6 +278,7 @@ export function TreeView() {
           The tree cannot be drawn: WebGL is not available.
         </p>
       )}
+      <HeatControl />
       {info && !touchSelection && hovered.value >= 0 && (
         <Tooltip info={info} width={size.width} height={size.height} />
       )}
