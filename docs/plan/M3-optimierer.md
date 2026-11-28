@@ -32,9 +32,13 @@ Bekannte Fallen aus der Lesestudie, jede bekommt einen Test:
 - `removeNodes` entfernt keine abhängigen Knoten; das stellt die App sicher.
 - `build.viewMode` steht auf „TREE" und erzwingt die Gesamtrechnung über alle Skills. Prüfen, ob „CALCS" schneller ist und dieselben Zahlen gibt.
 - Der schnellere Zweig mit `skipEHP` kommt nur in Frage, wenn er nachweislich dieselben Zahlen liefert, und nie für Verteidigungsziele.
-- Offen: Attributknoten (Wahl von Stärke, Geschick, Intelligenz) und Meisterschaften über diesen Weg.
+- Attributknoten: Ein Kandidat nennt die Wahl je hinzugefügtem Attributknoten (`attributes`); der Rechenkern rechnet mit einer eigenen Kopie des Knotens, Build und Baum bleiben unverändert. Ohne Wahl wird der Kandidat abgelehnt.
+- Entfernen muss vollständig sein: Der Rechenkern prüft die Verbindung zum Start vor und nach der Änderung (auch für Knoten in Waffensets, die PoB2s Liste der abhängigen Knoten nicht nennt) und lehnt unvollständige Listen mit den fehlenden Nummern ab.
+- Abgelehnt bleibt das Entfernen eines Knotens, der Knoten ohne Verbindung erlaubt (Entwined Realities). Offen: Meisterschaften (der heutige Baum hat keine), hinzugefügte Knoten in einem Waffenset.
 
 Prüfung: `evaluate` mit den Knoten eines Kandidaten ergibt dieselben Zahlen wie `setTree` auf denselben Baum, auf die letzte Stelle, für alle drei Vergleichs-Builds. Ohne diese Gleichheit wird nicht weitergebaut.
+
+Stand 28. November: Die drei Befehle sind da. Gleichheit mit `setTree` auf alle 22 Kennzahlen: 33 von 36, 37 von 38 und 36 von 37 Kandidaten je Vergleichs-Build, der Rest wird mit Begründung abgelehnt. Gemessen unter Node am Desktop: `evaluate` 8,5 bis 17,6 ms je Kandidat, `setTree` 280 bis 470 ms; `nodePower` über alle freien Knoten 12 bis 25 s auf einem Worker (3.261 bis 3.450 Knoten), also über die Worker verteilen und die nächsten Knoten zuerst rechnen. Belegt bleiben nach 2.000 Bewertungen 115 bis 129 MB; der WebAssembly-Speicher wächst bis 571 bis 859 MB, weil PoB2 den Lua-Speicher weit ausschwingen lässt. Der Zweig mit `skipEHP` ist nicht schneller und wird nicht benutzt. Die Messung auf dem Telefon steht aus.
 
 ## Ziel und Nebenbedingungen (`app/src/optimizer/goal.ts`)
 
