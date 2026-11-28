@@ -354,20 +354,6 @@ local function nodeSet(ids, what)
   return set, list
 end
 
--- Every calculation leaves about half a MiB of garbage (a whole calculation environment). Lua's own pace of collecting lets it
--- grow far beyond the live data of the build, and the WebAssembly memory never shrinks, so a collection is forced once the heap
--- has grown by GARBAGE_LIMIT_KB since the last one.
-local GARBAGE_LIMIT_KB = 96 * 1024
-local liveKb = 0
-local function collectGarbage()
-  local kb = collectgarbage("count")
-  if kb < liveKb then liveKb = kb end
-  if kb - liveKb > GARBAGE_LIMIT_KB then
-    collectgarbage("collect")
-    liveKb = collectgarbage("count")
-  end
-end
-
 -- Runs `body` with PoB2's view mode set to "CALCS" (so the numbers and the time do not depend on the tab the user has open:
 -- in "TREE" the calculator adds a roll-up over all skills to every call) and puts the mode back, also after an error.
 local function withCalcsView(body, ...)
@@ -492,7 +478,6 @@ function engine_api.evaluate(text)
   local calcFunc = calculator()
   local c = assert(json.decode(text))
   local stats, why = withCalcsView(evaluateOne, calcFunc, c)
-  collectGarbage()
   if not stats then error("cannot evaluate this candidate: " .. why, 0) end
   return '{"stats":' .. stats .. "}"
 end
@@ -526,8 +511,7 @@ function engine_api.evaluateMany(text)
           errors[#errors + 1] = string.format('{"index":%d,"message":%s}', i - 1, jstr(out))
         end
       end
-      collectGarbage()
-    end
+        end
   end)
   return '{"results":[' .. table.concat(results, ",") .. '],"errors":[' .. table.concat(errors, ",") .. "]}"
 end
@@ -581,8 +565,7 @@ function engine_api.nodePower(text)
         if cache[key] == nil then
           local out = calculate(calcFunc, { node }, {}, stat == "FullDPS")
           cache[key] = getFromOutput(out, entry) - baseValue
-          collectGarbage()
-        end
+                end
         local v = cache[key]
         power[#power + 1] = string.format('"%d":%s', node.id, (v == v and v ~= math.huge and v ~= -math.huge) and string.format("%.17g", v) or "null")
       end
