@@ -99,6 +99,13 @@ async function handle(req: Request): Promise<Reply> {
         type: "listSkills",
         result: measured((p) => ({ skills: p.listSkills() })),
       };
+    case "usableSkills":
+      return {
+        id: req.id,
+        ok: true,
+        type: "usableSkills",
+        result: measured((p) => ({ ids: p.usableSkills(req.ids) })),
+      };
     case "createBuild": {
       const { id: _id, type: _type, ...request } = req;
       return {

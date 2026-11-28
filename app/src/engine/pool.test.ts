@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createMemoryStore } from "../data/kv";
 import { EngineError, EngineWorkerError, type WorkerLike } from "./client";
 import { decodePobCode } from "./pob-code";
 import { EnginePool, EngineTimeoutError, type Outcome, type PoolOptions, poolSize } from "./pool";
@@ -35,6 +36,8 @@ class FakeWorker implements WorkerLike {
   index = 1;
   /** Memory the fake reports; default 1000 + its number. */
   memory: number | undefined;
+  /** How many skills listSkills answers. */
+  skillCount = 1;
 
   constructor(
     readonly name: number,
@@ -189,18 +192,26 @@ class FakeWorker implements WorkerLike {
           type: "listSkills",
           result: {
             ...measure,
-            skills: [
-              {
-                id: "g1",
-                name: "Skill",
-                gemType: "Spell",
-                tags: [],
-                weaponTypes: [],
-                minLevel: 0,
-                attribute: null,
-              },
-            ],
+            skills: Array.from({ length: this.skillCount }, (_, i) => ({
+              id: i === 0 ? "g1" : `g${i + 1}`,
+              name: "Skill",
+              gemType: "Spell",
+              tags: [],
+              weaponTypes: [],
+              minLevel: 0,
+              attribute: null,
+            })),
           },
+        });
+        break;
+      case "usableSkills":
+        // the worker's build is gone afterwards; skills with an odd number have no figure
+        this.nodes = 0;
+        reply({
+          id: m.id,
+          ok: true,
+          type: "usableSkills",
+          result: { ...measure, ids: (m.ids ?? []).filter((id) => Number(id.slice(1)) % 2 === 0) },
         });
         break;
       case "createBuild": {
@@ -832,6 +843,110 @@ describe("EnginePool", () => {
       await expect(pool.powerGroups()).rejects.toThrow(/No build is loaded/);
       await expect(pool.evaluateMany([])).rejects.toThrow(/No build is loaded/);
       await expect(pool.nodePower("Life")).rejects.toThrow(/No build is loaded/);
+      pool.dispose();
+    });
+  });
+
+  describe("usable skills", () => {
+    const many = (w: FakeWorker) => {
+      w.skillCount = 60;
+    };
+    const evens = Array.from({ length: 30 }, (_, i) => `g${(i + 1) * 2}`);
+
+    it("asks a helper in chunks of 25 and never worker 0, and leaves the build on screen as it was", async () => {
+      const { workers, start } = setup({ size: 2 }, many);
+      const pool = await start();
+      await pool.loadBuild("<x/>");
+      await pool.setTree(tree(7));
+      const stats = ok(await pool.setMainSkill(2));
+      const before = await pool.exportBuild();
+      const ids = await pool.usableSkills();
+      expect(ids).toEqual(evens);
+      const w0 = workers[0] as FakeWorker;
+      const helper = workers[1] as FakeWorker;
+      expect(w0.types()).not.toContain("usableSkills");
+      expect(
+        helper.received
+          .filter((r) => r.type === "usableSkills")
+          .map((r) => (r as { ids: string[] }).ids.length),
+      ).toEqual([25, 25, 10]);
+      // the helper is back at the state on screen: build, tree and main skill, after the last chunk
+      expect(helper.types().slice(-3)).toEqual(["loadBuild", "setTree", "setMainSkill"]);
+      expect(helper.nodes).toBe(7);
+      expect(await pool.exportBuild()).toBe(before);
+      expect(ok(await pool.setMainSkill(2))).toEqual(stats);
+      pool.dispose();
+    });
+
+    it("lets a batch that is queued go before the next chunk", async () => {
+      const { workers, start } = setup({ size: 2 }, many);
+      const pool = await start();
+      await pool.loadBuild("<x/>");
+      await settle();
+      const helper = workers[1] as FakeWorker;
+      helper.hold = true;
+      const running = pool.usableSkills();
+      await settle();
+      expect(helper.heldCount).toBe(1);
+      const batch = pool.evaluateMany([{ add: [1], remove: [] }]);
+      await settle();
+      helper.hold = false;
+      helper.release();
+      await running;
+      ok(await batch);
+      const types = helper.types();
+      const firstChunk = types.indexOf("usableSkills");
+      const secondChunk = types.indexOf("usableSkills", firstChunk + 1);
+      expect(types.indexOf("evaluateMany")).toBeGreaterThan(firstChunk);
+      expect(types.indexOf("evaluateMany")).toBeLessThan(secondChunk);
+      pool.dispose();
+    });
+
+    it("keeps the answer in memory and in the store, per commit", async () => {
+      const store = createMemoryStore();
+      const first = setup({ size: 2, usableCache: { store, key: "c1" } }, many);
+      const pool = await first.start();
+      await pool.loadBuild("<x/>");
+      const ids = await pool.usableSkills();
+      expect(await pool.usableSkills()).toBe(ids);
+      expect((first.workers[1] as FakeWorker).types().filter((t) => t === "usableSkills")).toHaveLength(3);
+      pool.dispose();
+      // a new pool of the same commit does not calculate
+      const second = setup({ size: 2, usableCache: { store, key: "c1" } }, many);
+      const again = await second.start();
+      expect(await again.usableSkills()).toEqual(ids);
+      expect(second.workers.some((w) => w.types().includes("usableSkills"))).toBe(false);
+      again.dispose();
+      // another commit does
+      const third = setup({ size: 2, usableCache: { store, key: "c2" } }, many);
+      const other = await third.start();
+      await other.loadBuild("<x/>");
+      expect(await other.usableSkills()).toEqual(ids);
+      expect(third.workers.some((w) => w.types().includes("usableSkills"))).toBe(true);
+      other.dispose();
+    });
+
+    it("uses worker 0 in a pool of one and brings it back", async () => {
+      const { workers, start } = setup({ size: 1 }, many);
+      const pool = await start();
+      await pool.loadBuild("<x/>");
+      await pool.setTree(tree(4));
+      expect(await pool.usableSkills()).toEqual(evens);
+      const w0 = workers[0] as FakeWorker;
+      expect(w0.nodes).toBe(4);
+      expect(await pool.exportBuild()).toBe('<build nodes="4"/>');
+      pool.dispose();
+    });
+
+    it("asks again after a failure", async () => {
+      const { workers, start } = setup({ size: 2 }, many);
+      const pool = await start();
+      await pool.loadBuild("<x/>");
+      const helper = workers[1] as FakeWorker;
+      helper.failTypes.add("usableSkills");
+      await expect(pool.usableSkills()).rejects.toThrow(/fake usableSkills failed/);
+      helper.failTypes.clear();
+      await expect(pool.usableSkills()).resolves.toEqual(evens);
       pool.dispose();
     });
   });

@@ -811,21 +811,15 @@ local function playerSkills()
   return list
 end
 
--- Set below, once the gear code exists: the ids of the skills that give a damage figure (a set), worked out once by calculation.
-local figureSkills
-
--- [{id,name,gemType,tags,weaponTypes,minLevel,attribute,usable}]: `id` is the key of PoB2's gem table, `minLevel` the character
--- level the gem's first level needs, `attribute` its main attribute ("str", "dex", "int") or null, `usable` whether a build made
--- from the skill alone (typical gear, no supports) gives a damage figure above 0 (see `figureSkills`). The first call calculates
--- every skill once and replaces the build the worker holds by an empty one.
+-- [{id,name,gemType,tags,weaponTypes,minLevel,attribute}]: `id` is the key of PoB2's gem table, `minLevel` the character level
+-- the gem's first level needs, `attribute` its main attribute ("str", "dex", "int") or null.
 function engine_api.listSkills()
   checkHealthy()
-  local figures = figureSkills()
   local out = {}
   for i, s in ipairs(playerSkills()) do
-    out[i] = string.format('{"id":%s,"name":%s,"gemType":%s,"tags":%s,"weaponTypes":%s,"minLevel":%d,"attribute":%s,"usable":%s}',
+    out[i] = string.format('{"id":%s,"name":%s,"gemType":%s,"tags":%s,"weaponTypes":%s,"minLevel":%d,"attribute":%s}',
       jstr(s.id), jstr(s.name), s.gem.gemType and jstr(s.gem.gemType) or "null", jlist(s.tags), jlist(s.weaponTypes), s.minLevel,
-      s.attribute and jstr(s.attribute) or "null", figures[s.id] and "true" or "false")
+      s.attribute and jstr(s.attribute) or "null")
   end
   return "[" .. table.concat(out, ",") .. "]"
 end
@@ -1229,13 +1223,28 @@ function engine_api.createBuild(text)
     table.concat(gear, ","), table.concat(assumed, ","), disabled and jstr(disabled) or "null", jlist(untemplated))
 end
 
--- The skills that give a damage figure: a build of the class with the lowest id, level 60, the skill alone in its group and
--- only the hands of the typical gear (the weapon, shield or wand and focus the skill needs; the rest of the gear does not decide
--- whether a figure exists), the group's main active skill chosen as createBuild chooses it. Calculated once, in place, one
--- calculation per skill; the held build is replaced by an empty one afterwards.
-local figureSet
-figureSkills = function()
-  if figureSet then return figureSet end
+-- {"ids":[gem id,...]} (absent: all skills of listSkills) -> {"ids":[...]}: the skills that give a damage figure. Each is
+-- calculated in a build of the class with the lowest id at level 60, the skill alone in its group and only the hands of the
+-- typical gear (the weapon, shield or wand and focus it needs; the rest of the gear does not decide whether a figure exists),
+-- the group's main active skill chosen as createBuild chooses it. One calculation per skill, in place. The worker's build is
+-- replaced by a half-set-up one: the caller loads the build it wants afterwards.
+function engine_api.usableSkills(text)
+  checkHealthy()
+  json = json or require("dkjson")
+  local req = (text ~= nil and text ~= "") and assert(json.decode(text)) or {}
+  local wanted
+  if req.ids then
+    wanted = {}
+    for _, id in ipairs(req.ids) do wanted[id] = true end
+  end
+  local entries = {}
+  for _, skill in ipairs(playerSkills()) do
+    if not wanted or wanted[skill.id] then
+      entries[#entries + 1] = skill
+      if wanted then wanted[skill.id] = nil end
+    end
+  end
+  if wanted and next(wanted) then error("unknown skill: " .. tostring(next(wanted)), 0) end
   local tree = build.spec.tree
   local classId
   for id in pairs(tree.classes) do
@@ -1250,8 +1259,8 @@ figureSkills = function()
   build.characterLevelAutoMode = false
   local attribute = classAttribute(tree.classes[classId])
   local groups = build.skillsTab.socketGroupList
-  local set = {}
-  for _, skill in ipairs(playerSkills()) do
+  local ids = {}
+  for _, skill in ipairs(entries) do
     for i = #groups, 1, -1 do groups[i] = nil end
     groups[1] = { label = "", enabled = true, gemList = { gemInstance(skill.id, level) } }
     build.skillsTab:ProcessSocketGroup(groups[1])
@@ -1260,9 +1269,7 @@ figureSkills = function()
     equipGear(level, skill.effect, skill.gem.tags or {}, attribute, true)
     recalculate()
     chooseMainActive(groups[1])
-    if report.figure(build.calcsTab.mainOutput) > 0 then set[skill.id] = true end
+    if report.figure(build.calcsTab.mainOutput) > 0 then ids[#ids + 1] = skill.id end
   end
-  newBuild()
-  figureSet = set
-  return set
+  return '{"ids":' .. jlist(ids) .. "}"
 end

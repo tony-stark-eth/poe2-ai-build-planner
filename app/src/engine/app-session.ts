@@ -21,7 +21,8 @@ import {
   selected,
   weaponSetIndices,
 } from "../ui/state";
-import { loadPobFiles, type PobFilesProgress } from "./files";
+import { createEngineFileStore, loadPobFiles, type PobFilesProgress } from "./files";
+import { POB_MANIFEST } from "./manifest";
 import { detectPoolSize, EnginePool, type NodePowerResult, type Outcome, type SlotStatus } from "./pool";
 import type { PowerStat } from "./protocol";
 import { createSession, type PoolLike, type StartProgress } from "./session";
@@ -63,7 +64,12 @@ async function startRealPool(onProgress: (p: StartProgress) => void): Promise<Po
   const readMs = performance.now() - readStart;
   onProgress("start");
   const startedAt = performance.now();
-  const pool = await EnginePool.start({ createWorker: spawnEngineWorker, files, size: detectPoolSize() });
+  const pool = await EnginePool.start({
+    createWorker: spawnEngineWorker,
+    files,
+    size: detectPoolSize(),
+    usableCache: { store: createEngineFileStore(), key: POB_MANIFEST.commit },
+  });
   appEngineStart.value = {
     readMs,
     files: { total: last?.total ?? 0, cached: last?.cached ?? 0, bytes: last?.bytes ?? 0 },
