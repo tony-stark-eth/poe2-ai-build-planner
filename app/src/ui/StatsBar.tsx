@@ -188,7 +188,7 @@ export function StatsBar() {
       )}
       {assumed && (
         <p class="stats-notice gear-note" data-testid="gear-note">
-          {`Numbers assume typical rare gear for level ${assumed.level}. Import your own build for exact numbers.`}
+          {`Numbers assume typical rare gear for level ${assumed.level}.`}
         </p>
       )}
       {fallback !== "" && (
