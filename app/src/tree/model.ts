@@ -1,4 +1,4 @@
-import { type NodeKind, normalizeTree, type TreeExport } from "../data/tree-format";
+import { type BaseAttributes, type NodeKind, normalizeTree, type TreeExport } from "../data/tree-format";
 
 export type { NodeKind } from "../data/tree-format";
 
@@ -56,6 +56,8 @@ export interface GraphAscendancy {
 export interface GraphClass {
   readonly index: number;
   readonly name: string;
+  /** Null when the export has no base attributes for the class. */
+  readonly baseAttributes: BaseAttributes | null;
   /** Index of the start node, -1 when the data has none. */
   readonly startNode: number;
   /** Indices into `TreeGraph.ascendancies`. */
@@ -112,7 +114,13 @@ export function buildGraph(raw: TreeExport): TreeGraph {
       });
     }
     const startNode = c.startId === null ? -1 : (indexById.get(c.startId) ?? -1);
-    return { index: classIndex, name: c.name, startNode, ascendancies: own };
+    return {
+      index: classIndex,
+      name: c.name,
+      baseAttributes: c.baseAttributes,
+      startNode,
+      ascendancies: own,
+    };
   });
   for (const node of tree.nodes) {
     if (node.ascendancyId !== null && !ascendancyIndex.has(node.ascendancyId)) {
@@ -155,8 +163,10 @@ export function buildGraph(raw: TreeExport): TreeGraph {
     y: node.y,
     icon: node.icon,
     // TODO(rule): PoB2 lets a path end on a mastery node (PassiveSpec.lua `GetAllocationPath`, it only
-    // refuses to continue past one). In export 0.5.5 masteries have no stats and are only drawn
-    // behind notables, so here they are not walkable. Revisit if a mastery turns out to be pickable.
+    // refuses to continue past one). In export 0.5.5 masteries have no stats, and all 368 of them are
+    // connected: 644 connections, 631 to notables and 13 to plain passives, none to another mastery;
+    // 365 have an icon and 21 carry an unlock constraint. Because connections do touch them they are
+    // neither drawn nor walkable for now (measured in real.test.ts). Revisit with the mastery effects.
     walkable: !node.placeholder && node.kind !== "mastery",
   }));
 
