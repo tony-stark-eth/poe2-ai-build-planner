@@ -32,7 +32,7 @@ import {
   worldToScreen,
 } from "./camera";
 import { buildEdgeMesh, type EdgeMesh, paintEdge } from "./edges";
-import { heatAlpha, heatNodes, heatSize, heatStrength, heatTint, topHeatNodes } from "./heat";
+import { heatAlpha, heatLook, heatNodes, heatStrength, heatTint, topHeatNodes } from "./heat";
 import { createHitGrid, type HitGrid, hitTest } from "./hit-grid";
 import { chooseLabels, LABEL_FONT_PX, type LabelCandidate, labelRank, labelWidth } from "./labels";
 import { BOOST_MAX_SCALE, detailFor, Emphasis, sizeBoost } from "./lod";
@@ -142,6 +142,8 @@ export class TreeScene {
   private heatTexture: Texture | null = null;
   private heat: { values: Float32Array; max: number } | null = null;
   private heatDrawn: { node: number; t: number; top: boolean; frame: number }[] = [];
+  /** Glows that are visible at the current zoom. */
+  private heatVisible = 0;
   /** Graph indices of nodes whose connection is not drawn; they get no glow. */
   private readonly hiddenNodes = new Set<number>();
   /** Some frame is currently enlarged beyond its natural size. */
@@ -457,14 +459,19 @@ export class TreeScene {
     this.sizeHeat(this.camera.scale);
   }
 
-  /** Sizes the glows for the zoom: never smaller on screen than their minimum (see `heatSize`). */
+  /** Sizes the glows for the zoom and hides the tiny ones (see `heatLook`). */
   private sizeHeat(scale: number): void {
+    let visible = 0;
     this.heatDrawn.forEach((h, k) => {
       const sprite = this.heatPool[k] as Sprite;
-      const size = heatSize(h.frame, h.t, scale, h.top);
-      sprite.width = size;
-      sprite.height = size;
+      const look = heatLook(h.frame, h.t, scale, h.top);
+      sprite.width = look.diameter;
+      sprite.height = look.diameter;
+      sprite.alpha = look.alpha;
+      sprite.visible = look.visible;
+      if (look.visible) visible++;
     });
+    this.heatVisible = visible;
   }
 
   /** The soft disc all glows share: white in the middle, transparent at the edge. Made once. */
@@ -693,13 +700,13 @@ export class TreeScene {
 
   /** Number of glows drawn right now, for tests. */
   heatSprites(): number {
-    return this.heatDrawn.length;
+    return this.heatVisible;
   }
 
   /** Look of the glow of a node (diameter in CSS pixels), null when it has none; for tests. */
   heatOf(i: number): { alpha: number; tint: number; diameter: number } | null {
     const sprite = this.heatSpriteOf.get(i);
-    return sprite
+    return sprite?.visible
       ? { alpha: sprite.alpha, tint: sprite.tint, diameter: sprite.width * this.camera.scale }
       : null;
   }
