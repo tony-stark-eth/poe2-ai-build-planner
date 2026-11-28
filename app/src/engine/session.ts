@@ -15,8 +15,17 @@ import {
 import { createHistory, type History } from "../tree/history";
 import type { TreeGraph } from "../tree/model";
 import { decodePobCode, encodePobCode } from "./pob-code";
-import type { Outcome } from "./pool";
-import type { BuildInfo, PointsInfo, SkillGroup, Stats, TreeResult, TreeSpec } from "./protocol";
+import type { NewBuildCode, Outcome } from "./pool";
+import type {
+  BuildInfo,
+  CreateBuildRequest,
+  PointsInfo,
+  SkillGroup,
+  SkillInfo,
+  Stats,
+  TreeResult,
+  TreeSpec,
+} from "./protocol";
 
 /** The part of EnginePool the session uses (a fake in tests). */
 export interface PoolLike {
@@ -24,6 +33,10 @@ export interface PoolLike {
   setTree(tree: TreeSpec): Promise<Outcome<TreeResult>>;
   setMainSkill(index: number): Promise<Outcome<Stats>>;
   exportBuild(): Promise<string>;
+  /** The skills to choose from for a new build (engines of older tests lack it). */
+  listSkills?(): Promise<SkillInfo[]>;
+  /** A build made from nothing, as a PoB code. */
+  createBuildCode?(request: CreateBuildRequest): Promise<Outcome<NewBuildCode>>;
 }
 
 /** Progress while the engine starts: files downloaded, or "start" once they are all there. */
@@ -127,6 +140,8 @@ export interface SessionDeps {
   /** Downloads PoB2 and starts the workers. */
   startPool: (onProgress: (p: StartProgress) => void) => Promise<PoolLike>;
   store: () => KeyValueStore;
+  /** Called when a build made by "New build" has its numbers (not after a pasted import or a resume). */
+  onBuildCreated?: () => void;
   /** Called after an import replaced the build (selection, targets, camera). */
   onImported?: () => void;
   /** Weapon sets of the imported build, for the point counter. */
@@ -151,6 +166,8 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 interface Imported {
   xml: string;
   code: string;
+  /** Set when the build was made by "New build": its numbers assume typical gear for this level. */
+  assumed?: { level: number };
 }
 
 export function createSession(deps: SessionDeps) {
@@ -175,6 +192,9 @@ export function createSession(deps: SessionDeps) {
   /** Weapon-set points as the build has them (PoB2 ids), carried unchanged. */
   const weaponSetNodes = signal<Record<string, number[]>>({});
   const importOpen = signal(false);
+  const newBuildOpen = signal(false);
+  /** Set while the build on screen came from "New build"; null after a pasted import. */
+  const assumedGear = signal<{ level: number } | null>(null);
   /** "copied" for two seconds after a copy; "fallback" when the clipboard refused and the code is shown. */
   const copyState = signal<"idle" | "copied" | "fallback">("idle");
   const fallbackCode = signal("");
@@ -302,6 +322,7 @@ export function createSession(deps: SessionDeps) {
         importedMain.value = info.mainSkillGroup;
         stats.value = info.stats;
         pointsInfo.value = info.points;
+        assumedGear.value = next.assumed ?? null;
         if (!keep) deps.history.value = createHistory(mapped.state);
       });
       if (!keep) deps.onImported?.();
@@ -383,6 +404,62 @@ export function createSession(deps: SessionDeps) {
     return { error: null, done: runImport({ xml, code: trimmed }, false) };
   }
 
+  /** Brings the engine state back from "starting" after work that did not end in an import. */
+  function settle(): void {
+    if (engine.peek().kind === "starting")
+      engine.value = hasBuild.peek() ? { kind: "ready" } : { kind: "idle" };
+  }
+
+  /** The skills a new build can have as its main skill. Starts the engine when it is not running. */
+  async function skills(): Promise<{ skills: SkillInfo[] } | { error: string }> {
+    try {
+      const p = await ensurePool();
+      settle();
+      if (!p.listSkills) return { error: "This engine cannot list skills." };
+      return { skills: await p.listSkills() };
+    } catch (e) {
+      settle();
+      return { error: message(e) };
+    }
+  }
+
+  /** Makes a build from nothing in the engine and imports it like a pasted one. */
+  async function createBuild(
+    request: CreateBuildRequest,
+  ): Promise<{ error: string | null; done: Promise<void> }> {
+    const failed = (error: string) => ({ error, done: Promise.resolve() });
+    if (!deps.graph.peek()) return failed("The passive tree is not loaded yet.");
+    let made: Outcome<NewBuildCode>;
+    try {
+      const p = await ensurePool();
+      if (!p.createBuildCode) {
+        settle();
+        return failed("This engine cannot create builds.");
+      }
+      made = await p.createBuildCode(request);
+    } catch (e) {
+      settle();
+      return failed(message(e));
+    }
+    settle();
+    if (made.status !== "ok") return failed("Another build was requested meanwhile.");
+    if (made.value.skillDisabled !== null)
+      return failed(`This skill cannot be used: ${made.value.skillDisabled}`);
+    let xml: string;
+    try {
+      xml = await decodePobCode(made.value.code);
+    } catch (e) {
+      return failed(message(e));
+    }
+    newBuildOpen.value = false;
+    return {
+      error: null,
+      done: runImport({ xml, code: made.value.code, assumed: { level: request.level } }, false).then(() => {
+        if (assumedGear.peek() !== null && engine.peek().kind === "ready") deps.onBuildCreated?.();
+      }),
+    };
+  }
+
   /** On app start: start the engine in the background and reload the last imported build. */
   async function resume(): Promise<void> {
     if (imported || engine.peek().kind !== "idle") return;
@@ -392,9 +469,13 @@ export function createSession(deps: SessionDeps) {
     } catch {
       return;
     }
-    const v = last as { xml?: unknown; code?: unknown } | undefined;
+    const v = last as { xml?: unknown; code?: unknown; assumed?: { level?: unknown } } | undefined;
     if (!v || typeof v.xml !== "string" || typeof v.code !== "string") return;
-    await runImport({ xml: v.xml, code: v.code }, true);
+    const level = v.assumed?.level;
+    await runImport(
+      { xml: v.xml, code: v.code, ...(typeof level === "number" && { assumed: { level } }) },
+      true,
+    );
   }
 
   async function chooseMainSkill(index: number): Promise<void> {
@@ -481,12 +562,16 @@ export function createSession(deps: SessionDeps) {
     unknownNodes,
     weaponSetNodes,
     importOpen,
+    newBuildOpen,
+    assumedGear,
     copyState,
     fallbackCode,
     hasBuild,
     edited,
     notice,
     importCode,
+    skills,
+    createBuild,
     resume,
     chooseMainSkill,
     copyCode,
