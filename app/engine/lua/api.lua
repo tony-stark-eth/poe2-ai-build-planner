@@ -1031,6 +1031,89 @@ local function classAttribute(class)
   return attribute
 end
 
+-- Assumed support sockets of a typical character, by character level.
+local function supportSockets(level)
+  if level < 30 then return 2 end
+  if level < 65 then return 3 end
+  return 4
+end
+
+-- Assumed support gem tier a typical character has found, by character level: the highest `Tier` of a support gem offered.
+local function supportTierCap(level)
+  if level < 14 then return 1 end
+  if level < 30 then return 2 end
+  if level < 45 then return 3 end
+  if level < 65 then return 4 end
+  return 5
+end
+
+-- A gem instance for a socket group's list.
+local function gemInstance(id, level)
+  local gem = data.gems[id]
+  return { gemId = id, nameSpec = gem.name, level = gemLevelFor(gem, gem.grantedEffect, level), quality = 0, enabled = true,
+    count = 1, enableGlobal1 = true, enableGlobal2 = true, skillId = gem.grantedEffectId, gemData = gem }
+end
+
+-- Chooses up to `count` support gems for the main active skill of the group by calculation and puts them into the group.
+-- Candidates: supports PoB2 lets support the skill, with a Tier from 1 up to `tierCap`, one per gem family. Each round
+-- calculates every candidate with PoB2's misc calculator, the way the gem drop-down sorts by damage (GemSelectControl.lua
+-- CalcOutputWithThisGem: the candidate is appended to the group's list for one call), and keeps the one with the highest
+-- damage figure (ties: the lowest id); a round whose best does not raise the figure ends the choice. A skill with no damage
+-- figure gets none. Returns the gems chosen in order, as {id, name, tier}. The group is left processed but not calculated.
+local function chooseSupports(group, level, count, tierCap)
+  local picked = {}
+  local active = group.displaySkillList and group.displaySkillList[group.mainActiveSkill or 1]
+  if count <= 0 or not active or report.figure(build.calcsTab.mainOutput) <= 0 then return picked end
+  local candidates = {}
+  for id, gem in pairs(data.gems) do
+    local effect = gem.grantedEffect
+    if effect and effect.support and (gem.Tier or 0) >= 1 and gem.Tier <= tierCap
+      and calcLib.canGrantedEffectSupportActiveSkill(effect, active) then
+      candidates[#candidates + 1] = id
+    end
+  end
+  table.sort(candidates)
+  local calcFunc = calculator()
+  local options = { nodeAlloc = true, requirementsItems = true, requirementsGems = true, skipEHP = true }
+  local taken = {}
+  local function figureWith(extra)
+    local list = group.gemList
+    local position
+    if extra then
+      position = #list + 1
+      list[position] = gemInstance(extra, level)
+    end
+    local ok, out = pcall(calcFunc, nil, false, options)
+    if position then list[position] = nil end
+    if not ok then error(out, 0) end
+    return report.figure(out)
+  end
+  withCalcsView(function()
+    local best = figureWith(nil)
+    for _ = 1, count do
+      local pick, pickFigure = nil, best
+      for _, id in ipairs(candidates) do
+        local effect = data.gems[id].grantedEffect
+        local clash = taken[effect]
+        for _, family in ipairs(effect.gemFamily or {}) do clash = clash or taken[family] end
+        if not clash then
+          local figure = figureWith(id)
+          if figure > pickFigure then pick, pickFigure = id, figure end
+        end
+      end
+      if not pick then break end
+      local effect = data.gems[pick].grantedEffect
+      taken[effect] = true
+      for _, family in ipairs(effect.gemFamily or {}) do taken[family] = true end
+      group.gemList[#group.gemList + 1] = gemInstance(pick, level)
+      picked[#picked + 1] = { id = pick, name = data.gems[pick].name, tier = data.gems[pick].Tier }
+      best = pickFigure
+    end
+  end)
+  build.skillsTab:ProcessSocketGroup(group)
+  return picked
+end
+
 -- Makes a build from nothing: {className, ascendancyName?, level, skill, supports?, gear?}. A new build of the newest tree with
 -- the class and ascendancy and no passive points, the level fixed, one skill group (the skill and its supports at the
 -- highest gem level the character level allows) as the main skill, and with `gear` (default true) typical rare gear.
@@ -1049,11 +1132,20 @@ function engine_api.createBuild(text)
   end
   local skillGem, skillEffect = entryOfGem(req.skill, "skill")
   if skillEffect.support or not skillEffect.levels then error("not an active skill gem: " .. tostring(req.skill), 0) end
-  local supports = {}
-  for _, id in ipairs(req.supports or {}) do
-    local gem, effect = entryOfGem(id, "support")
-    if not effect.support then error("not a support gem: " .. tostring(id), 0) end
-    supports[#supports + 1] = { id = id, gem = gem, effect = effect }
+  -- `supports` is a number of support gems to choose by calculation (absent: the number for the level), or a list of gem ids
+  local supports, supportCount = {}, nil
+  if type(req.supports) == "table" then
+    for _, id in ipairs(req.supports) do
+      local gem, effect = entryOfGem(id, "support")
+      if not effect.support then error("not a support gem: " .. tostring(id), 0) end
+      supports[#supports + 1] = { id = id, gem = gem, effect = effect }
+    end
+  elseif req.supports == nil then
+    supportCount = supportSockets(level)
+  elseif type(req.supports) == "number" and req.supports >= 0 and req.supports == math.floor(req.supports) then
+    supportCount = req.supports
+  else
+    error("supports must be a number of gems or a list of gem ids: " .. tostring(req.supports), 0)
   end
 
   newBuild()
@@ -1083,6 +1175,11 @@ function engine_api.createBuild(text)
     items, untemplated = equipGear(level, skillEffect, skillGem.tags or {}, classAttribute(tree.classes[classId]))
   end
   recalculate()
+  local chosen = {}
+  if supportCount then
+    chosen = chooseSupports(groups[1], level, supportCount, supportTierCap(level))
+    if #chosen > 0 then recalculate() end
+  end
 
   local gear = {}
   for i, item in ipairs(items) do
@@ -1095,7 +1192,10 @@ function engine_api.createBuild(text)
   local effect = main and main.activeEffect
   local flags = effect and ((effect.statSetCalcs and effect.statSetCalcs.skillFlags) or (effect.statSet and effect.statSet.skillFlags))
   local disabled = flags and flags.disable and (main.disableReason or "the main skill is disabled")
+  local assumed = {}
+  for i, support in ipairs(chosen) do assumed[i] = string.format('{"name":%s,"tier":%d}', jstr(support.name), support.tier) end
   local reply = describe()
-  return reply:sub(1, -2) .. string.format(',"gear":[%s],"skillDisabled":%s,"untemplated":%s}', table.concat(gear, ","),
-    disabled and jstr(disabled) or "null", jlist(untemplated))
+  return reply:sub(1, -2) .. string.format(',"gear":[%s],"supports":[%s],"skillDisabled":%s,"untemplated":%s}',
+    table.concat(gear, ","), table.concat(assumed, ","), disabled and jstr(disabled) or "null", jlist(untemplated))
 end
+

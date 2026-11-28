@@ -219,6 +219,7 @@ class FakeWorker implements WorkerLike {
           stats: statsOf(this.nodes * 100 + this.index),
           points: { extra: 0, freeNodes: [] },
           gear: [{ slot: "Weapon 1", name: "Gear", base: "Base", mods: ["a mod"] }],
+          supports: [{ name: "Support", tier: 1 }],
           skillDisabled: null,
           untemplated: [],
         };
@@ -869,6 +870,7 @@ describe("EnginePool", () => {
       const made = ok(await pool.createBuildCode(request));
       expect(await decodePobCode(made.code)).toBe('<build nodes="1"/>');
       expect(made.gear).toEqual([{ slot: "Weapon 1", name: "Gear", base: "Base", mods: ["a mod"] }]);
+      expect(made.supports).toEqual([{ name: "Support", tier: 1 }]);
       expect(made.skillDisabled).toBeNull();
       expect(pool.version).toBe(version);
       expect((workers[0] as FakeWorker).types().slice(-2)).toEqual(["createBuild", "exportBuild"]);

@@ -87,7 +87,8 @@ export interface CreateBuildRequest {
   ascendancyName?: string;
   level: number;
   skill: string;
-  supports?: string[];
+  /** How many support gems to choose by calculation (absent: the number for the level; 0: none), or the gem ids to use. */
+  supports?: number | string[];
   gear?: boolean;
 }
 
@@ -99,9 +100,17 @@ export interface GearItem {
   mods: string[];
 }
 
+/** A support gem createBuild chose. */
+export interface ChosenSupport {
+  name: string;
+  tier: number;
+}
+
 /** What createBuild answers: the build as loadBuild says it, and what was made for it. */
 export interface NewBuildInfo extends BuildInfo {
   gear: GearItem[];
+  /** The support gems chosen by calculation, in the order chosen; empty when none were asked for or none raised the damage. */
+  supports: ChosenSupport[];
   /** PoB2's reason when the main skill cannot be used (for example no fitting weapon), else null. */
   skillDisabled: string | null;
   /** Base types of the gear that got no explicit modifiers because PoB2 has no template for them. */
