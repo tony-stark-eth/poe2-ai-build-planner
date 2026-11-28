@@ -578,8 +578,8 @@ export class TreeScene {
     this.setCamera(fitBounds(this.viewport, this.graph.bounds));
   }
 
-  /** Moves the camera to show all of the nodes, clear of the panel strips on the left and at the bottom. */
-  fitNodes(nodes: readonly number[], inset: { left: number; bottom: number }): void {
+  /** Moves the camera to show all of the nodes, clear of the strips covered by panels (left, top, bottom). */
+  fitNodes(nodes: readonly number[], inset: { left: number; top: number; bottom: number }): void {
     let rect: Rect | null = null;
     for (const i of nodes) {
       const node = this.graph.nodes[i];

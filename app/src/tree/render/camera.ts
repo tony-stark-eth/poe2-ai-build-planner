@@ -61,7 +61,7 @@ export function fitBoundsWithin(
   view: Viewport,
   bounds: Rect,
   maxScale: number,
-  inset: { left: number; bottom: number },
+  inset: { left: number; top: number; bottom: number },
   padding = 48,
 ): Camera {
   const free = {
@@ -73,7 +73,7 @@ export function fitBoundsWithin(
     fitted.scale > maxScale
       ? centerOn(free, (bounds.minX + bounds.maxX) / 2, (bounds.minY + bounds.maxY) / 2, maxScale)
       : fitted;
-  return { x: cam.x + inset.left, y: cam.y, scale: cam.scale };
+  return { x: cam.x + inset.left, y: cam.y + inset.top, scale: cam.scale };
 }
 
 export function pan(cam: Camera, dx: number, dy: number): Camera {
