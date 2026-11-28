@@ -334,6 +334,57 @@ footer > * {
   border-radius: 6px;
   z-index: 2;
 }
+.heat-control {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.6rem;
+  max-width: calc(100% - 1rem);
+  z-index: 2;
+  pointer-events: none;
+}
+.heat-group,
+.heat-progress {
+  pointer-events: auto;
+  background: rgba(16, 18, 23, 0.95);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.heat-group {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.35rem 0.2rem 0.6rem;
+}
+.heat-label {
+  color: var(--muted);
+  font-size: 0.8rem;
+  margin-right: 0.1rem;
+}
+.heat-group button {
+  min-height: 40px;
+  min-width: 40px;
+  padding: 0.2rem 0.6rem;
+}
+.heat-group button[aria-checked="true"] {
+  background: #ffe08a;
+  color: #14161b;
+}
+.heat-progress {
+  padding: 0.3rem 0.6rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.tree-area:has(.heat-control) .target-bar {
+  top: 3.9rem;
+}
+.node-value {
+  color: #ffe08a;
+  font-size: 0.8rem;
+}
 .target-warning {
   color: var(--error);
 }

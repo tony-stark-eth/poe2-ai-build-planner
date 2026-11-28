@@ -70,15 +70,19 @@ interface Group {
 export function createHeat(deps: HeatDeps): {
   mode: Signal<HeatMode>;
   heat: ReadonlySignal<Heat | null>;
+  /** True from the start of a run until it has finished, was aborted or ended on an error. */
+  running: ReadonlySignal<boolean>;
   dispose(): void;
 } {
   const firstChunk = Math.max(1, deps.firstChunk ?? 12);
   const chunk = Math.max(1, deps.chunk ?? 30);
   const mode = signal<HeatMode>("off");
   const heat = signal<Heat | null>(null);
-  let running: AbortController | null = null;
+  const running = signal(false);
+  let current: AbortController | null = null;
 
-  async function run(kind: Exclude<HeatMode, "off">, signal: AbortSignal): Promise<void> {
+  async function run(kind: Exclude<HeatMode, "off">, controller: AbortController): Promise<void> {
+    const { signal } = controller;
     try {
       const found = await deps.source.groups(signal);
       const g = deps.graph.peek();
@@ -129,6 +133,8 @@ export function createHeat(deps: HeatDeps): {
       } while (done < groups.length);
     } catch {
       // The build changed or the engine failed: the next change of the numbers starts again.
+    } finally {
+      if (current === controller) running.value = false;
     }
   }
 
@@ -136,25 +142,66 @@ export function createHeat(deps: HeatDeps): {
     const m = mode.value;
     const stats = deps.stats.value;
     const busy = deps.busy.value;
-    running?.abort();
-    running = null;
+    current?.abort();
+    current = null;
+    running.value = false;
     if (m === "off" || stats === null) {
       heat.value = null;
       return;
     }
     if (busy) return;
     const controller = new AbortController();
-    running = controller;
-    void run(m, controller.signal);
+    current = controller;
+    running.value = true;
+    void run(m, controller);
   });
 
   return {
     mode,
     heat,
+    running,
     dispose() {
       stop();
-      running?.abort();
-      running = null;
+      current?.abort();
+      current = null;
+      running.value = false;
     },
   };
+}
+
+export const HEAT_LABEL: Readonly<Record<Exclude<HeatMode, "off">, string>> = {
+  damage: "Damage",
+  defence: "Defence",
+};
+
+const thousands = (n: number) => Math.round(n).toLocaleString("en-US");
+
+/** `+1.8 %` of the build's own number, or `+1,234` when there is no number to compare with. */
+export function gainText(value: number, base: number | null): string {
+  if (base === null || !(base > 0)) return `+${thousands(value)}`;
+  return `+${((value / base) * 100).toFixed(1)} %`;
+}
+
+/** The line for a node's value: `Damage +1.8 %`, `Damage: no change` below 0.05 %. */
+export function nodeValueText(mode: Exclude<HeatMode, "off">, value: number, base: number | null): string {
+  const label = HEAT_LABEL[mode];
+  const small = base !== null && base > 0 ? (value / base) * 100 < 0.05 : Math.round(value) < 1;
+  return value > 0 && !small ? `${label} ${gainText(value, base)}` : `${label}: no change`;
+}
+
+const ATTRIBUTE_NAMES: readonly [Attribute, string][] = [
+  ["strength", "Strength"],
+  ["dexterity", "Dexterity"],
+  ["intelligence", "Intelligence"],
+];
+
+/** The three choices of an attribute node, e.g. `Strength +0.2 %, Dexterity +0.0 %, Intelligence +1.1 %`. */
+export function attributeValueText(
+  attributes: Record<Attribute, number | null>,
+  base: number | null,
+): string {
+  return ATTRIBUTE_NAMES.map(([key, name]) => {
+    const v = attributes[key];
+    return `${name} ${v === null ? "n/a" : gainText(Math.max(0, v), base)}`;
+  }).join(", ");
 }
