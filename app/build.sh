@@ -76,5 +76,13 @@ case "$MODE" in
   engine-test)
     # Translator tests on the WebAssembly engine under Node. Usage: build.sh engine-test <PoB2 clone>
     bash engine/test.sh "${2:?path of the PoB2 clone}" ;;
-  *) echo "usage: $0 web|lint|test|e2e|linux|android|image|engine|engine-test" >&2; exit 2 ;;
+  engine-compare)
+    # LuaJIT against WebAssembly. Usage: build.sh engine-compare <PoB2 clone> [build.xml ...]
+    shift
+    bash engine/compare.sh "$@" ;;
+  engine-manifest)
+    # Rewrites src/engine/pob-manifest.json. Usage: build.sh engine-manifest <PoB2 clone> [build.xml ...]
+    shift
+    bash engine/make-manifest.sh "$@" ;;
+  *) echo "usage: $0 web|lint|test|e2e|linux|android|image|engine|engine-test|engine-compare|engine-manifest" >&2; exit 2 ;;
 esac
