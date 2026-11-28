@@ -3,7 +3,7 @@
  * it needs the real tree export, a PoB2 clone and minutes of time.
  *
  *   MEASURE_SEARCH=1 TREE_EXPORT=<data.json> POB2_CLONE=<clone> MEASURE_OUT=<file.jsonl> \
- *   [MEASURE_BUILD=<name>] [MEASURE_LIMITS=20000,60000] [MEASURE_SCENARIOS=a,b] [MEASURE_GOALS=damage,defence] [MEASURE_KEEP=0.9] \
+ *   [MEASURE_BUILD=<name>] [MEASURE_LIMITS=20000,60000] [MEASURE_SCENARIOS=a,b] [MEASURE_GOALS=damage,defence] [MEASURE_KEEP=0.9] [MEASURE_REQ=1] \
  *   node --stack-size=4000 node_modules/vitest/vitest.mjs run --pool=forks \
  *     --poolOptions.forks.execArgv=--stack-size=4000 --testTimeout=3600000 src/optimizer/search-measure.test.ts
  *
@@ -27,6 +27,7 @@ import { buildGraph, type TreeGraph } from "../tree/model";
 import { pointsOf } from "../tree/rules";
 import type { GoalKind } from "./goal";
 import { type EvaluationPool, PoolEvaluator } from "./pool-evaluator";
+import { attributeGaps } from "./requirements";
 import { createOptimiserRun, type RunState } from "./run";
 import type { SearchResult } from "./search";
 
@@ -39,6 +40,7 @@ const limits = (env.MEASURE_LIMITS ?? "20000,60000").split(",").map(Number);
 const scenarios = (env.MEASURE_SCENARIOS ?? "a,b").split(",");
 const goals = (env.MEASURE_GOALS ?? "damage,defence").split(",") as GoalKind[];
 const MOVE = 15;
+const meetRequirements = env.MEASURE_REQ === "1";
 const keep = env.MEASURE_KEEP ? Number(env.MEASURE_KEEP) : undefined;
 
 const out = (row: Record<string, unknown>): void => {
@@ -300,6 +302,7 @@ describe.skipIf(!enabled)("the optimiser run on the real engine", () => {
                 lockedGroups: l.lockedGroups,
                 seed: 1,
                 ...(keep !== undefined && { keep }),
+                ...(meetRequirements && { meetRequirements }),
               });
               stop();
               const end = run.state.value;
@@ -339,6 +342,10 @@ describe.skipIf(!enabled)("the optimiser run on the real engine", () => {
                 endPercent: percent(l.figure(result.stats), baseF),
                 otherEndPercent: percent(l.other(result.stats), l.other(result.baseStats)),
                 keep,
+                meetRequirements,
+                gapBefore: attributeGaps(l.info.stats),
+                gapEnd: attributeGaps(result.stats),
+                requirements: result.requirements,
                 endVsOriginalPercent:
                   scenario === "b" ? percent(l.figure(result.stats), originalFigure) : undefined,
                 evaluations: result.evaluations,
