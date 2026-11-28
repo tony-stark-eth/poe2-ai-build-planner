@@ -26,6 +26,10 @@ export class EngineWorkerError extends EngineError {
 /** One engine worker, seen from the main thread: typed requests, answered by id. */
 export class EngineClient {
   private nextId = 1;
+  /** The answer to `init`: how the start-up went. */
+  startInfo?: ResultMap["init"];
+  /** The measure of the first loadBuild after the start (it is the slow one: PoB2 loads its data on first use). */
+  firstLoad?: Omit<ResultMap["loadBuild"], "build">;
   private readonly pending = new Map<number, { resolve: (r: never) => void; reject: (e: Error) => void }>();
 
   constructor(private readonly worker: WorkerLike) {
@@ -78,6 +82,11 @@ export class EngineClient {
     const entry = this.pending.get(reply.id);
     if (!entry) return;
     this.pending.delete(reply.id);
+    if (reply.ok && reply.type === "init") this.startInfo = reply.result;
+    if (reply.ok && reply.type === "loadBuild" && !this.firstLoad) {
+      const { build: _build, ...measure } = reply.result;
+      this.firstLoad = measure;
+    }
     if (reply.ok) entry.resolve(reply.result as never);
     else entry.reject(new EngineError(reply.error));
   }

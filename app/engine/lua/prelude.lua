@@ -46,6 +46,7 @@ end
 
 -- 5. PoB2's dialect (+=, ?., continue, |a| -> expr) is translated in memory at load time; line numbers stay identical.
 local dialect = dofile("/engine/dialect.lua")
+engine_dialect = dialect -- api.lua reads the translate and compile times from it
 local function loadsrc(path)
   local f, err = io_open(path, "rb")
   if not f then return nil, err end

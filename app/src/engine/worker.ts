@@ -15,6 +15,8 @@ import {
 import type { Measure, Reply, Request, RequestMap, ResultMap } from "./protocol";
 
 let pob: PobEngine | undefined;
+/** True until the first loadBuild after the start: that one is measured for translating and compiling too. */
+let firstLoad = false;
 
 /** lua.js and lua.wasm are plain files in public/engine; they are loaded at run time, not bundled. */
 async function loadFactory(): Promise<LuaFactory> {
@@ -30,11 +32,17 @@ async function init(req: RequestMap["init"]): Promise<ResultMap["init"]> {
   const t1 = performance.now();
   writeShims(engine, { api, dialect, prelude, report });
   writePobFiles(engine, req.files);
+  const writeMs = performance.now() - t1;
   pob = startPob(engine);
+  firstLoad = true;
   return {
     instantiateMs,
     startupMs: performance.now() - t1,
+    writeMs,
     luaStartMs: pob.startMs,
+    translateMs: pob.startTimes.translateMs,
+    compileMs: pob.startTimes.compileMs,
+    luaFiles: pob.startTimes.files,
     memoryBytes: engine.memoryBytes(),
     luaKb: engine.luaKb(),
   };
@@ -48,13 +56,25 @@ function ready(): PobEngine {
 /** Runs a command and adds time and memory to its result. */
 function measured<T extends object>(run: (p: PobEngine) => T): T & Measure {
   const p = ready();
+  const before = firstLoad ? p.compileTimes() : undefined;
+  firstLoad = false;
   const t0 = performance.now();
   const result = run(p);
+  const calcMs = performance.now() - t0;
+  const after = before && p.compileTimes();
   return {
     ...result,
-    calcMs: performance.now() - t0,
+    calcMs,
     memoryBytes: p.engine.memoryBytes(),
     luaKb: p.engine.luaKb(),
+    ...(before &&
+      after && {
+        compile: {
+          translateMs: after.translateMs - before.translateMs,
+          compileMs: after.compileMs - before.compileMs,
+          files: after.files - before.files,
+        },
+      }),
   };
 }
 

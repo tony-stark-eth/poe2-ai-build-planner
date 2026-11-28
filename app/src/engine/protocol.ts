@@ -96,6 +96,8 @@ export interface Measure {
   calcMs: number;
   memoryBytes: number;
   luaKb: number;
+  /** Only on the first loadBuild of a worker: what it spent in translating and compiling files it loaded then. */
+  compile?: { translateMs: number; compileMs: number; files: number };
 }
 
 export interface ResultMap {
@@ -104,8 +106,16 @@ export interface ResultMap {
     instantiateMs: number;
     /** From the first byte written to the file system until PoB2 is ready, ms. */
     startupMs: number;
-    /** Time PoB2's own start-up took inside Lua, ms. */
+    /** Writing the shims and the files of PoB2 into the in-memory file system, ms. */
+    writeMs: number;
+    /** Time PoB2's own start-up took inside Lua, ms (it holds translateMs, compileMs and the rest). */
     luaStartMs: number;
+    /** Of luaStartMs: translating the syntax of PoB2's files (dialect.lua), summed over the files, ms. */
+    translateMs: number;
+    /** Of luaStartMs: compiling the translated files with `load`, summed, ms. */
+    compileMs: number;
+    /** How many Lua files were translated and compiled during the start-up. */
+    luaFiles: number;
     /** Size of the WebAssembly memory, bytes. */
     memoryBytes: number;
     luaKb: number;

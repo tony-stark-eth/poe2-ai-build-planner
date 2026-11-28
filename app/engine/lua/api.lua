@@ -24,15 +24,26 @@ local function recalculate()
   checkHealthy()
 end
 
--- Starts PoB2 headless. Returns {"startMs": n}.
+-- Time spent in translating and compiling PoB2's Lua files since `start` began, as JSON (ms; the number of files).
+function engine_api.compileTimes()
+  local t = engine_dialect.time
+  return string.format('{"translateMs":%.1f,"compileMs":%.1f,"files":%d}', t.translateMs, t.compileMs, t.files)
+end
+
+-- Starts PoB2 headless. Returns {"startMs": n, "translateMs": n, "compileMs": n, "files": n}: the whole start-up and
+-- the parts of it spent in the dialect translation and in compiling (the rest is running PoB2's start-up code).
 function engine_api.start()
   wasm_setenv("CI", "true") -- keeps PoB2 from loading its mod cache (HeadlessWrapper)
   arg = { [0] = "engine" } -- Main.lua reads the command line
   package.path = "../runtime/lua/?.lua;../runtime/lua/?/init.lua;" .. package.path
+  local t = engine_dialect.time
+  t.translateMs, t.compileMs, t.files = 0, 0, 0
   local t0 = wasm_now()
   dofile("HeadlessWrapper.lua")
   if not build then error("PoB2 did not start: " .. tostring(__mainObject__ and __mainObject__.promptMsg), 0) end
-  return string.format('{"startMs":%.0f}', wasm_now() - t0)
+  local ms = wasm_now() - t0
+  return string.format('{"startMs":%.0f,"translateMs":%.1f,"compileMs":%.1f,"files":%d}', ms, t.translateMs, t.compileMs,
+    t.files)
 end
 
 -- ---- JSON text for the replies (numbers with %.17g, so that nothing is lost) ----
