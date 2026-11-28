@@ -1,8 +1,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { parseTreeExport } from "../data/tree-format";
-import { buildGraph } from "../tree/model";
+import { buildGraph, type TreeGraph } from "../tree/model";
 
 /**
  * The passive nodes PoB2 holds for the reference builds (ids written by `build.sh engine-ids`) must all exist in the
@@ -12,7 +12,10 @@ const file = process.env.TREE_EXPORT;
 const dir = join(__dirname, "../../engine/reference");
 
 describe.skipIf(!file)("reference build nodes in the app's tree", () => {
-  const graph = buildGraph(parseTreeExport(JSON.parse(readFileSync(file as string, "utf8"))));
+  let graph: TreeGraph;
+  beforeAll(() => {
+    graph = buildGraph(parseTreeExport(JSON.parse(readFileSync(file as string, "utf8"))));
+  });
   const lists = readdirSync(dir)
     .filter((f) => f.endsWith(".nodes.json"))
     .map((f) => ({

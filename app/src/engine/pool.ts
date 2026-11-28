@@ -1,0 +1,609 @@
+// A pool of engine workers. Worker 0 serves the display (every change of the build, the newest wins); the others are
+// for batch work (`evaluate`). The pool knows the state the build should be in; a worker that is behind gets the state
+// first. A worker that does not answer in time is stopped and replaced; a worker that has done many calculations, or
+// grown too large, is replaced by one that is ready before the old one ends.
+import { EngineClient, EngineError, EngineWorkerError, type WorkerLike } from "./client";
+import type { BuildInfo, RequestMap, ResultMap, Stats, TreeResult, TreeSpec } from "./protocol";
+
+export class EngineTimeoutError extends EngineError {
+  constructor(message: string) {
+    super(message);
+    this.name = "EngineTimeoutError";
+  }
+}
+
+/** Number of workers for a device: desktop cores minus one (1 to 4); phone 1, or 2 from 8 GB of device memory. */
+export function poolSize(device: {
+  cores: number;
+  deviceMemoryGb: number | undefined;
+  coarsePointer: boolean;
+}): number {
+  if (device.coarsePointer) return (device.deviceMemoryGb ?? 0) >= 8 ? 2 : 1;
+  return Math.min(4, Math.max(1, Math.floor(device.cores) - 1));
+}
+
+/** poolSize for the browser the code runs in. */
+export function detectPoolSize(): number {
+  const nav = globalThis.navigator as (Navigator & { deviceMemory?: number }) | undefined;
+  return poolSize({
+    cores: nav?.hardwareConcurrency ?? 2,
+    deviceMemoryGb: nav?.deviceMemory,
+    coarsePointer: globalThis.matchMedia?.("(pointer: coarse)").matches ?? false,
+  });
+}
+
+/** The answer to a request on the display worker: its result, or a note that a newer request replaced it. */
+export type Outcome<T> = { status: "ok"; value: T } | { status: "superseded" };
+
+export interface PoolOptions {
+  /** Makes a new worker (a module worker in the browser, a fake in tests). */
+  createWorker: () => WorkerLike;
+  /** PoB2's files, read once by files.ts and handed to every worker. */
+  files: Array<[string, Uint8Array]>;
+  /** Number of workers; default detectPoolSize(). */
+  size?: number;
+  /** Time a worker may take to start, ms. Default 60 000. */
+  startTimeoutMs?: number;
+  /** Time a calculation (setTree, setMainSkill, exportBuild, evaluate) may take, ms. Default 5 000. */
+  calcTimeoutMs?: number;
+  /** Time loading a build may take, ms. Default 30 000. */
+  loadTimeoutMs?: number;
+  /** A worker is replaced after this many calculations. Default 300. */
+  recycleAfter?: number;
+  /** A worker is replaced when its WebAssembly memory is larger than this, bytes. Default 1 GiB. */
+  memoryLimitBytes?: number;
+}
+
+/** What a worker has been told, and what the pool wants every worker to know. Tokens identify requests. */
+interface State {
+  version: number;
+  loadToken: object | null;
+  xml: string | null;
+  treeToken: object | null;
+  tree: TreeSpec | null;
+  mainToken: object | null;
+  index: number | null;
+}
+
+const emptyState = (): State => ({
+  version: 0,
+  loadToken: null,
+  xml: null,
+  treeToken: null,
+  tree: null,
+  mainToken: null,
+  index: null,
+});
+
+type Kind = "loadBuild" | "setTree" | "setMainSkill";
+
+interface DisplayRequest {
+  kind: Kind;
+  token: object;
+  resolve: (outcome: Outcome<never>) => void;
+  reject: (error: Error) => void;
+}
+
+interface Slot {
+  index: number;
+  client: EngineClient | null;
+  /** What this worker has been told; null client means no worker at the moment. */
+  applied: State;
+  calcs: number;
+  memoryBytes: number;
+  recycling: boolean;
+  /** Serialises the work on this worker. */
+  lock: Promise<unknown>;
+  /** Number of jobs waiting for or holding the lock. */
+  load: number;
+}
+
+export interface SlotStatus {
+  index: number;
+  alive: boolean;
+  /** Version of the build state the worker has been brought to. */
+  version: number;
+  calcs: number;
+  memoryBytes: number;
+}
+
+const SUPERSEDED: Outcome<never> = { status: "superseded" };
+
+export class EnginePool {
+  private readonly opts: Required<Omit<PoolOptions, "size">>;
+  private readonly slots: Slot[] = [];
+  private readonly desired = emptyState();
+  private readonly pending = new Map<object, DisplayRequest>();
+  private readonly failed = new WeakSet<object>();
+  private inFlight: object | null = null;
+  private pumpQueued = false;
+  private disposed = false;
+
+  private constructor(options: PoolOptions) {
+    this.opts = {
+      createWorker: options.createWorker,
+      files: options.files,
+      startTimeoutMs: options.startTimeoutMs ?? 60_000,
+      calcTimeoutMs: options.calcTimeoutMs ?? 5_000,
+      loadTimeoutMs: options.loadTimeoutMs ?? 30_000,
+      recycleAfter: options.recycleAfter ?? 300,
+      memoryLimitBytes: options.memoryLimitBytes ?? 1024 * 1024 * 1024,
+    };
+    const size = Math.max(1, Math.floor(options.size ?? detectPoolSize()));
+    for (let i = 0; i < size; i++) {
+      this.slots.push({
+        index: i,
+        client: null,
+        applied: emptyState(),
+        calcs: 0,
+        memoryBytes: 0,
+        recycling: false,
+        lock: Promise.resolve(),
+        load: 0,
+      });
+    }
+  }
+
+  /** Starts the workers. Resolves when worker 0 is ready; rejects when it does not start. */
+  static async start(options: PoolOptions): Promise<EnginePool> {
+    const pool = new EnginePool(options);
+    const starts = pool.slots.map((slot) => pool.exclusive(slot, () => pool.spawn(slot)));
+    // The workers beyond the first are not needed to answer; a failure there is found out when they are used.
+    for (const p of starts.slice(1)) p.catch(() => {});
+    try {
+      await starts[0];
+    } catch (e) {
+      pool.dispose();
+      throw e;
+    }
+    return pool;
+  }
+
+  get size(): number {
+    return this.slots.length;
+  }
+
+  /** The version of the build state; every loadBuild, setTree and setMainSkill makes it larger. */
+  get version(): number {
+    return this.desired.version;
+  }
+
+  status(): SlotStatus[] {
+    return this.slots.map((s) => ({
+      index: s.index,
+      alive: s.client !== null,
+      version: s.applied.version,
+      calcs: s.calcs,
+      memoryBytes: s.memoryBytes,
+    }));
+  }
+
+  // ---- the display worker ----
+
+  /** Loads a build on worker 0. Replaces older pending loads (and what was asked of the older build). */
+  loadBuild(xml: string): Promise<Outcome<BuildInfo>> {
+    return this.request<BuildInfo>("loadBuild", () => {
+      this.desired.xml = xml;
+      this.desired.tree = null;
+      this.desired.treeToken = null;
+      this.desired.index = null;
+      this.desired.mainToken = null;
+    });
+  }
+
+  /** Puts a tree into the build on worker 0. Replaces an older pending setTree. */
+  setTree(tree: TreeSpec): Promise<Outcome<TreeResult>> {
+    return this.request<TreeResult>("setTree", () => {
+      this.desired.tree = tree;
+    });
+  }
+
+  /** Chooses the main skill group (1-based) on worker 0. Replaces an older pending setMainSkill. */
+  setMainSkill(index: number): Promise<Outcome<Stats>> {
+    return this.request<Stats>("setMainSkill", () => {
+      this.desired.index = index;
+    });
+  }
+
+  /** The state of the build as PoB2 saves it, from worker 0 once it has caught up with every request so far. */
+  async exportBuild(): Promise<string> {
+    this.assertOpen();
+    if (this.desired.loadToken === null) throw new EngineError("No build is loaded");
+    const slot = this.slots[0] as Slot;
+    return this.exclusive(slot, async () => {
+      await this.catchUp(slot, true);
+      await this.ensureWorker(slot);
+      return (await this.call(slot, "exportBuild", {}, this.opts.calcTimeoutMs)).xml;
+    });
+  }
+
+  // ---- the other workers ----
+
+  /**
+   * Calculates a tree on a worker other than the display worker (worker 0 when the pool has only one), after bringing
+   * it to the current build and main skill. The current display tree is not touched. Superseded when the build
+   * changed while it ran.
+   */
+  async evaluate(tree: TreeSpec): Promise<Outcome<Stats>> {
+    this.assertOpen();
+    if (this.desired.loadToken === null) throw new EngineError("No build is loaded");
+    const candidates = this.slots.length > 1 ? this.slots.slice(1) : this.slots;
+    const slot = candidates.reduce((best, s) => (s.load < best.load ? s : best));
+    const version = this.desired.version;
+    const stats = await this.exclusive(slot, async () => {
+      await this.ensureWorker(slot);
+      await this.sync(slot, { ...this.desired, treeToken: null, tree: null }, false);
+      const r = await this.call(slot, "setTree", { tree }, this.opts.calcTimeoutMs);
+      slot.applied.tree = tree;
+      slot.applied.treeToken = {};
+      // With one worker only, the display tree is gone from it: the display worker loads the build again next time.
+      if (slot.index === 0) slot.applied = { ...slot.applied, loadToken: null, version: -1 };
+      return r.stats;
+    });
+    return version === this.desired.version ? { status: "ok", value: stats } : SUPERSEDED;
+  }
+
+  /** Stops every worker. Pending requests fail. */
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    for (const slot of this.slots) {
+      slot.client?.terminate();
+      slot.client = null;
+    }
+    const error = new EngineError("The engine pool was disposed");
+    for (const r of this.pending.values()) r.reject(error);
+    this.pending.clear();
+  }
+
+  // ---- internals ----
+
+  private assertOpen(): void {
+    if (this.disposed) throw new EngineError("The engine pool was disposed");
+  }
+
+  /** Runs `job` when everything queued before it on the worker is done. */
+  private exclusive<T>(slot: Slot, job: () => Promise<T>): Promise<T> {
+    slot.load++;
+    const run = slot.lock.then(job);
+    slot.lock = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run.finally(() => {
+      slot.load--;
+    });
+  }
+
+  /** A change of the build, asked of the display worker. `change` writes it into the wanted state. */
+  private request<T>(kind: Kind, change: () => void): Promise<Outcome<T>> {
+    try {
+      this.assertOpen();
+      if (kind !== "loadBuild" && this.desired.loadToken === null)
+        throw new EngineError("No build is loaded");
+    } catch (e) {
+      return Promise.reject(e);
+    }
+    const token = {};
+    const d = this.desired;
+    d.version++;
+    if (kind === "loadBuild") d.loadToken = token;
+    else if (kind === "setTree") d.treeToken = token;
+    else d.mainToken = token;
+    change();
+    // A newer request replaces older ones of its kind that have not been sent (a load also those of the old build).
+    for (const [t, r] of this.pending) {
+      if (t === this.inFlight) continue;
+      if (r.kind === kind || kind === "loadBuild") {
+        this.pending.delete(t);
+        r.resolve(SUPERSEDED);
+      }
+    }
+    return new Promise<Outcome<T>>((resolve, reject) => {
+      this.pending.set(token, { kind, token, resolve: resolve as DisplayRequest["resolve"], reject });
+      this.pump();
+    });
+  }
+
+  /** Makes sure worker 0 works through the changes until it is at the current state. */
+  private pump(): void {
+    if (this.pumpQueued) return;
+    this.pumpQueued = true;
+    const slot = this.slots[0] as Slot;
+    void this.exclusive(slot, async () => {
+      this.pumpQueued = false;
+      await this.catchUp(slot);
+    }).catch(() => {});
+  }
+
+  /** Brings worker 0 to the current state; without `force` only while a request waits for it. */
+  private async catchUp(slot: Slot, force = false): Promise<void> {
+    while (
+      !this.disposed &&
+      slot.applied.version !== this.desired.version &&
+      (force || this.pending.size > 0)
+    ) {
+      try {
+        await this.ensureWorker(slot);
+      } catch (e) {
+        // No worker can be started: everything that waits fails now; the next request tries again.
+        for (const r of this.pending.values()) r.reject(e as Error);
+        this.pending.clear();
+        return;
+      }
+      try {
+        await this.sync(slot, { ...this.desired }, true);
+      } catch {
+        // Each failed step has rejected its own request and is marked, so the next round goes on without it.
+      }
+    }
+  }
+
+  /**
+   * Brings a worker to `target` (loads the build, sets the tree, chooses the main skill, as far as it is not so
+   * yet). With `settle`, the requests behind the steps are answered.
+   */
+  private async sync(slot: Slot, target: State, settle: boolean): Promise<void> {
+    const a = slot.applied;
+    if (target.loadToken && a.loadToken !== target.loadToken) {
+      const token = target.loadToken;
+      if (!this.failed.has(token)) {
+        const r = await this.step(slot, token, settle, "loadBuild", () =>
+          this.call(slot, "loadBuild", { xml: target.xml as string }, this.opts.loadTimeoutMs),
+        );
+        this.finish(token, settle, "loadBuild", r?.build);
+      }
+      a.loadToken = token;
+      a.xml = target.xml;
+      a.treeToken = null;
+      a.tree = null;
+      a.mainToken = null;
+      a.index = null;
+    }
+    if (target.treeToken && a.treeToken !== target.treeToken) {
+      const token = target.treeToken;
+      if (!this.failed.has(token)) {
+        const tree = target.tree as TreeSpec;
+        const r = await this.step(slot, token, settle, "setTree", () =>
+          this.call(slot, "setTree", { tree }, this.opts.calcTimeoutMs),
+        );
+        this.finish(token, settle, "setTree", r && { stats: r.stats, unknownNodes: r.unknownNodes });
+      }
+      a.treeToken = token;
+      a.tree = target.tree;
+    }
+    if (target.mainToken && a.mainToken !== target.mainToken) {
+      const token = target.mainToken;
+      if (!this.failed.has(token)) {
+        const index = target.index as number;
+        const r = await this.step(slot, token, settle, "setMainSkill", () =>
+          this.call(slot, "setMainSkill", { index }, this.opts.calcTimeoutMs),
+        );
+        this.finish(token, settle, "setMainSkill", r?.stats);
+      }
+      a.mainToken = token;
+      a.index = target.index;
+    }
+    a.version = target.version;
+  }
+
+  /** Runs one command for a request: on failure the request is rejected, the step is marked, and the error goes on. */
+  private async step<T>(
+    slot: Slot,
+    token: object,
+    settle: boolean,
+    kind: Kind,
+    run: () => Promise<T>,
+  ): Promise<T> {
+    if (settle) this.inFlight = token;
+    try {
+      return await run();
+    } catch (e) {
+      if (settle) {
+        // The step counts as done, so that it is not tried again (not on this worker and not on a new one).
+        this.failed.add(token);
+        if (kind === "loadBuild") slot.applied.loadToken = token;
+        else if (kind === "setTree") slot.applied.treeToken = token;
+        else slot.applied.mainToken = token;
+        this.pending.get(token)?.reject(e as Error);
+        this.pending.delete(token);
+      }
+      throw e;
+    } finally {
+      if (settle) this.inFlight = null;
+    }
+  }
+
+  /** Answers the request behind a step: with the result when it is still the newest of its kind, else superseded. */
+  private finish(token: object, settle: boolean, kind: Kind, value: unknown): void {
+    if (!settle) return;
+    const request = this.pending.get(token);
+    if (!request) return;
+    this.pending.delete(token);
+    const d = this.desired;
+    const newest = kind === "loadBuild" ? d.loadToken : kind === "setTree" ? d.treeToken : d.mainToken;
+    // A load is always answered: what it says about the build is true whatever was asked since.
+    if (kind === "loadBuild" || newest === token) request.resolve({ status: "ok", value } as Outcome<never>);
+    else request.resolve(SUPERSEDED);
+  }
+
+  // ---- one worker ----
+
+  /** Sends a request with a time limit; a worker that does not answer or fails is replaced. */
+  private async call<K extends keyof RequestMap>(
+    slot: Slot,
+    type: K,
+    body: RequestMap[K],
+    timeoutMs: number,
+  ): Promise<ResultMap[K]> {
+    const client = slot.client;
+    if (!client) throw new EngineError("The engine worker is not running");
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const result = await Promise.race([
+        client.request(type, body),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(
+            () => reject(new EngineTimeoutError(`The engine did not answer ${type} within ${timeoutMs} ms`)),
+            timeoutMs,
+          );
+        }),
+      ]);
+      slot.calcs++;
+      slot.memoryBytes = (result as { memoryBytes?: number }).memoryBytes ?? slot.memoryBytes;
+      this.maybeRecycle(slot);
+      return result;
+    } catch (e) {
+      if (e instanceof EngineTimeoutError || e instanceof EngineWorkerError) {
+        this.lose(slot, client);
+        this.replace(slot);
+      }
+      throw e;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** The worker is gone or stuck: stop it. A new one is started when the slot is needed next. */
+  private lose(slot: Slot, client: EngineClient): void {
+    if (slot.client !== client) return;
+    client.terminate();
+    slot.client = null;
+    slot.applied = emptyState();
+    slot.calcs = 0;
+    slot.memoryBytes = 0;
+  }
+
+  /** After a worker was lost: starts a new one and brings it to the current state, without waiting for a request. */
+  private replace(slot: Slot): void {
+    if (this.disposed) return;
+    void this.exclusive(slot, async () => {
+      if (slot.client) return;
+      await this.spawn(slot);
+      if (slot.index === 0) await this.catchUp(slot, true);
+      else await this.sync(slot, { ...this.desired, treeToken: null, tree: null }, false);
+    }).catch(() => {});
+  }
+
+  private async ensureWorker(slot: Slot): Promise<void> {
+    if (slot.client) return;
+    await this.spawn(slot);
+  }
+
+  /** Starts a worker on the slot (the slot has none). */
+  private async spawn(slot: Slot): Promise<void> {
+    const client = await this.startClient();
+    if (this.disposed) {
+      client.terminate();
+      throw new EngineError("The engine pool was disposed");
+    }
+    slot.client = client;
+    slot.applied = emptyState();
+    slot.calcs = 0;
+    slot.memoryBytes = 0;
+  }
+
+  /** A new worker that has started PoB2. */
+  private async startClient(): Promise<EngineClient> {
+    const client = new EngineClient(this.opts.createWorker());
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        client.init(this.opts.files),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(
+            () =>
+              reject(
+                new EngineTimeoutError(`The engine did not start within ${this.opts.startTimeoutMs} ms`),
+              ),
+            this.opts.startTimeoutMs,
+          );
+        }),
+      ]);
+      return client;
+    } catch (e) {
+      client.terminate();
+      throw e;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private maybeRecycle(slot: Slot): void {
+    if (slot.recycling || this.disposed) return;
+    if (slot.calcs < this.opts.recycleAfter && slot.memoryBytes <= this.opts.memoryLimitBytes) return;
+    slot.recycling = true;
+    void this.recycle(slot)
+      .catch(() => {})
+      .finally(() => {
+        slot.recycling = false;
+      });
+  }
+
+  /**
+   * Replaces the worker of a slot. The new worker starts and is brought to the state the old one has while the old
+   * one keeps working; the old one ends only after the new one has taken its place.
+   */
+  private async recycle(slot: Slot): Promise<void> {
+    const old = slot.client;
+    if (!old) return;
+    const snapshot = { ...slot.applied };
+    const fresh = await this.startClient();
+    const next: State = emptyState();
+    try {
+      if (snapshot.loadToken && snapshot.xml !== null) {
+        await this.callOn(fresh, "loadBuild", { xml: snapshot.xml }, this.opts.loadTimeoutMs);
+        next.loadToken = snapshot.loadToken;
+        next.xml = snapshot.xml;
+        if (snapshot.treeToken && snapshot.tree) {
+          await this.callOn(fresh, "setTree", { tree: snapshot.tree }, this.opts.calcTimeoutMs);
+          next.treeToken = snapshot.treeToken;
+          next.tree = snapshot.tree;
+        }
+        if (snapshot.mainToken && snapshot.index !== null) {
+          await this.callOn(fresh, "setMainSkill", { index: snapshot.index }, this.opts.calcTimeoutMs);
+          next.mainToken = snapshot.mainToken;
+          next.index = snapshot.index;
+        }
+        next.version = snapshot.version;
+      }
+    } catch (e) {
+      fresh.terminate();
+      throw e;
+    }
+    // The swap happens between two jobs of the slot, so that nothing is sent to the old worker half way.
+    await this.exclusive(slot, async () => {
+      if (this.disposed || slot.client !== old) {
+        fresh.terminate();
+        return;
+      }
+      slot.client = fresh;
+      slot.applied = next;
+      slot.calcs = 0;
+      slot.memoryBytes = 0;
+      old.terminate();
+    });
+  }
+
+  private async callOn<K extends keyof RequestMap>(
+    client: EngineClient,
+    type: K,
+    body: RequestMap[K],
+    timeoutMs: number,
+  ): Promise<ResultMap[K]> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        client.request(type, body),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(
+            () => reject(new EngineTimeoutError(`The engine did not answer ${type} within ${timeoutMs} ms`)),
+            timeoutMs,
+          );
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+}
