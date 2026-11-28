@@ -1,0 +1,298 @@
+import { signal } from "@preact/signals";
+import { describe, expect, it, vi } from "vitest";
+import { makeTree } from "../../tests/helpers/make-tree";
+import type { NodePowerResult, Outcome } from "../engine/pool";
+import type { NodeChange, PowerStat, Stats } from "../engine/protocol";
+import { statsOf } from "../optimizer/fake";
+import type { EvaluationPool } from "../optimizer/pool-evaluator";
+import { allocateNodes, type BuildState, createBuild } from "../tree/build";
+import { buildGraph } from "../tree/model";
+import { createOptimise } from "./optimise";
+
+const chain = Array.from({ length: 6 }, (_, k) => 301 + k);
+const graph = buildGraph(
+  makeTree({
+    nodes: [
+      { id: 1, start: [0], name: "START" },
+      { id: 101, attribute: true },
+      { id: 102, kind: "notable" },
+      { id: 201, attribute: true },
+      { id: 202, kind: "notable" },
+      ...chain.map((id) => ({ id })),
+      { id: 316, kind: "notable" },
+    ],
+    edges: [
+      [1, 101],
+      [101, 102],
+      [1, 201],
+      [201, 202],
+      [1, 301],
+      ...chain.slice(1).map((id, k): [number, number] => [chain[k] as number, id]),
+      [305, 316],
+    ],
+  }),
+);
+
+class FakePool implements EvaluationPool {
+  size = 3;
+  /** When set, evaluateMany waits for it (a slow search). */
+  gate: Promise<void> | null = null;
+  /** The gate holds only after this many answers (the base build is calculated first). */
+  gateAfter = 0;
+  private answers = 0;
+  fail: string | null = null;
+
+  async evaluateMany(candidates: readonly NodeChange[]): Promise<Outcome<(Stats | null)[]>> {
+    if (this.fail) throw new Error(this.fail);
+    if (this.gate && this.answers++ >= this.gateAfter) await this.gate;
+    return {
+      status: "ok",
+      value: candidates.map((c) => {
+        const gain = c.add.reduce((a, b) => a + b, 0) / 10 - c.remove.reduce((a, b) => a + b, 0) / 10;
+        return statsOf({ CombinedDPS: 100 + gain, TotalDPS: 100 + gain, TotalEHP: 100 });
+      }),
+    };
+  }
+
+  async nodePower(_stat: PowerStat, nodeIds?: readonly number[]): Promise<Outcome<NodePowerResult>> {
+    const power: Record<string, number | null> = {};
+    for (const id of nodeIds ?? []) power[String(id)] = id / 100;
+    return {
+      status: "ok",
+      value: {
+        base: statsOf({ CombinedDPS: 100, TotalDPS: 100, TotalEHP: 100 }),
+        power,
+        attributes: { strength: 1, dexterity: 1, intelligence: 1 },
+      },
+    };
+  }
+
+  async powerGroups(): Promise<Outcome<number[][]>> {
+    return { status: "ok", value: [] };
+  }
+}
+
+function setup(options: { free?: number; pool?: FakePool | null; build?: BuildState } = {}) {
+  const pool = options.pool === undefined ? new FakePool() : options.pool;
+  const build = signal<BuildState | null>(options.build ?? createBuild(0, 10));
+  const free = signal(options.free ?? 5);
+  const applied: BuildState[] = [];
+  const optimise = createOptimise({
+    graph: signal(graph),
+    build,
+    pool: () => pool,
+    freePoints: free,
+    apply: (state) => {
+      applied.push(state);
+      build.value = state;
+    },
+  });
+  const phases: string[] = [];
+  optimise.phase.subscribe((p) => {
+    if (phases[phases.length - 1] !== p) phases.push(p);
+  });
+  return { optimise, pool, build, free, applied, phases };
+}
+
+const reaches = (o: ReturnType<typeof setup>["optimise"], phase: string) =>
+  vi.waitFor(() => expect(o.phase.value).toBe(phase), { timeout: 3000 });
+
+describe("optimise controller", () => {
+  it("starts closed, opens into setup and closes", () => {
+    const { optimise } = setup();
+    expect(optimise.phase.value).toBe("closed");
+    expect(optimise.goal.value).toBe("damage");
+    optimise.open();
+    expect(optimise.phase.value).toBe("setup");
+    optimise.close();
+    expect(optimise.phase.value).toBe("closed");
+  });
+
+  it("lets nothing move when the build has free points, and 10 points when it has none", () => {
+    const withFree = setup({ free: 7 });
+    expect(withFree.optimise.movable.value).toBe(0);
+    const without = setup({ free: 0 });
+    expect(without.optimise.movable.value).toBe(10);
+    // the default follows the points at the time the panel opens
+    without.free.value = 3;
+    without.optimise.open();
+    expect(without.optimise.movable.value).toBe(0);
+  });
+
+  it("runs to a proposal with the difference to the build on screen", async () => {
+    const { optimise, build } = setup();
+    optimise.open();
+    optimise.start();
+    expect(optimise.phase.value).toBe("running");
+    expect(optimise.busy.value).toBe(true);
+    await reaches(optimise, "proposal");
+    expect(optimise.busy.value).toBe(false);
+    const p = optimise.proposal.value;
+    expect(p).not.toBeNull();
+    if (!p) return;
+    const base = build.value as BuildState;
+    expect(p.added.length).toBeGreaterThan(0);
+    expect(p.empty).toBe(false);
+    for (const i of p.added) {
+      expect(p.result.state.allocated.has(i)).toBe(true);
+      expect(base.allocated.has(i)).toBe(false);
+    }
+    for (const i of p.removed) {
+      expect(base.allocated.has(i)).toBe(true);
+      expect(p.result.state.allocated.has(i)).toBe(false);
+    }
+    expect([...p.added]).toEqual([...p.added].sort((a, b) => a - b));
+  });
+
+  it("lists removed nodes when points may move", async () => {
+    const start = allocateNodes(
+      graph,
+      createBuild(0, 10),
+      [301, 302, 303].map((id) => graph.indexById.get(id) as number),
+    );
+    const { optimise } = setup({ free: 0, build: start });
+    optimise.movable.value = 5;
+    optimise.start();
+    await reaches(optimise, "proposal");
+    const p = optimise.proposal.value;
+    expect(p?.empty).toBe(p?.added.length === 0 && p?.removed.length === 0);
+    for (const i of p?.removed ?? []) expect(start.allocated.has(i)).toBe(true);
+  });
+
+  it("marks a proposal without changes as empty", async () => {
+    const pool = new FakePool();
+    pool.evaluateMany = async (c) => ({
+      status: "ok",
+      value: c.map(() => statsOf({ TotalDPS: 100, CombinedDPS: 100 })),
+    });
+    const { optimise } = setup({ pool });
+    optimise.start();
+    await reaches(optimise, "proposal");
+    const p = optimise.proposal.value;
+    expect(p?.empty).toBe(true);
+    expect(p?.added).toEqual([]);
+    expect(p?.removed).toEqual([]);
+  });
+
+  it("cancel goes back to setup without a proposal", async () => {
+    const pool = new FakePool();
+    pool.gate = new Promise(() => {});
+    const { optimise } = setup({ pool });
+    optimise.start();
+    await new Promise((r) => setTimeout(r, 20));
+    optimise.cancel();
+    expect(optimise.phase.value).toBe("setup");
+    expect(optimise.proposal.value).toBeNull();
+    expect(optimise.busy.value).toBe(false);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(optimise.phase.value).toBe("setup");
+  });
+
+  it("finish shows the best result so far", async () => {
+    const pool = new FakePool();
+    let open!: () => void;
+    pool.gateAfter = 1;
+    pool.gate = new Promise((r) => {
+      open = r;
+    });
+    const { optimise } = setup({ pool });
+    optimise.start();
+    await vi.waitFor(() => expect(optimise.run.value.kind).toBe("searching"), { timeout: 3000 });
+    optimise.finish();
+    await reaches(optimise, "proposal");
+    expect(optimise.proposal.value).not.toBeNull();
+    open();
+  });
+
+  it("close while running cancels the search", async () => {
+    const pool = new FakePool();
+    pool.gate = new Promise(() => {});
+    const { optimise, phases } = setup({ pool });
+    optimise.start();
+    optimise.close();
+    expect(optimise.phase.value).toBe("closed");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(phases[phases.length - 1]).toBe("closed");
+    expect(phases).not.toContain("proposal");
+  });
+
+  it("says so when the build changes during the search", async () => {
+    const pool = new FakePool();
+    pool.gate = new Promise(() => {});
+    const { optimise, build } = setup({ pool });
+    optimise.start();
+    await new Promise((r) => setTimeout(r, 20));
+    build.value = createBuild(0, 11);
+    expect(optimise.phase.value).toBe("notice");
+    expect(optimise.notice.value).toBe("The build changed, so the search stopped.");
+    expect(optimise.busy.value).toBe(false);
+  });
+
+  it("reports an engine error", async () => {
+    const pool = new FakePool();
+    pool.fail = "boom";
+    const { optimise } = setup({ pool });
+    optimise.start();
+    await reaches(optimise, "notice");
+    expect(optimise.notice.value).toBe("The search failed: boom");
+  });
+
+  it("gives a notice when there is no pool to search with", () => {
+    const { optimise } = setup({ pool: null });
+    optimise.start();
+    expect(optimise.phase.value).toBe("notice");
+    expect(optimise.busy.value).toBe(false);
+  });
+
+  it("drops the proposal when the build changes by anything but applying it", async () => {
+    const { optimise, build } = setup();
+    optimise.start();
+    await reaches(optimise, "proposal");
+    build.value = createBuild(0, 12);
+    expect(optimise.phase.value).toBe("closed");
+    expect(optimise.proposal.value).toBeNull();
+  });
+
+  it("applies the proposal as one change and closes", async () => {
+    const { optimise, applied } = setup();
+    optimise.start();
+    await reaches(optimise, "proposal");
+    const state = optimise.proposal.value?.result.state;
+    optimise.applyProposal();
+    expect(applied).toEqual([state]);
+    expect(optimise.phase.value).toBe("closed");
+    expect(optimise.proposal.value).toBeNull();
+  });
+
+  it("applies nothing for an empty proposal, and discard leaves the build alone", async () => {
+    const pool = new FakePool();
+    pool.evaluateMany = async (c) => ({
+      status: "ok",
+      value: c.map(() => statsOf({ TotalDPS: 100, CombinedDPS: 100 })),
+    });
+    const empty = setup({ pool });
+    empty.optimise.start();
+    await reaches(empty.optimise, "proposal");
+    empty.optimise.applyProposal();
+    expect(empty.applied).toEqual([]);
+
+    const { optimise, applied } = setup();
+    optimise.start();
+    await reaches(optimise, "proposal");
+    optimise.discard();
+    expect(optimise.phase.value).toBe("closed");
+    expect(applied).toEqual([]);
+  });
+
+  it("starts the next search with the new choices", async () => {
+    const { optimise } = setup();
+    optimise.goal.value = "defence";
+    optimise.start();
+    await reaches(optimise, "proposal");
+    optimise.discard();
+    optimise.open();
+    expect(optimise.goal.value).toBe("defence");
+    optimise.start();
+    await reaches(optimise, "proposal");
+  });
+});
