@@ -66,13 +66,16 @@ Abnahme am 28. November: Kamerafahrt auf dem Telefon des Auftraggebers (Mali-G71
 - [x] PoB-Code einlesen und ausgeben; Skills und Ausrüstung aus dem eingelesenen Build übernehmen (seit 28. November auch in der Oberfläche: Code einfügen, Code kopieren)
 - [ ] Start auf dem Telefon beschleunigen: gemessen 17 s bis PoB2 bereit ist und 3,8 s für das erste Laden eines Builds (Desktop 4 s und 0,5 s); zuerst messen, wo die Zeit bleibt, dann Speicherabbild oder vorübersetzte Dateien
 - [x] Zahlenleiste (Schaden, Leben, Widerstände) mit Auswahl des Haupt-Skills; rechnet nach jeder Änderung am Baum neu
-- [ ] Knotenstärke als Wärmebild
+- [ ] Knotenstärke als Wärmebild (über PoB2s billigeren Rechenweg; Schritt 1 im Detailplan zu M3)
+- [ ] Runic Ward in der Zahlenleiste (fehlt bisher; ein Build mit Chaos Inoculation und Runic Ward wirkt dadurch schutzlos)
 - [ ] Knoten ohne Verbindung (Juwelen mit Wirkung im Umkreis) bearbeitbar machen; bisher nur angezeigt und mitgerechnet
 - [ ] Hinweis, wenn eine Zahl auf nicht unterstützten Modifikatoren beruht
 
 Fertig, wenn: drei Vergleichs-Builds dieselben Zahlen zeigen wie PoB2 selbst und der Durchsatz mit mehreren Workern am Desktop und auf dem Telefon gemessen ist.
 
 ### M3 Optimierer „Bestes Build für Klasse X ab Level Y" (bis 8. Dezember)
+
+Detailplan: `docs/plan/M3-optimierer.md`.
 
 - [ ] Start mit vorhandenem Build: Build übernehmen, Level und freie Punkte festlegen
 - [ ] Start von null: Klasse, Level und Skill wählen; leerer Baum, Ausrüstung aus Vorlagen je Stufe
@@ -90,7 +93,7 @@ Fertig, wenn: der Optimierer auf drei Vergleichs-Builds in höchstens 60 Sekunde
 - [ ] 1.0-Baum einspielen, Format anpassen (Juwelenplätze in den Gruppen)
 - [ ] Baum-Modus ohne Rechenkern, deutlich gekennzeichnet
 - [ ] Feinschliff der Oberfläche vor dem Start (Wunsch des Auftraggebers nach dem Gerätetest vom 28. November). Liste aus den Bildschirmfotos: „Import PoB code" liegt auf dem Telefon außerhalb des Sichtbereichs der Zahlenleiste; die Leiste ist rechts abgeschnitten, ohne Hinweis aufs Verschieben; gesperrte Knöpfe „Undo" und „Redo" wirken hervorgehoben; leerer Streifen über der Kopfzeile; Kopfzeile bricht je nach Aszendenz verschieden um; Fußzeile nimmt viel Platz; auffällige Werte (Leben 1) ohne Erklärung
-- [ ] Export als `.build` für den Build Planner im Spiel (Schema beschaffen)
+- [ ] Export als `.build` für den Build Planner im Spiel. Das Schema ist öffentlich (JSON, „Version 1 (Experimental)", GGGs Entwicklerseite); das Spiel liest solche Dateien nur ein. Weg: PoB2s eigenen Exporter über den Rechenkern aufrufen (`src/Modules/BuildExportPoE2.lua`, schon in der Dateiliste); im Baum-Modus ohne Rechenkern ein eigener Schreiber aus den Text-Kennungen des Baum-Exports
 - [ ] Hinweis „nicht mit GGG verbunden"; Installer für Windows, AppImage für Linux; Update-Weg
 - [ ] Android-APK als Vorschau. Fester Vorschau-Schlüssel seit 28. November in der Pipeline; den endgültigen Schlüssel für Veröffentlichungen legt der Auftraggeber fest und verwahrt ihn
 - [ ] KI-Schicht in kleinster Form: Werkzeug-Schnittstelle (Build lesen, bewerten, optimieren, Knoten suchen) und MCP-Server am Desktop; Ziel in Worten, Erklärung des Ergebnisses

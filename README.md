@@ -65,13 +65,13 @@ There is no release yet. If you are curious, every build of `main` produces prev
 ## Progress
 
 <!-- status:start -->
-**First release (M0 to M5): 18 of 41 tasks done** `████░░░░░░`
+**First release (M0 to M5): 18 of 42 tasks done** `████░░░░░░`
 
 | | Milestone | Target (2026) | Tasks | State |
 |---|---|---|---|---|
 | M0 | Foundation | 29 Nov | `████████░░` 6/7 | 🚧 in progress |
 | M1 | Passive tree | 2 Dec | `██████████` 6/6 | ✅ done |
-| M2 | Calculation engine | 5 Dec | `█████░░░░░` 5/10 | 🚧 in progress |
+| M2 | Calculation engine | 5 Dec | `████░░░░░░` 5/11 | 🚧 in progress |
 | M3 | Optimizer: best build for a class from a given level | 8 Dec | `░░░░░░░░░░` 0/7 | ⏳ planned |
 | M4 | 1.0 data and packaging | 10 Dec | `█░░░░░░░░░` 1/8 | 🚧 in progress |
 | M5 | Launch day, version 0.1 | 11 Dec | `░░░░░░░░░░` 0/3 | ⏳ planned |
