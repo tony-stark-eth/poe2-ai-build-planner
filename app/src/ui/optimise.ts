@@ -1,19 +1,27 @@
 // The optimiser as the player drives it: setup, a running search, a proposal. No DOM, no Pixi; the interface reads the
 // signals. The search itself is `createOptimiserRun`; this adds the choices, the proposal and what ends it.
 import { computed, effect, type ReadonlySignal, type Signal, signal } from "@preact/signals";
+import type { Stats } from "../engine/protocol";
 import {
+  branchKey,
+  candidateOf,
+  composeState,
   createOptimiserRun,
   type EvaluationPool,
   type OrderResult,
   orderPoints,
   PoolEvaluator,
+  type ProposalBranch,
+  pointsOver,
   type RunGoal,
   type RunState,
   type SearchResult,
+  splitBranches,
 } from "../optimizer";
 import { recordSearch, startApply } from "../timings";
 import { type BuildState, defaultAttribute, points } from "../tree/build";
 import type { TreeGraph } from "../tree/model";
+import { stepGain } from "./order-rows";
 
 export type OptimisePhase = "closed" | "setup" | "running" | "proposal" | "notice";
 
@@ -26,6 +34,36 @@ export interface Proposal {
   empty: boolean;
   /** What the search that made it improved. */
   goal: RunGoal;
+  /** The build on screen the proposal was made for. */
+  base: BuildState;
+  /** The most passive and ascendancy points the search could spend (what the build uses plus what is free). */
+  limits: { passive: number; ascendancy: number };
+}
+
+/** What a branch is worth, in per cent: for the goal, and for the other side (null for a balanced goal). */
+export interface BranchFigure {
+  goal: number | null;
+  other: number | null;
+}
+
+/** The engine's answer for the tree the switches make: its numbers and the figure of each branch. */
+export interface Composition {
+  /** Stats of the composed tree; the proposal's own until the first answer. */
+  totals: Stats;
+  figures: ReadonlyMap<string, BranchFigure | null>;
+  /** True while a newer composition is being calculated: the numbers shown are the earlier answer. */
+  computing: boolean;
+  /** True once an answer for the first composition has come. */
+  answered: boolean;
+  failed: string | null;
+}
+
+/** The points of the composed tree against the limit. */
+export interface PointsLine {
+  used: number;
+  limit: number;
+  /** Points over the limit; 0 when it fits. */
+  over: number;
 }
 
 /** The levelling order of a proposal: not asked for, being worked out, ready, or failed. */
@@ -83,6 +121,12 @@ export function plainMessage(message: string): string {
   return (cut >= 0 ? message.slice(0, cut) : message).split("\n")[0]?.trim() ?? "";
 }
 
+const flip = (set: ReadonlySet<string>, key: string): Set<string> => {
+  const next = new Set(set);
+  if (!next.delete(key)) next.add(key);
+  return next;
+};
+
 const sortedDifference = (from: ReadonlySet<number>, without: ReadonlySet<number>): number[] =>
   [...from].filter((i) => !without.has(i)).sort((a, b) => a - b);
 
@@ -103,6 +147,21 @@ export function createOptimise(deps: OptimiseDeps): {
   selectedStep: Signal<number | null>;
   /** Graph indices of the selected step's nodes; null while no step is selected. */
   selectedNodes: ReadonlySignal<readonly number[] | null>;
+  /** The branches of the proposal shown: added ones first, then removed ones. */
+  branches: ReadonlySignal<readonly ProposalBranch[]>;
+  /** Keys of the branches that are switched off. */
+  rejected: ReadonlySignal<ReadonlySet<string>>;
+  /** The tree the switches make. */
+  composed: ReadonlySignal<BuildState | null>;
+  /** The nodes the composed tree adds to and takes from the build on screen. */
+  shown: ReadonlySignal<{ added: readonly number[]; removed: readonly number[] }>;
+  composition: ReadonlySignal<Composition | null>;
+  pointsLine: ReadonlySignal<PointsLine | null>;
+  /** Asks the view to show a branch: the nodes and a number that makes repeated asks distinct. */
+  branchFocus: ReadonlySignal<{ nodes: readonly number[]; seq: number } | null>;
+  /** Switches a branch on or off. */
+  toggleBranch(key: string): void;
+  focusBranch(key: string): void;
   open(): void;
   close(): void;
   start(): void;
@@ -123,12 +182,52 @@ export function createOptimise(deps: OptimiseDeps): {
   const notice = signal("");
   const order = signal<OrderState>({ phase: "idle" });
   const selectedStep = signal<number | null>(null);
-  const busy = computed(() => phase.value === "running" || order.value.phase === "working");
+  const busy = computed(
+    () => phase.value === "running" || order.value.phase === "working" || evaluating.value,
+  );
   const selectedNodes = computed(() => {
     const o = order.value;
     const at = selectedStep.value;
     return o.phase === "ready" && at !== null ? (stepsOf(o.result)[at]?.nodes ?? null) : null;
   });
+  const rejected = signal<ReadonlySet<string>>(new Set());
+  const branchFocus = signal<{ nodes: readonly number[]; seq: number } | null>(null);
+  const composition = signal<Composition | null>(null);
+  const branches = computed<readonly ProposalBranch[]>(() => {
+    const p = proposal.value;
+    const g = deps.graph.value;
+    return p && g && !p.empty ? splitBranches(g, p.base, p.result.state) : [];
+  });
+  const composed = computed<BuildState | null>(() => {
+    const p = proposal.value;
+    return p ? composeState(p.base, p.result.state, branches.value, rejected.value) : null;
+  });
+  const shown = computed(() => {
+    const p = proposal.value;
+    const c = composed.value;
+    return p && c
+      ? {
+          added: sortedDifference(c.allocated, p.base.allocated),
+          removed: sortedDifference(p.base.allocated, c.allocated),
+        }
+      : { added: [], removed: [] };
+  });
+  const pointsLine = computed<PointsLine | null>(() => {
+    const p = proposal.value;
+    const c = composed.value;
+    const g = deps.graph.value;
+    if (!p || !c || !g) return null;
+    const used = points(g, c);
+    return {
+      used: used.passive.used,
+      limit: p.limits.passive,
+      over:
+        pointsOver(used.passive.used, p.limits.passive) +
+        pointsOver(used.ascendancy.used, p.limits.ascendancy),
+    };
+  });
+  let evalRun: AbortController | null = null;
+  const evaluating = computed(() => composition.value?.computing === true);
   let orderRun: AbortController | null = null;
   /** The goal of the search that made the proposal. */
   let startGoal: RunGoal = "damage";
@@ -146,8 +245,103 @@ export function createOptimise(deps: OptimiseDeps): {
     if (phase.value !== "proposal") resetOrder();
   });
 
+  // A new proposal starts with every branch accepted.
+  const stopResetWatch = effect(() => {
+    const started = proposal.value;
+    if (!started) composition.value = null;
+    rejected.value = new Set();
+    branchFocus.value = null;
+    evalRun?.abort();
+    evalRun = null;
+    composition.value = null;
+  });
+
+  // The order belongs to the composition it was worked out for.
+  const stopRejectedWatch = effect(() => {
+    rejected.value;
+    resetOrder();
+  });
+
+  // One evaluation of the composed tree and of each branch switched the other way; the newest one counts.
+  const stopCompositionWatch = effect(() => {
+    const p = proposal.value;
+    const state = composed.value;
+    const list = branches.value;
+    const off = rejected.value;
+    if (phase.value !== "proposal" || !p || !state || list.length === 0) {
+      evalRun?.abort();
+      evalRun = null;
+      return;
+    }
+    const g = deps.graph.peek();
+    const pool = deps.pool();
+    if (!g || !pool) return;
+    evalRun?.abort();
+    const controller = new AbortController();
+    evalRun = controller;
+    const live = (): boolean => evalRun === controller;
+    const previous = composition.peek();
+    composition.value = {
+      totals: previous?.totals ?? p.result.stats,
+      figures: previous?.figures ?? new Map(),
+      computing: true,
+      answered: previous?.answered ?? false,
+      failed: null,
+    };
+    const flipped = list.map((b) => composeState(p.base, p.result.state, list, flip(off, branchKey(b))));
+    const damageKey = p.result.baseStats.CombinedDPS ? "CombinedDPS" : "TotalDPS";
+    const evaluator = new PoolEvaluator(pool, g, defaultAttribute(g, p.base.classIndex));
+    void evaluator
+      .evaluate(
+        [state, ...flipped].map((s) => candidateOf(p.base, s)),
+        controller.signal,
+      )
+      .then((answers) => {
+        if (!live() || controller.signal.aborted) return;
+        const totals = answers[0] ?? null;
+        const figures = new Map<string, BranchFigure | null>();
+        list.forEach((b, k) => {
+          const other = answers[k + 1] ?? null;
+          const key = branchKey(b);
+          if (!totals || !other) {
+            figures.set(key, null);
+            return;
+          }
+          // what having the branch accepted is worth against having it rejected, the rest as the switches say
+          const accepted = off.has(key) ? other : totals;
+          const rejectedStats = off.has(key) ? totals : other;
+          figures.set(key, {
+            goal: stepGain(p.goal, rejectedStats, accepted, damageKey),
+            other:
+              p.goal === "balanced"
+                ? null
+                : stepGain(p.goal === "damage" ? "defence" : "damage", rejectedStats, accepted, damageKey),
+          });
+        });
+        composition.value = {
+          totals: totals ?? p.result.stats,
+          figures,
+          computing: false,
+          answered: totals !== null,
+          failed: null,
+        };
+      })
+      .catch((e: unknown) => {
+        if (!live() || controller.signal.aborted) return;
+        composition.value = {
+          totals: composition.peek()?.totals ?? p.result.stats,
+          figures: new Map(),
+          computing: false,
+          answered: false,
+          failed: plainMessage(e instanceof Error ? e.message : String(e)),
+        };
+      });
+  });
+
   /** The build the search or the proposal belongs to. */
   let startBase: BuildState | null = null;
+  /** The points the search may spend, kept for the proposal. */
+  let startLimits = { passive: 0, ascendancy: 0 };
   let runner: {
     pool: object;
     graph: object;
@@ -175,6 +369,8 @@ export function createOptimise(deps: OptimiseDeps): {
         removed,
         empty: added.length === 0 && removed.length === 0,
         goal: startGoal,
+        base,
+        limits: startLimits,
       };
       phase.value = "proposal";
       const { result } = state;
@@ -237,6 +433,20 @@ export function createOptimise(deps: OptimiseDeps): {
     order,
     selectedStep,
     selectedNodes,
+    branches,
+    rejected,
+    composed,
+    shown,
+    composition,
+    pointsLine,
+    branchFocus,
+    toggleBranch(key) {
+      rejected.value = flip(rejected.peek(), key);
+    },
+    focusBranch(key) {
+      const b = branches.peek().find((x) => branchKey(x) === key);
+      if (b) branchFocus.value = { nodes: b.nodes, seq: (branchFocus.peek()?.seq ?? 0) + 1 };
+    },
     open() {
       if (phase.peek() === "running") return;
       movable.value = defaultMovable();
@@ -258,21 +468,23 @@ export function createOptimise(deps: OptimiseDeps): {
       }
       startBase = b;
       startGoal = goal.peek();
+      startLimits = { passive: 0, ascendancy: 0 };
       runInfo = { t0: performance.now(), move: movable.peek(), free: deps.freePoints.peek() };
       proposal.value = null;
       phase.value = "running";
       // The search may spend what the header shows as free: the points of the build state plus those free points.
       const used = points(g, b);
+      startLimits = {
+        passive: used.passive.used + deps.freePoints.peek(),
+        ascendancy: used.ascendancy.used + deps.freeAscendancyPoints.peek(),
+      };
       void runnerFor(pool, g).start(b, {
         goal: goal.peek(),
         redistributable: movable.peek(),
         locked: deps.outside.peek(),
         ...(deps.outsideGroups && { lockedGroups: deps.outsideGroups.peek() }),
         ...(deps.fixed && { fixed: deps.fixed.peek() }),
-        limits: {
-          passive: used.passive.used + deps.freePoints.peek(),
-          ascendancy: used.ascendancy.used + deps.freeAscendancyPoints.peek(),
-        },
+        limits: startLimits,
         timeLimitMs: TIME_LIMIT_MS,
         keep: KEEP_OTHER_SIDE,
         meetRequirements: true,
@@ -286,11 +498,16 @@ export function createOptimise(deps: OptimiseDeps): {
     applyProposal() {
       const p = proposal.peek();
       if (phase.peek() !== "proposal" || !p) return;
+      const tree = composed.peek();
+      const line = pointsLine.peek();
+      if (!p.empty && line && line.over > 0) return;
+      const { added, removed } = shown.peek();
+      const nothing = added.length === 0 && removed.length === 0;
       phase.value = "closed";
       proposal.value = null;
-      if (!p.empty) {
+      if (!p.empty && tree && !nothing) {
         startApply();
-        deps.apply(p.result.state);
+        deps.apply(tree);
       }
     },
     showOrder() {
@@ -304,12 +521,12 @@ export function createOptimise(deps: OptimiseDeps): {
       const controller = new AbortController();
       orderRun = controller;
       const live = (): boolean => orderRun === controller;
-      order.value = { phase: "working", done: 0, total: p.added.length };
+      order.value = { phase: "working", done: 0, total: shown.peek().added.length };
       const damageKey = p.result.baseStats.CombinedDPS ? "CombinedDPS" : "TotalDPS";
       void orderPoints({
         graph: g,
         from: base,
-        to: p.result.state,
+        to: composed.peek() ?? p.result.state,
         goal: { kind: p.goal, damageKey },
         evaluator: new PoolEvaluator(pool, g, defaultAttribute(g, base.classIndex)),
         signal: controller.signal,
@@ -335,6 +552,10 @@ export function createOptimise(deps: OptimiseDeps): {
     dispose() {
       stopWatching();
       stopOrderWatch();
+      stopResetWatch();
+      stopRejectedWatch();
+      stopCompositionWatch();
+      evalRun?.abort();
       orderRun?.abort();
       runner?.run.cancel();
       runner?.unsubscribe();

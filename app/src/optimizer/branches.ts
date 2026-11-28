@@ -6,7 +6,7 @@ import type { BuildState } from "../tree/build";
 import type { TreeGraph } from "../tree/model";
 import { nodeCost } from "../tree/rules";
 
-export interface Branch {
+export interface ProposalBranch {
   kind: "added" | "removed";
   /** Graph indices, ascending. */
   nodes: readonly number[];
@@ -17,7 +17,7 @@ export interface Branch {
 }
 
 /** The key of a branch in a set of rejected branches. */
-export const branchKey = (b: Pick<Branch, "kind" | "nodes">): string => `${b.kind}:${b.nodes[0]}`;
+export const branchKey = (b: Pick<ProposalBranch, "kind" | "nodes">): string => `${b.kind}:${b.nodes[0]}`;
 
 const BIG = new Set(["notable", "keystone"]);
 
@@ -53,10 +53,10 @@ function nameOf(graph: TreeGraph, nodes: readonly number[]): string {
 }
 
 /** The branches of a proposal: added ones first, then removed ones; each side by its first node. */
-export function splitBranches(graph: TreeGraph, base: BuildState, proposed: BuildState): Branch[] {
+export function splitBranches(graph: TreeGraph, base: BuildState, proposed: BuildState): ProposalBranch[] {
   const added = [...proposed.allocated].filter((i) => !base.allocated.has(i));
   const removed = [...base.allocated].filter((i) => !proposed.allocated.has(i));
-  const make = (kind: Branch["kind"], nodes: number[]): Branch => ({
+  const make = (kind: ProposalBranch["kind"], nodes: number[]): ProposalBranch => ({
     kind,
     nodes,
     points: nodes.reduce((sum, i) => sum + nodeCost(graph, i), 0),
@@ -75,7 +75,7 @@ export function splitBranches(graph: TreeGraph, base: BuildState, proposed: Buil
 export function composeState(
   base: BuildState,
   proposed: BuildState,
-  branches: readonly Branch[],
+  branches: readonly ProposalBranch[],
   rejected: ReadonlySet<string>,
 ): BuildState {
   if (rejected.size === 0) return proposed;
