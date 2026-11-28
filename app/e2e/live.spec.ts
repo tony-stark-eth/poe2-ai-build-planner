@@ -60,3 +60,65 @@ test.describe("real tree", () => {
     if (out) writeFileSync(join(out, "tour.txt"), `${report}\n`);
   });
 });
+
+test.describe("real tree: search, targets and names", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test("search dims, three targets get a cost, names appear up close", { tag: "@live" }, async ({ page }) => {
+    test.setTimeout(180_000);
+    if (out) mkdirSync(out, { recursive: true });
+    await page.goto("/");
+    await ready(page);
+    await expect
+      .poll(() => page.evaluate(() => window.__planner?.atlas()), { timeout: 60_000 })
+      .toBe("ready");
+    await page.getByTestId("class-select").selectOption({ label: "Witch" });
+
+    // Search: everything that does not match is dimmed, hits stay visible as dots in the overview.
+    const input = page.getByTestId("search-input");
+    await input.fill("energy shield");
+    await expect(page.getByTestId("search-count")).toHaveText(/^\d+ hits$/);
+    const dimmed = await page.evaluate(() => window.__planner?.dimmedNodes() ?? 0);
+    expect(dimmed).toBeGreaterThan(3000);
+    await page.evaluate(() => window.__planner?.fitAll());
+    await page.waitForTimeout(400);
+    if (out) await page.screenshot({ path: join(out, "search.png") });
+
+    // Three targets from the hits that can be reached with this class.
+    const target = page.getByTestId("selection-target");
+    for (let tries = 0; tries < 60; tries++) {
+      const summary = page.getByTestId("target-summary");
+      const text = (await summary.count()) > 0 ? ((await summary.textContent()) ?? "") : "";
+      if (text.startsWith("3 targets")) break;
+      await input.press("Enter");
+      if ((await target.isVisible()) && (await target.textContent()) === "Mark as target") {
+        await target.click();
+        // Spread the targets out: skip ahead before marking the next one.
+        for (let skip = 0; skip < 25; skip++) await input.press("Enter");
+      }
+    }
+    await expect(page.getByTestId("target-summary")).toHaveText(/^3 targets: \d+ points to connect all$/);
+    await expect(page.getByTestId("target-summary")).toHaveAttribute("data-exact", "true", {
+      timeout: 30_000,
+    });
+    await input.press("Escape");
+    await page.getByTestId("selection-close").click();
+    await page.evaluate(() => window.__planner?.fitAll());
+    await page.waitForTimeout(400);
+    if (out) await page.screenshot({ path: join(out, "targets.png") });
+
+    // Allocate them all at once, then look at one close up: names.
+    await page.getByTestId("targets-allocate").click();
+    await expect(page.getByTestId("target-bar")).toBeHidden();
+    const allocated = await allocatedIds(page);
+    expect(allocated.length).toBeGreaterThan(3);
+    const last = allocated[allocated.length - 1] as number;
+    await page.evaluate((id) => window.__planner?.focus(id, 0.6), last);
+    await page.waitForTimeout(500);
+    const names = await page.evaluate(() => window.__planner?.labels() ?? []);
+    expect(names.length).toBeGreaterThan(5);
+    if (out) await page.screenshot({ path: join(out, "names.png") });
+    await page.getByTestId("undo").click();
+    expect((await allocatedIds(page)).length).toBeLessThan(allocated.length);
+  });
+});

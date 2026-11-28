@@ -50,6 +50,8 @@ export interface PlannerHook {
   /** Skill id of the main-tree notable that is cheapest to reach from the current build. */
   cheapestNotable(): number | null;
   tour(ms: number): Promise<string>;
+  /** Width in CSS pixels of the frame of the node with this skill id. */
+  frameWidth(id: number): number;
   /** Names drawn near the nodes right now. */
   labels(): string[];
   /** Number of nodes drawn dimmed by the search. */
@@ -112,6 +114,10 @@ function installHook(scene: TreeScene): void {
       return g.nodes[best]?.id ?? null;
     },
     labels: () => scene.visibleLabels(),
+    frameWidth(id) {
+      const i = g.indexById.get(id);
+      return i === undefined ? 0 : scene.frameScreenWidth(i);
+    },
     dimmedNodes() {
       const nodes = looks.peek()?.nodes;
       let n = 0;
