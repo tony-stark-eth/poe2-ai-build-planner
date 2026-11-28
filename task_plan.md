@@ -78,7 +78,7 @@ Fertig, wenn: drei Vergleichs-Builds dieselben Zahlen zeigen wie PoB2 selbst und
 Detailplan: `docs/plan/M3-optimierer.md`.
 
 - [ ] Start mit vorhandenem Build: Build übernehmen, Level und freie Punkte festlegen
-- [ ] Start von null: Klasse, Level und Skill wählen; leerer Baum, Ausrüstung aus Vorlagen je Stufe
+- [ ] Start von null: Klasse, Level und Skill wählen; leerer Baum, Ausrüstung zur Laufzeit aus PoB2s Daten erzeugt (passend zum Level)
 - [ ] Ziele: Schaden, Verteidigung, ausgewogen; Suchraum eingrenzbar
 - [ ] Lokale Suche mit Tauschzügen und Neustarts über die Prozess-Gruppe; Fortschritt und Abbruch
 - [ ] Ergebnis als Diff auf dem Baum; Annehmen und Ablehnen je Ast; Zahl je Knoten

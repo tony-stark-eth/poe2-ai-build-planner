@@ -83,6 +83,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
+- **28 Nov** · The search core of the optimizer: goals, moves over whole branches, a greedy baseline, local search with restarts. It runs against a stand-in engine for now; the app does not use it yet ([#19](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/19)).
 - **28 Nov** · A watcher checks the official passive tree export every three hours, so the 1.0 tree is noticed and tested within hours of its release ([#16](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/16)).
 - **28 Nov** · Import a build code and see live numbers: stats bar, main skill choice, copy the code back out. Points are counted the way Path of Building 2 counts them ([#15](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/15)).
 - **28 Nov** · Engine commands (load a build, change the tree, pick the main skill, export), a pool of workers with time limits and restarts, and build codes in and out ([#13](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/13)).
