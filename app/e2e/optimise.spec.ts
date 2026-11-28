@@ -363,8 +363,11 @@ test.describe("optimiser, desktop", () => {
       .pop()
       ?.replace(/[^\d]/g, "");
     expect(Number(after)).toBeGreaterThan(1000);
-    await expect(row.locator(".optimise-change")).toHaveText(/^\+\d+\.\d %$/);
-    await expect(row.locator(".optimise-change")).toHaveClass(/gain/);
+    // a change of 1,000 % or more shows the two values and no per cent
+    const change = row.locator(".optimise-change");
+    if (Number(after) >= 11 * 1000) await expect(change).toHaveText("");
+    else await expect(change).toHaveText(/^\+\d+\.\d %$/);
+    await expect(change).toHaveClass(/gain/);
 
     // the tree shows the proposal like a planned path; the build itself has not changed
     expect(await look(page, N.T)).toBe(ADD);
