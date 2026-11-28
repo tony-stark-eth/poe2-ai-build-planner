@@ -13,6 +13,7 @@ import {
 } from "../optimizer";
 import { type BuildState, defaultAttribute, points } from "../tree/build";
 import type { TreeGraph } from "../tree/model";
+import { recordSearch, startApply } from "./timings";
 
 export type OptimisePhase = "closed" | "setup" | "running" | "proposal" | "notice";
 
@@ -131,6 +132,8 @@ export function createOptimise(deps: OptimiseDeps): {
   let orderRun: AbortController | null = null;
   /** The goal of the search that made the proposal. */
   let startGoal: RunGoal = "damage";
+  /** What the Debug panel needs of the run: when it began, the points to move, the free points. */
+  let runInfo = { t0: 0, move: 0, free: 0 };
 
   const resetOrder = (): void => {
     orderRun?.abort();
@@ -174,6 +177,17 @@ export function createOptimise(deps: OptimiseDeps): {
         goal: startGoal,
       };
       phase.value = "proposal";
+      const { result } = state;
+      recordSearch({
+        goal: startGoal,
+        move: runInfo.move,
+        free: runInfo.free,
+        seconds: (performance.now() - runInfo.t0) / 1000,
+        evaluations: result.evaluations,
+        stopReason: result.stopReason,
+        gain: Number.isFinite(result.score) ? (result.score - 1) * 100 : null,
+        helpers: Math.max(1, (deps.pool()?.size ?? 1) - 1),
+      });
     } else if (state.kind === "stopped") {
       if (state.reason === "build-changed") showNotice("The build changed, so the search stopped.");
       else phase.value = "setup";
@@ -244,6 +258,7 @@ export function createOptimise(deps: OptimiseDeps): {
       }
       startBase = b;
       startGoal = goal.peek();
+      runInfo = { t0: performance.now(), move: movable.peek(), free: deps.freePoints.peek() };
       proposal.value = null;
       phase.value = "running";
       // The search may spend what the header shows as free: the points of the build state plus those free points.
@@ -272,7 +287,10 @@ export function createOptimise(deps: OptimiseDeps): {
       if (phase.peek() !== "proposal" || !p) return;
       phase.value = "closed";
       proposal.value = null;
-      if (!p.empty) deps.apply(p.result.state);
+      if (!p.empty) {
+        startApply();
+        deps.apply(p.result.state);
+      }
     },
     showOrder() {
       const p = proposal.peek();

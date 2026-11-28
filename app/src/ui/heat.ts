@@ -2,6 +2,7 @@ import { effect, type ReadonlySignal, type Signal, signal } from "@preact/signal
 import type { Attribute, Stats } from "../engine/protocol";
 import type { TreeGraph } from "../tree/model";
 import { type Reach, UNREACHED } from "../tree/path";
+import { recordHeat } from "./timings";
 
 export type HeatMode = "off" | "damage" | "defence";
 export type HeatStat = "CombinedDPS" | "TotalEHP";
@@ -102,6 +103,11 @@ export function createHeat(deps: HeatDeps): {
     resume: boolean,
   ): Promise<void> {
     const { signal } = controller;
+    // for the Debug panel
+    const t0 = performance.now();
+    let groupCount = 0;
+    let nodesDone = 0;
+    let finished = false;
     try {
       const found = await deps.source.groups(signal);
       const g = deps.graph.peek();
@@ -143,6 +149,7 @@ export function createHeat(deps: HeatDeps): {
         attributes = prev.attributes;
         first = false;
       }
+      groupCount = groups.length;
       const todo = resumed ? groups.filter((p) => fresh[p.members[0] as number] !== 1) : groups;
       if (resumed && todo.length === 0) return;
       let done = groups.length - todo.length;
@@ -165,6 +172,7 @@ export function createHeat(deps: HeatDeps): {
         for (const p of part) {
           const v = answer.power.get(p.members[0] as number);
           const value = v !== undefined && Number.isFinite(v) && v > 0 ? v : 0;
+          nodesDone += p.members.length;
           for (const i of p.members) {
             values[i] = value;
             fresh[i] = 1;
@@ -183,10 +191,19 @@ export function createHeat(deps: HeatDeps): {
         publishedStats = stats;
         heat.value = { mode: kind, values, fresh, max, base, attributes, done, total: groups.length };
       } while (taken < todo.length);
+      finished = true;
     } catch {
       // The build changed or the engine failed: the next change of the numbers starts again.
     } finally {
       if (current === controller) running.value = false;
+      if (groupCount > 0)
+        recordHeat({
+          value: kind,
+          nodes: nodesDone,
+          groups: groupCount,
+          seconds: (performance.now() - t0) / 1000,
+          finished,
+        });
     }
   }
 
