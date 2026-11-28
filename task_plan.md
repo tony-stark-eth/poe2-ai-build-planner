@@ -87,7 +87,7 @@ Detailplan: `docs/plan/M3-optimierer.md`.
 - [ ] Suchraum eingrenzen: einzelne Knoten festhalten oder ausschließen (die Suche kann es, die Oberfläche noch nicht)
 - [x] Lokale Suche mit Tauschzügen und Neustarts über die Gruppe von Workern; Fortschritt, Abbruch und „bestes Ergebnis bisher zeigen“
 - [x] Ergebnis als Vorschlag auf dem Baum (neue und entfernte Knoten) mit den Zahlen vorher und nachher; Übernehmen als ein Schritt, der sich rückgängig machen lässt
-- [ ] Annehmen und Ablehnen je Ast; Zahl je Ast
+- [x] Annehmen und Ablehnen je Ast; Zahl je Ast
 - [x] Reihenfolge der neuen Punkte je Level
 - [ ] Mehrere Kandidaten statt eines „besten" Builds
 
