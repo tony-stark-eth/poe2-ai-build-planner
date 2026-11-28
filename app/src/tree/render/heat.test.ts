@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  HEAT_HIDE_BELOW_PX,
+  HEAT_TOP_MIN_ALPHA,
   HEAT_TOP_MIN_PX,
   heatAlpha,
   heatDiameter,
+  heatLook,
   heatNodes,
-  heatSize,
   heatStrength,
   heatTint,
   topHeatNodes,
@@ -12,10 +14,10 @@ import {
 
 describe("heat colour and size", () => {
   it("runs from brown to pale gold, linear in RGB", () => {
-    expect(heatTint(0)).toBe(0xb5651d);
-    expect(heatTint(1)).toBe(0xffe08a);
-    expect(heatTint(0.5)).toBe(0xdaa354);
-    expect(heatTint(7)).toBe(0xffe08a);
+    expect(heatTint(0)).toBe(0x1f9d55);
+    expect(heatTint(1)).toBe(0xb4ffd0);
+    expect(heatTint(0.5)).toBe(0x6ace93);
+    expect(heatTint(7)).toBe(0xb4ffd0);
   });
 
   it("gets more opaque and larger with strength", () => {
@@ -33,14 +35,24 @@ describe("heat colour and size", () => {
     expect(heatStrength(500, 100)).toBe(1);
   });
 
-  it("keeps a minimum size on screen for the strongest only, and the natural size when zoomed in", () => {
+  it("keeps a minimum size and opacity on screen for the strongest only", () => {
     const natural = heatDiameter(100, 0.5);
-    // zoomed out: 14 px for the strongest, the others shrink with the zoom
-    expect(heatSize(100, 0.5, 0.01, true) * 0.01).toBeCloseTo(HEAT_TOP_MIN_PX);
-    expect(heatSize(100, 0.5, 0.01, false)).toBe(natural);
-    // zoomed in: never larger than natural
-    expect(heatSize(100, 0.5, 1, true)).toBe(natural);
-    expect(heatSize(100, 0.5, 5, false)).toBe(natural);
+    const far = heatLook(100, 0.5, 0.01, true);
+    expect(far.diameter * 0.01).toBeCloseTo(HEAT_TOP_MIN_PX);
+    expect(far.alpha).toBeGreaterThanOrEqual(HEAT_TOP_MIN_ALPHA);
+    expect(far.visible).toBe(true);
+    // zoomed in: natural size and the alpha of its strength
+    const near = heatLook(100, 0.5, 1, true);
+    expect(near.diameter).toBe(natural);
+    expect(near.alpha).toBeCloseTo(heatAlpha(0.5));
+  });
+
+  it("hides the others while they are tiny on screen and shows them again zooming in", () => {
+    const natural = heatDiameter(100, 0.5);
+    const scale = (HEAT_HIDE_BELOW_PX - 0.1) / natural;
+    expect(heatLook(100, 0.5, scale, false).visible).toBe(false);
+    expect(heatLook(100, 0.5, scale * 1.1, false).visible).toBe(true);
+    expect(heatLook(100, 0.5, scale, false).diameter).toBe(natural);
   });
 });
 

@@ -190,6 +190,8 @@ test.describe("heat map, desktop", () => {
     await expect(page.getByTestId("heat-progress")).toHaveCount(0);
     await expect.poll(() => sprites(page)).toBe(5);
 
+    // close up, so that the glows can be seen
+    await page.evaluate((id) => window.__planner?.focus(id, 0.3), N.B3);
     // 103 and 104 are one group: both have the value of the first
     const a = await glow(page, N.B1);
     const b = await glow(page, N.B2);
@@ -201,11 +203,9 @@ test.describe("heat map, desktop", () => {
     expect(strongest?.alpha).toBeCloseTo(0.9);
     expect(strongest?.alpha ?? 0).toBeGreaterThan(weakest?.alpha ?? 1);
     expect(strongest?.diameter ?? 0).toBeGreaterThan(weakest?.diameter ?? Number.POSITIVE_INFINITY);
-    expect(strongest?.tint).toBe(0xffe08a);
+    expect(strongest?.tint).toBe(0xb4ffd0);
     expect(await glow(page, N.K)).not.toBeNull();
 
-    // close up, so that the glows can be seen
-    await page.evaluate((id) => window.__planner?.focus(id, 0.3), N.B3);
     // the node line: gain in percent of the build's number
     const p = await nodePoint(page, N.T);
     await page.mouse.move(p.x, p.y);

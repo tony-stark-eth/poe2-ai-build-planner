@@ -4,10 +4,15 @@
 export const HEAT_MIN_SHARE = 0.03;
 /** Only the strongest nodes keep a minimum size on screen when zoomed out; the others shrink with the zoom. */
 export const HEAT_TOP_COUNT = 25;
-export const HEAT_TOP_MIN_PX = 14;
+export const HEAT_TOP_MIN_PX = 16;
+/** While its minimum size is in force, the glow of a strongest node is at least this opaque. */
+export const HEAT_TOP_MIN_ALPHA = 0.85;
+/** A glow of any other node is hidden while it is smaller than this on screen. */
+export const HEAT_HIDE_BELOW_PX = 5;
 
-const COLD = 0xb5651d;
-const HOT = 0xffe08a;
+// Green, because the frames and lines of the tree are gold.
+const COLD = 0x1f9d55;
+const HOT = 0xb4ffd0;
 
 /** Strength of a value between 0 and 1: the square root keeps small gains visible next to a large one. */
 export function heatStrength(value: number, max: number): number {
@@ -15,7 +20,7 @@ export function heatStrength(value: number, max: number): number {
   return Math.sqrt(Math.min(1, value / max));
 }
 
-/** Colour of the glow for strength `t`, linear in RGB from brown to pale gold. */
+/** Colour of the glow for strength `t`, linear in RGB from green to pale mint. */
 export function heatTint(t: number): number {
   const u = Math.min(1, Math.max(0, t));
   const channel = (shift: number) => {
@@ -35,13 +40,28 @@ export function heatDiameter(frame: number, t: number): number {
   return frame * (1.8 + 1.4 * Math.min(1, Math.max(0, t)));
 }
 
+export interface HeatLook {
+  /** Diameter in tree units. */
+  diameter: number;
+  alpha: number;
+  visible: boolean;
+}
+
 /**
- * Diameter of the glow in tree units at `scale` CSS pixels per tree unit: the natural size, except that one of the
- * strongest nodes (`top`) is never smaller on screen than its minimum.
+ * How a glow looks at `scale` CSS pixels per tree unit. One of the strongest nodes (`top`) is never smaller on screen
+ * than its minimum and is then at least `HEAT_TOP_MIN_ALPHA` opaque; any other glow has its natural size and is hidden
+ * while it is smaller than `HEAT_HIDE_BELOW_PX` on screen.
  */
-export function heatSize(frame: number, t: number, scale: number, top: boolean): number {
+export function heatLook(frame: number, t: number, scale: number, top: boolean): HeatLook {
   const natural = heatDiameter(frame, t);
-  return top ? Math.max(natural, HEAT_TOP_MIN_PX / scale) : natural;
+  const alpha = heatAlpha(t);
+  if (top) {
+    const forced = natural * scale < HEAT_TOP_MIN_PX;
+    return forced
+      ? { diameter: HEAT_TOP_MIN_PX / scale, alpha: Math.max(alpha, HEAT_TOP_MIN_ALPHA), visible: true }
+      : { diameter: natural, alpha, visible: true };
+  }
+  return { diameter: natural, alpha, visible: natural * scale >= HEAT_HIDE_BELOW_PX };
 }
 
 /** Graph indices that get a glow: a value above the minimum share of `max`, and `eligible` says yes. */
