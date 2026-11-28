@@ -36,6 +36,8 @@ export interface RunOptions {
   redistributable?: number;
   fixed?: ReadonlySet<number>;
   locked?: ReadonlySet<number>;
+  /** Most points the tree may spend in each pool; default the pools' maximum. Lets the caller leave out points held outside the build. */
+  limits?: { passive?: number; ascendancy?: number };
   /** Default 1. */
   seed?: number;
 }
@@ -104,6 +106,7 @@ export function createOptimiserRun(deps: RunDeps): {
         fixed: options.fixed ?? new Set(),
         locked: options.locked ?? new Set(),
         redistributable: options.redistributable ?? 0,
+        ...(options.limits && { limits: options.limits }),
       };
       const reach = computeReach(graph, base);
       const near = keyNodesOf(space).filter((i) => {
@@ -185,6 +188,7 @@ export function createOptimiserRun(deps: RunDeps): {
         redistributable: options.redistributable ?? 0,
         fixed: space.fixed,
         locked: space.locked,
+        ...(options.limits && { limits: options.limits }),
         prior,
         attribute,
         chunkSize: Math.max(8, 6 * helpers),
