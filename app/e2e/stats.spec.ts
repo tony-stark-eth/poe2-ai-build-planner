@@ -62,6 +62,8 @@ async function fakeEngine(page: Page, options: FakeOptions = {}): Promise<void> 
       release() {
         for (const g of gates.splice(0)) g();
       },
+      startStageHold: false,
+      onProgress: null as null | ((p: unknown) => void),
       releaseStart() {
         for (const g of fake.starts.splice(0)) g();
       },
@@ -118,9 +120,11 @@ async function fakeEngine(page: Page, options: FakeOptions = {}): Promise<void> 
     (window as unknown as Record<string, unknown>).__plannerEngine = async (
       onProgress: (p: unknown) => void,
     ) => {
+      fake.onProgress = onProgress;
       onProgress({ done: 1, total: 3 });
       if (fake.startHold) await new Promise<void>((r) => fake.starts.push(r));
       onProgress("start");
+      if (fake.startStageHold) await new Promise<void>((r) => fake.starts.push(r));
       return pool;
     };
     if (o.noClipboard) {
@@ -201,13 +205,40 @@ test.describe("stats bar, desktop", () => {
   test("progress shows while the engine starts; the dialog is already closed", async ({ page }) => {
     await open(page);
     await page.evaluate(() => {
-      (window as unknown as { __fake: { startHold: boolean } }).__fake.startHold = true;
+      const fake = (window as unknown as { __fake: { startHold: boolean; startStageHold: boolean } }).__fake;
+      fake.startHold = true;
+      fake.startStageHold = true;
     });
     await page.getByTestId("import-open").click();
     await page.getByTestId("import-code").fill(CODE);
     await page.getByTestId("import-submit").click();
     await expect(page.getByTestId("import-dialog")).toBeHidden();
-    await expect(page.getByTestId("stats-progress")).toHaveText("Downloading Path of Building 2: 1/3 files");
+
+    // loading the files: the phase and a count
+    const note = page.getByTestId("stats-progress");
+    await expect(note).toHaveText("Loading Path of Building 2: 1 of 3 files");
+    const bar = page.getByTestId("stats-bar");
+    const before = { bar: await bar.boundingBox(), note: await note.boundingBox() };
+    await page.evaluate(() =>
+      (window as unknown as { __fake: { onProgress(p: unknown): void } }).__fake.onProgress({
+        done: 3,
+        total: 3,
+      }),
+    );
+    await expect(note).toHaveText("Loading Path of Building 2: 3 of 3 files");
+    const after = { bar: await bar.boundingBox(), note: await note.boundingBox() };
+    expect(after, "the numbers arrive without a layout jump").toEqual(before);
+    if (out) {
+      mkdirSync(out, { recursive: true });
+      await page.screenshot({ path: join(out, "stats-bar-starting-1280.png") });
+    }
+
+    // the files are there, PoB2 starts
+    await page.evaluate(() =>
+      (window as unknown as { __fake: { releaseStart(): void } }).__fake.releaseStart(),
+    );
+    await expect(note).toHaveText("Starting Path of Building 2…");
+    expect((await bar.boundingBox())?.height).toBe(before.bar?.height);
     await page.evaluate(() =>
       (window as unknown as { __fake: { releaseStart(): void } }).__fake.releaseStart(),
     );

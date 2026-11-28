@@ -367,6 +367,13 @@ footer > * {
   margin: 0;
   color: var(--muted);
   align-self: center;
+  font-variant-numeric: tabular-nums;
+}
+.engine-phases {
+  margin: 0.4rem 0 0;
+  font-size: 0.8rem;
+  white-space: pre-wrap;
+  font-variant-numeric: tabular-nums;
 }
 .stat-pairs {
   display: flex;

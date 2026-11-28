@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "preact/hooks";
 import { session } from "../engine/app-session";
 import type { SkillGroup, StatKey, Stats } from "../engine/protocol";
+import { startText, startTextWidth } from "./progress-text";
 
 const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 
@@ -92,13 +93,14 @@ export function StatsBar() {
   } else if (!stats) {
     body = (
       <>
-        <p class="stats-note" data-testid="stats-progress" role="status">
+        <p
+          class="stats-note"
+          data-testid="stats-progress"
+          role="status"
+          style={state.kind === "starting" ? { minWidth: `${startTextWidth(state)}ch` } : undefined}
+        >
           {state.kind === "starting"
-            ? state.stage === "start"
-              ? "Starting Path of Building 2"
-              : state.total > 0
-                ? `Downloading Path of Building 2: ${state.done}/${state.total} files`
-                : "Downloading Path of Building 2"
+            ? startText(state)
             : state.kind === "error"
               ? "Could not calculate the build."
               : "Calculating the build"}

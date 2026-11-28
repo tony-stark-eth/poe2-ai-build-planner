@@ -239,11 +239,14 @@ export function createSession(deps: SessionDeps) {
     if (pool) return Promise.resolve(pool);
     if (!poolStart) {
       engine.value = { kind: "starting", done: 0, total: 0, stage: "download" };
+      let total = 0;
       poolStart = deps
         .startPool((p) => {
+          // the count of the files stays known in the start phase (the stats bar keeps its width)
+          if (p !== "start") total = p.total;
           engine.value =
             p === "start"
-              ? { kind: "starting", done: 0, total: 0, stage: "start" }
+              ? { kind: "starting", done: total, total, stage: "start" }
               : { kind: "starting", done: p.done, total: p.total, stage: "download" };
         })
         .then((p) => {
