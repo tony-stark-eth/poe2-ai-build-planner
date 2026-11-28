@@ -2,6 +2,7 @@
 // for batch work (`evaluateMany`, `nodePower`, `powerGroups`), at the same state as the display. The pool knows the state the build should be in; a worker that is behind gets the state
 // first. A worker that does not answer in time is stopped and replaced; a worker that has done many calculations, or
 // grown too large, is replaced by one that is ready before the old one ends.
+import type { KeyValueStore } from "../data/kv";
 import { EngineClient, EngineError, EngineWorkerError, type WorkerLike } from "./client";
 import { encodePobCode } from "./pob-code";
 import type {
@@ -87,6 +88,8 @@ export interface PoolOptions {
    * 5,000 evaluations), so the memory limit is what protects the device and the count hardly matters. Default 0.01.
    */
   candidateWeight?: number;
+  /** Where the answer of `usableSkills` is kept between runs: a store and a key (the pinned PoB2 commit). Default: memory only. */
+  usableCache?: { store: KeyValueStore; key: string };
   /** A worker is replaced when its WebAssembly memory is larger than this, bytes. Default 1 GiB. */
   memoryLimitBytes?: number;
 }
@@ -148,10 +151,13 @@ export interface SlotStatus {
   firstLoad?: Omit<ResultMap["loadBuild"], "build">;
 }
 
+/** Skills per `usableSkills` request (about a second of work on a desktop). */
+const USABLE_CHUNK = 25;
+
 const SUPERSEDED: Outcome<never> = { status: "superseded" };
 
 export class EnginePool {
-  private readonly opts: Required<Omit<PoolOptions, "size">>;
+  private readonly opts: Required<Omit<PoolOptions, "size" | "usableCache">>;
   private readonly slots: Slot[] = [];
   private readonly desired = emptyState();
   private readonly pending = new Map<object, DisplayRequest>();
@@ -161,6 +167,8 @@ export class EnginePool {
   private disposed = false;
   private skillList: Promise<SkillInfo[]> | null = null;
   private newBuildSeq = 0;
+  private usable: Promise<string[]> | null = null;
+  private readonly usableCache: PoolOptions["usableCache"];
 
   private constructor(options: PoolOptions) {
     this.opts = {
@@ -174,6 +182,7 @@ export class EnginePool {
       candidateWeight: options.candidateWeight ?? 0.01,
       memoryLimitBytes: options.memoryLimitBytes ?? 1024 * 1024 * 1024,
     };
+    this.usableCache = options.usableCache;
     const size = Math.max(1, Math.floor(options.size ?? detectPoolSize()));
     for (let i = 0; i < size; i++) {
       this.slots.push({
@@ -283,6 +292,59 @@ export class EnginePool {
       throw e;
     });
     return this.skillList;
+  }
+
+  /**
+   * The ids of the skills that give a damage figure (api.lua `usableSkills`), calculated once per device and data version: the
+   * answer is kept in memory and, with `usableCache`, in the store under the pinned PoB2 commit. A cached answer resolves
+   * without a calculation. Otherwise a helper worker (worker 0 only in a pool of one) calculates the skills of `listSkills` in
+   * chunks of 25, each as a job of its own on the worker's queue, so a search or a node value run that is queued goes before the next
+   * chunk. The calculation replaces the worker's build; the last chunk brings the worker back to the current state, and a
+   * batch that comes before that brings it back itself. The build on screen on worker 0 is not touched in a larger pool.
+   */
+  usableSkills(): Promise<string[]> {
+    this.assertOpen();
+    this.usable ??= this.findUsableSkills().catch((e: unknown) => {
+      this.usable = null;
+      throw e;
+    });
+    return this.usable;
+  }
+
+  private async findUsableSkills(): Promise<string[]> {
+    const cache = this.usableCache;
+    const key = cache && `usable-skills:${cache.key}`;
+    if (cache && key) {
+      const hit = await cache.store.get<string[]>(key).catch(() => undefined);
+      if (Array.isArray(hit)) return hit;
+    }
+    const ids = (await this.listSkills()).map((s) => s.id);
+    const slot = this.evaluationSlots().reduce((best, x) => (x.load < best.load ? x : best));
+    const found: string[] = [];
+    for (let from = 0; from < ids.length; from += USABLE_CHUNK) {
+      const part = ids.slice(from, from + USABLE_CHUNK);
+      const last = from + USABLE_CHUNK >= ids.length;
+      await this.exclusive(slot, async () => {
+        this.assertOpen();
+        await this.ensureWorker(slot);
+        try {
+          const r = await this.call(
+            slot,
+            "usableSkills",
+            { ids: part },
+            this.opts.calcTimeoutMs + this.opts.perItemTimeoutMs * part.length,
+            part.length,
+          );
+          found.push(...r.ids);
+        } finally {
+          // the worker no longer holds the build the pool wants
+          if (slot.client) slot.applied = emptyState();
+        }
+        if (last && this.desired.loadToken !== null) await this.syncForEvaluation(slot);
+      });
+    }
+    if (cache && key) await cache.store.put(key, found).catch(() => {});
+    return found;
   }
 
   /**

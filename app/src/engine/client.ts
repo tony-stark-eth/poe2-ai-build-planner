@@ -75,6 +75,10 @@ export class EngineClient {
     return this.request("listSkills", {});
   }
 
+  usableSkills(ids?: string[]) {
+    return this.request("usableSkills", ids ? { ids } : {});
+  }
+
   createBuild(request: CreateBuildRequest) {
     return this.request("createBuild", request);
   }

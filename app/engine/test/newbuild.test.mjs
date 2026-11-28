@@ -98,6 +98,7 @@ const LEVELS = [1, 20, 50, 90];
 describe("a build from nothing", { skip: !clone && "POB2_CLONE is not set" }, () => {
   let pob;
   let skills;
+  let usableIds;
   let classes;
   // without support gems unless a test asks for them (choosing supports costs seconds per build)
   const create = (request) =>
@@ -110,6 +111,11 @@ describe("a build from nothing", { skip: !clone && "POB2_CLONE is not set" }, ()
     pob.engine.run(HELPERS, "=helpers");
     const t0 = performance.now();
     skills = JSON.parse(pob.engine.call("listSkills"));
+    const t1 = performance.now();
+    usableIds = new Set(JSON.parse(pob.engine.call("usableSkills")).ids);
+    console.log(
+      `usableSkills: ${usableIds.size} of ${skills.length}, ${((performance.now() - t1) / 1000).toFixed(1)} s`,
+    );
     console.log(`listSkills: ${skills.length} skills, ${(performance.now() - t0).toFixed(0)} ms`);
     classes = pob.engine
       .run("return classList()", "=classes")
@@ -345,7 +351,7 @@ describe("a build from nothing", { skip: !clone && "POB2_CLONE is not set" }, ()
       assert.deepEqual(create({ className: cls.name, level: 60, skill: skill.id, supports: 0 }).supports, []);
       const one = create({ className: cls.name, level: 60, skill: skill.id, supports: 1 });
       assert.equal(one.supports.length, 1);
-      const nothing = skills.find((s) => !s.usable);
+      const nothing = skills.find((s) => !usableIds.has(s.id));
       assert.ok(nothing);
       assert.deepEqual(
         create({ className: cls.name, level: 60, skill: nothing.id, supports: undefined }).supports,
@@ -364,7 +370,7 @@ describe("a build from nothing", { skip: !clone && "POB2_CLONE is not set" }, ()
 
   describe("minion and totem skills", () => {
     it("lists more skills as usable than attacks and spells with a figure alone would", () => {
-      const usable = skills.filter((s) => s.usable);
+      const usable = skills.filter((s) => usableIds.has(s.id));
       assert.ok(usable.length > 100);
       assert.ok(
         usable.some((s) => s.gemType !== "Attack" && s.gemType !== "Spell"),
@@ -380,7 +386,7 @@ describe("a build from nothing", { skip: !clone && "POB2_CLONE is not set" }, ()
     it("gives every usable skill a figure above 0 at level 60, and every minion skill fits the spirit", () => {
       const cls = classes[0];
       const missing = [];
-      for (const skill of skills.filter((s) => s.usable)) {
+      for (const skill of skills.filter((s) => usableIds.has(s.id))) {
         const b = create({ className: cls.name, level: 60, skill: skill.id });
         if (!(damage(b) > 0)) missing.push(skill.name);
         if (skill.tags.includes("minion")) {
@@ -393,7 +399,9 @@ describe("a build from nothing", { skip: !clone && "POB2_CLONE is not set" }, ()
     it("points the main active skill at the part with the figure, also after setMainSkill", () => {
       const cls = classes[0];
       let found = null;
-      for (const skill of skills.filter((x) => x.usable && x.gemType !== "Attack" && x.gemType !== "Spell")) {
+      for (const skill of skills.filter(
+        (x) => usableIds.has(x.id) && x.gemType !== "Attack" && x.gemType !== "Spell",
+      )) {
         const b = create({ className: cls.name, level: 60, skill: skill.id });
         pob.engine.run("return firstPart()", "=first");
         if (+pob.engine.run("return figureNow()", "=figure") === 0 && damage(b) > 0) {

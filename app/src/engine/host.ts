@@ -180,6 +180,8 @@ export interface PobEngine {
   loadBuild(xml: string): BuildInfo;
   /** The skills a player can choose as the main skill (api.lua `listSkills`). */
   listSkills(): SkillInfo[];
+  /** The skills (default: all) that give a damage figure (api.lua `usableSkills`); the worker's build is replaced. */
+  usableSkills(ids?: string[]): string[];
   /** Replaces the build by a new one made from nothing (api.lua `createBuild`). */
   createBuild(request: CreateBuildRequest): NewBuildInfo;
   /** Puts a passive tree into the loaded build and calculates. */
@@ -230,6 +232,8 @@ export function startPob(engine: LuaEngine): PobEngine {
     compileTimes: () => JSON.parse(engine.call("compileTimes")) as CompileTimes,
     loadBuild: (xml) => JSON.parse(engine.call("loadBuild", xml)) as BuildInfo,
     listSkills: () => JSON.parse(engine.call("listSkills")) as SkillInfo[],
+    usableSkills: (ids) =>
+      (JSON.parse(engine.call("usableSkills", JSON.stringify(ids ? { ids } : {}))) as { ids: string[] }).ids,
     createBuild: (request) => JSON.parse(engine.call("createBuild", JSON.stringify(request))) as NewBuildInfo,
     setTree: (tree) => JSON.parse(engine.call("setTree", JSON.stringify(tree))) as TreeResult,
     setMainSkill: (index) =>

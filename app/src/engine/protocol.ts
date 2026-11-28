@@ -79,8 +79,6 @@ export interface SkillInfo {
   minLevel: number;
   /** The gem's main attribute, or null. */
   attribute: "str" | "dex" | "int" | null;
-  /** Whether a build made from this skill gives a damage figure above 0 (minion and totem skills included). */
-  usable?: boolean;
 }
 
 /** A build to make from nothing (createBuild). `gear` defaults to true: typical rare gear for the level. */
@@ -165,6 +163,8 @@ export interface RequestMap {
   loadBuild: { xml: string };
   /** The skills to choose from; no change to the build. */
   listSkills: Record<string, never>;
+  /** The ids (default: all of listSkills) of the skills that give a damage figure. Leaves the worker without the build it held. */
+  usableSkills: { ids?: string[] };
   /** Replaces the build in the worker by a new one made from the request. */
   createBuild: CreateBuildRequest;
   setTree: { tree: TreeSpec };
@@ -213,6 +213,7 @@ export interface ResultMap {
   };
   loadBuild: Measure & { build: BuildInfo };
   listSkills: Measure & { skills: SkillInfo[] };
+  usableSkills: Measure & { ids: string[] };
   createBuild: Measure & { build: NewBuildInfo };
   setTree: Measure & TreeResult;
   setMainSkill: Measure & { stats: Stats };
