@@ -817,8 +817,4 @@ footer > * {
     max-height: none;
     min-height: 8rem;
   }
-  .gear-note {
-    white-space: nowrap;
-    overflow-x: auto;
-  }
 }

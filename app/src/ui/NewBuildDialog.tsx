@@ -41,7 +41,8 @@ export function NewBuildDialog() {
       const first = g?.classes.find((c) => c.startNode >= 0)?.index ?? 0;
       setClassIndex(b && (g?.classes[b.classIndex]?.startNode ?? -1) >= 0 ? b.classIndex : first);
       setAscendancy(-1);
-      setLevel(b?.level ?? 1);
+      // the level on screen only means something once a build with numbers is loaded
+      setLevel(b && session.hasBuild.peek() ? b.level : 1);
       setFilter("");
       setSkillId("");
       setError("");

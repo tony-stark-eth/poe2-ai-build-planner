@@ -184,6 +184,8 @@ for (const size of [
       await expect(page.getByTestId("newbuild-open")).toBeVisible();
       await openDialog(page);
       await expect(page.getByTestId("newbuild-create")).toBeDisabled();
+      // nothing imported yet: the level starts at 1, not at the level of the empty build on screen
+      await expect(page.getByTestId("newbuild-level")).toHaveValue("1");
       await page.getByTestId("newbuild-level").fill("1");
       await expect(names(page)).toHaveText([
         "Alpha Slash",
@@ -252,7 +254,7 @@ for (const size of [
       await expect(page.getByTestId("class-select").locator("option:checked")).toHaveText("Mocker");
       await expect(page.getByTestId("level-input")).toHaveValue("34");
       await expect(page.getByTestId("gear-note")).toHaveText(
-        "Numbers assume typical rare gear for level 34. Import your own build for exact numbers.",
+        "Numbers assume typical rare gear for level 34.",
       );
       await expect(page.getByTestId("optimise-panel")).toBeVisible();
       await expect(page.getByTestId("optimise-free")).toHaveText(/^\d+ free points? to spend$/);
@@ -262,9 +264,12 @@ for (const size of [
       expect(request).toMatchObject({ className: "Mocker", level: 34, skill: "SkillZetaBolt" });
       await shot(page, `newbuild-created-${size.width}.png`);
 
-      // the note must not take more than one line
+      // the note is one line, not cut off
       const note = await page.getByTestId("gear-note").boundingBox();
       expect(note?.height ?? 0).toBeLessThan(40);
+      expect(await page.getByTestId("gear-note").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+        true,
+      );
 
       // a reload keeps the build and the note, and does not open the optimiser again
       await page.reload();
@@ -308,6 +313,10 @@ test.describe("new build, loaded build", () => {
     await expect(page.getByTestId("import-open")).toBeVisible();
     const box = await page.getByTestId("newbuild-open").boundingBox();
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(40);
+    // a loaded build gives its level as the default
+    await page.getByTestId("newbuild-open").click();
+    await expect(page.getByTestId("newbuild-level")).toHaveValue("60");
+    await page.getByTestId("newbuild-cancel").click();
     expect(await strip.evaluate((el) => el.scrollWidth >= el.clientWidth)).toBe(true);
   });
 });
