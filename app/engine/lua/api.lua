@@ -5,9 +5,23 @@ local report = dofile("/engine/report.lua")
 
 engine_api = {}
 
+-- PoB2 runs each frame in a protected call (Launch.lua OnFrame) and only shows an error as a prompt: the call goes on and
+-- returns the state it had before, or a half-built one (for example after "not enough memory" while the host could not
+-- grow the memory). The prompt keeps the first error and never goes away, so once it is set, every command fails with
+-- that message and none returns numbers of an earlier state.
+local function checkHealthy()
+  local msg = __mainObject__ and __mainObject__.promptMsg
+  if msg then
+    msg = tostring(msg):gsub("%^x%x%x%x%x%x%x", ""):gsub("%^%d", ""):gsub("\nPress Enter.*$", "")
+    error("PoB2 reported an error and its state cannot be trusted: " .. msg, 0)
+  end
+end
+
 local function recalculate()
+  checkHealthy()
   build.buildFlag = true
   runCallback("OnFrame")
+  checkHealthy()
 end
 
 -- Starts PoB2 headless. Returns {"startMs": n}.
@@ -145,6 +159,7 @@ end
 -- Loads a build from XML, calculates, and returns what the build holds: class, ascendancy, level, passive nodes (also
 -- per weapon set), attribute choices, skill groups, the main skill group and the stats.
 function engine_api.loadBuild(xml)
+  checkHealthy()
   loadBuildFromXML(xml, "engine")
   recalculate()
   return describe()
@@ -157,6 +172,7 @@ local json -- dkjson, from PoB2's runtime
 -- weaponSetNodes ({"1":[ids],"2":[ids]}) says otherwise. A level turns the automatic level off.
 -- Returns {"stats":...,"unknownNodes":[ids PoB2's tree does not have]}.
 function engine_api.setTree(text)
+  checkHealthy()
   json = json or require("dkjson")
   local req = assert(json.decode(text))
   local spec = build.spec
@@ -237,11 +253,13 @@ end
 
 -- The build as PoB2 saves it (XML text).
 function engine_api.exportBuild()
+  checkHealthy()
   return assert(build:SaveDB("engine"))
 end
 
 -- Same numbers as "CHECK Key=value" lines, for the comparison with LuaJIT.
 function engine_api.loadBuildLines(xml)
+  checkHealthy()
   loadBuildFromXML(xml, "engine")
   recalculate()
   return report.lines(build.calcsTab.mainOutput)
