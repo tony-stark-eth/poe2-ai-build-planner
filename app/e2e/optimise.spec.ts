@@ -304,7 +304,7 @@ test.describe("optimiser, desktop", () => {
     await page.getByTestId("optimise-start").click();
     await expect(page.getByTestId("optimise-headline")).toBeVisible();
     await expect(page.getByTestId("optimise-requirements")).toHaveText(
-      "2 points go into Strength, so you can use your skill and gear.",
+      "2 attribute points go into Strength, so you can use your skill and gear.",
     );
     await expect(page.getByTestId("optimise-requirements-short")).toHaveCount(0);
     await shot(page, "optimise-requirements-448.png");

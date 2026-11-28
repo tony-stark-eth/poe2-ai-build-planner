@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { statsOf } from "../optimizer/fake";
 import {
   missingAttributes,
+  requirementsChosenText,
   requirementsShortText,
-  requirementsSpentText,
   requirementText,
 } from "./requirements";
 
@@ -59,16 +59,16 @@ describe("requirement warning", () => {
 
 describe("requirement phase lines", () => {
   it("names where the points went, one, two or three attributes", () => {
-    expect(requirementsSpentText({ str: 7, dex: 0, int: 3 })).toBe(
-      "7 points go into Strength and 3 into Intelligence, so you can use your skill and gear.",
+    expect(requirementsChosenText({ str: 7, dex: 0, int: 3 })).toBe(
+      "7 attribute points go into Strength and 3 into Intelligence, so you can use your skill and gear.",
     );
-    expect(requirementsSpentText({ str: 1, dex: 0, int: 0 })).toBe(
-      "1 point goes into Strength, so you can use your skill and gear.",
+    expect(requirementsChosenText({ str: 1, dex: 0, int: 0 })).toBe(
+      "1 attribute point goes into Strength, so you can use your skill and gear.",
     );
-    expect(requirementsSpentText({ str: 2, dex: 5, int: 1 })).toBe(
-      "2 points go into Strength, 5 into Dexterity and 1 into Intelligence, so you can use your skill and gear.",
+    expect(requirementsChosenText({ str: 2, dex: 5, int: 1 })).toBe(
+      "2 attribute points go into Strength, 5 into Dexterity and 1 into Intelligence, so you can use your skill and gear.",
     );
-    expect(requirementsSpentText({ str: 0, dex: 0, int: 0 })).toBeNull();
+    expect(requirementsChosenText({ str: 0, dex: 0, int: 0 })).toBeNull();
   });
 
   it("warns about what is still short in the list form of the stats bar", () => {
