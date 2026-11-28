@@ -4,7 +4,8 @@
 
 **Pick a class. Get a build that is calculated, not guessed. Start playing.**
 
-An automatic build planner for Path of Exile 2, for Windows, Linux and Android.
+An automatic build planner for Path of Exile 2, for Windows, Linux and Android.<br/>
+Every number comes from the calculation engine of [Path of Building 2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2).
 
 [![CI](https://github.com/tony-stark-eth/poe2-ai-build-planner/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tony-stark-eth/poe2-ai-build-planner/actions/workflows/ci.yml?query=branch%3Amain)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
@@ -13,7 +14,9 @@ An automatic build planner for Path of Exile 2, for Windows, Linux and Android.
 
 *A fan project. Not affiliated with or endorsed by Grinding Gear Games.*
 
-[For players](#for-players) · [Progress](#progress) · [For developers](#for-developers)
+[For players](#for-players) · [Progress](#progress) · [For developers](#for-developers) · [Credits](#credits)
+
+<img src="docs/screenshots/tree-close-up.png" alt="The passive tree in the app, zoomed in, with allocated nodes and a path in gold" width="900">
 
 </div>
 
@@ -43,6 +46,10 @@ Every number comes from the calculation engine of [Path of Building 2](https://g
 - Tap a far-away node and see the shortest path and what it costs. Pick several targets and the planner connects them as cheaply as it can.
 - Undo and redo, running point totals, attribute choices.
 - The Path of Building 2 engine runs inside the app and gives the same numbers as Path of Building 2 itself, checked to the last digit on three ladder builds.
+
+| Search: 272 nodes match "energy shield", the rest is dimmed | Three targets, connected for 44 points |
+|---|---|
+| <img src="docs/screenshots/search.png" alt="Search for energy shield with matching nodes highlighted on the whole tree"> | <img src="docs/screenshots/targets.png" alt="Three target nodes on the tree and the cheapest connection between them"> |
 
 ### What comes next
 
@@ -155,11 +162,21 @@ The engine checks need a clone of the fork at the pinned commit (`commit` in `ap
 | `spikes/` | The experiments behind the decisions: PoB2 headless under LuaJIT, PoB2 on WebAssembly, a Tauri 2 test app |
 | `scripts/` | Repository tooling, such as the generator of the progress table |
 
+## Credits
+
+This project stands on the work of others.
+
+- **[Path of Building Community](https://github.com/PathOfBuildingCommunity)** maintains [Path of Building for Path of Exile 2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) (MIT license, originally written by David Gowor, known as Openarl). It is the calculation engine behind every number in this app. The planner runs it unchanged and downloads it at run time. If the numbers help you, the thanks belong to them.
+- **[Grinding Gear Games](https://www.grindinggear.com/)** made Path of Exile 2 and publishes the [passive tree export](https://github.com/grindinggear/poe2-skilltree-export) the app loads.
+- **[poe.ninja](https://poe.ninja/)** lists the public ladder builds that serve as test references.
+- **[Lua](https://www.lua.org/)**, [LuaBitOp](https://bitop.luajit.org/), [luautf8](https://github.com/starwing/luautf8) and [Emscripten](https://emscripten.org/) make it possible to run Path of Building 2 as WebAssembly.
+- **[Tauri](https://tauri.app/)**, [PixiJS](https://pixijs.com/), [Preact](https://preactjs.com/) and [Vite](https://vite.dev/) carry the app itself.
+
 ## Notice
 
 This is a fan project. It is not affiliated with or endorsed by Grinding Gear Games in any way. Path of Exile is a trademark of Grinding Gear Games.
 
-This repository contains no game data and no game art. The app downloads the official passive tree export and the Path of Building 2 data at run time. The only exception are three public ladder builds used as test references in `app/engine/reference/`.
+This repository contains no game data and no game art. The app downloads the official passive tree export and the Path of Building 2 data at run time. There are two exceptions: three public ladder builds used as test references in `app/engine/reference/`, and the screenshots of the app in `docs/screenshots/`, which show artwork that belongs to Grinding Gear Games.
 
 The project earns no money: no ads and no paid features.
 
