@@ -9,7 +9,9 @@ Automatic, interactive build planner for Path of Exile 2 (desktop app). Target: 
 
 ## Planning files
 
-A task is done only when `task_plan.md` (checkbox, error log) and `progress.md` (session entry) reflect it. Detailed plans per milestone go in `docs/plan/`. The planning files are written in German; code, comments, README and commit messages are in English.
+A task is done only when `task_plan.md` (checkbox, error log), `progress.md` (session entry) and `README.md` reflect it. Detailed plans per milestone go in `docs/plan/`. The planning files are written in German; code, comments, README and commit messages are in English.
+
+`README.md` is the public face of the project and how the project owner follows the progress. It has a part for players (plain language, no jargon; the target reader wants to pick a class, get a build and play) and a part for developers. Every pull request that changes what the app can do updates it in the same pull request: move items between "What works today" and "What comes next", add one line at the top of "Recent changes" (keep about eight), and correct the "Measured" table when a number changes. The milestone table is generated: run `app/build.sh readme` after changing checkboxes in `task_plan.md`; CI fails when it is out of date. When a milestone heading changes, update its English name in `scripts/readme-status.mjs`. Promise nothing in the README that the plan does not contain, and mark planned things as planned.
 
 ## Hard rules
 
@@ -56,6 +58,7 @@ app/build.sh engine-test <PoB2 clone>       # translator tests: every Lua file o
 app/build.sh engine-compare <PoB2 clone>    # LuaJIT against WebAssembly on the reference builds, to the last digit
 app/build.sh engine-manifest <PoB2 clone>   # rewrites app/src/engine/pob-manifest.json (paths, sizes, SHA-256, pinned commit)
 app/build.sh engine-ids <PoB2 clone>        # rewrites the node id lists next to the reference builds (used by a Vitest check)
+app/build.sh readme                         # rewrites the milestone table in README.md from task_plan.md (readme --check only compares)
 ```
 
 The engine (`app/engine/`, `app/src/engine/`): PoB2 runs unchanged on Lua compiled to WebAssembly in a Web Worker. `app/engine/lua/dialect.lua` translates PoB2's own syntax on tokens at load time, `prelude.lua` holds the shims. The app downloads the files listed in `pob-manifest.json` from the pinned commit of the fork, checks each against its SHA-256 and caches them in IndexedDB. The `<PoB2 clone>` is a clone of the fork at the commit named in the manifest. When the pinned commit changes, rerun `engine-manifest` and `WRITE_EXPECTED=1 app/engine/compare.sh <clone>`.

@@ -74,6 +74,11 @@ case "$MODE" in
   engine)
     # Lua 5.2.4 as WebAssembly into public/engine (needs only Docker)
     bash engine/build.sh ;;
+  readme)
+    # Milestone table in README.md from the checkboxes in task_plan.md; "readme --check" only compares.
+    build_image
+    shift
+    docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/..":/repo -w /repo "$IMAGE" node scripts/readme-status.mjs "$@" ;;
   engine-test)
     # Translator tests on the WebAssembly engine under Node. Usage: build.sh engine-test <PoB2 clone>
     bash engine/test.sh "${2:?path of the PoB2 clone}" ;;
@@ -93,5 +98,5 @@ case "$MODE" in
     # Rewrites src/engine/pob-manifest.json. Usage: build.sh engine-manifest <PoB2 clone> [build.xml ...]
     shift
     bash engine/make-manifest.sh "$@" ;;
-  *) echo "usage: $0 web|lint|test|e2e|linux|android|image|engine|engine-test|engine-compare|engine-ids|engine-roundtrip|engine-manifest" >&2; exit 2 ;;
+  *) echo "usage: $0 web|lint|test|e2e|linux|android|image|engine|engine-test|engine-compare|engine-ids|engine-roundtrip|engine-manifest|readme" >&2; exit 2 ;;
 esac

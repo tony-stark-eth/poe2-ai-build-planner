@@ -1,33 +1,168 @@
+<div align="center">
+
 # PoE2 AI Build Planner
 
-An automatic, interactive build planner for Path of Exile 2. Status: early development, no usable release yet.
+**Pick a class. Get a build that is calculated, not guessed. Start playing.**
 
-## Goals
+An automatic build planner for Path of Exile 2, for Windows, Linux and Android.
 
-- A passive tree that stays easy to use however large it gets: search, dimming of irrelevant nodes, shortest-path preview.
-- "Improve my build from level Y": take an existing tree and compute how to spend the remaining points.
-- "I want to play skill Z": work out how to make a chosen skill viable.
-- Every number comes from the Path of Building 2 calculation engine. A language model only translates goals and explains results, and the app works without one.
+[![CI](https://github.com/tony-stark-eth/poe2-ai-build-planner/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tony-stark-eth/poe2-ai-build-planner/actions/workflows/ci.yml?query=branch%3Amain)
+![License: MIT](https://img.shields.io/badge/license-MIT-blue)
+![Platforms: Windows, Linux, Android](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20Android-informational)
+![Target: PoE2 1.0 on 11 December 2026](https://img.shields.io/badge/first%20release-11%20Dec%202026-orange)
 
-## Repository
+*A fan project. Not affiliated with or endorsed by Grinding Gear Games.*
+
+[For players](#for-players) · [Progress](#progress) · [For developers](#for-developers)
+
+</div>
+
+> [!NOTE]
+> **In development, no release yet.** The first version is planned for the launch of Path of Exile 2 1.0 on 11 December 2026. This page is updated with every merge, so you can follow the progress here.
+
+## For players
+
+### What it is for
+
+You want to play, not study a passive tree with more than 5,000 nodes or read three guides first. The planner is built for exactly that:
+
+1. **Choose a class** and the level you start from: level 1, or the character you already have.
+2. **Let the planner work out the build.** Either the strongest one it can find for your class, or one built around a skill you want to play because it looks fun.
+3. **Follow the plan.** The tree shows which passive to take at each level. Export the build to Path of Building 2 when you want to check or share it.
+
+A build that is planned from the first level on saves respec costs and detours. That helps on a relaxed playthrough and it helps if you want to push for a place on the ladder. The planner cannot play for you, but it can make sure the points are well spent.
+
+### Why you can trust the numbers
+
+Every number comes from the calculation engine of [Path of Building 2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2), the tool the community uses to check builds. The planner runs that engine unchanged, and the optimizer will test every candidate tree against it. The AI part only turns what you want into a search goal and explains the result. It never makes up a number, and the app works without it.
+
+### What works today
+
+- The whole passive tree, smooth on a phone: zoom, pan, pick class and ascendancy, allocate and remove nodes.
+- Search by name or stat text. Everything that does not match is dimmed.
+- Tap a far-away node and see the shortest path and what it costs. Pick several targets and the planner connects them as cheaply as it can.
+- Undo and redo, running point totals, attribute choices.
+- The Path of Building 2 engine runs inside the app and gives the same numbers as Path of Building 2 itself, checked to the last digit on three ladder builds.
+
+### What comes next
+
+- Paste a build code from Path of Building 2 and see damage, life and resistances update while you edit the tree (in review).
+- A heat map that shows how much each node would add to your build.
+- The optimizer: best build for a class from a given level, then "make this skill work".
+- The 1.0 passive tree as soon as Grinding Gear Games publishes it.
+
+### Try it
+
+There is no release yet. If you are curious, every build of `main` produces preview packages: open the [latest CI run](https://github.com/tony-stark-eth/poe2-ai-build-planner/actions/workflows/ci.yml?query=branch%3Amain) and download `android-apk`, `windows-installer` or `linux-packages` under "Artifacts" (GitHub asks you to log in). These are test builds. The Android package is signed with a preview key, so it will have to be uninstalled once before the first real release.
+
+## Progress
+
+<!-- status:start -->
+**First release (M0 to M5): 15 of 37 tasks done** `████░░░░░░`
+
+| | Milestone | Target (2026) | Tasks | State |
+|---|---|---|---|---|
+| M0 | Foundation | 29 Nov | `████████░░` 6/7 | 🚧 in progress |
+| M1 | Passive tree | 2 Dec | `██████████` 6/6 | ✅ done |
+| M2 | Calculation engine | 5 Dec | `███░░░░░░░` 3/8 | 🚧 in progress |
+| M3 | Optimizer: best build for a class from a given level | 8 Dec | `░░░░░░░░░░` 0/7 | ⏳ planned |
+| M4 | 1.0 data and packaging | 10 Dec | `░░░░░░░░░░` 0/6 | ⏳ planned |
+| M5 | Launch day, version 0.1 | 11 Dec | `░░░░░░░░░░` 0/3 | ⏳ planned |
+| M6 | After launch: make a chosen skill work, chat, faster engine | about 24 Dec | `░░░░░░░░░░` 0/4 | ⏳ planned |
+| M7 | Android polish | open | `░░░░░░░░░░` 0/3 | ⏳ planned |
+<!-- status:end -->
+
+The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (German). The full plan and the session log are in [`task_plan.md`](task_plan.md), [`docs/plan/`](docs/plan/) and [`progress.md`](progress.md).
+
+### Recent changes
+
+- **28 Nov** · Engine commands (load a build, change the tree, pick the main skill, export), a pool of workers with time limits and restarts, and build codes in and out ([#13](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/13)).
+- **28 Nov** · Path of Building 2 runs inside the app on WebAssembly. Same numbers as the original on three ladder builds, also on a phone ([#12](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/12)).
+- **28 Nov** · Tree milestone accepted: 119.5 frames per second on a phone with all 5,152 nodes.
+- **28 Nov** · Search, cheapest connection of several targets, node labels, a shorter header on phones ([#10](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/10), [#11](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/11)).
+- **28 Nov** · The passive tree is drawn and editable ([#5](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/5), [#8](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/8)).
+- **28 Nov** · App scaffold, tree data loader, packages for Linux, Windows and Android from CI ([#3](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/3)).
+
+## For developers
+
+### How it works
+
+```mermaid
+flowchart LR
+  subgraph app["App: Tauri 2 on Windows, Linux and Android"]
+    ui["Interface<br/>Preact, signals"]
+    tree["Passive tree<br/>PixiJS 8 on WebGL"]
+    pool["Engine pool<br/>latest request wins,<br/>time limits, restarts"]
+    w1["Web Worker<br/>Lua 5.2 as WebAssembly<br/>running PoB2 unchanged"]
+    w2["Web Worker<br/>..."]
+    cache[("IndexedDB<br/>cache")]
+  end
+  ggg["Passive tree export<br/>by Grinding Gear Games"]
+  fork["Path of Building 2 fork<br/>pinned commit"]
+  ui --> tree
+  ui --> pool
+  pool --> w1
+  pool --> w2
+  ggg -- "downloaded at run time" --> cache
+  fork -- "197 files, 24 MB,<br/>SHA-256 checked" --> cache
+  cache --> tree
+  cache --> w1
+```
+
+- **One code base, three platforms.** The interface is plain web code in a Tauri 2 shell. The tree is drawn with PixiJS 8 on WebGL.
+- **Path of Building 2 runs unchanged.** Lua 5.2.4 is compiled to WebAssembly (383 KB) and runs PoB2 in Web Workers. PoB2 uses syntax that only its own LuaJIT accepts (`+=`, `?.`, `continue`, `|a| -> expr`); a token-based translator rewrites it at load time and is tested against all 1,082 Lua files of the pinned commit.
+- **Pinned and comparable.** The app pins one commit of the fork [`tony-stark-eth/PathOfBuilding-PoE2`](https://github.com/tony-stark-eth/PathOfBuilding-PoE2). CI compares the WebAssembly engine with PoB2 under LuaJIT on the reference builds, to the last digit.
+- **No game data in this repository.** The tree export and the PoB2 files are downloaded at run time, checked against their SHA-256 and cached.
+- **The language model never calculates.** It translates goals and explains results through a tool interface. Planned ways in: an MCP server on the desktop and a chat in the app with your own key.
+
+### Measured
+
+| | Desktop, headless Chromium | Phone, Android WebView (Mali-G715) |
+|---|---|---|
+| Camera tour over the whole tree | not measured yet | 119.5 fps average, 79.4 fps in the slowest 1 % |
+| Engine start until PoB2 is ready | 4.0 to 4.6 s | 17.3 s |
+| Load a build and calculate it once | 0.4 to 0.5 s | 3.8 s |
+| WebAssembly memory after the start | 330 to 397 MB | 331 MB |
+| Numbers compared with PoB2 under LuaJIT | identical on four builds | identical on the one build checked |
+
+The slow start on the phone is a known problem and has its own task in the plan.
+
+### Build and test
+
+Everything runs in Docker; nothing is installed on the host.
+
+```bash
+app/build.sh lint      # Biome and tsc
+app/build.sh test      # Vitest
+app/build.sh e2e       # Playwright in headless Chromium, fixed specs and live specs
+app/build.sh web       # also: linux, android
+app/build.sh engine    # Lua 5.2.4 as WebAssembly into app/public/engine
+app/build.sh readme    # rewrite the progress table above from task_plan.md
+```
+
+The engine checks need a clone of the fork at the pinned commit (`commit` in `app/src/engine/pob-manifest.json`): `app/build.sh engine-test <clone>` and `app/build.sh engine-compare <clone>`.
+
+### Repository
 
 | Path | Content |
 |---|---|
-| `app/` | The app: Tauri 2, TypeScript, Preact, PixiJS 8 |
-| `task_plan.md` | Milestone plan (German) |
+| `app/` | The app: Tauri 2, Vite, TypeScript, Preact, PixiJS 8 |
+| `app/engine/` | Lua as WebAssembly, the syntax translator, the commands sent to PoB2, the reference builds |
+| `task_plan.md` | Milestones, decisions, risks (German) |
 | `docs/plan/` | Detailed plan per milestone (German) |
-| `progress.md` | Session log (German) |
-| `reports/` | Market and feasibility research (German) |
-| `research_notes/` | Source notes behind the report |
-| `spikes/pob2-headless/` | Benchmark of Path of Building 2 running headless under LuaJIT |
-| `spikes/tauri2-wasm/` | Path of Building 2 on Lua compiled to WebAssembly, and a Tauri 2 test app for Android and Linux |
+| `progress.md` | Session log with all measurements (German) |
+| `reports/`, `research_notes/` | Market and feasibility research (German) |
+| `spikes/` | The experiments behind the decisions: PoB2 headless under LuaJIT, PoB2 on WebAssembly, a Tauri 2 test app |
+| `scripts/` | Repository tooling, such as the generator of the progress table |
 
 ## Notice
 
 This is a fan project. It is not affiliated with or endorsed by Grinding Gear Games in any way. Path of Exile is a trademark of Grinding Gear Games.
 
-This repository contains no game data or game art. The app loads the official passive tree export and the Path of Building 2 data at run time.
+This repository contains no game data and no game art. The app downloads the official passive tree export and the Path of Building 2 data at run time. The only exception are three public ladder builds used as test references in `app/engine/reference/`.
+
+The project earns no money: no ads and no paid features.
 
 ## License
 
-MIT, see `LICENSE`. This covers the code in this repository only, not the game data or the Path of Building 2 data the app downloads.
+MIT, see [`LICENSE`](LICENSE). This covers the code in this repository only, not the game data or the Path of Building 2 data the app downloads.
