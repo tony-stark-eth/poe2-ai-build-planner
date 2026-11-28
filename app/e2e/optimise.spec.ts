@@ -1,0 +1,427 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { deflateSync } from "node:zlib";
+import { expect, type Page, test } from "@playwright/test";
+import { allocatedIds, N, ready, serveFixture } from "./support";
+
+// Screenshots go to this directory when it is set (outside the repository).
+const out = process.env.E2E_OUT;
+
+const XML = '<PathOfBuilding2><Build className="Tester" level="60"/></PathOfBuilding2>';
+const CODE = deflateSync(Buffer.from(XML, "utf8")).toString("base64").replace(/\+/g, "-").replace(/\//g, "_");
+
+interface FakeHook {
+  /** Answers of evaluateMany after the first one wait for `release()` while this is true. */
+  hold: boolean;
+  /** Answers of evaluateMany since `hold` was set. */
+  heldCalls: number;
+  /** Answers of nodePower wait for `release()` while this is true. */
+  holdPower: boolean;
+  release(): void;
+  calls: string[];
+}
+
+/**
+ * A fake engine whose numbers depend on the tree: each node of `gain` adds its value to the damage, so what the search
+ * proposes, what evaluateMany says and what setTree says after Apply agree.
+ */
+async function fakeEngine(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const gain: Record<number, number> = { 103: 1000, 104: 1000, 105: 500, 106: 8000, 107: 2000 };
+    const dpsOf = (nodes: number[]) => 1000 + nodes.reduce((sum, id) => sum + (gain[id] ?? 0), 0);
+    const stats = (dps: number) => ({
+      TotalDPS: dps,
+      CombinedDPS: dps * 10,
+      AverageDamage: 0,
+      Life: 4321,
+      Mana: 812,
+      EnergyShield: 150,
+      Spirit: 100,
+      TotalEHP: 200000,
+      Armour: 2500,
+      Evasion: 900,
+      FireResist: 75,
+      ColdResist: 75,
+      LightningResist: -10,
+      ChaosResist: 0,
+      Str: 0,
+      Dex: 0,
+      Int: 0,
+      Ward: 0,
+      ReqStr: 0,
+      ReqDex: 0,
+      ReqInt: 0,
+      SpiritUnreserved: 100,
+    });
+    let allocated = [101, 102];
+    const gates: Array<() => void> = [];
+    const fake: {
+      hold: boolean;
+      heldCalls: number;
+      holdPower: boolean;
+      release(): void;
+      calls: string[];
+    } = {
+      hold: false,
+      heldCalls: 0,
+      holdPower: false,
+      release() {
+        for (const g of gates.splice(0)) g();
+      },
+      calls: [],
+    };
+    const pool = {
+      size: 2,
+      async loadBuild() {
+        return {
+          status: "ok",
+          value: {
+            className: "Tester",
+            ascendancyName: "",
+            level: 60,
+            nodes: allocated,
+            weaponSetNodes: {},
+            attributeChoices: {},
+            skillGroups: [{ index: 1, label: "Fireball", enabled: true, skills: ["Fireball"] }],
+            mainSkillGroup: 1,
+            stats: stats(dpsOf(allocated)),
+            points: { extra: 0, freeNodes: [] },
+          },
+        };
+      },
+      async setTree(tree: { nodes: number[] }) {
+        allocated = tree.nodes;
+        fake.calls.push(`setTree:${tree.nodes.join(",")}`);
+        return {
+          status: "ok",
+          value: {
+            stats: stats(dpsOf(tree.nodes)),
+            unknownNodes: [],
+            points: { extra: 0, freeNodes: [] },
+          },
+        };
+      },
+      async setMainSkill() {
+        return { status: "ok", value: stats(1) };
+      },
+      async exportBuild() {
+        return "<PathOfBuilding2/>";
+      },
+      async powerGroups() {
+        fake.calls.push("powerGroups");
+        const groups = [[103, 104], [105], [106], [107]];
+        return {
+          status: "ok",
+          value: groups.map((g) => g.filter((id) => !allocated.includes(id))).filter((g) => g.length > 0),
+        };
+      },
+      async nodePower(stat: string, ids: number[]) {
+        fake.calls.push(`nodePower:${stat}:${ids.join(",")}`);
+        await new Promise((r) => setTimeout(r, 15));
+        if (fake.holdPower) await new Promise<void>((r) => gates.push(r));
+        const factor = stat === "CombinedDPS" ? 10 : stat === "TotalEHP" ? 0 : 1;
+        const power: Record<string, number | null> = {};
+        for (const id of ids) power[String(id)] = (gain[id] ?? 0) * factor;
+        return {
+          status: "ok",
+          value: {
+            base: stats(dpsOf(allocated)),
+            power,
+            attributes: { strength: 0, dexterity: 0, intelligence: 0 },
+          },
+        };
+      },
+      async evaluateMany(candidates: { add: number[]; remove: number[] }[]) {
+        fake.calls.push(`evaluateMany:${candidates.length}`);
+        await new Promise((r) => setTimeout(r, 5));
+        if (fake.hold && fake.heldCalls++ >= 1) await new Promise<void>((r) => gates.push(r));
+        return {
+          status: "ok",
+          value: candidates.map((c) =>
+            stats(dpsOf([...allocated.filter((id) => !c.remove.includes(id)), ...c.add])),
+          ),
+        };
+      },
+    };
+    (window as unknown as Record<string, unknown>).__fake = fake;
+    (window as unknown as Record<string, unknown>).__plannerEngine = async (
+      onProgress: (p: unknown) => void,
+    ) => {
+      onProgress("start");
+      return pool;
+    };
+  });
+}
+
+async function open(page: Page) {
+  await fakeEngine(page);
+  await serveFixture(page);
+  await page.goto("/");
+  await ready(page);
+  await expect.poll(() => page.evaluate(() => window.__planner?.atlas())).toBe("ready");
+}
+
+async function importBuild(page: Page) {
+  await page.getByTestId("import-open").click();
+  await page.getByTestId("import-code").fill(CODE);
+  await page.getByTestId("import-submit").click();
+  await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready");
+}
+
+const fakeCalls = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __fake: FakeHook }).__fake.calls);
+const setHold = (page: Page, key: "hold" | "holdPower", hold: boolean) =>
+  page.evaluate(
+    ([k, h]) => {
+      const f = (window as unknown as { __fake: FakeHook }).__fake;
+      f[k as "hold" | "holdPower"] = h as boolean;
+      if (h) f.heldCalls = 0;
+      else f.release();
+    },
+    [key, hold],
+  );
+const dps = (page: Page) => page.getByTestId("stat-TotalDPS-value");
+const used = (page: Page) => page.getByTestId("points-passive-used");
+const look = (page: Page, id: number) => page.evaluate((i) => window.__planner?.lookOf(i) ?? -1, id);
+// NodeLook.add of src/tree/render/states.ts
+const ADD = 2;
+
+async function shot(page: Page, name: string) {
+  if (!out) return;
+  mkdirSync(out, { recursive: true });
+  await page.screenshot({ path: join(out, name) });
+}
+
+/** The panel lies inside the screen and not over the row of controls. */
+async function expectPanelInside(page: Page, width: number, height: number) {
+  const panel = await page.getByTestId("optimise-panel").boundingBox();
+  expect(panel).not.toBeNull();
+  if (!panel) return;
+  expect(panel.x).toBeGreaterThanOrEqual(0);
+  expect(panel.y).toBeGreaterThanOrEqual(0);
+  expect(panel.x + panel.width).toBeLessThanOrEqual(width + 0.5);
+  expect(panel.y + panel.height).toBeLessThanOrEqual(height + 0.5);
+  const row = await page.locator(".heat-control").boundingBox();
+  const button = await page.getByTestId("optimise-open").boundingBox();
+  expect(row).not.toBeNull();
+  expect(button).not.toBeNull();
+  if (!row || !button) return;
+  const overlapsRow = panel.y < row.y + row.height && panel.y + panel.height > row.y;
+  const horizontal = panel.x < row.x + row.width && panel.x + panel.width > row.x;
+  expect(overlapsRow && horizontal).toBe(false);
+  expect(button.x).toBeGreaterThanOrEqual(0);
+  expect(button.x + button.width).toBeLessThanOrEqual(width + 0.5);
+}
+
+for (const size of [
+  { name: "desktop", width: 1280, height: 800, touch: false },
+  { name: "phone", width: 448, height: 900, touch: true },
+]) {
+  test.describe(`optimiser, ${size.name}`, () => {
+    test.use({
+      viewport: { width: size.width, height: size.height },
+      ...(size.touch ? { hasTouch: true, isMobile: true } : {}),
+    });
+
+    test("every phase lies inside the screen; screenshots", async ({ page }) => {
+      await open(page);
+      await importBuild(page);
+      await page.getByTestId("optimise-open").click();
+      const panel = page.getByTestId("optimise-panel");
+      await expect(panel).toBeVisible();
+      await expect(panel).toContainText("Optimise the passive tree");
+      await expectPanelInside(page, size.width, size.height);
+      await shot(page, `optimise-setup-${size.width}.png`);
+
+      // running: hold the search after its first answer
+      await setHold(page, "hold", true);
+      await page.getByTestId("optimise-start").click();
+      await expect(page.getByTestId("optimise-tried")).toContainText(/^Tried \d[\d,]* trees?$/);
+      await expect(page.getByTestId("optimise-finish")).toBeVisible();
+      await expectPanelInside(page, size.width, size.height);
+      await shot(page, `optimise-running-${size.width}.png`);
+
+      await setHold(page, "hold", false);
+      await expect(page.getByTestId("optimise-headline")).toBeVisible();
+      await expectPanelInside(page, size.width, size.height);
+      await shot(page, `optimise-proposal-${size.width}.png`);
+
+      // a notice: the build changes during a run
+      await page.getByTestId("optimise-close").click();
+      await expect(panel).toHaveCount(0);
+      await page.getByTestId("optimise-open").click();
+      await setHold(page, "hold", true);
+      await page.getByTestId("optimise-start").click();
+      await expect(page.getByTestId("optimise-tried")).toBeVisible();
+      await page.getByTestId("reset").click();
+      await expect(page.getByTestId("optimise-notice")).toHaveText(
+        "The build changed, so the search stopped.",
+      );
+      await expectPanelInside(page, size.width, size.height);
+      await shot(page, `optimise-notice-${size.width}.png`);
+      await setHold(page, "hold", false);
+    });
+  });
+}
+
+test.describe("optimiser, desktop", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test("the button is absent before an import and present after", async ({ page }) => {
+    await open(page);
+    await expect(page.getByTestId("optimise-open")).toHaveCount(0);
+    await importBuild(page);
+    await expect(page.getByTestId("optimise-open")).toBeVisible();
+    await expect(page.getByTestId("optimise-open")).toHaveText("Optimise");
+  });
+
+  test("setup: choices, free points, and a start that waits when there is nothing to do", async ({
+    page,
+  }) => {
+    await open(page);
+    await importBuild(page);
+    await page.getByTestId("optimise-open").click();
+    await expect(page.getByTestId("optimise-goal-damage")).toHaveAttribute("aria-checked", "true");
+    await page.getByTestId("optimise-goal-balanced").click();
+    await expect(page.getByTestId("optimise-goal-balanced")).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByTestId("optimise-free")).toHaveText(/^\d+ free points? to spend$/);
+    // free points are there, so nothing is moved by default
+    await expect(page.getByTestId("optimise-move-0")).toHaveAttribute("aria-checked", "true");
+    await page.getByTestId("optimise-move-10").click();
+    await expect(page.getByTestId("optimise-move-10")).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByTestId("optimise-start")).toBeEnabled();
+    await expect(page.getByTestId("optimise-idle")).toHaveCount(0);
+  });
+
+  test("a run ends in a proposal; the tree marks it; Apply sets the numbers; Undo restores them", async ({
+    page,
+  }) => {
+    await open(page);
+    await importBuild(page);
+    await expect(dps(page)).toHaveText("1,000");
+    const before = Number(await used(page).textContent());
+    await page.getByTestId("optimise-open").click();
+    await page.getByTestId("optimise-start").click();
+    await expect(page.getByTestId("optimise-headline")).toHaveText(/^\d+ nodes? added, 0 removed$/);
+    const headline = (await page.getByTestId("optimise-headline").textContent()) ?? "";
+    const added = Number(headline.split(" ")[0]);
+    expect(added).toBeGreaterThan(0);
+    const row = page.getByTestId("optimise-row-TotalDPS");
+    await expect(row).toContainText("DPS");
+    await expect(row).toContainText("1,000");
+    const after = ((await row.locator("td").first().textContent()) ?? "")
+      .split("→")
+      .pop()
+      ?.replace(/[^\d]/g, "");
+    expect(Number(after)).toBeGreaterThan(1000);
+    await expect(row.locator(".optimise-change")).toHaveText(/^\+\d+\.\d %$/);
+    await expect(row.locator(".optimise-change")).toHaveClass(/gain/);
+
+    // the tree shows the proposal like a planned path; the build itself has not changed
+    expect(await look(page, N.T)).toBe(ADD);
+    expect(await allocatedIds(page)).toEqual([N.A1, N.A2]);
+    await expect(used(page)).toHaveText(String(before));
+    const camera = await page.evaluate(() => window.__planner?.camera());
+    expect(camera?.scale ?? 0).toBeLessThanOrEqual(0.22 + 1e-9);
+
+    await page.getByTestId("optimise-apply").click();
+    await expect(page.getByTestId("optimise-panel")).toHaveCount(0);
+    await expect(used(page)).toHaveText(String(before + added));
+    await expect(dps(page)).toHaveText(String(after).replace(/\B(?=(\d{3})+(?!\d))/g, ","));
+    expect(await look(page, N.T)).toBe(3);
+
+    await page.getByTestId("undo").click();
+    await expect(used(page)).toHaveText(String(before));
+    await expect(dps(page)).toHaveText("1,000");
+    expect(await allocatedIds(page)).toEqual([N.A1, N.A2]);
+  });
+
+  test("Discard leaves the build untouched", async ({ page }) => {
+    await open(page);
+    await importBuild(page);
+    await page.getByTestId("optimise-open").click();
+    await page.getByTestId("optimise-start").click();
+    await expect(page.getByTestId("optimise-apply")).toBeVisible();
+    await page.getByTestId("optimise-discard").click();
+    await expect(page.getByTestId("optimise-panel")).toHaveCount(0);
+    expect(await allocatedIds(page)).toEqual([N.A1, N.A2]);
+    await expect(dps(page)).toHaveText("1,000");
+    // next to the build again, not planned
+    expect(await look(page, N.T)).toBe(1);
+    await expect(page.getByTestId("undo")).toBeDisabled();
+  });
+
+  test("Stop and show the best so far gives a proposal from a slow run", async ({ page }) => {
+    await open(page);
+    await importBuild(page);
+    await page.getByTestId("optimise-open").click();
+    await setHold(page, "hold", true);
+    await page.getByTestId("optimise-start").click();
+    await expect(page.getByTestId("optimise-tried")).toBeVisible();
+    await expect(page.getByTestId("optimise-status")).toHaveAttribute("role", "status");
+    await expect(page.getByTestId("optimise-cancel")).toBeVisible();
+    await page.getByTestId("optimise-finish").click();
+    await expect(page.getByTestId("optimise-apply").or(page.getByTestId("optimise-empty"))).toBeVisible();
+    await setHold(page, "hold", false);
+  });
+
+  test("Cancel goes back to the setup", async ({ page }) => {
+    await open(page);
+    await importBuild(page);
+    await page.getByTestId("optimise-open").click();
+    await setHold(page, "hold", true);
+    await page.getByTestId("optimise-start").click();
+    await expect(page.getByTestId("optimise-tried")).toBeVisible();
+    await page.getByTestId("optimise-cancel").click();
+    await expect(page.getByTestId("optimise-start")).toBeVisible();
+    await setHold(page, "hold", false);
+  });
+
+  test("a change of the tree during the run gives the notice", async ({ page }) => {
+    await open(page);
+    await importBuild(page);
+    await page.getByTestId("optimise-open").click();
+    await setHold(page, "hold", true);
+    await page.getByTestId("optimise-start").click();
+    await expect(page.getByTestId("optimise-tried")).toBeVisible();
+    await page.getByTestId("reset").click();
+    await expect(page.getByTestId("optimise-notice")).toHaveText("The build changed, so the search stopped.");
+    await page.getByTestId("optimise-notice-close").click();
+    await expect(page.getByTestId("optimise-panel")).toHaveCount(0);
+    await setHold(page, "hold", false);
+  });
+
+  test("a change of the tree drops a shown proposal", async ({ page }) => {
+    await open(page);
+    await importBuild(page);
+    await page.getByTestId("optimise-open").click();
+    await page.getByTestId("optimise-start").click();
+    await expect(page.getByTestId("optimise-apply")).toBeVisible();
+    await page.getByTestId("reset").click();
+    await expect(page.getByTestId("optimise-panel")).toHaveCount(0);
+    // the build is empty after the reset, and nothing of the proposal is drawn
+    expect(await look(page, N.T)).toBe(0);
+  });
+
+  test("the heat map waits during the search and comes back after", async ({ page }) => {
+    await open(page);
+    await importBuild(page);
+    await page.getByTestId("heat-damage").click();
+    await expect.poll(() => page.evaluate(() => window.__planner?.heatSprites() ?? -1)).toBeGreaterThan(0);
+    await page.getByTestId("optimise-open").click();
+    await setHold(page, "hold", true);
+    const before = (await fakeCalls(page)).filter((c) => c.startsWith("powerGroups")).length;
+    await page.getByTestId("optimise-start").click();
+    await expect(page.getByTestId("optimise-tried")).toBeVisible();
+    // no heat work while the search runs
+    await expect(page.getByTestId("heat-progress")).toHaveCount(0);
+    expect((await fakeCalls(page)).filter((c) => c.startsWith("powerGroups")).length).toBe(before);
+    await setHold(page, "hold", false);
+    await expect(page.getByTestId("optimise-apply")).toBeVisible();
+    // the heat map starts again by itself, once the search has ended
+    await expect
+      .poll(async () => (await fakeCalls(page)).filter((c) => c.startsWith("powerGroups")).length)
+      .toBeGreaterThan(before);
+    await page.getByTestId("optimise-discard").click();
+  });
+});

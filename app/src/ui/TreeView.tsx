@@ -239,8 +239,8 @@ export function TreeView() {
             if (!p || p.empty) return;
             const narrow = window.matchMedia("(max-width: 640px)").matches;
             const inset = narrow
-              ? { left: 0, bottom: Math.round(created.viewport.height * 0.55) }
-              : { left: 380, bottom: 0 };
+              ? { left: 0, top: 64, bottom: Math.round(created.viewport.height * 0.55) }
+              : { left: 380, top: 0, bottom: 0 };
             created.fitNodes([...p.added, ...p.removed], inset);
           }),
         );
