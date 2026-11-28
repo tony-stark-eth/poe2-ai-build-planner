@@ -966,9 +966,15 @@ footer > * {
 }
 .optimise-branch-figure {
   grid-area: figure;
-  color: #8ee6b0;
+  color: var(--muted);
   font-size: 0.8rem;
   font-variant-numeric: tabular-nums;
+}
+.optimise-branch-figure.gain {
+  color: #8ee6b0;
+}
+.optimise-branch-figure.loss {
+  color: var(--error);
 }
 .optimise-branches[aria-busy="true"] .optimise-branch-figure,
 .optimise-table[data-dimmed="true"] {
