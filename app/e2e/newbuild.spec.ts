@@ -542,7 +542,8 @@ for (const size of [
       expect(request).toMatchObject({ skill: "SkillTestMinion", level: 20 });
       await shot(page, `supports-note-${size.width}.png`);
 
-      // the note survives a reload
+      // the note survives a reload; the optimiser opens once the build is stored
+      await expect(page.getByTestId("optimise-panel")).toBeVisible();
       await page.reload();
       await ready(page);
       await expect(page.getByTestId("gear-note")).toContainText(
