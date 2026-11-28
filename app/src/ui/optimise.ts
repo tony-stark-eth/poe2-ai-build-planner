@@ -11,9 +11,9 @@ import {
   type RunState,
   type SearchResult,
 } from "../optimizer";
+import { recordSearch, startApply } from "../timings";
 import { type BuildState, defaultAttribute, points } from "../tree/build";
 import type { TreeGraph } from "../tree/model";
-import { recordSearch, startApply } from "./timings";
 
 export type OptimisePhase = "closed" | "setup" | "running" | "proposal" | "notice";
 

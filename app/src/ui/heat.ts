@@ -1,8 +1,8 @@
 import { effect, type ReadonlySignal, type Signal, signal } from "@preact/signals";
 import type { Attribute, Stats } from "../engine/protocol";
+import { recordHeat } from "../timings";
 import type { TreeGraph } from "../tree/model";
 import { type Reach, UNREACHED } from "../tree/path";
-import { recordHeat } from "./timings";
 
 export type HeatMode = "off" | "damage" | "defence";
 export type HeatStat = "CombinedDPS" | "TotalEHP";
