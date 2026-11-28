@@ -41,10 +41,48 @@ export function filterSkills(skills: readonly SkillInfo[], query: string): Skill
   });
 }
 
-/** Usable skills first, then those that need a higher level; each group by name. */
-export function sortSkills(skills: readonly SkillInfo[], level: number): SkillInfo[] {
-  const locked = (s: SkillInfo) => (s.minLevel > level ? 1 : 0);
-  return [...skills].sort((a, b) => locked(a) - locked(b) || a.name.localeCompare(b.name, "en"));
+export type SkillAttribute = NonNullable<SkillInfo["attribute"]>;
+const NO_ATTRIBUTES: ReadonlySet<SkillAttribute> = new Set();
+
+/** The attributes a class is strongest in (one or two); none when the data has no base attributes for it. */
+export function mainAttributes(
+  cls: Pick<GraphClass, "baseAttributes"> | undefined,
+): ReadonlySet<SkillAttribute> {
+  const base = cls?.baseAttributes;
+  if (!base) return NO_ATTRIBUTES;
+  const values: [SkillAttribute, number][] = [
+    ["str", base.strength],
+    ["dex", base.dexterity],
+    ["int", base.intelligence],
+  ];
+  const top = Math.max(...values.map(([, v]) => v));
+  return new Set(values.filter(([, v]) => v === top).map(([a]) => a));
+}
+
+/** A skill fits a class when its main attribute is one of the class's, or it has none. Without class data all fit. */
+export function fits(skill: SkillInfo, mains: ReadonlySet<SkillAttribute>): boolean {
+  return mains.size === 0 || skill.attribute === null || mains.has(skill.attribute);
+}
+
+const ATTRIBUTE_NAME: Record<SkillAttribute, string> = {
+  str: "Strength",
+  dex: "Dexterity",
+  int: "Intelligence",
+};
+
+/** `needs Strength` for a skill that does not fit; null for one that does. */
+export function needsText(skill: SkillInfo, mains: ReadonlySet<SkillAttribute>): string | null {
+  return skill.attribute !== null && !fits(skill, mains) ? `needs ${ATTRIBUTE_NAME[skill.attribute]}` : null;
+}
+
+/** Usable skills that fit the class first, then the other usable ones, then those that need a higher level; each by name. */
+export function sortSkills(
+  skills: readonly SkillInfo[],
+  level: number,
+  mains: ReadonlySet<SkillAttribute> = NO_ATTRIBUTES,
+): SkillInfo[] {
+  const rank = (s: SkillInfo) => (s.minLevel > level ? 2 : fits(s, mains) ? 0 : 1);
+  return [...skills].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, "en"));
 }
 
 export function usable(skill: SkillInfo, level: number): boolean {
@@ -57,8 +95,13 @@ export function capRows<T>(rows: readonly T[], max = MAX_ROWS): { shown: T[]; mo
 }
 
 /** The list the dialog shows for a query and a level. */
-export function visibleSkills(skills: readonly SkillInfo[], query: string, level: number) {
-  return capRows(sortSkills(filterSkills(offeredSkills(skills), query), level));
+export function visibleSkills(
+  skills: readonly SkillInfo[],
+  query: string,
+  level: number,
+  mains: ReadonlySet<SkillAttribute> = NO_ATTRIBUTES,
+) {
+  return capRows(sortSkills(filterSkills(offeredSkills(skills), query), level, mains));
 }
 
 /** Up to three tags for the small text of a row. */

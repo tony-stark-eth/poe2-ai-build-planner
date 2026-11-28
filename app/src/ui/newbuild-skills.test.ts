@@ -4,6 +4,9 @@ import type { TreeGraph } from "../tree/model";
 import {
   capRows,
   filterSkills,
+  fits,
+  mainAttributes,
+  needsText,
   newBuildClasses,
   offeredSkills,
   rowTags,
@@ -119,5 +122,68 @@ describe("new build classes", () => {
       [],
     );
     expect(newBuildClasses(g).map((c) => c.index)).toEqual([0]);
+  });
+});
+
+describe("skills that fit the class", () => {
+  const cls = (strength: number, dexterity: number, intelligence: number) => ({
+    baseAttributes: { strength, dexterity, intelligence },
+  });
+  const str = skill("S", { attribute: "str" });
+  const dex = skill("D", { attribute: "dex" });
+  const int = skill("I", { attribute: "int" });
+  const none = skill("N", { attribute: null });
+
+  it("takes the strongest attribute of a class, or the two that tie", () => {
+    expect([...mainAttributes(cls(15, 5, 5))]).toEqual(["str"]);
+    expect([...mainAttributes(cls(5, 11, 11))].sort()).toEqual(["dex", "int"]);
+    expect(mainAttributes({ baseAttributes: null }).size).toBe(0);
+    expect(mainAttributes(undefined).size).toBe(0);
+  });
+
+  it("fits when the skill's attribute is a main one, or it has none, or the class has no data", () => {
+    const mains = mainAttributes(cls(5, 11, 11));
+    expect([str, dex, int, none].map((s) => fits(s, mains))).toEqual([false, true, true, true]);
+    expect([str, dex, int, none].every((s) => fits(s, mainAttributes(undefined)))).toBe(true);
+  });
+
+  it("says what a skill that does not fit needs", () => {
+    const mains = mainAttributes(cls(15, 5, 5));
+    expect(needsText(dex, mains)).toBe("needs Dexterity");
+    expect(needsText(int, mains)).toBe("needs Intelligence");
+    expect(needsText(str, mains)).toBeNull();
+    expect(needsText(none, mains)).toBeNull();
+    expect(needsText(dex, mainAttributes(undefined))).toBeNull();
+  });
+
+  it("lists fitting usable skills by name, then other usable ones, then those above the level", () => {
+    const list = [
+      skill("A Dex", { attribute: "dex" }),
+      skill("B Str", { attribute: "str" }),
+      skill("C Str locked", { attribute: "str", minLevel: 30 }),
+      skill("D None", { attribute: null }),
+      skill("E Int", { attribute: "int" }),
+      skill("F Dex locked", { attribute: "dex", minLevel: 30 }),
+    ];
+    const mains = mainAttributes(cls(15, 5, 5));
+    expect(sortSkills(list, 1, mains).map((s) => s.name)).toEqual([
+      "B Str",
+      "D None",
+      "A Dex",
+      "E Int",
+      "C Str locked",
+      "F Dex locked",
+    ]);
+    // the filter keeps the order
+    expect(visibleSkills(list, "dex", 1, mains).shown.map((s) => s.name)).toEqual(["A Dex", "F Dex locked"]);
+    // without a class the order is by name as before
+    expect(sortSkills(list, 1).map((s) => s.name)).toEqual([
+      "A Dex",
+      "B Str",
+      "D None",
+      "E Int",
+      "C Str locked",
+      "F Dex locked",
+    ]);
   });
 });

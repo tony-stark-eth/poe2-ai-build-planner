@@ -1,7 +1,14 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { session } from "../engine/app-session";
 import type { SkillInfo } from "../engine/protocol";
-import { newBuildClasses, rowTags, usable, visibleSkills } from "./newbuild-skills";
+import {
+  mainAttributes,
+  needsText,
+  newBuildClasses,
+  rowTags,
+  usable,
+  visibleSkills,
+} from "./newbuild-skills";
 import { startText } from "./progress-text";
 import { build, graph } from "./state";
 
@@ -57,7 +64,8 @@ export function NewBuildDialog() {
   const ascendancies = g.ascendancies.filter((a) => a.classIndex === classIndex && a.released);
   const validLevel = Number.isFinite(level) && level >= 1 && level <= 100;
   const all = skills.kind === "ready" ? skills.skills : [];
-  const shown = visibleSkills(all, filter, level);
+  const mains = mainAttributes(cls);
+  const shown = visibleSkills(all, filter, level, mains);
   const chosen = all.find((s) => s.id === skillId && usable(s, level)) ?? null;
 
   const focusOption = (from: number, step: 1 | -1) => {
@@ -203,6 +211,7 @@ export function NewBuildDialog() {
                 {shown.shown.map((s) => {
                   const ok = usable(s, level);
                   const tags = rowTags(s);
+                  const needs = needsText(s, mains);
                   return (
                     <button
                       key={s.id}
@@ -217,7 +226,10 @@ export function NewBuildDialog() {
                     >
                       <span class="newbuild-skill-name">{s.name}</span>
                       <span class="newbuild-skill-meta">
-                        {ok ? [s.gemType, ...tags].join(" · ") : `from level ${s.minLevel}`}
+                        {[
+                          ...(ok ? [s.gemType, ...tags] : [`from level ${s.minLevel}`]),
+                          ...(needs ? [needs] : []),
+                        ].join(" · ")}
                       </span>
                     </button>
                   );
@@ -233,7 +245,10 @@ export function NewBuildDialog() {
             </>
           )}
         </div>
-        <p class="newbuild-hint">Minions, totems and buffs as the main skill come later.</p>
+        <p class="newbuild-hint" data-testid="newbuild-hint">
+          Skills of other classes work too; they cost a few extra points. Minions, totems and buffs as the
+          main skill come later.
+        </p>
         <p id="newbuild-error" class="import-error" data-testid="newbuild-error" role="alert">
           {error}
         </p>
