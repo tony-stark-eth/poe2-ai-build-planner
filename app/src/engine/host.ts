@@ -150,7 +150,11 @@ export interface CompileTimes {
   translateMs: number;
   /** Compiling the translated text to Lua functions (`load`), summed over the files. */
   compileMs: number;
+  /** Files compiled. */
   files: number;
+  /** Files that went through the tokenizer (the ones the pre-check found something in), and their size in bytes. */
+  translated: number;
+  translatedBytes: number;
 }
 
 export interface PobEngine {
@@ -181,7 +185,13 @@ export function startPob(engine: LuaEngine): PobEngine {
   return {
     engine,
     startMs: started.startMs,
-    startTimes: { translateMs: started.translateMs, compileMs: started.compileMs, files: started.files },
+    startTimes: {
+      translateMs: started.translateMs,
+      compileMs: started.compileMs,
+      files: started.files,
+      translated: started.translated,
+      translatedBytes: started.translatedBytes,
+    },
     compileTimes: () => JSON.parse(engine.call("compileTimes")) as CompileTimes,
     loadBuild: (xml) => JSON.parse(engine.call("loadBuild", xml)) as BuildInfo,
     setTree: (tree) => JSON.parse(engine.call("setTree", JSON.stringify(tree))) as TreeResult,

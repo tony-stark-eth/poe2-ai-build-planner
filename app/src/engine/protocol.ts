@@ -97,7 +97,7 @@ export interface Measure {
   memoryBytes: number;
   luaKb: number;
   /** Only on the first loadBuild of a worker: what it spent in translating and compiling files it loaded then. */
-  compile?: { translateMs: number; compileMs: number; files: number };
+  compile?: { translateMs: number; compileMs: number; files: number; translated: number };
 }
 
 export interface ResultMap {
@@ -116,6 +116,9 @@ export interface ResultMap {
     compileMs: number;
     /** How many Lua files were translated and compiled during the start-up. */
     luaFiles: number;
+    /** Of luaFiles: how many went through the tokenizer, and their size in bytes. */
+    luaTranslated: number;
+    luaTranslatedBytes: number;
     /** Size of the WebAssembly memory, bytes. */
     memoryBytes: number;
     luaKb: number;

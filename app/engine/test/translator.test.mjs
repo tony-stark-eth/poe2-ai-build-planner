@@ -51,6 +51,12 @@ function sweep()
         end
       end
       local out, st = d.transform(text, path)
+      -- where the pre-check says "nothing to do", the full translation (tokenizer) must leave the text alone too
+      if not d.precheck(text) then
+        local full = d.transform(text, path, true)
+        if full ~= text then status = "FAIL pre-check skipped a file the translator changes: " .. path end
+        detail = detail .. " skipped"
+      end
       if not ext and out ~= text then status = "FAIL changed a file without extensions: " .. path end
       if ext and out == text then detail = " (extension token found but nothing translated)" end
       detail = detail .. string.format(" c=%d o=%d k=%d l=%d ext=%s", st.compound, st.optional, st.continues, st.lambdas, tostring(ext))
@@ -375,7 +381,7 @@ describe("every Lua file of the PoB2 clone", { skip: clone ? false : "POB2_CLONE
 
   it("the files written for Lua 5.3 still fail, so that the exclusion stays honest", () => {
     assert.equal(lua53.length, LUA53_ONLY.length);
-    for (const [, status] of lua53) assert.match(status ?? "", /unexpected symbol '&'/);
+    for (const [, status] of lua53) assert.match(status ?? "", /unexpected symbol/); // from the translator's lexer or, as the pre-check skips the file, from `load`
   });
 
   it("(c) files without any extension come out unchanged, the lexer round-trips all", () => {
@@ -386,6 +392,17 @@ describe("every Lua file of the PoB2 clone", { skip: clone ? false : "POB2_CLONE
     );
     const plain = rows.filter(([, , detail]) => detail?.includes("ext=false"));
     assert.ok(plain.length > 100, `only ${plain.length} files without extensions`);
+  });
+
+  it("(d) the pre-check skips most files, never one that holds an extension, and never changes a file it skips", () => {
+    const skipped = rows.filter(([, , detail]) => detail?.includes(" skipped"));
+    assert.ok(skipped.length > rows.length / 2, `only ${skipped.length} of ${rows.length} files skipped`);
+    assert.deepEqual(
+      skipped.filter(([, , detail]) => detail?.includes("ext=true")).map(([path]) => path),
+      [],
+    );
+    const passed = rows.length - skipped.length;
+    console.log(`  the pre-check lets ${passed} of ${rows.length} files through to the tokenizer`);
   });
 
   it("reports which files use the extensions", () => {
