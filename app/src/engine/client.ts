@@ -15,6 +15,14 @@ export class EngineError extends Error {
   }
 }
 
+/** The worker itself failed (crashed, ran out of memory) or was stopped; it can no longer be used. */
+export class EngineWorkerError extends EngineError {
+  constructor(message: string) {
+    super(message);
+    this.name = "EngineWorkerError";
+  }
+}
+
 /** One engine worker, seen from the main thread: typed requests, answered by id. */
 export class EngineClient {
   private nextId = 1;
@@ -22,7 +30,8 @@ export class EngineClient {
 
   constructor(private readonly worker: WorkerLike) {
     worker.onmessage = (event) => this.onReply(event.data);
-    worker.onerror = (event) => this.failAll(new EngineError(`The engine worker failed: ${event.message}`));
+    worker.onerror = (event) =>
+      this.failAll(new EngineWorkerError(`The engine worker failed: ${event.message}`));
   }
 
   /** A client on a new bundled module worker. */
@@ -62,7 +71,7 @@ export class EngineClient {
 
   terminate(): void {
     this.worker.terminate();
-    this.failAll(new EngineError("The engine was stopped"));
+    this.failAll(new EngineWorkerError("The engine was stopped"));
   }
 
   private onReply(reply: Reply): void {
