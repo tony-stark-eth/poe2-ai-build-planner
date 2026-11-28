@@ -43,7 +43,7 @@ export function EngineDebug() {
     try {
       const r = await client.current.loadBuild(await file.text());
       setResult(
-        `${JSON.stringify(r.numbers)}\ncalculation ${r.calcMs.toFixed(0)} ms, memory ${mb(r.memoryBytes)} MB`,
+        `${JSON.stringify(r.build.stats)}\ncalculation ${r.calcMs.toFixed(0)} ms, memory ${mb(r.memoryBytes)} MB`,
       );
     } catch (e) {
       setResult(`Calculation failed: ${e instanceof Error ? e.message : String(e)}`);

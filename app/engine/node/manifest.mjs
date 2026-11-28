@@ -25,7 +25,12 @@ const collect = () => {
 };
 collect();
 for (const xml of xmls) {
-  pob.engine.call("loadBuild", readFileSync(xml, "utf8"));
+  // every command, so that the files they open are listed too
+  const info = JSON.parse(pob.engine.call("loadBuild", readFileSync(xml, "utf8")));
+  const { stats, skillGroups, mainSkillGroup, ...tree } = info;
+  pob.engine.call("setTree", JSON.stringify(tree));
+  pob.engine.call("setMainSkill", String(mainSkillGroup));
+  pob.engine.call("exportBuild");
   collect();
 }
 const files = [...opened].sort().map((path) => {

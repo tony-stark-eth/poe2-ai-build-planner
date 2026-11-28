@@ -1,13 +1,89 @@
 // Messages between the main thread and an engine worker. Every request carries an id; the reply repeats it.
 
-/** Headline numbers of a build; null where PoB2 gave none. */
-export type BuildNumbers = Record<string, number | null>;
+/** The numbers every command returns, in this order. The same list is in app/engine/lua/report.lua (`stats`). */
+export const STAT_KEYS = [
+  "TotalDPS",
+  "CombinedDPS",
+  "AverageDamage",
+  "Life",
+  "Mana",
+  "EnergyShield",
+  "Spirit",
+  "TotalEHP",
+  "Armour",
+  "Evasion",
+  "FireResist",
+  "ColdResist",
+  "LightningResist",
+  "ChaosResist",
+  "Str",
+  "Dex",
+  "Int",
+] as const;
+
+export type StatKey = (typeof STAT_KEYS)[number];
+
+/** PoB2 output values; null where PoB2 gave none. */
+export type Stats = Record<StatKey, number | null>;
+
+export type Attribute = "strength" | "dexterity" | "intelligence";
+
+/** A skill group of the build as PoB2 lists it. `index` is 1-based and is what setMainSkill takes. */
+export interface SkillGroup {
+  index: number;
+  label: string;
+  enabled: boolean;
+  skills: string[];
+}
+
+/** What PoB2 holds for a build (answer of loadBuild). Node ids are PoB2's. */
+export interface BuildInfo {
+  className: string;
+  /** Empty without an ascendancy. */
+  ascendancyName: string;
+  level: number;
+  nodes: number[];
+  /** Passive points per weapon set, keyed "1" and "2"; empty when the build uses none. */
+  weaponSetNodes: Record<string, number[]>;
+  attributeChoices: Record<string, Attribute>;
+  skillGroups: SkillGroup[];
+  mainSkillGroup: number;
+  stats: Stats;
+}
+
+/** The passive tree to put into the loaded build (items, skills and configuration stay). */
+export interface TreeSpec {
+  className: string;
+  ascendancyName: string;
+  level: number;
+  nodes: number[];
+  attributeChoices: Record<string, Attribute>;
+  /** Left out: points of nodes still in `nodes` stay in the weapon set they were in. */
+  weaponSetNodes?: Record<string, number[]>;
+}
+
+export interface TreeResult {
+  stats: Stats;
+  /** Node ids of the request that PoB2's tree does not have (they are ignored). */
+  unknownNodes: number[];
+}
 
 export interface RequestMap {
   /** Starts PoB2. `files` are the manifest's files, path relative to the PoB2 root, loaded by files.ts. */
   init: { files: Array<[string, Uint8Array]> };
   /** Loads a build (PoB2 XML) and calculates it. */
   loadBuild: { xml: string };
+  setTree: { tree: TreeSpec };
+  setMainSkill: { index: number };
+  exportBuild: Record<string, never>;
+}
+
+/** Time and memory of the request, taken in the worker. */
+export interface Measure {
+  /** Time the request took inside the worker, ms. */
+  calcMs: number;
+  memoryBytes: number;
+  luaKb: number;
 }
 
 export interface ResultMap {
@@ -22,13 +98,10 @@ export interface ResultMap {
     memoryBytes: number;
     luaKb: number;
   };
-  loadBuild: {
-    numbers: BuildNumbers;
-    /** Time for loading and calculating the build, ms. */
-    calcMs: number;
-    memoryBytes: number;
-    luaKb: number;
-  };
+  loadBuild: Measure & { build: BuildInfo };
+  setTree: Measure & TreeResult;
+  setMainSkill: Measure & { stats: Stats };
+  exportBuild: Measure & { xml: string };
 }
 
 export type RequestType = keyof RequestMap;
