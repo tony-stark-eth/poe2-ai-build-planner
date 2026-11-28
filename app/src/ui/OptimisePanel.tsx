@@ -300,13 +300,28 @@ function OrderSection(props: { proposal: Proposal }) {
   );
 }
 
+/** `12 of 24 points used`, or the warning when the composed tree needs more points than there are. */
+function PointsLine() {
+  const line = optimise.pointsLine.value;
+  if (!line) return null;
+  return (
+    <p
+      class={line.over > 0 ? "optimise-short" : "optimise-help"}
+      role={line.over > 0 ? "alert" : undefined}
+      data-testid="optimise-points"
+      data-over={line.over > 0}
+    >
+      {pointsLineText(line)}
+    </p>
+  );
+}
+
 /** The proposal as branches: a switch, the name (tap to see it on the tree), the points and what it is worth. */
 function BranchList(props: { proposal: Proposal }) {
   const { proposal } = props;
   const list = optimise.branches.value;
   const off = optimise.rejected.value;
   const comp = optimise.composition.value;
-  const line = optimise.pointsLine.value;
   if (list.length === 0) return null;
   const figureOf = (key: string) => comp?.figures.get(key) ?? null;
   const byFigure = (a: (typeof list)[number], b: (typeof list)[number]) =>
@@ -355,16 +370,6 @@ function BranchList(props: { proposal: Proposal }) {
           <ul>{removed.map(row)}</ul>
         </>
       )}
-      {line && (
-        <p
-          class={line.over > 0 ? "optimise-short" : "optimise-help"}
-          role={line.over > 0 ? "alert" : undefined}
-          data-testid="optimise-points"
-          data-over={line.over > 0}
-        >
-          {pointsLineText(line)}
-        </p>
-      )}
     </div>
   );
 }
@@ -404,17 +409,6 @@ function ProposalView(props: { proposal: Proposal }) {
       <p class="optimise-headline" data-testid="optimise-headline">
         {proposalHeadline(shown.added.length, shown.removed.length)}
       </p>
-      <BranchList proposal={proposal} />
-      {spentText && (
-        <p class="optimise-help" data-testid="optimise-requirements">
-          {spentText}
-        </p>
-      )}
-      {shortText && (
-        <p class="optimise-short" role="status" data-testid="optimise-requirements-short">
-          {shortText}
-        </p>
-      )}
       <table
         class="optimise-table"
         data-testid="optimise-table"
@@ -434,6 +428,18 @@ function ProposalView(props: { proposal: Proposal }) {
           ))}
         </tbody>
       </table>
+      {spentText && (
+        <p class="optimise-help" data-testid="optimise-requirements">
+          {spentText}
+        </p>
+      )}
+      {shortText && (
+        <p class="optimise-short" role="status" data-testid="optimise-requirements-short">
+          {shortText}
+        </p>
+      )}
+      <PointsLine />
+      <BranchList proposal={proposal} />
       <OrderSection proposal={proposal} />
       <div class="optimise-buttons optimise-sticky">
         <button
