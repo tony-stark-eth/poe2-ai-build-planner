@@ -1,17 +1,17 @@
 # Meilensteinplan
 
-Stand: 28. November 2026. Ziel: eine erste Version zum Start von Path of Exile 2 1.0 am 11. Dezember 2026.
+Stand: 28. November 2026. Die Meilensteine, Tauri 2 als Hülle und WebAssembly als Rechenkern hat der Auftraggeber am 28. November freigegeben. Ziel: eine erste Version zum Start von Path of Exile 2 1.0 am 11. Dezember 2026.
 
-Grundlage ist der Bericht `reports/PoE2 KI Build Planner Marktanalyse.md` und die Messung in `spikes/pob2-headless/`. Dieser Plan nennt nur Meilensteine. Die Detailplanung je Meilenstein folgt nach der Freigabe in `docs/plan/`.
+Grundlage ist der Bericht `reports/PoE2 KI Build Planner Marktanalyse.md` und die Messung in `spikes/pob2-headless/`. Dieser Plan nennt nur Meilensteine. Die Detailplanung je Meilenstein steht in `docs/plan/` (bisher M0 und M1).
 
 ## Leitentscheidungen
 
 | Thema | Vorschlag | Status |
 |---|---|---|
-| Hülle | Tauri 2 für Windows, Linux und Android aus einer Codebasis (vorher: Electron, das Android nicht kann). Die Oberfläche bleibt reiner Web-Code | Vorschlag nach dem Spike vom 28. November, Freigabe nötig. Gemessen: Android-Build in Docker, 120 Bilder pro Sekunde auf dem Telefon. Ungetestet: Windows, WebGL unter Linux |
-| Android | Läuft mit derselben Codebasis. Vorschau-APK zum Start (M4), Feinschliff der Touch-Bedienung in M7. Regel schon jetzt: keine Funktion hängt allein am Überfahren mit der Maus | Wunsch des Auftraggebers vom 28. November; Vorschlag, Freigabe nötig |
+| Hülle | Tauri 2 für Windows, Linux und Android aus einer Codebasis (vorher: Electron, das Android nicht kann). Die Oberfläche bleibt reiner Web-Code | freigegeben am 28. November. Gemessen: Android-Build in Docker, 120 Bilder pro Sekunde auf dem Telefon. Ungetestet: Windows, WebGL unter Linux |
+| Android | Läuft mit derselben Codebasis. Vorschau-APK zum Start (M4), Feinschliff der Touch-Bedienung in M7. Regel schon jetzt: keine Funktion hängt allein am Überfahren mit der Maus | Wunsch des Auftraggebers; mit den Meilensteinen freigegeben am 28. November |
 | Baum | PixiJS 8 auf WebGL2 | Vorschlag |
-| Rechenkern | Path of Building 2 ohne Oberfläche auf Lua 5.2 in WebAssembly, in Web Workers, auf allen Plattformen gleich und auf einen Commit festgelegt. Natives LuaJIT kommt später als Beschleuniger am Desktop hinter derselben Nachrichten-Schnittstelle | Vorschlag nach dem Spike, Freigabe nötig. Gemessen je Suchschritt: 95 ms im Desktop-Browser, 191 ms auf dem Telefon, 20 ms mit LuaJIT; Ergebnisse identisch |
+| Rechenkern | Path of Building 2 ohne Oberfläche auf Lua 5.2 in WebAssembly, in Web Workers, auf allen Plattformen gleich und auf einen Commit festgelegt. Natives LuaJIT kommt später als Beschleuniger am Desktop hinter derselben Nachrichten-Schnittstelle | freigegeben am 28. November. Gemessen je Suchschritt: 95 ms im Desktop-Browser, 191 ms auf dem Telefon, 20 ms mit LuaJIT; Ergebnisse identisch |
 | PoB2-Fork | `tony-stark-eth/PathOfBuilding-PoE2`. Zweig `dev` bleibt Spiegel des Originals, Zweig `planner` ist Original plus kleine Einzel-Commits, die als Pull Request zurückgehen. Vorrang hat ein Shim von außen; in den Fork kommt nur, was anders nicht geht. Die App zeigt Basis-Commit und eigene Patches an | angelegt am 28. November, noch ohne Änderungen |
 | Daten | GGGs Baum-Export und PoB2-Daten werden zur Laufzeit geladen und nicht mitgeliefert | Vorschlag |
 | KI | Das Sprachmodell rechnet nie. Es übersetzt Ziele und erklärt Ergebnisse. Die App funktioniert auch ohne | Vorschlag |
@@ -32,7 +32,8 @@ Grundlage ist der Bericht `reports/PoE2 KI Build Planner Marktanalyse.md` und di
 
 ### M0 Fundament (bis 29. November)
 
-- [ ] Lizenz und Hülle entschieden
+- [x] Hülle entschieden: Tauri 2 (28. November)
+- [ ] Lizenz entschieden (Vorschlag MIT, Antwort des Auftraggebers steht aus)
 - [ ] Gerüst: Tauri 2, Vite, TypeScript, PixiJS 8; Tests und Lint
 - [ ] GitHub Actions baut für Linux, Windows und Android
 - [ ] Datenlader: Baum-Export 0.5.5 von GitHub laden, lokal ablegen, Datenstand anzeigen
