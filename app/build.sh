@@ -70,5 +70,8 @@ case "$MODE" in
       cp \$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | head -n1) out/poe2-planner-arm64-debug.apk
       aapt dump badging out/poe2-planner-arm64-debug.apk | grep -E 'package:|sdkVersion|native-code|application-label:'"
     ls -l out/*.apk ;;
-  *) echo "usage: $0 web|lint|test|e2e|linux|android|image" >&2; exit 2 ;;
+  engine)
+    # Lua 5.2.4 as WebAssembly into public/engine (needs only Docker)
+    bash engine/build.sh ;;
+  *) echo "usage: $0 web|lint|test|e2e|linux|android|image|engine" >&2; exit 2 ;;
 esac

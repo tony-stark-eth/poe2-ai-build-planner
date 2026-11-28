@@ -1,0 +1,17 @@
+Lua engine for the PoE2 build planner. Written by app/engine/build.sh; do not edit.
+
+Sources (downloaded and checked against these SHA-256 sums at build time):
+  Lua 5.2.4 (MIT)      https://www.lua.org/ftp/lua-5.2.4.tar.gz
+                       b9e2e4aad6789b3b63a056d442f7b39f0ecfca3ae0f1fc0ae4e9614401b69f4b
+  LuaBitOp 1.0.2 (MIT) https://github.com/LuaDist/luabitop commit 81bb23b0e737805442033535de8e6d204d0e5381
+                       d483d0241f907d26eb596ddb7ad5860686eb01974b32bcc8b566b4ec25811ce2
+  luautf8 0.3.0 (MIT)  https://github.com/starwing/luautf8 commit a845c5b7f89995b7e1f10e34608fd2fa37ea9d87
+                       16f2ccc142c44d569d8bef6f2b22f745e9cbc3f3cd3a4d6a0460e459530462ff
+Toolchain: emcc (Emscripten gcc/clang-like replacement + linker emulating GNU ld) 7.0.1 (ac0578743420bcbe9a4f77d0b6599c25f8d43702)
+  image emscripten/emsdk:7.0.1@sha256:73aece2e0ab748487945ad117b79fc4d277e9f656e54fc800a9b1a0a6562715b
+Own code: app/engine/main.c  fd8ad8b932660732053e59465b01471243afff9ac70e8cab1303f7233365e52b
+Build:    app/engine/build-in-container.sh  8ce32d664127573753b03382c32b92bba660b4fccff8fed08649aa6130694ebf (this file, as built)
+
+Output SHA-256:
+  lua.js    b5d4c0ea539b937ac805a94c420a24fbb1d9624e5d51b7d6dfb9259a22ceb408
+  lua.wasm  ee9540ca4803c9a22c722c290f2415b08452b555b64861c4f97fa1ff2632b5ec
