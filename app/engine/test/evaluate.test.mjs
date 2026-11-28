@@ -65,7 +65,12 @@ function attachableIn(nodes, n) {
     byId = new Map(nodes.map((m) => [m.id, m]));
     attachableCache.set(nodes, byId);
   }
-  return !!n && !n.alloc && !n.asc && n.links.some((l) => byId.get(l)?.alloc && !byId.get(l).mode && !byId.get(l).asc);
+  return (
+    !!n &&
+    !n.alloc &&
+    !n.asc &&
+    n.links.some((l) => byId.get(l)?.alloc && !byId.get(l).mode && !byId.get(l).asc)
+  );
 }
 
 function graph(info) {
@@ -402,7 +407,9 @@ describe("evaluate: contract", { skip: !clone && "POB2_CLONE is not set" }, () =
     const cands = candidates(nodes, loaded);
     return {
       single: cands.find((c) => c.cls === "single notable") ?? cands.find((c) => c.cls === "single small"),
-      leaf: cands.find((c) => c.cls === "remove leaf" && c.remove.length === 1) ?? cands.find((c) => c.cls === "remove leaf"),
+      leaf:
+        cands.find((c) => c.cls === "remove leaf" && c.remove.length === 1) ??
+        cands.find((c) => c.cls === "remove leaf"),
     };
   };
 
@@ -498,7 +505,9 @@ describe("evaluate: contract", { skip: !clone && "POB2_CLONE is not set" }, () =
     const next = nodes.find((n) => n.mods && !n.attr && attachable(n));
     assert.ok(next, "a node next to the tree");
     const added = pob.evaluate({ add: [next.id], remove: [] });
-    const reference = pob.setTree(tree([...loaded.nodes.filter((n) => !leaf.remove.includes(n)), next.id].sort((x, y) => x - y)));
+    const reference = pob.setTree(
+      tree([...loaded.nodes.filter((n) => !leaf.remove.includes(n)), next.id].sort((x, y) => x - y)),
+    );
     assert.deepEqual(added, reference.stats);
     pob.setTree(tree(loaded.nodes));
     assert.deepEqual(pob.evaluate({ add: [], remove: leaf.remove }), without.stats);
@@ -829,7 +838,9 @@ describe("powerGroups", { skip: !clone && "POB2_CLONE is not set" }, () => {
 });
 
 // Classes the sweep over the reference builds found where evaluate and setTree differ: the commands refuse them.
-describe("evaluate: what it refuses because setTree gives other numbers", { skip: !clone && "POB2_CLONE is not set" }, () => {
+describe("evaluate: what it refuses because setTree gives other numbers", {
+  skip: !clone && "POB2_CLONE is not set",
+}, () => {
   let pob;
   before(async () => {
     const manifest = JSON.parse(readFileSync(join(app, "src", "engine", "pob-manifest.json"), "utf8"));
@@ -870,7 +881,10 @@ describe("evaluate: what it refuses because setTree gives other numbers", { skip
         }
       }
       assert.match(message, /grants a skill/, message);
-      const many = pob.evaluateMany([{ add: [], remove }, { add: [], remove: [] }]);
+      const many = pob.evaluateMany([
+        { add: [], remove },
+        { add: [], remove: [] },
+      ]);
       assert.equal(many.results[0], null);
       assert.deepEqual(many.results[1], loaded.stats);
     });
@@ -888,7 +902,10 @@ describe("evaluate: what it refuses because setTree gives other numbers", { skip
     // 32340 (12 % increased Cold Damage) sits next to the notable 24721, which the build holds detached: setTree drops it
     assert.ok(loaded.nodes.includes(24721));
     assert.throws(() => pob.evaluate({ add: [32340], remove: [] }), /not connected to the start/);
-    const many = pob.evaluateMany([{ add: [32340], remove: [] }, { add: [], remove: [] }]);
+    const many = pob.evaluateMany([
+      { add: [32340], remove: [] },
+      { add: [], remove: [] },
+    ]);
     assert.equal(many.results[0], null);
     assert.match(many.errors[0].message, /not connected/);
     assert.deepEqual(many.results[1], loaded.stats);
@@ -907,7 +924,15 @@ describe("evaluate: what it refuses because setTree gives other numbers", { skip
         !n.links.some((l) => byId.get(l)?.alloc && !byId.get(l).mode),
     );
     assert.ok(onSetOnly, "a node that touches weapon-set nodes only exists");
-    assert.throws(() => pob.evaluate({ add: [onSetOnly.id], remove: [], ...(onSetOnly.attr && { attributes: { [onSetOnly.id]: "strength" } }) }), /not connected to the start/);
+    assert.throws(
+      () =>
+        pob.evaluate({
+          add: [onSetOnly.id],
+          remove: [],
+          ...(onSetOnly.attr && { attributes: { [onSetOnly.id]: "strength" } }),
+        }),
+      /not connected to the start/,
+    );
     assert.deepEqual(pob.evaluate({ add: [], remove: [] }), loaded.stats);
   });
 });
