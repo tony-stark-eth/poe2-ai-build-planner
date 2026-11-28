@@ -81,7 +81,13 @@ const everything = [201, 202, 203, 301, 302, 401, 402, 403];
 describe("orderPoints", () => {
   it("returns empty lists for an empty difference", async () => {
     const { evaluator, result } = order(from, { damage: {} });
-    expect(await result).toEqual({ passive: [], ascendancy: [], evaluations: 0, stopReason: "finished" });
+    expect(await result).toEqual({
+      passive: [],
+      ascendancy: [],
+      startStats: null,
+      evaluations: 0,
+      stopReason: "finished",
+    });
     expect(evaluator.calls).toEqual([]);
   });
 
@@ -136,6 +142,17 @@ describe("orderPoints", () => {
     expect(seen[0]).toEqual({ add: [], remove: [] });
     expect(seen[1]?.remove).toEqual([ix(701), ix(702)].sort((a, b) => a - b));
     expect(seen.slice(1).every((c) => c.remove.length === 2)).toBe(true);
+  });
+
+  it("reports the stats of the tree before step 1, with the takebacks already made", async () => {
+    // 702 is worth 5 and is taken back; the start tree has neither it nor the nodes to take
+    const takeback = allocateNodes(graph, createBuild(0, 50), [201, 202, 203].map(ix));
+    const r = await order(takeback, { damage: { 203: 60, 702: 5 } }).result;
+    expect(r.startStats?.TotalDPS).toBe(100);
+    expect(r.passive[0]?.stats.TotalDPS).toBeGreaterThan(100);
+    // nothing taken back: the start is the build now
+    const plain = await order(stateWith([201, 202, 203]), { damage: { 203: 60, 702: 5 } }).result;
+    expect(plain.startStats?.TotalDPS).toBe(105);
   });
 
   it("loses refused candidates against acceptable ones, and still takes the node in the end", async () => {
