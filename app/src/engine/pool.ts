@@ -3,7 +3,16 @@
 // first. A worker that does not answer in time is stopped and replaced; a worker that has done many calculations, or
 // grown too large, is replaced by one that is ready before the old one ends.
 import { EngineClient, EngineError, EngineWorkerError, type WorkerLike } from "./client";
-import type { BuildInfo, RequestMap, ResultMap, Stats, TreeResult, TreeSpec } from "./protocol";
+import type {
+  BuildInfo,
+  NodeChange,
+  PowerStat,
+  RequestMap,
+  ResultMap,
+  Stats,
+  TreeResult,
+  TreeSpec,
+} from "./protocol";
 
 export class EngineTimeoutError extends EngineError {
   constructor(message: string) {
@@ -48,7 +57,12 @@ export interface PoolOptions {
   calcTimeoutMs?: number;
   /** Time loading a build may take, ms. Default 30 000. */
   loadTimeoutMs?: number;
-  /** A worker is replaced after this many calculations. Default 300. */
+  /**
+   * Time per candidate (evaluateMany) or node (nodePower) added to `calcTimeoutMs` for a batch, ms. Default 300 (a
+   * calculation takes 10 to 200 ms depending on the device).
+   */
+  perItemTimeoutMs?: number;
+  /** A worker is replaced after this many calculations (a batch counts as its size). Default 300. */
   recycleAfter?: number;
   /** A worker is replaced when its WebAssembly memory is larger than this, bytes. Default 1 GiB. */
   memoryLimitBytes?: number;
@@ -130,6 +144,7 @@ export class EnginePool {
       startTimeoutMs: options.startTimeoutMs ?? 60_000,
       calcTimeoutMs: options.calcTimeoutMs ?? 5_000,
       loadTimeoutMs: options.loadTimeoutMs ?? 30_000,
+      perItemTimeoutMs: options.perItemTimeoutMs ?? 300,
       recycleAfter: options.recycleAfter ?? 300,
       memoryLimitBytes: options.memoryLimitBytes ?? 1024 * 1024 * 1024,
     };
@@ -249,6 +264,105 @@ export class EnginePool {
     return version === this.desired.version ? { status: "ok", value: stats } : SUPERSEDED;
   }
 
+  /**
+   * Calculates candidates, each a difference to the tree of the loaded build (not to the display tree), with the chosen
+   * main skill, on the workers other than the display worker (worker 0 when the pool has only one: it is then busy
+   * for the time, and loads the build again, and the display tree is put back afterwards). The batch is cut into small parts that the workers take one after the other. `null` marks a candidate the
+   * engine refused (see `evaluateMany` in api.lua). Superseded when the build changed while it ran. `remove` lists
+   * must be complete (the caller includes the dependents).
+   */
+  async evaluateMany(candidates: readonly NodeChange[]): Promise<Outcome<(Stats | null)[]>> {
+    this.assertOpen();
+    if (this.desired.loadToken === null) throw new EngineError("No build is loaded");
+    const results: (Stats | null)[] = new Array(candidates.length).fill(null);
+    if (candidates.length === 0) return { status: "ok", value: results };
+    const version = this.desired.version;
+    const slots = this.evaluationSlots();
+    const size = Math.max(1, Math.ceil(candidates.length / (slots.length * 3)));
+    let next = 0;
+    let failure: Error | undefined;
+    await Promise.all(
+      slots.map((slot) =>
+        this.exclusive(slot, async () => {
+          if (next >= candidates.length || failure) return;
+          await this.syncForEvaluation(slot);
+          while (next < candidates.length && !failure) {
+            const from = next;
+            next = Math.min(candidates.length, next + size);
+            const part = candidates.slice(from, next);
+            const r = await this.call(
+              slot,
+              "evaluateMany",
+              { candidates: part.map((c) => ({ add: [...c.add], remove: [...c.remove] })) },
+              this.opts.calcTimeoutMs + this.opts.perItemTimeoutMs * part.length,
+              part.length,
+            );
+            r.results.forEach((stats, i) => {
+              results[from + i] = stats;
+            });
+          }
+        }).catch((e: unknown) => {
+          failure ??= e as Error;
+        }),
+      ),
+    );
+    if (failure) throw failure;
+    return version === this.desired.version ? { status: "ok", value: results } : SUPERSEDED;
+  }
+
+  /**
+   * The change of `stat` for each node added alone to the loaded build (api.lua `nodePower`), cut into parts over the
+   * workers when `nodeIds` is given. Without `nodeIds` one worker does the default list (every unallocated node of the
+   * tree and of the ascendancy), which takes seconds. `base` is the stats of the build.
+   */
+  async nodePower(
+    stat: PowerStat,
+    nodeIds?: readonly number[],
+  ): Promise<Outcome<{ base: Stats; power: Record<string, number | null> }>> {
+    this.assertOpen();
+    if (this.desired.loadToken === null) throw new EngineError("No build is loaded");
+    const version = this.desired.version;
+    const slots = this.evaluationSlots();
+    const power: Record<string, number | null> = {};
+    let base: Stats | undefined;
+    const parts: (readonly number[] | undefined)[] = [];
+    if (nodeIds === undefined) parts.push(undefined);
+    else {
+      const size = Math.max(1, Math.ceil(nodeIds.length / (slots.length * 3)));
+      for (let i = 0; i < nodeIds.length; i += size) parts.push(nodeIds.slice(i, i + size));
+      if (parts.length === 0) parts.push([]);
+    }
+    let next = 0;
+    let failure: Error | undefined;
+    await Promise.all(
+      slots.map((slot) =>
+        this.exclusive(slot, async () => {
+          if (next >= parts.length || failure) return;
+          await this.syncForEvaluation(slot);
+          while (next < parts.length && !failure) {
+            const part = parts[next++];
+            const r = await this.call(
+              slot,
+              "nodePower",
+              part ? { stat, nodeIds: [...part] } : { stat },
+              part
+                ? this.opts.calcTimeoutMs + this.opts.perItemTimeoutMs * part.length
+                : this.opts.calcTimeoutMs + this.opts.perItemTimeoutMs * 4000,
+              part?.length ?? 4000,
+            );
+            base ??= r.base;
+            Object.assign(power, r.power);
+          }
+        }).catch((e: unknown) => {
+          failure ??= e as Error;
+        }),
+      ),
+    );
+    if (failure) throw failure;
+    if (version !== this.desired.version || !base) return SUPERSEDED;
+    return { status: "ok", value: { base, power } };
+  }
+
   /** Stops every worker. Pending requests fail. */
   dispose(): void {
     if (this.disposed) return;
@@ -266,6 +380,28 @@ export class EnginePool {
 
   private assertOpen(): void {
     if (this.disposed) throw new EngineError("The engine pool was disposed");
+  }
+
+  /** The workers that calculate candidates: all but the display worker, or worker 0 when it is the only one. */
+  private evaluationSlots(): Slot[] {
+    return this.slots.length > 1 ? this.slots.slice(1) : this.slots;
+  }
+
+  /**
+   * Brings a worker to the loaded build: the build as loaded (its own tree) and the chosen main skill, without the
+   * display tree. A worker that holds a tree (the display tree, or one from `evaluate(tree)`) loads the build again,
+   * since putting a tree back over it would leave weapon-set points behind.
+   */
+  private async syncForEvaluation(slot: Slot): Promise<void> {
+    await this.ensureWorker(slot);
+    const a = slot.applied;
+    if (a.treeToken !== null) {
+      a.loadToken = null;
+      a.treeToken = null;
+    }
+    await this.sync(slot, { ...this.desired, treeToken: null, tree: null }, false);
+    // Worker 0 serves the display: its tree is gone now, the next display request puts it back.
+    if (slot.index === 0) a.version = -1;
   }
 
   /** Runs `job` when everything queued before it on the worker is done. */
@@ -446,6 +582,7 @@ export class EnginePool {
     type: K,
     body: RequestMap[K],
     timeoutMs: number,
+    weight = 1,
   ): Promise<ResultMap[K]> {
     const client = slot.client;
     if (!client) throw new EngineError("The engine worker is not running");
@@ -460,7 +597,7 @@ export class EnginePool {
           );
         }),
       ]);
-      slot.calcs++;
+      slot.calcs += weight;
       slot.memoryBytes = (result as { memoryBytes?: number }).memoryBytes ?? slot.memoryBytes;
       this.maybeRecycle(slot);
       return result;
