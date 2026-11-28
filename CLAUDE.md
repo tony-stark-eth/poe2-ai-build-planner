@@ -22,6 +22,7 @@ A task is done only when `task_plan.md` (checkbox, error log), `progress.md` (se
 - The app never reads game memory or game files and never automates the game.
 - Path of Building 2 code is third-party code: run it in a container or a child process, never patch the downloaded copy and never copy it into this repository.
 - Changes to Path of Building 2 go into the fork `tony-stark-eth/PathOfBuilding-PoE2`: branch `dev` mirrors upstream untouched, branch `planner` is upstream plus small single-purpose commits, each one written to be sent upstream as a pull request. Prefer a shim loaded from outside over a patch. The app pins a commit of `planner` and shows the upstream base commit and the list of own patches. `.github/workflows/sync-pob2-fork.yml` fast-forwards `dev`, rebases `planner` and runs upstream's tests every six hours; never push to the fork's `dev` by hand.
+- `.github/workflows/watch-tree-export.yml` checks GGG's tree export every three hours and opens an issue when it has moved past the commit pinned in `app/src/data/sources.ts`, with the result of the real-export tests against the new data. Getting game data earlier by reading game files (data mining) is ruled out.
 
 ## Measured facts
 

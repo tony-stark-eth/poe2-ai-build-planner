@@ -86,6 +86,7 @@ Fertig, wenn: der Optimierer auf drei Vergleichs-Builds in höchstens 60 Sekunde
 
 ### M4 1.0-Daten und Auslieferung (8. bis 10. Dezember)
 
+- [x] Wächter für GGGs Baum-Export: prüft alle drei Stunden auf einen neuen Stand, lässt die Baum-Tests dagegen laufen und öffnet ein Issue mit dem Ergebnis (`.github/workflows/watch-tree-export.yml`)
 - [ ] 1.0-Baum einspielen, Format anpassen (Juwelenplätze in den Gruppen)
 - [ ] Baum-Modus ohne Rechenkern, deutlich gekennzeichnet
 - [ ] Export als `.build` für den Build Planner im Spiel (Schema beschaffen)
