@@ -826,6 +826,11 @@ footer > * {
 .optimise-order-button {
   margin-bottom: 0.7rem;
 }
+.optimise-short {
+  margin: 0.3rem 0 0;
+  color: var(--error);
+  font-size: 0.8rem;
+}
 .optimise-failed {
   margin: 0 0 0.4rem;
   color: var(--error);

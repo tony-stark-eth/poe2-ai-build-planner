@@ -275,6 +275,7 @@ export function createOptimise(deps: OptimiseDeps): {
         },
         timeLimitMs: TIME_LIMIT_MS,
         keep: KEEP_OTHER_SIDE,
+        meetRequirements: true,
         seed: 1,
       });
     },

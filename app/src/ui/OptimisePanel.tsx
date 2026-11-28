@@ -2,6 +2,7 @@ import { freePassivePoints, optimise } from "../engine/app-session";
 import type { RunGoal, RunState } from "../optimizer";
 import { GOAL_NOTE, MOVABLE_CHOICES, type Proposal, stepsOf, TIME_LIMIT_MS } from "./optimise";
 import { gainText, gainTone, pointsLabel, stepCost, stepGain, stepTitle, takebackRow } from "./order-rows";
+import { requirementsShortText, requirementsSpentText } from "./requirements";
 import { changedRows } from "./stat-pairs";
 import { graph } from "./state";
 
@@ -305,11 +306,24 @@ function ProposalView(props: { proposal: Proposal }) {
     );
   }
   const rows = changedRows(proposal.result.baseStats, proposal.result.stats);
+  const requirements = proposal.result.requirements;
+  const spentText = requirements ? requirementsSpentText(requirements.spent) : null;
+  const shortText = requirements ? requirementsShortText(requirements.missing) : null;
   return (
     <>
       <p class="optimise-headline" data-testid="optimise-headline">
         {proposalHeadline(proposal.added.length, proposal.removed.length)}
       </p>
+      {spentText && (
+        <p class="optimise-help" data-testid="optimise-requirements">
+          {spentText}
+        </p>
+      )}
+      {shortText && (
+        <p class="optimise-short" role="status" data-testid="optimise-requirements-short">
+          {shortText}
+        </p>
+      )}
       <table class="optimise-table" data-testid="optimise-table">
         <tbody>
           {rows.map((r) => (

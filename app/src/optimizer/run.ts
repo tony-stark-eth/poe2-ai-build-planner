@@ -277,6 +277,7 @@ export function createOptimiserRun(deps: RunDeps): {
         ...(limits && { limits }),
         prior,
         attribute,
+        ...(phase && { baseStats: phase.baseStats }),
         ...(phase && startsApart && { start: { state: phase.state, stats: phase.stats } }),
         chunkSize: Math.max(8, 6 * helpers),
         signal: controller.signal,
