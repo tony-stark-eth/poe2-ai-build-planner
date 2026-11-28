@@ -3,7 +3,7 @@ import { makeTree } from "../../tests/helpers/make-tree";
 import { allocateNodes, createBuild } from "../tree/build";
 import { buildGraph } from "../tree/model";
 import { rootNodes } from "../tree/path";
-import { anchorsOf, heldKeystones, jewelAnchors, looseAllocators } from "./anchors";
+import { anchorsOf, heldKeystones, jewelAnchors, looseAllocators, skillGranters } from "./anchors";
 import { indexOf } from "./fake";
 
 // Class start 1. Chain 11 - 12 - 13 - 14. Branch 21 - 22. A second way round: 31 - 32 joins 12 and 14 (a loop).
@@ -123,5 +123,25 @@ describe("heldKeystones", () => {
     expect(heldKeystones(graph, held.allocated)).toEqual([]);
     const withKeystone = { ...held, allocated: new Set([...held.allocated, indexOf(graph, 61)]) };
     expect(heldKeystones(graph, withKeystone.allocated)).toEqual([indexOf(graph, 61)]);
+  });
+});
+
+describe("skillGranters", () => {
+  it("names the nodes of the build that grant a skill", () => {
+    const g = buildGraph(
+      makeTree({
+        nodes: [
+          { id: 1, start: [0], name: "START" },
+          { id: 11, stats: ["Grants Skill: <underline>{Summon Infernal Hound}"] },
+          { id: 12, stats: ["10% increased Spell Damage"] },
+        ],
+        edges: [
+          [1, 11],
+          [11, 12],
+        ],
+      }),
+    );
+    const held = allocateNodes(g, createBuild(0, 10), [indexOf(g, 11), indexOf(g, 12)]);
+    expect(skillGranters(g, held.allocated)).toEqual([indexOf(g, 11)]);
   });
 });

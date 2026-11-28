@@ -472,6 +472,39 @@ describe("optimiser run", () => {
     });
   });
 
+  it("keeps a node that grants a skill: the engine's candidate numbers keep the skill after its node is gone", async () => {
+    const g = buildGraph(
+      makeTree({
+        nodes: [
+          { id: 1, start: [0], name: "START" },
+          { id: 101, stats: ["Grants Skill: <underline>{Summon Infernal Hound}"] },
+          { id: 201 },
+          { id: 202, kind: "notable" },
+        ],
+        edges: [
+          [1, 101],
+          [1, 201],
+          [201, 202],
+        ],
+      }),
+    );
+    const held = allocateNodes(g, createBuild(0, 10), [indexOf(g, 101)]);
+    const pool = new FakePool();
+    await createOptimiserRun({
+      pool,
+      graph: g,
+      clock: (
+        (t) => () =>
+          (t += 1)
+      )(0),
+    }).start(held, {
+      ...options,
+      redistributable: 5,
+    });
+    expect(pool.batches.flat().length).toBeGreaterThan(1);
+    expect(pool.batches.flat().some((c) => c.remove.includes(101))).toBe(false);
+  });
+
   it("passes keep on to the goal: a gain that costs too much defence is not taken", async () => {
     const free = new FakePool();
     free.ehpFollowsLoss = true;
