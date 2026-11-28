@@ -1,0 +1,15 @@
+{
+  "note": "Headline numbers per reference build as PoB2 under LuaJIT prints them (app/engine/compare.sh, commit in src/engine/pob-manifest.json). The build files: sample-build-realistic.xml is spikes/pob2-headless/sample-build-realistic.xml; more come later.",
+  "sample-build-realistic.xml": {
+    "TotalDPS": 998.96666666666681,
+    "AverageDamage": 1042.4000000000001,
+    "Life": 1598,
+    "Mana": 424,
+    "EnergyShield": 0,
+    "Evasion": 52,
+    "Armour": 290,
+    "Str": 132,
+    "Dex": 66,
+    "Int": 35
+  }
+}

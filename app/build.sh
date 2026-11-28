@@ -54,7 +54,8 @@ case "$MODE" in
       OUT_ARGS=(-v "$(realpath "$E2E_OUT")":/e2e-out -e E2E_OUT=/e2e-out)
     fi
     docker run --rm --ipc=host --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=1 ${OUT_ARGS[@]+"${OUT_ARGS[@]}"} \
-      -v "$PWD":/app -w /app "$PLAYWRIGHT_IMAGE" bash -euo pipefail -c \
+      -v "$PWD":/app -v "$PWD/../spikes/pob2-headless":/reference-builds:ro -e REFERENCE_BUILD=/reference-builds/sample-build-realistic.xml \
+      -w /app "$PLAYWRIGHT_IMAGE" bash -euo pipefail -c \
       'npm run e2e && npm run e2e:live' ;;
   linux)
     build_image
