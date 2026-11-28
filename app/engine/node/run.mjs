@@ -10,7 +10,9 @@ if (!clone || !manifestPath || xmls.length === 0) {
 }
 const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
 const { pob, startSeconds } = await pobEngine({ clone, manifest });
-console.error(`start-up ${startSeconds.toFixed(2)} s, wasm memory ${(pob.engine.memoryBytes() / 1048576).toFixed(0)} MB`);
+console.error(
+  `start-up ${startSeconds.toFixed(2)} s, wasm memory ${(pob.engine.memoryBytes() / 1048576).toFixed(0)} MB`,
+);
 for (const xml of xmls) {
   const t0 = performance.now();
   const lines = pob.engine.call("loadBuildLines", readFileSync(xml, "utf8"));

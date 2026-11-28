@@ -55,7 +55,10 @@ export interface LuaEngine {
 }
 
 /** Starts the module and opens a Lua state. */
-export async function createLuaEngine(createLua: LuaFactory, onPrint?: (line: string) => void): Promise<LuaEngine> {
+export async function createLuaEngine(
+  createLua: LuaFactory,
+  onPrint?: (line: string) => void,
+): Promise<LuaEngine> {
   const log: string[] = [];
   const sink = (line: string) => {
     log.push(line);
@@ -86,7 +89,8 @@ export async function createLuaEngine(createLua: LuaFactory, onPrint?: (line: st
   return {
     module: m,
     log,
-    run: (code, name) => withStrings([code, name], ([c, n]) => result(m._engine_run(c as number, n as number))),
+    run: (code, name) =>
+      withStrings([code, name], ([c, n]) => result(m._engine_run(c as number, n as number))),
     call: (fn, arg = "") =>
       withStrings([fn, arg], ([f, a]) => result(m._engine_call(f as number, a as number))),
     memoryBytes: () => m._engine_memory(),
