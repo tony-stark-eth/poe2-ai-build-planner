@@ -211,6 +211,49 @@ describe("optimiser run", () => {
     expect(seen).toHaveLength(length);
   });
 
+  it("finishes early with the best result so far", async () => {
+    const pool = new FakePool();
+    pool.onEvaluate = (call) => (call === 2 ? new Promise<Outcome<(Stats | null)[]>>(() => {}) : undefined);
+    const { run, seen } = setup(pool);
+    const done = run.start(base, options);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(seen[seen.length - 1]?.kind).toBe("searching");
+    run.finish();
+    await done;
+    const last = seen[seen.length - 1];
+    expect(last?.kind).toBe("done");
+    if (last?.kind === "done") {
+      expect(last.result.stopReason).toBe("aborted");
+      expect(last.result.score).toBeGreaterThanOrEqual(1);
+    }
+    // nothing to finish any more
+    const length = seen.length;
+    run.finish();
+    expect(seen).toHaveLength(length);
+  });
+
+  it("ends as stopped when finish comes before the base build is calculated", async () => {
+    const pool = new FakePool();
+    pool.onEvaluate = () => new Promise<Outcome<(Stats | null)[]>>(() => {});
+    const { run, seen } = setup(pool);
+    const done = run.start(base, options);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    run.finish();
+    await done;
+    expect(seen[seen.length - 1]).toEqual({ kind: "stopped", reason: "cancelled" });
+  });
+
+  it("cancels when finish is asked while preparing", async () => {
+    const pool = new FakePool();
+    pool.gate = new Promise(() => {});
+    const { run, seen } = setup(pool);
+    const done = run.start(base, options);
+    run.finish();
+    await done;
+    expect(seen[seen.length - 1]).toEqual({ kind: "stopped", reason: "cancelled" });
+    expect(seen.some((s) => s.kind === "done")).toBe(false);
+  });
+
   it("stops when the build changed", async () => {
     const pool = new FakePool();
     pool.onEvaluate = (call) => (call === 2 ? Promise.resolve({ status: "superseded" }) : undefined);
