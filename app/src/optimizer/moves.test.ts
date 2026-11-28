@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { makeTree } from "../../tests/helpers/make-tree";
 import { allocateNodes, createBuild } from "../tree/build";
+import { buildGraph } from "../tree/model";
 import { indexOf, makeArms } from "./fake";
 import {
+  candidateKey,
   candidateOf,
   compoundMove,
   dropMoves,
@@ -125,5 +128,75 @@ describe("validity", () => {
       [201, 202],
     ]);
     expect(groups.map((g) => g.key)).toEqual([ix(102), ix(202)]);
+  });
+});
+
+describe("attribute choices", () => {
+  // Class start 1; arm 1: attribute node 101 then notable 102; arm 2: attribute node 201 then notable 202.
+  const tree = buildGraph(
+    makeTree({
+      nodes: [
+        { id: 1, start: [0], name: "START" },
+        { id: 101, attribute: true },
+        { id: 102, kind: "notable" },
+        { id: 201, attribute: true },
+        { id: 202, kind: "notable" },
+      ],
+      edges: [
+        [1, 101],
+        [101, 102],
+        [1, 201],
+        [201, 202],
+      ],
+    }),
+  );
+  const at = (id: number) => indexOf(tree, id);
+  const build = createBuild(0, 10);
+  const attrSpace = (extra: Partial<SearchSpace> = {}): SearchSpace => ({
+    graph: tree,
+    base: build,
+    fixed: new Set(),
+    locked: new Set(),
+    redistributable: 0,
+    limits: { passive: 4 },
+    ...extra,
+  });
+
+  it("keys a candidate by its attribute choices, in index order, and leaves the part out without choices", () => {
+    expect(candidateKey({ add: [1, 2], remove: [3] })).toBe("1,2|3");
+    expect(candidateKey({ add: [1, 2], remove: [3], attributes: {} })).toBe("1,2|3");
+    expect(candidateKey({ add: [1, 9], remove: [], attributes: { 9: "dexterity", 1: "strength" } })).toBe(
+      "1,9||1:strength,9:dexterity",
+    );
+    expect(candidateKey({ add: [1], remove: [], attributes: { 1: "strength" } })).not.toBe(
+      candidateKey({ add: [1], remove: [], attributes: { 1: "intelligence" } }),
+    );
+  });
+
+  it("fills the choices of added attribute nodes from the state, and omits the field without any", () => {
+    const s = attrSpace({ attribute: "intelligence" });
+    const move = takeMoves(s, build).find((m) => m.taken[0]?.key === at(102));
+    const candidate = candidateOf(build, move?.state ?? build);
+    expect(candidate.add).toEqual([at(101), at(102)].sort((a, b) => a - b));
+    expect(candidate.attributes).toEqual({ [at(101)]: "intelligence" });
+    expect(candidateOf(build, build)).not.toHaveProperty("attributes");
+    // a choice of a node the base build already holds is no part of the difference
+    const held = allocateNodes(tree, build, [at(101)]);
+    expect(candidateOf(held, allocateNodes(tree, held, [at(102)]))).not.toHaveProperty("attributes");
+  });
+
+  it("gives added attribute nodes the option's choice and leaves the base build's choices alone", () => {
+    const held = allocateNodes(tree, build, [at(101)]);
+    const s = attrSpace({ base: held, attribute: "dexterity" });
+    const moves = takeMoves(s, held);
+    const viaOther = moves.find((m) => m.taken[0]?.key === at(202));
+    expect(viaOther?.state.attributes.get(at(201))).toBe("dexterity");
+    expect(viaOther?.state.attributes.get(at(101))).toBe(held.attributes.get(at(101)));
+  });
+
+  it("falls back to the class default without the option", () => {
+    const s = attrSpace();
+    const move = takeMoves(s, build).find((m) => m.taken[0]?.key === at(202));
+    expect(move?.state.attributes.get(at(201))).toBe("strength");
   });
 });
