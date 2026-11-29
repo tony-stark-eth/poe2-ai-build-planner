@@ -82,6 +82,7 @@ function setup(
     freeAscendancy?: number;
     outside?: ReadonlySet<number>;
     fixed?: ReadonlySet<number>;
+    avoided?: ReadonlySet<number>;
     pool?: FakePool | null;
     build?: BuildState;
     verify?: (state: BuildState) => Promise<Stats | null>;
@@ -100,6 +101,7 @@ function setup(
     outside: signal(options.outside ?? new Set<number>()),
     fixed: signal(options.fixed ?? new Set<number>()),
     ...(options.verify && { verify: options.verify }),
+    avoided: signal(options.avoided ?? new Set<number>()),
     apply: (state) => {
       applied.push(state);
       build.value = state;
@@ -388,6 +390,21 @@ describe("optimise controller", () => {
     const pool = t.pool as FakePool;
     for (const c of pool.asked) expect(c.remove).not.toContain(201);
     expect(t.optimise.proposal.value?.removed ?? []).not.toContain(i201);
+  });
+
+  it("never takes an avoided node, nor runs a path through it", async () => {
+    const first = setup();
+    first.optimise.start();
+    await reaches(first.optimise, "proposal");
+    const taken = first.optimise.proposal.value?.added ?? [];
+    expect(taken.length).toBeGreaterThan(0);
+    const avoided = taken[0] as number;
+    const id = graph.nodes[avoided]?.id as number;
+    const t = setup({ avoided: new Set([avoided]) });
+    t.optimise.start();
+    await reaches(t.optimise, "proposal");
+    expect(t.optimise.proposal.value?.added ?? []).not.toContain(avoided);
+    for (const c of (t.pool as FakePool).asked) expect(c.add).not.toContain(id);
   });
 
   it("shows the first line of an engine message, without the Lua traceback", async () => {

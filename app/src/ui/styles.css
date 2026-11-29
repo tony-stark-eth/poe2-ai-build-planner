@@ -984,3 +984,49 @@ footer > * {
 .optimise-branches .optimise-short {
   margin: 0.4rem 0 0;
 }
+
+/* ---- kept and avoided nodes ---- */
+.node-pin {
+  font-size: 0.8rem;
+}
+.node-pin.kept {
+  color: #8ee6b0;
+}
+.node-pin.avoided {
+  color: #b48cff;
+}
+.optimise-pins {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 0 0 0.5rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.optimise-pins button {
+  min-height: 40px;
+}
+
+/* ---- kept and avoided nodes ---- */
+.node-pin {
+  font-size: 0.8rem;
+}
+.node-pin.kept {
+  color: #8ee6b0;
+}
+.node-pin.avoided {
+  color: #b48cff;
+}
+.optimise-pins {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 0 0 0.5rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.optimise-pins button {
+  min-height: 40px;
+}

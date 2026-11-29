@@ -12,6 +12,7 @@ import { formatTour } from "../tree/render/tour";
 import { HeatControl } from "./HeatControl";
 import { SelectionBar, TargetBar, Tooltip } from "./NodeDetails";
 import { OptimisePanel } from "./OptimisePanel";
+import { pins } from "./pins";
 import {
   build,
   classJump,
@@ -226,6 +227,12 @@ export function TreeView() {
         );
         cleanups.push(effect(() => created.setMarks(hovered.value, selected.value)));
         cleanups.push(effect(() => created.setTargets(pending.value)));
+        cleanups.push(
+          effect(() => {
+            const ids = (set: ReadonlySet<number>) => [...set].flatMap((id) => g.indexById.get(id) ?? []);
+            created.setPins(ids(pins.value.kept), ids(pins.value.avoided));
+          }),
+        );
         cleanups.push(
           effect(() => {
             const h = heat.heat.value;

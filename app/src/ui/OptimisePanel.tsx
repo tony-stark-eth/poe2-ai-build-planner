@@ -13,6 +13,7 @@ import {
   stepTitle,
   takebackRow,
 } from "./order-rows";
+import { NO_PINS, pins, pinsText } from "./pins";
 import { requirementsChosenText, requirementsShortText } from "./requirements";
 import { changedRows } from "./stat-pairs";
 import { graph } from "./state";
@@ -76,8 +77,24 @@ function Setup() {
   const free = freePassivePoints.value;
   const movable = optimise.movable.value;
   const idle = free === 0 && movable === 0;
+  const marks = pinsText(pins.value);
   return (
     <>
+      {marks && (
+        <p class="optimise-pins" data-testid="pins-line">
+          <span>{marks}</span>
+          <button
+            type="button"
+            class="secondary"
+            data-testid="pins-clear"
+            onClick={() => {
+              pins.value = NO_PINS;
+            }}
+          >
+            Clear
+          </button>
+        </p>
+      )}
       <div class="optimise-field">
         <span class="optimise-label" id="optimise-goal-label">
           Improve

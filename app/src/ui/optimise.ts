@@ -108,6 +108,8 @@ export interface OptimiseDeps {
   outside: ReadonlySignal<ReadonlySet<number>>;
   /** The nodes of each weapon set among `outside`: they conduct only within their own set. */
   outsideGroups?: ReadonlySignal<readonly ReadonlySet<number>[]>;
+  /** Graph indices the player marked as avoided: the search never takes them and no path runs through them. */
+  avoided?: ReadonlySignal<ReadonlySet<number>>;
   /**
    * Graph indices of nodes of the build that the search must not remove: those whose points the app counts differently
    * from the search (weapon-set nodes, nodes PoB2 gives for free). Taking them back would look like spare points.
@@ -520,7 +522,9 @@ export function createOptimise(deps: OptimiseDeps): {
       void runnerFor(pool, g).start(b, {
         goal: goal.peek(),
         redistributable: movable.peek(),
-        locked: deps.outside.peek(),
+        locked: deps.avoided
+          ? new Set([...deps.outside.peek(), ...deps.avoided.peek()])
+          : deps.outside.peek(),
         ...(deps.outsideGroups && { lockedGroups: deps.outsideGroups.peek() }),
         ...(deps.fixed && { fixed: deps.fixed.peek() }),
         limits: startLimits,

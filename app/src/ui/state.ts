@@ -40,7 +40,8 @@ import {
   pendingTargets,
   requestFor,
 } from "../tree/targets";
-import { restoreBuild, saveBuild } from "./saved-build";
+import { applyPin, type PinAction, pinAction, pins, prune } from "./pins";
+import { restoreBuild, restorePins, saveBuild } from "./saved-build";
 
 export type Status =
   | { kind: "loading" }
@@ -449,6 +450,25 @@ function focusInfoFor(i: number): NodeInfo | null {
   return g && b ? nodeInfo(g, b, reach.value, i, targetSet.value, detachedIndices.value) : null;
 }
 
+/**
+ * What the pin button of a node does, or null when the node cannot be marked: start nodes, nodes the build holds without a
+ * connection, weapon-set nodes and nodes the engine gives for free.
+ */
+export function pinActionOf(info: NodeInfo): PinAction | null {
+  const free = new Set(enginePoints.value?.freeNodes ?? []);
+  if (free.has(info.id)) return null;
+  if (weaponSetIndices.value.some((set) => set.has(info.index))) return null;
+  if (info.allocated ? info.action !== "remove" : info.action !== "allocate") return null;
+  return pinAction(pins.value, info.id, info.allocated);
+}
+
+/** Keeps, releases, avoids or allows a node, whichever its button says. */
+export function togglePin(index: number): void {
+  const info = focusInfoFor(index);
+  const action = info && pinActionOf(info);
+  if (info && action) pins.value = applyPin(pins.peek(), action, info.id);
+}
+
 export function chooseClass(classIndex: number): void {
   discardingAllocation(() => change((g, b) => setClass(g, b, classIndex)));
   selected.value = -1;
@@ -486,9 +506,19 @@ let saving: ReturnType<typeof setTimeout> | undefined;
 effect(() => {
   const g = graph.value;
   const b = build.value;
+  const marks = pins.value;
   if (!g || !b) return;
   clearTimeout(saving);
-  saving = setTimeout(() => void appStore().put(BUILD_KEY, saveBuild(g, b)), 150);
+  saving = setTimeout(() => void appStore().put(BUILD_KEY, saveBuild(g, b, marks)), 150);
+});
+
+/** Marks follow the build: a kept node that is gone and an avoided node that was taken by hand are released. */
+effect(() => {
+  const g = graph.value;
+  const b = build.value;
+  if (!g || !b) return;
+  const next = prune(pins.peek(), new Set([...b.allocated].map((i) => g.nodes[i]?.id ?? -1)));
+  if (next !== pins.peek()) pins.value = next;
 });
 
 /** Waits until the last change is written (for tests and before closing). */
@@ -496,7 +526,7 @@ export async function flushSave(): Promise<void> {
   const g = graph.value;
   const b = build.value;
   clearTimeout(saving);
-  if (g && b) await appStore().put(BUILD_KEY, saveBuild(g, b));
+  if (g && b) await appStore().put(BUILD_KEY, saveBuild(g, b, pins.peek()));
 }
 
 export async function load(): Promise<void> {
@@ -506,7 +536,9 @@ export async function load(): Promise<void> {
     const g = buildGraph(data);
     const hiddenIds = new Set<number>();
     for (const [key, n] of Object.entries(data.nodes)) if (n.hideConnection) hiddenIds.add(Number(key));
-    const saved = restoreBuild(g, await appStore().get(BUILD_KEY));
+    const stored = await appStore().get(BUILD_KEY);
+    const saved = restoreBuild(g, stored);
+    pins.value = saved ? restorePins(g, stored) : pins.peek();
     const firstClass = Math.max(
       0,
       g.classes.findIndex((c) => c.startNode >= 0),
