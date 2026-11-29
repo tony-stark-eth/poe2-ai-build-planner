@@ -1,0 +1,46 @@
+// The tool interface of the planner for a language model: a few functions that read the build and ask the engine, with
+// JSON Schema inputs and plain-sentence errors. No transport and no model here; an MCP server or a chat sits in front.
+//
+// The model never calculates: every number a tool gives comes from the engine through the functions the interface calls.
+
+import { sentenceOf } from "./common";
+import { checkInput, type JsonValue, SCHEMA_DIALECT, type ToolInfo } from "./schema";
+import { type Tool, type ToolAnswer, type ToolDeps, ToolError } from "./types";
+
+export type { JsonSchema, JsonValue, ToolInfo } from "./schema";
+export type { OptimiseHandle, ToolAnswer, ToolDeps } from "./types";
+
+export interface Tools {
+  listTools(): ToolInfo[];
+  callTool(name: string, input: unknown): Promise<ToolAnswer>;
+}
+
+const NO_TOOLS = (_deps: ToolDeps): Tool[] => [];
+
+/** The tools over these dependencies. `make` is for tests of the frame; the app uses the four tools. */
+export function createTools(deps: ToolDeps, make: (deps: ToolDeps) => Tool[] = NO_TOOLS): Tools {
+  const tools = make(deps);
+  const byName = new Map(tools.map((t) => [t.name, t]));
+  return {
+    listTools: () =>
+      tools.map((t) => ({
+        name: t.name,
+        description: t.description,
+        inputSchema: { $schema: SCHEMA_DIALECT, ...t.inputSchema },
+      })),
+    async callTool(name, input) {
+      try {
+        const tool = byName.get(name);
+        if (!tool) return { ok: false, error: `There is no tool called "${name}".` };
+        const fields = input === undefined || input === null ? {} : input;
+        const problem = checkInput(tool.inputSchema, fields);
+        if (problem) return { ok: false, error: problem };
+        const result: JsonValue = await tool.run(fields as Record<string, unknown>);
+        return { ok: true, result };
+      } catch (e) {
+        if (e instanceof ToolError) return { ok: false, error: e.message };
+        return { ok: false, error: sentenceOf(e, "The tool could not finish. Try again.") };
+      }
+    },
+  };
+}

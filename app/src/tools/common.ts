@@ -1,0 +1,71 @@
+import type { Stats } from "../engine/protocol";
+import type { TreeGraph } from "../tree/model";
+import { PAIRS } from "../ui/stat-pairs";
+import type { JsonValue, ToolDeps } from "./types";
+
+/** The line every result with numbers carries: where the numbers come from. */
+export const sourceLine = (deps: Pick<ToolDeps, "pobCommit">): string =>
+  `Path of Building 2, commit ${deps.pobCommit.slice(0, 7)}`;
+
+/** The numbers the stats bar shows, under the engine's own keys; null where PoB2 gave none. */
+export function barNumbers(stats: Stats): { [key: string]: number | null } {
+  const out: { [key: string]: number | null } = {};
+  for (const pair of PAIRS) out[pair.key] = stats[pair.key];
+  return out;
+}
+
+/** True when the text is Lua's: it names a Lua file and line or carries a stack trace. */
+export const isLuaText = (text: string): boolean =>
+  text.includes("stack traceback") || /\.lua:\d+/.test(text);
+
+/** A sentence for an error from the engine or anywhere else: its own first line, unless that is Lua's or empty. */
+export function sentenceOf(e: unknown, fallback: string): string {
+  const text = (e instanceof Error ? e.message : typeof e === "string" ? e : "").split("\n")[0]?.trim() ?? "";
+  if (text === "" || isLuaText(text) || text.length > 200) return fallback;
+  return /[.!?]$/.test(text) ? text : `${text}.`;
+}
+
+export interface NodeRef {
+  [key: string]: JsonValue;
+  id: number;
+  name: string;
+  kind: string;
+}
+
+const KIND_WORD: Record<string, string> = {
+  classStart: "class start",
+  small: "passive",
+  notable: "notable",
+  keystone: "keystone",
+  jewelSocket: "jewel socket",
+  mastery: "mastery",
+};
+
+/** A node as a tool names it: the skill id the engine uses, the name and the kind. */
+export function nodeRef(graph: TreeGraph, index: number): NodeRef {
+  const node = graph.nodes[index];
+  let kind = node ? (KIND_WORD[node.kind] ?? node.kind) : "unknown";
+  if (node?.attribute) kind = "attribute";
+  if (node && node.ascendancy >= 0) kind = node.ascendancyStart ? "ascendancy start" : `ascendancy ${kind}`;
+  return { id: node?.id ?? -1, name: node?.name ?? "", kind };
+}
+
+/**
+ * The nodes as a list a model can read: keystones and notables by name, everything else only counted.
+ */
+export function describeNodes(
+  graph: TreeGraph,
+  indices: Iterable<number>,
+): { keystones: string[]; notables: string[]; small: number } {
+  const out = { keystones: [] as string[], notables: [] as string[], small: 0 };
+  for (const i of indices) {
+    const node = graph.nodes[i];
+    if (!node) continue;
+    if (node.kind === "keystone") out.keystones.push(node.name);
+    else if (node.kind === "notable") out.notables.push(node.name);
+    else out.small++;
+  }
+  out.keystones.sort();
+  out.notables.sort();
+  return out;
+}
