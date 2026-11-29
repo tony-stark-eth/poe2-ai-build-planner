@@ -196,9 +196,12 @@ describe.skipIf(!enabled)("the order of all points on the real engine", () => {
       helper,
       state: mapped.state,
       extras,
-      held: Object.values(info.weaponSetNodes).map((ids) =>
-        ids.flatMap((id) => graph.indexById.get(id) ?? []),
-      ),
+      held: [
+        ...Object.values(info.weaponSetNodes).map((ids) =>
+          ids.flatMap((id) => graph.indexById.get(id) ?? []),
+        ),
+        [...mapped.detached],
+      ],
       detached: [...mapped.detached],
       weaponSetNodes: info.weaponSetNodes,
       level: info.level,
@@ -208,8 +211,11 @@ describe.skipIf(!enabled)("the order of all points on the real engine", () => {
   }
 
   async function madeSubject(name: string): Promise<Subject> {
-    const { request, force } = MADE[name] as (typeof MADE)[string];
+    const { request: named, force } = MADE[name] as (typeof MADE)[string];
     const [pob, helper] = [await engine(), await engine()];
+    const skill = pob.listSkills().find((x) => x.name === named.skill);
+    if (!skill) throw new Error(`no skill named ${named.skill}`);
+    const request = { ...named, skill: skill.id };
     const info = pob.createBuild(request);
     if (info.skillDisabled !== null) throw new Error(`skill disabled: ${info.skillDisabled}`);
     const mapped = mapBuildInfo(graph, info);
@@ -274,7 +280,7 @@ describe.skipIf(!enabled)("the order of all points on the real engine", () => {
       helper,
       state: { ...state, level: LEVEL },
       extras,
-      held: [],
+      held: [[...mapped.detached]],
       detached: [...mapped.detached],
       weaponSetNodes: {},
       level: LEVEL,
