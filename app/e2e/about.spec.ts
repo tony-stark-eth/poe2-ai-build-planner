@@ -183,7 +183,8 @@ test.describe("AI assistants in About", () => {
     await page.getByTestId("about-open").click();
     const section = page.getByTestId("mcp-settings");
     await expect(section).toContainText("AI assistants");
-    await expect(section).toContainText("It cannot change your build. Off unless you switch it on.");
+    await expect(section).toContainText("make and change builds");
+    await expect(section).toContainText("never deletes a build");
     const box = page.getByTestId("mcp-enabled");
     await expect(box).not.toBeChecked();
     await expect(page.getByTestId("mcp-address")).toHaveCount(0);
