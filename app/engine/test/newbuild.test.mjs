@@ -651,7 +651,10 @@ describe("a build from nothing", { skip: !clone && "POB2_CLONE is not set" }, ()
       const back = call("setSupports", { exclude: [] });
       assert.deepEqual(back.supports, made.supports);
       // the gear tier switch keeps the supports
-      assert.deepEqual(call("setGearTier", { tier: "strong" }).supports.map((x) => x.id), back.supports.map((x) => x.id));
+      assert.deepEqual(
+        call("setGearTier", { tier: "strong" }).supports.map((x) => x.id),
+        back.supports.map((x) => x.id),
+      );
     });
 
     it("refuses a build with real items and an unknown id, and changes nothing", () => {
