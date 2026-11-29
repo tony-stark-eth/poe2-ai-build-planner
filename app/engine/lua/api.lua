@@ -51,6 +51,11 @@ local function recalculate()
   checkHealthy()
 end
 
+-- The quest reward values a checkpoint with `questsUpTo` overwrote in the held build's configuration, by variable name (see
+-- questApply). Whatever replaces the held build (loadBuild, createBuild, usableSkills) sets it to nil without writing anything:
+-- the values belong to the old build.
+local questSaved = nil
+
 -- Time spent in translating and compiling PoB2's Lua files since `start` began, as JSON (ms; the number of files).
 function engine_api.compileTimes()
   local t = engine_dialect.time
@@ -306,6 +311,7 @@ end
 function engine_api.loadBuild(xml)
   checkHealthy()
   collectorPause()
+  questSaved = nil
   loadBuildFromXML(xml, "engine")
   recalculate()
   return describe()
@@ -441,6 +447,7 @@ end
 -- Same numbers as "CHECK Key=value" lines, for the comparison with LuaJIT.
 function engine_api.loadBuildLines(xml)
   checkHealthy()
+  questSaved = nil
   loadBuildFromXML(xml, "engine")
   recalculate()
   return report.lines(build.calcsTab.mainOutput)
@@ -1637,6 +1644,7 @@ function engine_api.createBuild(text)
     error("supports must be a number of gems or a list of gem ids: " .. tostring(req.supports), 0)
   end
 
+  questSaved = nil
   newBuild()
   local spec = build.spec
   spec.allocSubgraphNodes = {}
@@ -1811,8 +1819,7 @@ end
 
 -- The quest reward options of PoB2's configuration (ConfigOptions.lua addQuestModsRewardsConfigOptions): one variable per entry of
 -- data.questRewards that is in the configuration (useConfig ~= false) and has a reward (Stat: a check box, default on) or choices
--- (Options: a list, default "None"). The variable's name is built there as below. Values this call overwrote, by variable name.
-local questSaved = nil
+-- (Options: a list, default "None"). The variable's name is built there as below. (Values overwritten: `questSaved`, above.)
 
 local function questVars()
   local out = {}
@@ -2173,6 +2180,7 @@ function engine_api.usableSkills(text)
     if not classId or id < classId then classId = id end
   end
   local level = 60
+  questSaved = nil
   newBuild()
   build.spec.allocSubgraphNodes = {}
   build.spec:ImportFromNodeList(nil, classId, 0, 0, {}, {}, {}, {})

@@ -119,6 +119,34 @@ describe("checkpoint with questsUpTo", { skip: !clone && "POB2_CLONE is not set"
     assert.equal(call("checkpoint", request(31)), plain);
   });
 
+  it("does not write a replaced build's saved values into the build that replaced it", () => {
+    made();
+    // a reward the checkpoint switches off at questsUpTo 1, found through the engine's own answer
+    const probe = (code) => pob.engine.run(code, "=probe");
+    const pick = `
+      for _, entry in ipairs(data.questRewards) do
+        if entry.useConfig ~= false and entry.Stat and (entry.AreaLevel or 0) > 1 then
+          return "quest" .. entry.Description .. entry.Area .. entry.Info
+        end
+      end`;
+    const var_ = probe(pick);
+    assert.ok(var_, "the data has a reward with a check box above level 1");
+    const read = `local v = build.configTab.input[${JSON.stringify(var_)}]; return tostring(v)`;
+    // a build that was loaded with the reward switched off
+    probe(`build.configTab.input[${JSON.stringify(var_)}] = false; build.configTab:BuildModList()`);
+    const xml = pob.engine.call("exportBuild");
+    made();
+    checkpoint(100, { questsUpTo: 1 }); // saves this build's values (the reward on)
+    pob.engine.call("loadBuild", xml);
+    assert.equal(probe(read), "false", "loaded with the reward off");
+    try {
+      call("checkpoint", request(100)); // would restore; the loaded build may be refused (its own items)
+    } catch {
+      /* refused: the restore must not have happened either */
+    }
+    assert.equal(probe(read), "false", "the loaded value is kept");
+  });
+
   it("refuses a bad questsUpTo before the build is touched", () => {
     made();
     const before = pob.engine.call("exportBuild");
