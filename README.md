@@ -48,7 +48,7 @@ Every number comes from the calculation engine of [Path of Building 2](https://g
 - **Keep or avoid nodes.** Mark a node you want to keep, or one you do not want, and Optimise respects it.
 - **Up to three proposals.** For more damage or more defence, Optimise offers a safe, a balanced and a bold tree to choose from.
 - **Levelling order.** A proposal tells you which points to take first.
-- **Leveling guide.** A step-by-step plan from level 1 to your build's level, to read in the app, copy as text or save as a PDF.
+- **Leveling guide.** A step-by-step plan from level 1 to your build's level, with the helper skills at each step and a short "How to play"; read it in the app, copy it as text or save it as a PDF.
 - **Node value.** Every node you do not have yet glows by how much it would add to your build.
 - **Several builds.** The planner keeps a list of your builds: open, rename, copy and delete them; a new build or an import never replaces another.
 - **Import and export.** Paste a Path of Building 2 code, see damage, life and defences, change the tree, copy the build back out.
@@ -72,9 +72,8 @@ The details of each feature are under [Recent changes](#recent-changes).
 For the first release on 11 December the leveling guide is the main work. The aim: a guide the planner calculates for your build that tells you what a good hand-written guide tells you.
 
 - Planned: gear in the guide. Which slot to improve first, which stats matter most on each slot, and how to get them.
-- Planned: how to play. Which skill does what, and in which order to use them.
 - Planned: let the assistant make a build for you or change one of yours. Every change it makes shows in the app and can be undone.
-- Planned: helper skills in the guide. The app chooses them today; the leveling guide will say from which level to use each one.
+- Planned: the guide follows the campaign more closely. Today a step counts every quest reward, such as Spirit, as if you already had it.
 - The 1.0 passive tree as soon as Grinding Gear Games publishes it.
 - After the launch: plan backwards from a skill you want to play, a chat inside the app, a faster engine on the desktop.
 
@@ -87,7 +86,7 @@ The Windows installer is not signed yet, so Windows may show a blue "Windows pro
 ## Progress
 
 <!-- status:start -->
-**First release (M0 to M5): 49 of 64 tasks done** `███████░░░`
+**First release (M0 to M5): 50 of 65 tasks done** `███████░░░`
 
 | | Milestone | Target (2026) | Tasks | State |
 |---|---|---|---|---|
@@ -96,7 +95,7 @@ The Windows installer is not signed yet, so Windows may show a blue "Windows pro
 | M2 | Calculation engine | 5 Dec | `██████████` 11/11 | ✅ done |
 | M3 | Optimizer: best build for a class from a given level | 8 Dec | `██████████` 12/12 | ✅ done |
 | M4 | 1.0 data and packaging | 10 Dec | `██████░░░░` 5/8 | 🚧 in progress |
-| M4b | Leveling guide and AI assistant | 10 Dec | `█████░░░░░` 9/17 | 🚧 in progress |
+| M4b | Leveling guide and AI assistant | 10 Dec | `█████░░░░░` 10/18 | 🚧 in progress |
 | M5 | Launch day, version 0.1 | 11 Dec | `░░░░░░░░░░` 0/3 | ⏳ planned |
 | M6 | After launch: plan backwards from a skill, chat in the app, faster engine | about 24 Dec | `░░░░░░░░░░` 0/6 | ⏳ planned |
 | M7 | Android polish | open | `░░░░░░░░░░` 0/3 | ⏳ planned |
@@ -106,6 +105,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
+- **29 Nov** · The leveling guide knows your helper skills and tells you how to play. Every step of the guide names the curses, marks and buffs to use at that level and says which one is new, and its numbers count them. At the end, "How to play" lists the skills in the order to use them: switch the buffs on, curse the enemies, mark the strongest one, then your main skill, each with what Path of Building says the skill does. The order follows from what each skill does; nobody calculates a rotation. An AI assistant can ask for a skill's role too. The guide now takes about twice as long to make.
 - **29 Nov** · Helper skills. A good build has more than its main skill. A new build now also gets the curses, marks and buffs that add most to its damage: the planner tries each one in Path of Building and keeps the best, within the game's curse and mark limits and your Spirit. An Arc build, for example, gets Archmage, Elemental Weakness and Voltaic Mark, and its calculated damage nearly doubles. The line "Helper skills" under the support gems shows what each one adds; tap one to leave it out. An AI assistant reads the same. The leveling guide does not count them yet.
 - **29 Nov** · The assumed gear carries resistances. Until now a new build stood at the bare penalty, minus 50 or minus 60 percent on fire, cold and lightning, because the gear the planner assumes had no resistance on it. Now every armour piece, ring, amulet and belt carries some, evenly over the three elements: 64 percent each at level 60 and 77 at level 100 with typical gear. The defence numbers and the trees Optimise proposes are closer to a real character.
 - **29 Nov** · The leveling guide reads like a guide. It tells the order of the tree through the big nodes ("Lasting Incantations. On the way: Intelligence (4 attribute nodes), Spell Damage (2 nodes)") instead of listing every node with a number, and the technical details moved to the end. On the phone an open Debug panel no longer squeezes the tree away, and the Apply bar of a proposal covers the list behind it.
@@ -113,7 +113,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **29 Nov** · Several builds. The planner keeps a list of your builds. "New build" and an import add a build to the list instead of replacing the one you had. Tap a build to open it; rename it, copy it or delete it. A deleted build can be brought back until you close the app. The name of the open build is in the header on the desktop and at the top of "More" on the phone. A build proposes its own name, such as "Witch / Infernalist, Arc".
 - **29 Nov** · An AI assistant can ask for the leveling guide. Ask your assistant for a guide to the build on screen and the planner makes it: the order of the passive points from level 1, and at the end of each act the support gems and how the character stands there, with the act's resistance penalty. It takes about a minute, every number comes from Path of Building, and the build is not changed. The guide inside the app, with a PDF to save, comes next.
 - **29 Nov** · An AI assistant can ask for the rules of the game. Until now an assistant had to guess at what level a skill can be used or what a quest gives. Now it can ask the app: points per level, quest rewards, the resistance penalty per act, and for every skill the level and attributes each gem level needs and the Support Gems that fit. These come from Path of Building. A short list of campaign facts it does not know (act levels, ascendancy trials, support sockets) is kept by hand, each with its source, and says openly what is not confirmed. This is the base for the planned leveling guide ([#64](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/64)).
-- **29 Nov** · Optimise uses its time on builds with an ascendancy. On such builds a run often stopped by itself after two to four seconds, with a tree up to 25 % weaker than one it finds later. The cause was a counting mistake in the search's restarts; it is fixed. In a measurement one build went from 27 099 to 31 129 damage in the same 20 seconds; builds without an ascendancy are unchanged ([#63](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/63)).
 
 ## For developers
 
