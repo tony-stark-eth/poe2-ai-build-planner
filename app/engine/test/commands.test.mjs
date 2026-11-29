@@ -60,7 +60,8 @@ describe("engine commands", { skip: !clone && "POB2_CLONE is not set" }, () => {
 
       it("loadBuild gives the numbers of PoB2 under LuaJIT", () => {
         assert.deepEqual(ten(loaded.stats), expected(name));
-        assert.deepEqual(Object.keys(loaded.stats).length, 22);
+        // the 22 numbers, then DamageKind and MinionLimit
+        assert.deepEqual(Object.keys(loaded.stats).length, 24);
       });
 
       it("loadBuild describes the build", () => {
