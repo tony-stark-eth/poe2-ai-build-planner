@@ -46,9 +46,11 @@ Die Messung brachte zwei Funde, die dem Spieler direkt nützen:
 
 Bei Builds mit Aufstieg endet „Optimise“ oft nach wenigen Sekunden, obwohl noch Zeit ist, und liegt dann bis zu 25 Prozent unter einem Baum, den dieselbe Suche später findet. Auftrag: Ursache finden (Verdacht: Neustarts, die nicht möglich sind, zählen trotzdem als Versuch), die Restzeit nutzen, vorher und nachher messen.
 
-#### 2b. Support Gems nach „Optimise“ neu wählen (in Arbeit)
+#### 2b. Support Gems nach „Optimise“ neu wählen (umgesetzt am 29. November, Pull Request 62)
 
 `createBuild` wählt die Support Gems, solange der Baum leer ist. Auf dem fertigen Baum neu gewählt, ändern sie sich in zwei von drei Fällen: plus 5,3 Prozent Schaden (Fireball) und plus 7,7 Prozent (Lightning Arrow). Die App wählt deshalb nach dem Übernehmen eines Vorschlags einmal neu und behält die neue Wahl nur, wenn die Rechnung mehr Schaden zeigt. Eine Markierung in der Zeile der Support Gems sagt das.
+
+Technik: `setSupports` mit `onlyIfBetter`; die Engine vergleicht und legt sonst die alten Gems zurück. Eine Neuwahl kostet 1,4 bis 1,9 Sekunden. „Undo“ holt den Baum zurück und lässt die Gems, wie sie sind (Ausrüstung und Gems stehen nicht im Rückgängig-Verlauf).
 
 ### 3. Level-Zeitstrahl (später)
 
