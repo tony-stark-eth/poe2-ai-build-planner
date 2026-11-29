@@ -61,7 +61,9 @@ function toWinAnsi(text: string, replaced: Set<string>): string {
   for (const ch of text) {
     const cp = ch.codePointAt(0) as number;
     let code: number | undefined;
-    if (cp >= 32 && cp <= 126) code = cp;
+    // A line break or a tab inside a text (PoB2 puts them into some quest options) is white space, not a missing character.
+    if (cp === 9 || cp === 10 || cp === 13) code = 32;
+    else if (cp >= 32 && cp <= 126) code = cp;
     else if (cp >= 160 && cp <= 255) code = cp;
     else code = WIN_ANSI_HIGH[cp];
     if (code === undefined || UNDEFINED_CODES.has(code)) {
