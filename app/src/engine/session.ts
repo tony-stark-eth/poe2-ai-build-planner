@@ -29,11 +29,13 @@ import { decodePobCode, encodePobCode } from "./pob-code";
 import type { NewBuildCode, Outcome } from "./pool";
 import type {
   BuildInfo,
+  ChosenCompanion,
   ChosenSupport,
   CreateBuildRequest,
   GameFile,
   GearTier,
   PointsInfo,
+  RejectedCompanion,
   SkillGroup,
   SkillInfo,
   Stats,
@@ -66,6 +68,8 @@ export interface PoolLike {
   createBuildCode?(request: CreateBuildRequest): Promise<Outcome<NewBuildCode>>;
   /** The build on screen with the gear of another tier, as a PoB code. */
   setGearTierCode?(tier: GearTier): Promise<Outcome<NewBuildCode>>;
+  /** The build on screen with its helper skills chosen again without the skills (ids) left out, as a PoB code. */
+  setCompanionsCode?(exclude: string[]): Promise<Outcome<NewBuildCode>>;
   /** The build on screen with its support gems chosen again without the gems (ids) left out, as a PoB code. */
   setSupportsCode?(exclude: string[], options?: { onlyIfBetter?: boolean }): Promise<Outcome<NewBuildCode>>;
 }
@@ -273,6 +277,84 @@ export interface AssumedGear {
   excluded: ExcludedSupport[];
   /** True after the planner picked the gems again for an optimised tree and they changed; gone with the next change. */
   repicked?: boolean;
+  /**
+   * The helper skills the planner chose, in the order chosen. Absent for a build made without the option (or saved before it
+   * existed): the interface shows no line. An empty list means none were chosen. The gain is null for a skill the engine read
+   * from a saved build.
+   */
+  companions?: ChosenCompanion[];
+  /** The helper skills that reached the threshold but were not chosen, best gain first, with the reason. */
+  companionsRejected?: RejectedCompanion[];
+  /** The helper skills the player left out; the planner chose without them. */
+  companionsExcluded?: ExcludedSupport[];
+  /** True after the planner chose the helper skills again for an optimised tree and the list changed; gone with the next change. */
+  companionsRepicked?: boolean;
+}
+
+const isText = (x: unknown): x is string => typeof x === "string";
+const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null;
+
+/**
+ * The helper-skill fields of a stored build, checked. All absent (a build saved before them, or made without the option)
+ * gives nothing, and the interface shows no line.
+ */
+function storedCompanions(
+  a: { companions?: unknown; companionsRejected?: unknown; companionsExcluded?: unknown } | undefined,
+): Pick<AssumedGear, "companions" | "companionsRejected" | "companionsExcluded"> {
+  if (!Array.isArray(a?.companions)) return {};
+  const chosen: ChosenCompanion[] = a.companions.flatMap((c: unknown) =>
+    isRecord(c) && isText(c.id) && c.id !== "" && isText(c.name)
+      ? [
+          {
+            id: c.id,
+            name: c.name,
+            role: isText(c.role) ? c.role : "",
+            gemLevel: typeof c.gemLevel === "number" ? c.gemLevel : 0,
+            spirit: typeof c.spirit === "number" ? c.spirit : 0,
+            gain: typeof c.gain === "number" ? c.gain : null,
+          },
+        ]
+      : [],
+  );
+  const rejected: RejectedCompanion[] = (
+    Array.isArray(a.companionsRejected) ? a.companionsRejected : []
+  ).flatMap((c: unknown) =>
+    isRecord(c) && isText(c.id) && c.id !== "" && isText(c.name)
+      ? [
+          {
+            id: c.id,
+            name: c.name,
+            role: isText(c.role) ? c.role : "",
+            gain: typeof c.gain === "number" ? c.gain : 0,
+            reason: isText(c.reason) ? c.reason : "",
+          },
+        ]
+      : [],
+  );
+  const excluded: ExcludedSupport[] = (
+    Array.isArray(a.companionsExcluded) ? a.companionsExcluded : []
+  ).flatMap((c: unknown) =>
+    isRecord(c) && isText(c.id) && c.id !== "" && isText(c.name) ? [{ id: c.id, name: c.name }] : [],
+  );
+  return { companions: chosen, companionsRejected: rejected, companionsExcluded: excluded };
+}
+
+/** What a build assumes after the engine chose its helper skills: the answer's lists, and the names of the skills left out. */
+function withCompanions(assumed: AssumedGear, made: NewBuildCode, exclude: string[]): AssumedGear {
+  const known = [
+    ...(assumed.companions ?? []),
+    ...(assumed.companionsRejected ?? []),
+    ...(assumed.companionsExcluded ?? []),
+  ];
+  return {
+    ...assumed,
+    level: made.level ?? assumed.level,
+    companions: made.companions ?? [],
+    companionsRejected: made.companionsRejected ?? [],
+    companionsExcluded:
+      made.companionsExcluded ??
+      exclude.map((id) => ({ id, name: known.find((k) => k.id === id)?.name ?? id })),
+  };
 }
 
 export function createSession(deps: SessionDeps) {
@@ -571,6 +653,8 @@ export function createSession(deps: SessionDeps) {
 
   /** What went wrong the last time the planner picked the support gems again by itself; empty otherwise. */
   const repickError = signal("");
+  /** The same for the helper skills; they have a line of their own. */
+  const repickCompanionsError = signal("");
 
   // Every change of the build after an import goes to the engine; the newest one counts.
   const stopSync = effect(() => {
@@ -578,11 +662,12 @@ export function createSession(deps: SessionDeps) {
     if (!pool || !imported || key === "" || key === syncedKey) return;
     // The marker "picked again" belongs to the tree it was picked for.
     const now = assumedGear.peek();
-    if (now?.repicked) {
-      const { repicked: _gone, ...rest } = now;
+    if (now?.repicked || now?.companionsRepicked) {
+      const { repicked: _gone, companionsRepicked: _gone2, ...rest } = now;
       assumedGear.value = rest;
     }
     repickError.value = "";
+    repickCompanionsError.value = "";
     // What was said about the game file belongs to the build as it was.
     if (gameFileState.peek() !== "working") gameFileState.value = "idle";
     schedule(debounceMs);
@@ -714,6 +799,13 @@ export function createSession(deps: SessionDeps) {
             tier: made.value.gearTier ?? "typical",
             supports: made.value.supports ?? [],
             excluded: [],
+            // the line exists for a build made with the option when the engine answered, whatever it chose
+            ...(request.companions &&
+              made.value.companions !== undefined && {
+                companions: made.value.companions,
+                companionsRejected: made.value.companionsRejected ?? [],
+                companionsExcluded: made.value.companionsExcluded ?? [],
+              }),
           },
         },
         false,
@@ -787,7 +879,7 @@ export function createSession(deps: SessionDeps) {
       return { error: message(e) };
     }
     // the marker "picked again" is set by the re-pick alone and gone with every other change
-    const { repicked: _old, ...base } = assumed;
+    const { repicked: _old, companionsRepicked: _old2, ...base } = assumed;
     const after = next(made.value, base);
     await runImport({ xml, code: made.value.code, assumed: after }, true, {
       t0,
@@ -872,6 +964,55 @@ export function createSession(deps: SessionDeps) {
     if (result.error) repickError.value = result.error;
   }
 
+  /** The helper skills of a made build, chosen again without the skills (ids) left out; the tree, gear and gems stay. */
+  async function setCompanions(exclude: string[]): Promise<{ error: string | null }> {
+    if (assumedGear.peek()?.companions === undefined)
+      return { error: "This build has no helper skills to change." };
+    return changeAssumed(
+      {
+        problem: "helper skills",
+        unsupported: "This engine cannot choose helper skills.",
+        failed: "The helper skills could not be chosen. Try again.",
+        disabled: "This skill cannot be used with those helper skills",
+      },
+      (p) => p.setCompanionsCode && (() => p.setCompanionsCode?.(exclude) as Promise<Outcome<NewBuildCode>>),
+      (made, assumed) => withCompanions(assumed, made, exclude),
+    );
+  }
+
+  /**
+   * After an Optimise proposal was applied: chooses the helper skills again for the tree now in place, without the skills the
+   * player left out. When the list of chosen skills changed, `companionsRepicked` says so until the next change. Nothing
+   * happens for a build without helper skills. An error is kept in `repickError`.
+   */
+  async function repickCompanions(): Promise<void> {
+    const assumed = assumedGear.peek();
+    if (!assumed || !imported || assumed.companions === undefined) return;
+    repickCompanionsError.value = "";
+    const exclude = (assumed.companionsExcluded ?? []).map((x) => x.id);
+    const before = (assumed.companions ?? []).map((c) => c.id).join("\n");
+    const result = await changeAssumed(
+      {
+        problem: "helper skills",
+        unsupported: "This engine cannot choose helper skills.",
+        failed: "The helper skills could not be chosen again. Try again.",
+        disabled: "This skill cannot be used with those helper skills",
+      },
+      (p) => p.setCompanionsCode && (() => p.setCompanionsCode?.(exclude) as Promise<Outcome<NewBuildCode>>),
+      (made, current) => {
+        const next = withCompanions(current, made, exclude);
+        const changed = (next.companions ?? []).map((c) => c.id).join("\n") !== before;
+        // a mark of the gems' own re-pick stays: changeAssumed took it off `current`, put it back
+        return {
+          ...next,
+          ...(assumedGear.peek()?.repicked && { repicked: true }),
+          ...(changed && { companionsRepicked: true }),
+        };
+      },
+    );
+    if (result.error) repickCompanionsError.value = result.error;
+  }
+
   /** On app start: start the engine in the background and reload the last imported build. */
   async function resume(): Promise<void> {
     if (imported || engine.peek().kind !== "idle") return;
@@ -934,7 +1075,15 @@ export function createSession(deps: SessionDeps) {
       | {
           xml?: unknown;
           code?: unknown;
-          assumed?: { level?: unknown; tier?: unknown; supports?: unknown; excluded?: unknown };
+          assumed?: {
+            level?: unknown;
+            tier?: unknown;
+            supports?: unknown;
+            excluded?: unknown;
+            companions?: unknown;
+            companionsRejected?: unknown;
+            companionsExcluded?: unknown;
+          };
           mainSkill?: unknown;
         }
       | undefined;
@@ -955,7 +1104,13 @@ export function createSession(deps: SessionDeps) {
         code: v.code,
         // builds saved before the tiers existed were made with typical gear
         ...(typeof level === "number" && {
-          assumed: { level, tier: tierOf(v.assumed?.tier), supports, excluded },
+          assumed: {
+            level,
+            tier: tierOf(v.assumed?.tier),
+            supports,
+            excluded,
+            ...storedCompanions(v.assumed),
+          },
         }),
         ...(typeof v.mainSkill === "number" && { mainSkill: v.mainSkill }),
       },
@@ -1087,7 +1242,10 @@ export function createSession(deps: SessionDeps) {
     setGearTier,
     setSupports,
     repickSupports,
+    setCompanions,
+    repickCompanions,
     repickError,
+    repickCompanionsError,
     resume,
     reopen,
     chooseMainSkill,

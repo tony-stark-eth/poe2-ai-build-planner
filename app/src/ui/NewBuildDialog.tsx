@@ -31,6 +31,7 @@ export function NewBuildDialog() {
   const [filter, setFilter] = useState("");
   const [skillId, setSkillId] = useState("");
   const [gear, setGear] = useState<GearTier>("typical");
+  const [helpers, setHelpers] = useState(true);
   const [skills, setSkills] = useState<SkillsState>({ kind: "loading" });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -61,6 +62,7 @@ export function NewBuildDialog() {
       setFilter("");
       setSkillId("");
       setGear("typical");
+      setHelpers(true);
       setError("");
       el.showModal();
       load();
@@ -106,6 +108,7 @@ export function NewBuildDialog() {
         level,
         skill: chosen.id,
         gear,
+        ...(helpers && { companions: true }),
       });
       if (result.error) setError(result.error);
       else await result.done;
@@ -186,6 +189,15 @@ export function NewBuildDialog() {
           <span id="newbuild-gear-label">Gear</span>
           <GearTierChoice value={gear} onChange={setGear} testid="newbuild-gear" lines />
         </div>
+        <label class="newbuild-helpers">
+          <input
+            type="checkbox"
+            data-testid="newbuild-helpers"
+            checked={helpers}
+            onChange={(e) => setHelpers(e.currentTarget.checked)}
+          />
+          <span>Add helper skills (curses, marks, buffs)</span>
+        </label>
         <label class="field newbuild-filter">
           <span>Skill</span>
           <input

@@ -28,6 +28,14 @@ interface FakeHook {
   excludes: string[][];
   /** The tiers setGearTier was asked for. */
   tiers: string[];
+  /** The helper skills createBuild answers with when it was asked for them; null: the engine says nothing of them. */
+  companions:
+    | { id: string; name: string; role: string; gemLevel: number; spirit: number; gain: number }[]
+    | null;
+  /** The helper skills the engine rejected. */
+  rejected: { id: string; name: string; role: string; gain: number; reason: string }[];
+  /** The ids setCompanions was asked to leave out, one list per call. */
+  companionExcludes: string[][];
 }
 
 /** A fake engine with invented skills; `createBuild` answers with a code whose XML says it was created. */
@@ -42,6 +50,11 @@ async function fakeEngine(page: Page): Promise<void> {
       gearTierError: string | null;
       tiers: string[];
       excludes: string[][];
+      companions:
+        | { id: string; name: string; role: string; gemLevel: number; spirit: number; gain: number }[]
+        | null;
+      rejected: { id: string; name: string; role: string; gain: number; reason: string }[];
+      companionExcludes: string[][];
     } = {
       newBuildError: null,
       requests: [],
@@ -51,6 +64,9 @@ async function fakeEngine(page: Page): Promise<void> {
       gearTierError: null,
       tiers: [],
       excludes: [],
+      companions: null,
+      rejected: [],
+      companionExcludes: [],
     };
     // the damage the fake engine finds for the gear of a tier
     const DAMAGE: Record<string, number> = { starter: 100, typical: 1000, strong: 2000 };
@@ -141,7 +157,12 @@ async function fakeEngine(page: Page): Promise<void> {
         if (!fake.usable) throw new Error("not available");
         return fake.usable;
       },
-      async createBuildCode(request: { className: string; level: number; gear?: boolean | string }) {
+      async createBuildCode(request: {
+        className: string;
+        level: number;
+        gear?: boolean | string;
+        companions?: boolean;
+      }) {
         fake.requests.push(request);
         if (fake.newBuildError) throw new Error(fake.newBuildError);
         const tier = typeof request.gear === "string" ? request.gear : "typical";
@@ -149,7 +170,41 @@ async function fakeEngine(page: Page): Promise<void> {
         sessionStorage.setItem("fakeCurrent", JSON.stringify(current));
         return {
           status: "ok",
-          value: { code: created, gear: [], gearTier: tier, supports: fake.supports, skillDisabled: null },
+          value: {
+            code: created,
+            gear: [],
+            gearTier: tier,
+            supports: fake.supports,
+            ...(request.companions &&
+              fake.companions !== null && {
+                companions: fake.companions,
+                companionsRejected: fake.rejected,
+                companionsExcluded: [],
+              }),
+            skillDisabled: null,
+          },
+        };
+      },
+      async setCompanionsCode(exclude: string[]) {
+        fake.companionExcludes.push(exclude);
+        await new Promise((r) => setTimeout(r, 150));
+        if (fake.gearTierError) throw new Error(fake.gearTierError);
+        const all = fake.companions ?? [];
+        return {
+          status: "ok",
+          value: {
+            code: created,
+            gear: [],
+            gearTier: null,
+            supports: fake.supports,
+            companions: all.filter((c) => !exclude.includes(c.id)),
+            companionsRejected: fake.rejected,
+            companionsExcluded: exclude.map((id) => ({
+              id,
+              name: all.find((c) => c.id === id)?.name ?? id,
+            })),
+            skillDisabled: null,
+          },
         };
       },
       async setSupportsCode(exclude: string[]) {
@@ -868,7 +923,12 @@ test.describe("requirement line and gear note together", () => {
 
 const setFake = (
   page: Page,
-  patch: { usable?: string[] | null; supports?: { id: string; name: string; tier: number }[] },
+  patch: {
+    usable?: string[] | null;
+    supports?: { id: string; name: string; tier: number }[];
+    companions?: FakeHook["companions"];
+    rejected?: FakeHook["rejected"];
+  },
 ) =>
   page.evaluate((p) => {
     Object.assign((window as unknown as { __fake: FakeHook }).__fake, p);
@@ -974,6 +1034,146 @@ for (const size of [
       await expect(page.getByTestId("newbuild-checking")).toHaveCount(0);
       await expect(skill(page, "Dash Strike")).toBeEnabled();
       await expect(skill(page, "Test Minion")).toHaveCount(0);
+    });
+  });
+}
+
+const CURSE = { id: "CurseVuln", name: "Vulnerability", role: "curse", gemLevel: 5, spirit: 0, gain: 0.18 };
+const BUFF = { id: "BuffHerald", name: "Herald of Ash", role: "buff", gemLevel: 5, spirit: 60, gain: 0.07 };
+
+for (const size of [
+  { name: "desktop", width: 1280, height: 800, touch: false },
+  { name: "phone", width: 360, height: 800, touch: true },
+]) {
+  test.describe(`helper skills, ${size.name}`, () => {
+    test.use({
+      viewport: { width: size.width, height: size.height },
+      ...(size.touch ? { hasTouch: true, isMobile: true } : {}),
+    });
+
+    // the page is open and the fake set up
+    const makeBuild = async (page: Page) => {
+      await openDialog(page);
+      await page.getByTestId("newbuild-level").fill("34");
+      await skill(page, "Zeta Bolt").click();
+      await page.getByTestId("newbuild-create").click();
+      await expect(page.getByTestId("newbuild-dialog")).toBeHidden();
+      await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready");
+    };
+    const fake = (page: Page) => page.evaluate(() => (window as unknown as { __fake: FakeHook }).__fake);
+    const noSidewaysScroll = async (page: Page) => {
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      expect(await page.getByTestId("gear-note").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+        true,
+      );
+    };
+
+    test("the box is on by default, the line names the skills, a tap leaves one out and a tap takes it back", async ({
+      page,
+    }) => {
+      await open(page);
+      await setFake(page, { companions: [CURSE, BUFF] });
+      await openDialog(page);
+      const box = page.getByTestId("newbuild-helpers");
+      await expect(box).toBeChecked();
+      await expect(page.getByText("Add helper skills (curses, marks, buffs)")).toBeVisible();
+      await page.getByTestId("newbuild-level").fill("34");
+      await skill(page, "Zeta Bolt").click();
+      await page.getByTestId("newbuild-create").click();
+      await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready");
+      expect((await fake(page)).requests[0]).toMatchObject({ skill: "SkillZetaBolt", companions: true });
+
+      const toggle = page.getByTestId("helpers-toggle");
+      await expect(toggle).toHaveText("Helper skills: Vulnerability and Herald of AshChange");
+      await expect(toggle).toHaveAttribute("aria-expanded", "false");
+      await expect(page.getByTestId("gear-helpers")).toHaveCount(0);
+      expect((await toggle.boundingBox())?.height ?? 999).toBeLessThan(40);
+      await noSidewaysScroll(page);
+      await shot(page, `helpers-closed-${size.name}.png`);
+
+      await toggle.click();
+      await expect(toggle).toHaveAttribute("aria-expanded", "true");
+      await expect(page.getByTestId("gear-helpers").locator("button")).toHaveText([
+        "Vulnerability · Curse · +18.0 %",
+        "Herald of Ash · Buff · +7.0 % · Spirit 60",
+      ]);
+      await expect(page.getByTestId("gear-helpers")).toContainText(
+        "Picked by calculated damage, within the curse, mark and Spirit limits.",
+      );
+      await expect(page.getByTestId("helpers-left-out")).toHaveCount(0);
+      await noSidewaysScroll(page);
+      await shot(page, `helpers-open-${size.name}.png`);
+
+      await page.getByTestId("helper-CurseVuln").click();
+      await expect(toggle).toContainText("Helper skills: Herald of Ash");
+      await expect(toggle).toContainText("1 left out");
+      await expect(page.getByTestId("helper-CurseVuln")).toHaveCount(0);
+      await expect(page.getByTestId("helper-back-CurseVuln")).toHaveText("Vulnerability");
+      expect((await fake(page)).companionExcludes).toEqual([["CurseVuln"]]);
+      // the gems did not change, and the tree stays
+      await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready");
+
+      // a reload keeps the list and the left-out skill
+      await page.reload();
+      await ready(page);
+      await setFake(page, { companions: [CURSE, BUFF] });
+      await expect(page.getByTestId("helpers-toggle")).toContainText("Helper skills: Herald of Ash");
+      await expect(page.getByTestId("helpers-toggle")).toContainText("1 left out");
+      await page.getByTestId("helpers-toggle").click();
+      await page.getByTestId("helper-back-CurseVuln").click();
+      await expect(page.getByTestId("helpers-toggle")).toContainText("Vulnerability and Herald of Ash");
+      await expect(page.getByTestId("helpers-left-out")).toHaveCount(0);
+      expect((await fake(page)).companionExcludes.at(-1)).toEqual([]);
+    });
+
+    test("a build made without the box shows no line, and an engine without answer shows none either", async ({
+      page,
+    }) => {
+      await open(page);
+      await setFake(page, { companions: [CURSE] });
+      await openDialog(page);
+      await page.getByTestId("newbuild-helpers").uncheck();
+      await page.getByTestId("newbuild-level").fill("34");
+      await skill(page, "Zeta Bolt").click();
+      await page.getByTestId("newbuild-create").click();
+      await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready");
+      expect(JSON.stringify((await fake(page)).requests[0])).not.toContain("companions");
+      await expect(page.getByTestId("helper-skills")).toHaveCount(0);
+      // the box is on again the next time the dialog opens
+      await openDialog(page);
+      await expect(page.getByTestId("newbuild-helpers")).toBeChecked();
+    });
+
+    test("none chosen: the line says none and why the best candidate was rejected", async ({ page }) => {
+      await open(page);
+      await setFake(page, {
+        companions: [],
+        rejected: [
+          { id: "BuffHerald", name: "Herald of Ash", role: "buff", gain: 0.2, reason: "spirit" },
+          { id: "CurseVuln", name: "Vulnerability", role: "curse", gain: 0.1, reason: "limit" },
+        ],
+      });
+      await makeBuild(page);
+      await expect(page.getByTestId("helpers-toggle")).toContainText(
+        "Helper skills: none · Herald of Ash: not enough Spirit",
+      );
+      await page.getByTestId("helpers-toggle").click();
+      await expect(page.getByTestId("gear-helpers").locator("button")).toHaveCount(0);
+      await noSidewaysScroll(page);
+    });
+
+    test("an engine error is told and the list stays", async ({ page }) => {
+      await open(page);
+      await setFake(page, { companions: [CURSE, BUFF] });
+      await makeBuild(page);
+      await page.getByTestId("helpers-toggle").click();
+      await page.evaluate(() => {
+        (window as unknown as { __fake: FakeHook }).__fake.gearTierError = "The helper skills are missing";
+      });
+      await page.getByTestId("helper-CurseVuln").click();
+      await expect(page.getByTestId("helpers-error")).toHaveText("The helper skills are missing");
+      await expect(page.getByTestId("helper-CurseVuln")).toBeVisible();
+      await expect(page.getByTestId("helpers-left-out")).toHaveCount(0);
     });
   });
 }

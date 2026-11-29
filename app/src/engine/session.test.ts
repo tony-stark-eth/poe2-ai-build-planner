@@ -10,10 +10,12 @@ import { decodePobCode, encodePobCode } from "./pob-code";
 import type { NewBuildCode, Outcome } from "./pool";
 import {
   type BuildInfo,
+  type ChosenCompanion,
   type ChosenSupport,
   type CreateBuildRequest,
   type GearTier,
   type PointsInfo,
+  type RejectedCompanion,
   type SkillInfo,
   STAT_KEYS,
   type Stats,
@@ -147,6 +149,11 @@ class FakePool implements PoolLike {
               ? "typical"
               : request.gear,
         supports: this.supports,
+        ...(request.companions && {
+          companions: this.companions,
+          companionsRejected: this.rejectedAnswer,
+          companionsExcluded: [],
+        }),
         skillDisabled: this.skillDisabled,
       },
     };
@@ -173,6 +180,30 @@ class FakePool implements PoolLike {
         level: this.gearLevel,
         supports: this.supportsAnswer,
         ...(this.changedAnswer !== undefined && { changed: this.changedAnswer }),
+        skillDisabled: this.skillDisabled,
+      },
+    };
+  }
+  companions: ChosenCompanion[] = [];
+  companionsAnswer: ChosenCompanion[] = [];
+  rejectedAnswer: RejectedCompanion[] = [];
+  companionExcludes: string[][] = [];
+  async setCompanionsCode(exclude: string[]): Promise<Outcome<NewBuildCode>> {
+    this.companionExcludes.push(exclude);
+    if (this.gearTierError) throw new Error(this.gearTierError);
+    return {
+      status: "ok",
+      value: {
+        code: await encodePobCode(
+          `<PathOfBuilding2><Build created="1" companions="${exclude.join(",")}"/></PathOfBuilding2>`,
+        ),
+        gear: [],
+        gearTier: null,
+        level: this.gearLevel,
+        supports: this.supports,
+        companions: this.companionsAnswer,
+        companionsRejected: this.rejectedAnswer,
+        companionsExcluded: exclude.map((id) => ({ id, name: `name of ${id}` })),
         skillDisabled: this.skillDisabled,
       },
     };
@@ -1257,5 +1288,184 @@ describe("opening another build in place", () => {
     // and an import after it works as on a fresh start
     await (await t.session.importCode(await code())).done;
     expect(t.session.hasBuild.value).toBe(true);
+  });
+});
+
+describe("helper skills of a made build", () => {
+  const request: CreateBuildRequest = { className: "Alpha", level: 42, skill: "a", companions: true };
+  const curse: ChosenCompanion = {
+    id: "C1",
+    name: "Vulnerability",
+    role: "curse",
+    gemLevel: 5,
+    spirit: 0,
+    gain: 0.18,
+  };
+  const buff: ChosenCompanion = {
+    id: "B1",
+    name: "Herald",
+    role: "buff",
+    gemLevel: 5,
+    spirit: 60,
+    gain: 0.07,
+  };
+  const madeBuild = async () => {
+    const t = setup();
+    t.pool.companions = [curse, buff];
+    await (await t.session.createBuild(request)).done;
+    return t;
+  };
+
+  it("keeps the chosen, the rejected and the left-out skills of a build made with the option", async () => {
+    const t = setup();
+    t.pool.companions = [curse];
+    t.pool.rejectedAnswer = [{ id: "M1", name: "Mark", role: "mark", gain: 0.1, reason: "limit" }];
+    await (await t.session.createBuild(request)).done;
+    expect(t.pool.created).toEqual([request]);
+    expect(t.session.assumedGear.value).toEqual({
+      level: 42,
+      tier: "typical",
+      supports: [],
+      excluded: [],
+      companions: [curse],
+      companionsRejected: t.pool.rejectedAnswer,
+      companionsExcluded: [],
+    });
+  });
+
+  it("has no helper skills when the engine said nothing of them", async () => {
+    const t = setup();
+    t.pool.createBuildCode = async (r) => {
+      const made = await FakePool.prototype.createBuildCode.call(t.pool, r);
+      if (made.status === "ok") delete made.value.companions;
+      return made;
+    };
+    await (await t.session.createBuild(request)).done;
+    expect(t.session.assumedGear.value?.companions).toBeUndefined();
+  });
+
+  it("has no helper skills for a build made without the option", async () => {
+    const t = setup();
+    await (await t.session.createBuild({ className: "Alpha", level: 42, skill: "a" })).done;
+    expect(t.session.assumedGear.value?.companions).toBeUndefined();
+    expect(await t.session.setCompanions(["C1"])).toEqual({
+      error: "This build has no helper skills to change.",
+    });
+    expect(t.pool.companionExcludes).toEqual([]);
+  });
+
+  it("chooses again without a skill left out, keeps the gems and the tree, and saves the lists", async () => {
+    const t = await madeBuild();
+    edit(t.history, IDS.a);
+    const tree = present(t.history);
+    t.pool.companionsAnswer = [buff];
+    t.pool.rejectedAnswer = [{ id: "M1", name: "Mark", role: "mark", gain: 0.1, reason: "spirit" }];
+    expect(await t.session.setCompanions(["C1"])).toEqual({ error: null });
+    expect(t.pool.companionExcludes).toEqual([["C1"]]);
+    expect(t.session.assumedGear.value).toMatchObject({
+      supports: [],
+      companions: [buff],
+      companionsRejected: t.pool.rejectedAnswer,
+      companionsExcluded: [{ id: "C1", name: "name of C1" }],
+    });
+    expect(present(t.history)).toBe(tree);
+    expect(await t.store.get(LAST_IMPORT_KEY)).toMatchObject({
+      assumed: { companions: [buff], companionsExcluded: [{ id: "C1" }] },
+    });
+    // a gear tier switch keeps them; taking the skill back asks with an empty list
+    await t.session.setGearTier("strong");
+    expect(t.session.assumedGear.value).toMatchObject({ companions: [buff], tier: "strong" });
+    t.pool.companionsAnswer = [curse, buff];
+    await t.session.setCompanions([]);
+    expect(t.pool.companionExcludes.at(-1)).toEqual([]);
+    expect(t.session.assumedGear.value).toMatchObject({ companions: [curse, buff], companionsExcluded: [] });
+  });
+
+  it("brings the lists back after a resume, with the gain as saved", async () => {
+    const t = await madeBuild();
+    const next = setup();
+    await next.store.put(LAST_IMPORT_KEY, await t.store.get(LAST_IMPORT_KEY));
+    await next.session.resume();
+    expect(next.session.assumedGear.value).toEqual(t.session.assumedGear.value);
+    expect(next.session.assumedGear.value?.companions).toEqual([curse, buff]);
+  });
+
+  it("shows no helper skills for a build saved before them, and reads damaged lists safely", async () => {
+    const old = setup();
+    await old.store.put(LAST_IMPORT_KEY, {
+      version: 1,
+      xml: XML,
+      code: await code(),
+      assumed: { level: 30, tier: "strong", supports: [{ id: "S", name: "Support", tier: 1 }] },
+    });
+    await old.session.resume();
+    expect(old.session.assumedGear.value).toMatchObject({ level: 30 });
+    expect(old.session.assumedGear.value?.companions).toBeUndefined();
+    const odd = setup();
+    await odd.store.put(LAST_IMPORT_KEY, {
+      version: 1,
+      xml: XML,
+      code: await code(),
+      assumed: {
+        level: 30,
+        companions: [{ id: "X", name: "Kept" }, { id: "", name: "No id" }, 3, null],
+        companionsRejected: "nonsense",
+        companionsExcluded: [{ id: "Y", name: "Back" }, { name: "No id" }],
+      },
+    });
+    await odd.session.resume();
+    expect(odd.session.assumedGear.value).toMatchObject({
+      companions: [{ id: "X", name: "Kept", role: "", gemLevel: 0, spirit: 0, gain: null }],
+      companionsRejected: [],
+      companionsExcluded: [{ id: "Y", name: "Back" }],
+    });
+  });
+
+  it("chooses again after an applied proposal and says so only when the list changed", async () => {
+    const t = await madeBuild();
+    t.pool.companionsAnswer = [curse];
+    await t.session.setCompanions(["B1"]);
+    await t.session.repickCompanions();
+    expect(t.pool.companionExcludes.at(-1)).toEqual(["B1"]);
+    expect(t.session.assumedGear.value?.companionsRepicked).toBeUndefined();
+    t.pool.companionsAnswer = [{ ...curse, id: "C2", name: "Enfeeble" }];
+    await t.session.repickCompanions();
+    expect(t.session.assumedGear.value).toMatchObject({
+      companions: [{ id: "C2" }],
+      companionsRepicked: true,
+      companionsExcluded: [{ id: "B1" }],
+    });
+    // a change of the gear tier takes the marker away
+    await t.session.setGearTier("strong");
+    expect(t.session.assumedGear.value?.companionsRepicked).toBeUndefined();
+  });
+
+  it("keeps the gems' marker when both are chosen again", async () => {
+    const t = setup();
+    t.pool.supports = [{ id: "A", name: "Alpha Support", tier: 1 }];
+    t.pool.companions = [curse];
+    await (await t.session.createBuild(request)).done;
+    t.pool.supportsAnswer = [{ id: "G", name: "Gamma Support", tier: 1 }];
+    t.pool.changedAnswer = true;
+    await t.session.repickSupports();
+    t.pool.companionsAnswer = [buff];
+    await t.session.repickCompanions();
+    expect(t.session.assumedGear.value).toMatchObject({ repicked: true, companionsRepicked: true });
+  });
+
+  it("does nothing for a build without helper skills, and tells an engine error without changing anything", async () => {
+    const plain = setup();
+    await (await plain.session.importCode(await code())).done;
+    await plain.session.repickCompanions();
+    expect(plain.pool.companionExcludes).toEqual([]);
+    const t = await madeBuild();
+    const before = t.session.assumedGear.value;
+    t.pool.gearTierError = "The helper skills could not be chosen again.";
+    await t.session.repickCompanions();
+    expect(t.session.repickCompanionsError.value).toBe("The helper skills could not be chosen again.");
+    expect(t.session.assumedGear.value).toEqual(before);
+    const asked = await t.session.setCompanions(["C1"]);
+    expect(asked.error).toBe("The helper skills could not be chosen again.");
+    expect(t.session.engine.value.kind).toBe("ready");
   });
 });

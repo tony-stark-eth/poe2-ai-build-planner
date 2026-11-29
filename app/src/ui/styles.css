@@ -1096,6 +1096,13 @@ button[data-testid="export-game"] {
 .newbuild-hint {
   padding: 0;
 }
+.newbuild-helpers {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 30px;
+  font-size: 0.85rem;
+}
 @media (max-width: 640px) {
   .newbuild-dialog {
     width: 100vw;

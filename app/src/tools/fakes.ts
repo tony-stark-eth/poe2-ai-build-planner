@@ -68,6 +68,7 @@ export interface FakeSetup {
   searchWaitMs?: number;
   rules?: ToolDeps["rules"];
   skillRules?: ToolDeps["skillRules"];
+  made?: ToolDeps["made"] extends () => infer M ? M : never;
 }
 
 const FAKE_PIN = {
@@ -111,6 +112,7 @@ export function fakeDeps(setup: FakeSetup = {}): ToolDeps {
     engineOn: () => setup.engineOn ?? true,
     engineKind: () => setup.engineKind ?? "ready",
     mainSkill: () => "Test Skill",
+    made: () => setup.made ?? null,
     treeVersion: () => "9.9.9",
     pobCommit: "0123456789abcdef0123456789abcdef01234567",
     search: (query) => {

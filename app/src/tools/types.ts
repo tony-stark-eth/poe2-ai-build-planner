@@ -33,6 +33,19 @@ export interface GuideHandle {
 /** What the engine is doing, as far as a tool must tell. */
 export type EngineKind = "idle" | "starting" | "ready" | "calculating" | "error";
 
+/** What `get_build` says of a build made by "New build": gear tier, the main skill's gems and the helper skills. */
+export interface MadeBuild {
+  gearTier: string;
+  /** The gem level of the main skill; null when the engine did not say. */
+  gemLevel: number | null;
+  /** The support gems of the main skill; null when the engine did not say. */
+  supports: { name: string; tier: number }[] | null;
+  /** The helper skills; null for a build made without them. `gain` is a fraction of the damage figure, null after a reload. */
+  companions: { name: string; role: string; gemLevel: number; spirit: number; gain: number | null }[] | null;
+  companionsRejected: { name: string; role: string; gain: number; reason: string }[];
+  companionsExcluded: { name: string }[];
+}
+
 /** Everything the tools read from the app; the unit tests pass fakes. */
 export interface ToolDeps {
   /** The passive tree; null while it loads. */
@@ -48,6 +61,8 @@ export interface ToolDeps {
   engineKind(): EngineKind;
   /** Name of the main skill, null when the build has none. */
   mainSkill(): string | null;
+  /** What the planner chose for a build made by "New build"; null for any other build. */
+  made(): MadeBuild | null;
   /** The game version of the tree in use. */
   treeVersion(): string;
   /** The pinned commit of Path of Building 2. */

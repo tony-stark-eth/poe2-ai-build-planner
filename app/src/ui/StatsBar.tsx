@@ -4,6 +4,7 @@ import type { GearTier, Stats } from "../engine/protocol";
 import { extraPointsNote } from "../tree/rules";
 import { GearTierChoice } from "./GearTierChoice";
 import { GEAR_LABEL, gearLevelText } from "./gear-tiers";
+import { HelperSkills } from "./HelperSkills";
 import { keystoneNames, oddValueNotes } from "./odd-values";
 import { startText, startTextWidth } from "./progress-text";
 import { missingAttributes, requirementText } from "./requirements";
@@ -84,6 +85,7 @@ function GearTierRow(props: { tier: GearTier; level: number }) {
         {gearLevelText(props.level)}
       </span>
       <SupportGems />
+      <HelperSkills />
       {error !== "" && (
         <span class="gear-tier-error" role="alert" data-testid="gear-tier-error">
           {error}
