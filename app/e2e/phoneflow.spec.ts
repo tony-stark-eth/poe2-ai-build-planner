@@ -1,0 +1,190 @@
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, type Page, test } from "@playwright/test";
+import { openMore, ready } from "./support";
+
+// The flow of the project owner on his phone, through the interface only, on the real engine: new build with its fill, the gear
+// tier to Strong and back, the leveling guide. The header must equal itself after the round trip and the guide's last step;
+// no error text and no console error may show up. Needs the network, like the other @live specs.
+test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+const out = process.env.E2E_OUT;
+
+/** Every error text the app can show right now: alerts and the error lines of the strip. */
+async function errorTexts(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const texts: string[] = [];
+    for (const el of document.querySelectorAll('[role="alert"], .gear-tier-error, .import-error')) {
+      const t = (el.textContent ?? "").trim();
+      if (t !== "") texts.push(t);
+    }
+    const bar = document.querySelector('[data-testid="stats-bar"]');
+    if (bar?.getAttribute("data-state") === "error") texts.push("stats bar in state error");
+    return texts;
+  });
+}
+
+async function settled(page: Page, problems: string[], panel = false) {
+  const bar = page.getByTestId("stats-bar");
+  await expect(bar).toHaveAttribute("data-state", "ready", { timeout: 540_000 });
+  await expect(page.getByTestId("gear-tier-busy")).toHaveCount(0, { timeout: 540_000 });
+  if (!panel) await expect(page.getByTestId("optimise-panel")).toHaveCount(0, { timeout: 540_000 });
+  await expect(page.getByTestId("gear-not-fitted")).toHaveCount(0, { timeout: 540_000 });
+  await page.waitForTimeout(1500);
+  await expect(bar).toHaveAttribute("data-state", "ready");
+  problems.push(...(await errorTexts(page)));
+}
+
+/** The rows of the stats bar as shown: label to text. */
+async function header(page: Page): Promise<Record<string, string>> {
+  return page.evaluate(() => {
+    const rows: Record<string, string> = {};
+    for (const el of document.querySelectorAll('[data-testid^="stat-"][data-testid$="-label"]')) {
+      const key = (el.getAttribute("data-testid") ?? "").replace(/-label$/, "");
+      const value = document.querySelector(`[data-testid="${key}-value"]`)?.textContent ?? "";
+      rows[(el.textContent ?? "").trim()] = value.trim();
+    }
+    return rows;
+  });
+}
+
+test("the owner's flow on a phone: new build, tier round trip, guide; the header is the guide's last step @live", async ({
+  page,
+}) => {
+  test.setTimeout(10 * 60_000 + 5 * 60_000);
+  const problems: string[] = [];
+  const consoleErrors: string[] = [];
+  page.on("console", (m) => {
+    // the update check is blocked by the test configuration (api.github.com goes nowhere): its refusal is not the app's
+    if (m.type() === "error" && !m.location().url.includes("api.github.com")) consoleErrors.push(m.text());
+  });
+  page.on("pageerror", (e) => consoleErrors.push(`pageerror: ${e.message}`));
+  const seconds: Record<string, number> = {};
+  const since = (t0: number) => Math.round((Date.now() - t0) / 100) / 10;
+
+  await page.goto("/");
+  await ready(page);
+
+  // 1. New build: Witch, Infernalist, level 60, Raging Spirits; the optimiser opens by itself and fills the tree
+  await page.getByTestId("newbuild-open").click();
+  // On a slow device the engine may not start within the app's 60 s; the dialog then says so and offers "Try again", which the
+  // player taps. Every such text is kept as a finding.
+  const startTexts: string[] = [];
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const list = page.getByTestId("newbuild-skill-list");
+    const retry = page.getByTestId("newbuild-retry");
+    await expect(list.or(retry)).toBeVisible({ timeout: 300_000 });
+    if (await list.isVisible()) break;
+    startTexts.push(
+      (await page.getByTestId("newbuild-skills-error").textContent())?.replace("Try again", "").trim() ?? "",
+    );
+    await retry.click();
+  }
+  await expect(page.getByTestId("newbuild-skill-list")).toBeVisible({ timeout: 300_000 });
+  await page.getByTestId("newbuild-class").selectOption({ label: "Witch" });
+  await page.getByTestId("newbuild-ascendancy").selectOption({ label: "Infernalist" });
+  await page.getByTestId("newbuild-level").fill("60");
+  await page.getByTestId("newbuild-skill-filter").fill("Raging Spirits");
+  const choice = page.getByTestId("newbuild-skill").filter({ hasText: "Raging Spirits" }).first();
+  await expect(choice).toBeEnabled({ timeout: 300_000 });
+  await choice.click();
+  const t0 = Date.now();
+  await page.getByTestId("newbuild-create").click();
+  await expect(page.getByTestId("optimise-panel")).toBeVisible({ timeout: 540_000 });
+  await settled(page, problems, true);
+  await page.getByTestId("optimise-start").click();
+  await expect(page.getByTestId("optimise-headline")).toBeVisible({ timeout: 540_000 });
+  await page.getByTestId("optimise-apply").click();
+  await settled(page, problems);
+  seconds.newBuildUntilSettled = since(t0);
+  if (out) await page.screenshot({ path: join(out, "phoneflow-header.png") });
+
+  // 2. the header
+  const first = await header(page);
+  expect(
+    Object.keys(first).some((k) => /per minion/.test(k)),
+    JSON.stringify(first),
+  ).toBe(true);
+
+  // 3. Strong, then Typical
+  let t1 = Date.now();
+  await page.getByTestId("gear-tier-strong").check({ force: true });
+  await settled(page, problems);
+  seconds.tierStrongUntilSettled = since(t1);
+  const strong = await header(page);
+  t1 = Date.now();
+  await page.getByTestId("gear-tier-typical").check({ force: true });
+  await settled(page, problems);
+  seconds.tierTypicalUntilSettled = since(t1);
+  const back = await header(page);
+  expect(back).toEqual(first);
+
+  // 4. the guide, from the More sheet
+  const t2 = Date.now();
+  await openMore(page);
+  await page.getByTestId("guide-more").click();
+  await expect(page.getByTestId("guide-dialog")).toBeVisible();
+  await page.getByTestId("guide-make").click();
+  await expect(page.getByTestId("guide-title")).toBeVisible({ timeout: 540_000 });
+  seconds.guideUntilReady = since(t2);
+  problems.push(...(await errorTexts(page)));
+
+  // the last step that has numbers: its heading, its rows and its notes, read as shown
+  const last = await page.evaluate(() => {
+    const sections = [...document.querySelectorAll('[data-testid="guide-section"]')];
+    const withNumbers = sections.filter((s) => /Numbers/.test(s.textContent ?? ""));
+    const el = withNumbers[withNumbers.length - 1] as HTMLElement;
+    el.setAttribute("open", "");
+    return { heading: el.querySelector("summary")?.textContent ?? "", text: el.innerText };
+  });
+  const rows: Record<string, string> = {};
+  const lines = last.text.split("\n").map((l) => l.trim());
+  const at = lines.findIndex((l) => l === "Numbers");
+  for (const line of lines.slice(at + 1)) {
+    const m = /^(.+?):?\s+(-?[\d,]+%?)$/.exec(line);
+    if (m) rows[(m[1] as string).replace(/:$/, "")] = m[2] as string;
+    else if (/^[A-Z][a-z]+ [a-z ]+$/.test(line) && line !== "") break;
+  }
+  if (out) {
+    await page.getByTestId("guide-dialog").evaluate((d) => {
+      const sections = [...d.querySelectorAll('[data-testid="guide-section"]')];
+      const w = sections.filter((s) => /Numbers/.test(s.textContent ?? ""));
+      w[w.length - 1]?.scrollIntoView();
+    });
+    await page.screenshot({ path: join(out, "phoneflow-guide.png") });
+  }
+
+  // the header against the guide's last step, row by row, as shown
+  const compared: Record<string, { header: string; guide: string | undefined }> = {};
+  for (const [label, value] of Object.entries(first)) {
+    // the header shows "%" on resistances in the unit; the guide prints the same text
+    compared[label] = { header: value, guide: rows[label] };
+  }
+  const noteLines = last.text.split("\n").filter((l) => /more than/.test(l));
+
+  if (out)
+    writeFileSync(
+      join(out, "phoneflow.json"),
+      JSON.stringify(
+        {
+          seconds,
+          header: first,
+          strong,
+          back,
+          guideLastStep: last.heading,
+          guideRows: rows,
+          compared,
+          problems,
+          consoleErrors,
+          noteLines,
+        },
+        null,
+        2,
+      ),
+    );
+
+  expect(noteLines).toEqual([]);
+  for (const [label, c] of Object.entries(compared)) expect(c.guide, `${label}`).toBe(c.header);
+  expect(problems).toEqual([]);
+  expect(consoleErrors).toEqual([]);
+});
