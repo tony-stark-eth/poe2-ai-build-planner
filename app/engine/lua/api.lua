@@ -980,14 +980,15 @@ end
 -- character's level can have (level / 0.8); `range` is the roll within each modifier's range ({range:x} of PoB2's item text,
 -- kept as text); at most `prefixes` prefixes and `suffixes` suffixes; `resists` is the number of elemental resistance suffixes on each
 -- armour and jewellery piece (they come first and count towards `suffixes`; see RESISTANCE_GROUPS); `picks` is how many of the
--- free places the choice by measurement may fill (chooseGear; the places left take the template's mods; 6 is all places); the last pieces carry one
+-- free places the choice by measurement may fill (chooseGear; the places left take the template's mods; strong leaves two
+-- places to the template because a piece with every place at its best is not what a player wears); the last pieces carry one
 -- more so that fire, cold and lightning come out even (see equipGear). The text of "typical" changed on purpose when the
 -- resistances came in: its gear now carries them.
 -- starter: what is found while levelling; typical: decent rares for the level; strong: well-rolled rares, traded or crafted.
 local GEAR_TIERS = {
   starter = { modLevel = 0.6, range = "0.25", prefixes = 2, suffixes = 2, resists = 1, picks = 1 },
   typical = { modLevel = 1, range = "0.5", prefixes = 3, suffixes = 3, resists = 1, picks = 2 },
-  strong = { modLevel = 1, range = "0.9", prefixes = 3, suffixes = 3, resists = 1, picks = 6 },
+  strong = { modLevel = 1, range = "0.9", prefixes = 3, suffixes = 3, resists = 1, picks = 4 },
 }
 
 -- The choice of the mods by measurement (chooseGear): a mod group counts only when it raises the damage figure or the total
