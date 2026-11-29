@@ -617,17 +617,20 @@ describe("several proposals from one search", () => {
   /** More nodes pay more damage and cost defence, so the floors give different trees. */
   function trading(): FakePool {
     const pool = new FakePool();
-    pool.evaluateMany = async (candidates) => ({
-      status: "ok",
-      value: candidates.map((c) => {
-        const gain = c.add.reduce((a, b) => a + b, 0) / 10 - c.remove.reduce((a, b) => a + b, 0) / 10;
-        return statsOf({
-          CombinedDPS: 100 + gain,
-          TotalDPS: 100 + gain,
-          TotalEHP: 100 - 4 * (c.add.length - c.remove.length),
-        });
-      }),
-    });
+    pool.evaluateMany = async (candidates) => {
+      pool.batches.push(candidates.map((c) => ({ ...c })));
+      return {
+        status: "ok",
+        value: candidates.map((c) => {
+          const gain = c.add.reduce((a, b) => a + b, 0) / 10 - c.remove.reduce((a, b) => a + b, 0) / 10;
+          return statsOf({
+            CombinedDPS: 100 + gain,
+            TotalDPS: 100 + gain,
+            TotalEHP: 100 - 4 * (c.add.length - c.remove.length),
+          });
+        }),
+      };
+    };
     return pool;
   }
 
@@ -639,26 +642,53 @@ describe("several proposals from one search", () => {
     return end.result;
   }
 
-  it("hands out distinct trees named by the strictest class, and result.state is the balanced one", async () => {
-    const result = await runWith(trading(), { maxEvaluations: 400 });
-    const list = result.candidates ?? [];
-    expect(list.length).toBeGreaterThanOrEqual(2);
-    expect(new Set(list.map((c) => c.kind)).size).toBe(list.length);
-    expect(new Set(list.map((c) => [...c.state.allocated].sort().join(","))).size).toBe(list.length);
-    const balanced =
-      list.find((c) => c.kind === "balanced") ?? list.find((c) => c.kind === "safe") ?? list[0];
-    expect(result.state.allocated).toEqual(balanced?.state.allocated);
-    // a stricter class never has more damage than a looser one
-    const damage = list.map((c) => c.stats.TotalDPS as number);
-    expect([...damage].sort((a, b) => a - b)).toEqual(damage);
-    // every candidate keeps its floor of defence
-    for (const c of list) expect((c.stats.TotalEHP as number) / 100).toBeGreaterThanOrEqual(c.floor - 1e-9);
+  const damage = (c: { stats: Stats }) => c.stats.TotalDPS as number;
+
+  it("shows as balanced exactly what the search without proposals gives", async () => {
+    const single = await runWith(trading(), { candidates: false, keep: 0.9, maxEvaluations: 400 });
+    const several = await runWith(trading(), { maxEvaluations: 400 });
+    expect(several.state.allocated).toEqual(single.state.allocated);
+    expect(several.stats).toEqual(single.stats);
+    const balanced = several.candidates?.find((c) => c.kind === "balanced");
+    expect(balanced?.state.allocated).toEqual(single.state.allocated);
   });
 
-  it("gives one candidate when the trees do not differ, and none for the balanced goal", async () => {
+  it("takes the bold proposal from the neighbours the search saw, when no time is left for a second search", async () => {
+    const result = await runWith(trading(), { maxEvaluations: 400, timeLimitMs: 8000 });
+    const list = result.candidates ?? [];
+    const balanced = list.find((c) => c.kind === "balanced");
+    const bold = list.find((c) => c.kind === "bold");
+    expect(bold).toBeDefined();
+    expect(damage(bold as never)).toBeGreaterThan(damage(balanced as never));
+    // it keeps its floor of defence, and the balanced one keeps its own
+    expect((bold?.stats.TotalEHP as number) / 100).toBeGreaterThanOrEqual(0.75 - 1e-9);
+    expect((balanced?.stats.TotalEHP as number) / 100).toBeGreaterThanOrEqual(0.9 - 1e-9);
+  });
+
+  it("runs a second search only with time left, from the balanced tree, and never loses against the neighbours", async () => {
+    const tight = trading();
+    const none = await runWith(tight, { maxEvaluations: 400, timeLimitMs: 8000 });
+    const roomy = trading();
+    const more = await runWith(roomy, { maxEvaluations: 400, timeLimitMs: 600_000 });
+    // the second search asks for more
+    expect(roomy.batches.length).toBeGreaterThan(tight.batches.length);
+    const boldNone = none.candidates?.find((c) => c.kind === "bold");
+    const boldMore = more.candidates?.find((c) => c.kind === "bold");
+    expect(damage(boldMore as never)).toBeGreaterThanOrEqual(damage(boldNone as never));
+    // the balanced proposal is the same either way
+    expect(more.state.allocated).toEqual(none.state.allocated);
+  });
+
+  it("lists a bold proposal only when it beats the balanced one, and a safe one only when it differs", async () => {
+    const list = (await runWith(trading(), { maxEvaluations: 400 })).candidates ?? [];
+    const balanced = list.find((c) => c.kind === "balanced");
+    for (const c of list) {
+      if (c.kind === "bold") expect(damage(c)).toBeGreaterThan(damage(balanced as never));
+      if (c.kind === "safe") expect(c.state.allocated).not.toEqual(balanced?.state.allocated);
+    }
+    expect(new Set(list.map((c) => c.kind)).size).toBe(list.length);
     const same = await runWith(new FakePool(), { maxEvaluations: 200 });
-    expect(same.candidates).toHaveLength(1);
-    expect(same.candidates?.[0]?.kind).toBe("safe");
+    expect(same.candidates?.map((c) => c.kind)).toEqual(["balanced"]);
     expect(same.state.allocated).toEqual(same.candidates?.[0]?.state.allocated);
     const both = await runWith(new FakePool(), { goal: "balanced", maxEvaluations: 200 });
     expect(both.candidates).toBeUndefined();

@@ -44,12 +44,23 @@ type DamageKey = "CombinedDPS" | "TotalDPS";
 
 export class CandidateArchive {
   private baseStats: Stats | null = null;
-  private readonly best: (Held | null)[] = KINDS.map(() => null);
+  private readonly bests: (Held | null)[] = KINDS.map(() => null);
 
   constructor(
     private readonly goal: "damage" | "defence",
     private readonly damageKey: DamageKey,
   ) {}
+
+  /** The goal's figure as a ratio to the build; null before the build's numbers are known or without a usable figure. */
+  primaryOf(stats: Stats): number | null {
+    return this.ratios(stats)?.primary ?? null;
+  }
+
+  /** The best tree of a class, or null when no tree met its floor. */
+  best(kind: CandidateKind): ArchiveWinner | null {
+    const held = this.bests[KINDS.indexOf(kind)];
+    return held ? { kind, candidate: held.candidate, stats: held.stats } : null;
+  }
 
   /** The figures of the goal and of the other side, as ratios to the build; null when the build has no usable figure. */
   private ratios(stats: Stats): { primary: number; other: number } | null {
@@ -82,8 +93,8 @@ export class CandidateArchive {
       const key = candidateKey(candidate);
       KINDS.forEach((kind, i) => {
         if (r.other < FLOORS[kind] - 1e-9) return;
-        const held = this.best[i];
-        if (!held || r.primary > held.primary) this.best[i] = { candidate, stats, primary: r.primary, key };
+        const held = this.bests[i];
+        if (!held || r.primary > held.primary) this.bests[i] = { candidate, stats, primary: r.primary, key };
       });
     });
   }
@@ -93,7 +104,7 @@ export class CandidateArchive {
     const out: ArchiveWinner[] = [];
     const seen = new Set<string>();
     KINDS.forEach((kind, i) => {
-      const held = this.best[i];
+      const held = this.bests[i];
       if (!held || seen.has(held.key)) return;
       seen.add(held.key);
       out.push({ kind, candidate: held.candidate, stats: held.stats });
