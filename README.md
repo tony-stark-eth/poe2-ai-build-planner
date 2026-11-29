@@ -54,6 +54,7 @@ Every number comes from the calculation engine of [Path of Building 2](https://g
 - **The whole passive tree, smooth on a phone.** Search, shortest paths to far-away nodes, undo and redo.
 - **Ready for a new game version.** When Path of Building does not know a new passive tree yet, the app is a tree planner without numbers and says so.
 - **Honest about gaps.** When Path of Building cannot calculate an effect of your build yet, the app says so and lists it.
+- **About and updates.** "About" shows the app version and where its data comes from; once a day the app looks for a newer version and shows a link.
 - **Numbers you can trust.** All of them come from the Path of Building 2 engine, equal to the last digit on three ladder builds.
 
 The details of each feature are under [Recent changes](#recent-changes).
@@ -71,10 +72,12 @@ The details of each feature are under [Recent changes](#recent-changes).
 
 There is no release yet. If you are curious, every build of `main` produces preview packages: open the [latest CI run](https://github.com/tony-stark-eth/poe2-ai-build-planner/actions/workflows/ci.yml?query=branch%3Amain) and download `android-apk`, `windows-installer` or `linux-packages` under "Artifacts" (GitHub asks you to log in). These are test builds. The Android package is signed with a preview key, so it will have to be uninstalled once before the first real release.
 
+The Windows installer is not signed yet, so Windows may show a blue "Windows protected your PC" window the first time you run it. Click "More info", then "Run anyway".
+
 ## Progress
 
 <!-- status:start -->
-**First release (M0 to M5): 36 of 47 tasks done** `███████░░░`
+**First release (M0 to M5): 37 of 47 tasks done** `███████░░░`
 
 | | Milestone | Target (2026) | Tasks | State |
 |---|---|---|---|---|
@@ -82,7 +85,7 @@ There is no release yet. If you are curious, every build of `main` produces prev
 | M1 | Passive tree | 2 Dec | `██████████` 6/6 | ✅ done |
 | M2 | Calculation engine | 5 Dec | `█████████░` 10/11 | 🚧 in progress |
 | M3 | Optimizer: best build for a class from a given level | 8 Dec | `██████████` 12/12 | ✅ done |
-| M4 | 1.0 data and packaging | 10 Dec | `██░░░░░░░░` 2/8 | 🚧 in progress |
+| M4 | 1.0 data and packaging | 10 Dec | `███░░░░░░░` 3/8 | 🚧 in progress |
 | M5 | Launch day, version 0.1 | 11 Dec | `░░░░░░░░░░` 0/3 | ⏳ planned |
 | M6 | After launch: make a chosen skill work, chat, faster engine | about 24 Dec | `░░░░░░░░░░` 0/5 | ⏳ planned |
 | M7 | Android polish | open | `░░░░░░░░░░` 0/3 | ⏳ planned |
@@ -92,6 +95,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
+- **29 Nov** · Ready to be released. "About" (in the footer, on a phone under "More") shows the app version, the Path of Building commit behind the numbers and the passive tree version. Once a day the app asks GitHub whether a newer version exists and shows a link when there is one; nothing about you or your build is sent, and nothing installs itself. For the project, a version tag now builds all packages with checksums into a draft release ([#52](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/52)).
 - **29 Nov** · Rehearsal for the 1.0 passive tree. On launch day the tree data may look different from today's. The reader now ignores fields it does not know, falls back to a plain node for values it does not understand, and lists what it ignored in the Debug panel. When something it truly needs is broken, the app names the exact place instead of showing a blank page ([#51](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/51)).
 - **29 Nov** · More tree on a phone. The header is one row now (class, ascendancy, points and a "More" button for level and reset), Search, Undo and Redo float over the lower left corner of the tree, and the footer is one line. On a small phone (360 x 740) the tree gets 82 % of the screen instead of 60 % ([#50](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/50)).
 - **29 Nov** · From the planner into the game. Path of Exile 2 has a build planner in the game that reads `.build` files. The new button "Export for the game" writes such a file with your passive tree, skills and items, using Path of Building's own exporter. On a computer you choose where to save it; put it into `Documents/My Games/Path of Exile 2/BuildPlanner`. Whether the game accepts every part of the file is still to be tested in the game ([#49](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/49)).
@@ -99,7 +103,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **29 Nov** · Effects the numbers leave out. Path of Building does not understand every line of every node and item, least of all right after a game update. Under the numbers the app now says "9 effects not counted"; tap it and you see which lines of your passive tree and your items are missing from the numbers. Flasks and charms are left out of the list, because what they do when used is never part of the numbers ([#47](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/47)).
 - **29 Nov** · Up to three proposals from one search. When you ask for more damage, Optimise now offers a safe tree (loses no defence), a balanced one (keeps 90 %, the proposal you got before) and, when it finds one, a bold one (keeps 75 %), each with its two figures; you pick one and see its tree, totals and order before you apply it. On one ladder build: +26 % damage with a little more defence, or +45 % for 9 % less defence. When the search finds only one tree worth showing, you see one proposal as before ([#46](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/46)).
 - **29 Nov** · Keep or avoid single nodes. Tap a node of your build and choose Keep: Optimise never takes it away. Tap any other node and choose Avoid: Optimise never takes it and builds no path through it. Both marks show on the tree, are counted in the Optimise panel and stay with the build ([#44](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/44)).
-- **29 Nov** · Every proposal is checked before you see it. The app calculates the proposed tree once more with the full calculation and shows those numbers. A sweep over the reference builds found two kinds of change the quick calculation got wrong; it now refuses both ([#43](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/43)).
 
 ## For developers
 
