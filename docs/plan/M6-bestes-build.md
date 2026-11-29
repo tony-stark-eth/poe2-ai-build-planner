@@ -167,6 +167,33 @@ Folgen für den Plan, in dieser Reihenfolge nach „Ein Build, eine Rechnung“:
 - Dritte Abnahme mit demselben Satz; zusätzlich gilt dann: Die Wahl ist mit dem, was aktuelle Guides spielen, vereinbar,
   oder der Assistent begründet die Abweichung mit den Bedingungen des Skills.
 
+## Nach der unabhängigen Durchsicht (29. November)
+
+Ein Fable-Agent hat den Plan gelesen, ohne ihn vorher zu kennen. Was er zum Hauptziel sagt, und was daraus folgt:
+
+1. Die fünf Kriterien der Abnahme messen den Ablauf. Ein Lauf kann alle erfüllen und ein Build liefern, das niemand
+   spielt; zwei Läufe mit demselben Satz gaben zwei verschiedene Builds. Dazu kommen Kriterien für das Ergebnis: Der
+   Hauptskill, den die Ladder für die Klasse am häufigsten spielt (von Hand nachgesehen, drei Klassen), steht unter den
+   ersten fünf Kandidaten des Planers, oder der Grund ist benannt. Der Auftraggeber spielt Akt 1 mit einem erzeugten
+   Leitfaden und notiert jede Stelle, die falsch, unklar oder nicht befolgbar ist. Er nennt zwei Mobalytics-Guides als
+   Vergleich.
+2. „Was die Zahl voraussetzt, steht bei der Zahl“ gibt dem Modell Tatsachen und lässt das Urteil beim Modell; dort hat
+   es im zweiten Lauf versagt. Die Wahl wird deshalb eine feste, dokumentierte Regel in der App: Kandidaten aus der
+   Rangliste, abgewertet nach dem, was der Skill braucht (`skillUse`: Leiche, verbrauchte Zustände, Ladungen,
+   Bedingung im Text der Beschreibung, lange Zeit je Einsatz, nur ein Ziel), dann bauen, optimieren, über Skill und
+   Aufstiegsklasse vergleichen. Dasselbe Ergebnis bei jedem Lauf. Das Modell erklärt und darf mit Begründung abweichen.
+3. Der Satz läuft bisher nur über einen Assistenten und damit nur am Desktop. Die feste Regel bekommt einen Knopf in
+   der App; so gilt „die App funktioniert ohne Modell“ auch für das Hauptziel, und es geht auf dem Telefon.
+4. Der Baum hängt bisher von der Uhr und vom Gerät ab (Optimise sucht 45 Sekunden, ein Telefon schafft halb so viele
+   Schritte). Für gemachte Builds sucht Optimise eine feste Zahl von Bewertungen.
+5. Ein hoher Ladder-Platz hängt mehr an Spielzeit als am Build; die App verspricht ihn nicht.
+6. Nach dem Start, als zweiter Weg zum guten Build: der volle Leitfaden für ein eingelesenes Build mit eigener
+   Ausrüstung (ein Build von der Ladder plus errechneter Level-Weg).
+
+Reihenfolge damit: `skillUse` in jeder Antwort (gebaut, Pull Request folgt); feste Regel mit Vergleich über Skill und
+Aufstiegsklasse als Werkzeug und als Knopf; feste Zahl von Bewertungen; Block „Gear“; kleinste Fassung des Skill-Wechsels
+beim Leveln; dritte Abnahme mit den Ergebnis-Kriterien. Der Starttag steht in `docs/plan/M5-starttag.md`.
+
 ## Reihenfolge
 
 1. A als ein Pull Request (App, kleiner Engine-Teil für die Art der Zahl).
