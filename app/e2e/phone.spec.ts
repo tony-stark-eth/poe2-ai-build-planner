@@ -65,6 +65,7 @@ test("the More sheet changes the level and resets the build", async ({ page }) =
   await open(page);
   await page.getByTestId("more-toggle").tap();
   await expect(page.getByTestId("more-sheet")).toBeVisible();
+  await expect(page.getByTestId("quest-note")).toHaveText(/points from quests/);
   const level = page.getByTestId("level-input");
   expect((await level.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
   await level.fill("80");

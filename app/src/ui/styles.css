@@ -374,6 +374,11 @@ footer > * {
     width: 5rem;
     min-height: 44px;
   }
+  .more-sheet .more-note {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.85rem;
+  }
   .more-sheet .version-setting {
     justify-content: space-between;
     color: var(--muted);

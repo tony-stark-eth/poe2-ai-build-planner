@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import type { PointCount } from "../tree/rules";
+import { type PointCount, QUEST_POINTS } from "../tree/rules";
 import { aboutOpen } from "./AboutDialog";
 import { VersionSetting } from "./DataLine";
 import { isPhone } from "./phone";
@@ -20,21 +20,31 @@ import {
   undoBuild,
 } from "./state";
 
-function Counter(props: { label: string; short?: string; count: PointCount; testId: string }) {
+const QUEST_NOTE = `Includes ${QUEST_POINTS} points from quests.`;
+
+function Counter(props: {
+  label: string;
+  short?: string;
+  count: PointCount;
+  testId: string;
+  /** One plain sentence about what the figure holds. */
+  note?: string;
+}) {
   const over = props.count.used > props.count.max;
   const extra = props.count.extra;
   const kept =
     extra > 0 ? `${extra} point${extra === 1 ? "" : "s"} more than Path of Building counts, kept` : "";
+  const hint = [props.note ?? "", kept ? `${kept}.` : ""].filter(Boolean).join(" ");
   return (
     // biome-ignore lint/a11y/useSemanticElements: a fieldset would bring its own box; the group only carries the label
     <div
       class={over ? "counter over" : "counter"}
       data-testid={props.testId}
       role="group"
-      title={kept || undefined}
+      title={hint || undefined}
       aria-label={
-        kept
-          ? `${props.label} ${props.count.used} of ${props.count.max}, ${kept}`
+        hint
+          ? `${props.label} ${props.count.used} of ${props.count.max}. ${hint}`
           : props.short
             ? `${props.label} ${props.count.used} of ${props.count.max}`
             : undefined
@@ -84,6 +94,9 @@ function MoreSheet(props: { onClose: () => void }) {
             onChange={(e) => changeLevel(Number(e.currentTarget.value))}
           />
         </label>
+        <p class="more-note" data-testid="quest-note">
+          {QUEST_NOTE}
+        </p>
         <VersionSetting />
         <button
           type="button"
@@ -178,6 +191,7 @@ export function Header() {
           short={phone ? "Passive" : undefined}
           count={p.passive}
           testId="points-passive"
+          note={QUEST_NOTE}
         />
         <Counter
           label="Ascendancy"
