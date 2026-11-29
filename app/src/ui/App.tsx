@@ -7,11 +7,15 @@ import { NewBuildDialog } from "./NewBuildDialog";
 import { focusSearch } from "./Search";
 import { StatsBar } from "./StatsBar";
 import {
+  availableSources,
+  chooseVersion,
   clearSearch,
+  engineOn,
   focusNode,
   load,
   searchQuery,
   selected,
+  source,
   status,
   togglePin,
   toggleTarget,
@@ -38,6 +42,28 @@ function DataLine() {
       </time>{" "}
       from <span data-testid="data-origin">{data.origin === "network" ? "network" : "stored copy"}</span>.
     </p>
+  );
+}
+
+/** Lets the player choose the game version when the app offers more than one. */
+function VersionSetting() {
+  const sources = availableSources();
+  if (sources.length < 2 || status.value.kind !== "ready") return null;
+  return (
+    <label class="version-setting">
+      <span>Game version</span>
+      <select
+        data-testid="version-select"
+        value={source.value.version}
+        onChange={(e) => void chooseVersion(e.currentTarget.value)}
+      >
+        {sources.map((s) => (
+          <option key={s.version} value={s.version}>
+            {s.version}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
@@ -75,7 +101,9 @@ function Content() {
 export function App() {
   const [debug, setDebug] = useState(false);
   useEffect(() => {
-    void load().then(() => void session.resume());
+    void load().then(() => {
+      if (engineOn.peek()) void session.resume();
+    });
   }, []);
 
   useEffect(() => {
@@ -110,6 +138,7 @@ export function App() {
       <footer>
         <p data-testid="disclaimer">Not affiliated with or endorsed by Grinding Gear Games.</p>
         <DataLine />
+        <VersionSetting />
         {sceneSignal.value && (
           <button type="button" class="link" data-testid="debug-toggle" onClick={() => setDebug((d) => !d)}>
             Debug

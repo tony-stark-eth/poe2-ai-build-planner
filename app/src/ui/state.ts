@@ -1,7 +1,16 @@
 import { computed, effect, signal } from "@preact/signals";
 import { appStore } from "../data/kv";
 import { type DataState, loadTree } from "../data/loader";
+import { TREE_SOURCE, TREE_SOURCES, type TreeSource } from "../data/sources";
 import { countTree, type TreeCounts } from "../data/tree-format";
+import {
+  buildKey,
+  engineKnowsTree,
+  pickSource,
+  readStoredBuild,
+  VERSION_CHOICE_KEY,
+} from "../data/tree-version";
+import { POB_MANIFEST } from "../engine/manifest";
 import type { PointsInfo } from "../engine/protocol";
 import {
   type Attribute,
@@ -64,7 +73,23 @@ export const selected = signal(-1);
 /** Mouse position over the canvas, for the tooltip. */
 export const pointer = signal({ x: 0, y: 0 });
 
-const BUILD_KEY = "build:current";
+declare global {
+  interface Window {
+    /** Test hook: replaces the list of tree exports the app offers (the e2e specs add an invented one). */
+    __plannerSources?: readonly TreeSource[];
+  }
+}
+
+/** The tree exports on offer, newest first. */
+export const availableSources = (): readonly TreeSource[] => window.__plannerSources ?? TREE_SOURCES;
+
+/** The export in use: the one the player chose, else the newest. */
+export const source = signal<TreeSource>(TREE_SOURCE);
+
+/** False in tree mode: Path of Building does not know this tree yet, so the app starts no engine and shows no numbers. */
+export const engineOn = computed(() => engineKnowsTree(source.value, POB_MANIFEST));
+
+const currentBuildKey = () => buildKey(source.peek().version);
 
 export const graph = computed(() => {
   const s = status.value;
@@ -509,7 +534,8 @@ effect(() => {
   const marks = pins.value;
   if (!g || !b) return;
   clearTimeout(saving);
-  saving = setTimeout(() => void appStore().put(BUILD_KEY, saveBuild(g, b, marks)), 150);
+  const key = currentBuildKey();
+  saving = setTimeout(() => void appStore().put(key, saveBuild(g, b, marks)), 150);
 });
 
 /** Marks follow the build: a kept node that is gone and an avoided node that was taken by hand are released. */
@@ -526,17 +552,28 @@ export async function flushSave(): Promise<void> {
   const g = graph.value;
   const b = build.value;
   clearTimeout(saving);
-  if (g && b) await appStore().put(BUILD_KEY, saveBuild(g, b, pins.peek()));
+  if (g && b) await appStore().put(currentBuildKey(), saveBuild(g, b, pins.peek()));
+}
+
+/** Stores the choice of game version and reloads the page, which loads that tree and starts or leaves out the engine. */
+export async function chooseVersion(version: string): Promise<void> {
+  if (version === source.peek().version) return;
+  await flushSave();
+  await appStore().put(VERSION_CHOICE_KEY, version);
+  location.reload();
 }
 
 export async function load(): Promise<void> {
   status.value = { kind: "loading" };
   try {
-    const { data, state } = await loadTree();
+    const chosen = await appStore().get(VERSION_CHOICE_KEY);
+    const picked = pickSource(availableSources(), chosen);
+    source.value = picked;
+    const { data, state } = await loadTree({ source: picked });
     const g = buildGraph(data);
     const hiddenIds = new Set<number>();
     for (const [key, n] of Object.entries(data.nodes)) if (n.hideConnection) hiddenIds.add(Number(key));
-    const stored = await appStore().get(BUILD_KEY);
+    const stored = await readStoredBuild(appStore(), picked.version);
     const saved = restoreBuild(g, stored);
     pins.value = saved ? restorePins(g, stored) : pins.peek();
     const firstClass = Math.max(

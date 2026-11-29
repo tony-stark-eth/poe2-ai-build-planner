@@ -27,6 +27,7 @@ import {
   points,
   reach,
   selected,
+  source,
   status,
   toggleNode,
 } from "./state";
@@ -167,7 +168,7 @@ function installHook(scene: TreeScene): void {
 
 async function tryAtlas(name: string): Promise<Atlas | null> {
   try {
-    return await loadAtlas(name);
+    return await loadAtlas(name, { source: source.peek() });
   } catch {
     return null;
   }

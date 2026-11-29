@@ -270,6 +270,14 @@ footer {
 footer > * {
   margin: 0;
 }
+.version-setting {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.version-setting select {
+  min-height: 44px;
+}
 @media (max-width: 640px) {
   /* The toggle sits in the row of Undo, Redo and Reset; the open field takes one row below it. */
   .search {
