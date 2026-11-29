@@ -62,6 +62,10 @@ case "$MODE" in
     find out -maxdepth 1 -name 'poe2-planner' -delete
     run "$PREP && npx tauri build --debug --no-bundle && cp /cache/target/debug/poe2-planner out/"
     ls -l out/poe2-planner ;;
+  rust-test)
+    build_image
+    # the Tauri context macro wants the folder of the built page to exist
+    run "$PREP && mkdir -p dist && cd src-tauri && cargo test" ;;
   android)
     build_image
     find out -maxdepth 1 -name '*.apk' -delete
@@ -98,5 +102,5 @@ case "$MODE" in
     # Rewrites src/engine/pob-manifest.json. Usage: build.sh engine-manifest <PoB2 clone> [build.xml ...]
     shift
     bash engine/make-manifest.sh "$@" ;;
-  *) echo "usage: $0 web|lint|test|e2e|linux|android|image|engine|engine-test|engine-compare|engine-ids|engine-roundtrip|engine-manifest|readme" >&2; exit 2 ;;
+  *) echo "usage: $0 web|lint|test|rust-test|e2e|linux|android|image|engine|engine-test|engine-compare|engine-ids|engine-roundtrip|engine-manifest|readme" >&2; exit 2 ;;
 esac
