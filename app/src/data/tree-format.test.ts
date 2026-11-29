@@ -11,7 +11,7 @@ describe("parseTreeExport", () => {
     expect(countTree(data)).toEqual({ nodes: 8, edges: 6, classes: 2 });
   });
 
-  it.each(["classes", "groups", "nodes", "edges", "jewelSlots", "min_x", "max_y"])(
+  it.each(["classes", "groups", "nodes", "edges", "min_x", "max_y"])(
     "names the missing top-level field %s",
     (field) => {
       const raw = clone();
@@ -47,7 +47,7 @@ describe("parseTreeExport", () => {
   it("tolerates jewel slot ids that are not nodes, as in the real export", () => {
     expect(() => parseTreeExport(clone())).not.toThrow();
     const raw = clone();
-    raw.jewelSlots = ["104"];
+    raw.jewelSlots = ["far"];
     expect(() => parseTreeExport(raw)).toThrow('field "jewelSlots[0]" must be a number');
   });
 

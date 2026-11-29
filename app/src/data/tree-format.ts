@@ -93,6 +93,8 @@ export interface TreeExport {
   min_y: number;
   max_x: number;
   max_y: number;
+  /** What the reader ignored or replaced, one line each naming the path (at most 20). Absent in data stored before. */
+  warnings?: string[];
 }
 
 /** Thrown for any deviation from the expected format; the message names the offending field. */
@@ -150,70 +152,337 @@ function strings(v: unknown, path: string): string[] {
   return a as string[];
 }
 
+/** Most notes kept in a loaded tree. */
+export const MAX_FORMAT_NOTES = 20;
+
+/**
+ * Collects what the reader ignored or replaced. Notes of the same kind (same scope and wording) become one
+ * line: the first path and how many more there were.
+ */
+class Notes {
+  private readonly groups = new Map<string, { first: string; text: string; more: number }>();
+
+  add(path: string, text: string, scope = path.replace(/\d+/g, "*")): void {
+    const key = `${scope}|${text}`;
+    const g = this.groups.get(key);
+    if (g) g.more++;
+    else this.groups.set(key, { first: path, text, more: 0 });
+  }
+
+  list(): string[] {
+    const lines = [...this.groups.values()].map((g) =>
+      g.more > 0 ? `${g.first}: ${g.text} (and ${g.more} more like it)` : `${g.first}: ${g.text}`,
+    );
+    if (lines.length <= MAX_FORMAT_NOTES) return lines;
+    return [
+      ...lines.slice(0, MAX_FORMAT_NOTES - 1),
+      `${lines.length - MAX_FORMAT_NOTES + 1} more notes not listed`,
+    ];
+  }
+}
+
+// Fields the reader knows. Those without a type above are in the export and not used by the app; any other
+// field is ignored and noted, so a new field on the day of a new export is visible.
+const KNOWN_ROOT = [
+  "tree",
+  "classes",
+  "groups",
+  "nodes",
+  "edges",
+  "jewelSlots",
+  "min_x",
+  "min_y",
+  "max_x",
+  "max_y",
+];
+const IGNORED_ROOT = ["skillOverrides"];
+const KNOWN_CLASS = [
+  "name",
+  "base_str",
+  "base_dex",
+  "base_int",
+  "ascendancies",
+  "image",
+  "image_offset_x",
+  "image_offset_y",
+  "overridePairs",
+];
+const KNOWN_ASCENDANCY = [
+  "id",
+  "name",
+  "image",
+  "offsetX",
+  "offsetY",
+  "flavourText",
+  "flavourTextColour",
+  "flavourTextSize",
+  "flavourTextRect",
+  "overridePairs",
+];
+const KNOWN_GROUP = ["x", "y", "orbits", "nodes"];
+const KNOWN_EDGE = ["from", "to", "orbit", "orbitX", "orbitY"];
+const FLAGS = [
+  "isNotable",
+  "isKeystone",
+  "isJewelSocket",
+  "isMastery",
+  "isAscendancyStart",
+  "isMultipleChoice",
+  "isMultipleChoiceOption",
+  "isGenericAttribute",
+  "isFree",
+  "hideConnection",
+];
+const KNOWN_NODE = [
+  ...FLAGS,
+  "id",
+  "skill",
+  "name",
+  "icon",
+  "stats",
+  "group",
+  "orbit",
+  "orbitIndex",
+  "x",
+  "y",
+  "out",
+  "in",
+  "edges",
+  "grantedPassivePoints",
+  "multipleChoiceParent",
+  "unlockConstraint",
+  "ascendancyId",
+  "classStartIndex",
+  // in the export, not used by the app
+  "keystonesInRadius",
+  "flavourText",
+  "recipe",
+  "activeEffectImage",
+  "grantedStrength",
+  "grantedDexterity",
+  "grantedIntelligence",
+  "grantedSkill",
+  "isBlighted",
+  "weaponPassivePointsGranted",
+  "passivePointsGranted",
+];
+
+function unknownFields(
+  o: Record<string, unknown>,
+  known: string[],
+  path: string,
+  notes: Notes,
+  scope: string,
+): void {
+  for (const key of Object.keys(o)) {
+    if (!known.includes(key))
+      notes.add(
+        path === "" ? key : `${path}.${key}`,
+        "unknown field, ignored",
+        scope === "" ? key : `${scope}.${key}`,
+      );
+  }
+}
+
+/** An id: a number, or a string of digits (noted). Anything else is an error. */
+function idNumber(v: unknown, path: string, notes: Notes): number {
+  if (typeof v === "string" && /^-?\d+$/.test(v)) {
+    notes.add(path, "is a string of digits where a number is expected, read as a number");
+    return Number(v);
+  }
+  return num(v, path);
+}
+
 /** Checks that `raw` has the shape of the export and returns it typed. Throws TreeFormatError. */
 export function parseTreeExport(raw: unknown): TreeExport {
+  const notes = new Notes();
   const root = object(raw, "(root)");
   str(root.tree, "tree");
   for (const key of ["min_x", "min_y", "max_x", "max_y"]) num(root[key], key);
+  unknownFields(root, [...KNOWN_ROOT, ...IGNORED_ROOT], "", notes, "");
 
   const classes = array(root.classes, "classes");
+  if (classes.length === 0) throw new TreeFormatError("classes", "has no classes");
   classes.forEach((c, i) => {
-    const cls = object(c, `classes[${i}]`);
-    str(cls.name, `classes[${i}].name`);
+    const p = `classes[${i}]`;
+    const cls = object(c, p);
+    str(cls.name, `${p}.name`);
     for (const key of ["base_str", "base_dex", "base_int"]) {
-      if (cls[key] !== undefined) num(cls[key], `classes[${i}].${key}`);
+      if (cls[key] !== undefined) num(cls[key], `${p}.${key}`);
     }
-    array(cls.ascendancies, `classes[${i}].ascendancies`).forEach((a, j) => {
-      const asc = object(a, `classes[${i}].ascendancies[${j}]`);
-      str(asc.id, `classes[${i}].ascendancies[${j}].id`);
-      if (asc.name !== null) str(asc.name, `classes[${i}].ascendancies[${j}].name`);
+    unknownFields(cls, KNOWN_CLASS, p, notes, "classes[*]");
+    if (cls.ascendancies === undefined) {
+      notes.add(`${p}.ascendancies`, "is missing, read as none");
+      cls.ascendancies = [];
+    }
+    array(cls.ascendancies, `${p}.ascendancies`).forEach((a, j) => {
+      const ap = `${p}.ascendancies[${j}]`;
+      const asc = object(a, ap);
+      str(asc.id, `${ap}.id`);
+      if (asc.name === undefined || (asc.name !== null && typeof asc.name !== "string")) {
+        notes.add(`${ap}.name`, "is missing or not a string, read as an unreleased ascendancy");
+        asc.name = null;
+      }
+      unknownFields(asc, KNOWN_ASCENDANCY, ap, notes, "classes[*].ascendancies[*]");
     });
   });
 
   const groups = object(root.groups, "groups");
   for (const [id, g] of Object.entries(groups)) {
-    const group = object(g, `groups.${id}`);
-    num(group.x, `groups.${id}.x`);
-    num(group.y, `groups.${id}.y`);
-    numbers(group.orbits, `groups.${id}.orbits`);
-    strings(group.nodes, `groups.${id}.nodes`);
+    // Nothing in the app reads groups; only their unknown fields (a new kind of group) are worth a note.
+    unknownFields(object(g, `groups.${id}`), KNOWN_GROUP, `groups.${id}`, notes, "groups.*");
   }
 
   const edges = array(root.edges, "edges");
   const nodes = object(root.nodes, "nodes");
+  if (Object.keys(nodes).every((k) => k === "root")) throw new TreeFormatError("nodes", "has no nodes");
   edges.forEach((e, i) => {
-    const edge = object(e, `edges[${i}]`);
-    if (edge.from !== "root") num(edge.from, `edges[${i}].from`);
-    num(edge.to, `edges[${i}].to`);
+    const p = `edges[${i}]`;
+    const edge = object(e, p);
+    if (edge.from !== "root") edge.from = idNumber(edge.from, `${p}.from`, notes);
+    edge.to = idNumber(edge.to, `${p}.to`, notes);
     for (const end of [edge.from, edge.to]) {
       if (!(String(end) in nodes)) {
-        throw new TreeFormatError(`edges[${i}]`, `refers to node ${String(end)}, which is not in "nodes"`);
+        throw new TreeFormatError(p, `refers to node ${String(end)}, which is not in "nodes"`);
       }
     }
+    for (const key of ["orbit", "orbitX", "orbitY"]) {
+      if (edge[key] !== undefined && !isNumber(edge[key])) {
+        notes.add(`${p}.${key}`, "is not a number, ignored", `edges.${key}`);
+        delete edge[key];
+      }
+    }
+    unknownFields(edge, KNOWN_EDGE, p, notes, "edges[*]");
   });
 
   for (const [id, n] of Object.entries(nodes)) {
     const p = `nodes.${id}`;
+    const isRoot = id === "root";
     const node = object(n, p);
     num(node.group, `${p}.group`);
     num(node.orbit, `${p}.orbit`);
-    num(node.orbitIndex, `${p}.orbitIndex`);
-    if (id !== "root") {
+    if (node.orbitIndex === undefined) {
+      notes.add(`${p}.orbitIndex`, "is missing, read as 0");
+      node.orbitIndex = 0;
+    } else {
+      num(node.orbitIndex, `${p}.orbitIndex`);
+    }
+    if (!isRoot) {
       num(node.x, `${p}.x`);
       num(node.y, `${p}.y`);
-      str(node.name, `${p}.name`);
+      if (typeof node.name !== "string") {
+        notes.add(`${p}.name`, "is missing or not a string, the node counts as unnamed");
+        node.name = "";
+      }
+      if (!Array.isArray(node.stats)) {
+        notes.add(`${p}.stats`, "is missing or not a list, read as no stats");
+        node.stats = [];
+      } else if (node.stats.some((x) => typeof x !== "string")) {
+        notes.add(`${p}.stats`, "has entries that are not text, those are dropped");
+        node.stats = node.stats.filter((x) => typeof x === "string");
+      }
+      if (typeof node.icon !== "string") {
+        notes.add(`${p}.icon`, "is missing or not a string, the node has no icon");
+        node.icon = "";
+      }
+    }
+    unknownFields(node, KNOWN_NODE, p, notes, "nodes.*");
+    for (const flag of FLAGS) {
+      if (node[flag] !== undefined && typeof node[flag] !== "boolean") {
+        notes.add(`${p}.${flag}`, "is not true or false, read as false (a plain node)", `nodes.*.${flag}`);
+        node[flag] = false;
+      }
     }
     for (const key of ["out", "in"] as const) {
-      for (const target of strings(node[key], `${p}.${key}`)) {
+      if (node[key] === undefined) {
+        notes.add(`${p}.${key}`, "is missing, read as no connections");
+        node[key] = [];
+      }
+      const list = array(node[key], `${p}.${key}`);
+      list.forEach((target, i) => {
+        if (typeof target === "number") {
+          notes.add(
+            `${p}.${key}[${i}]`,
+            "is a number where a string is expected, read as a string",
+            `nodes.*.${key}.number`,
+          );
+          list[i] = String(target);
+        }
+      });
+      for (const target of strings(list, `${p}.${key}`)) {
         if (!(target in nodes)) {
           throw new TreeFormatError(`${p}.${key}`, `refers to node ${target}, which is not in "nodes"`);
         }
       }
     }
-    if (node.grantedPassivePoints !== undefined) num(node.grantedPassivePoints, `${p}.grantedPassivePoints`);
-    if (node.multipleChoiceParent !== undefined) num(node.multipleChoiceParent, `${p}.multipleChoiceParent`);
+    if (node.grantedPassivePoints !== undefined && !isNumber(node.grantedPassivePoints)) {
+      notes.add(`${p}.grantedPassivePoints`, "is not a number, ignored", "nodes.*.grantedPassivePoints");
+      delete node.grantedPassivePoints;
+    }
+    if (node.ascendancyId !== undefined && typeof node.ascendancyId !== "string") {
+      notes.add(`${p}.ascendancyId`, "is not a string, ignored", "nodes.*.ascendancyId");
+      delete node.ascendancyId;
+    }
+    if (node.classStartIndex !== undefined) {
+      const list = node.classStartIndex;
+      if (!Array.isArray(list) || !list.every((x) => Number.isInteger(x))) {
+        notes.add(`${p}.classStartIndex`, "is not a list of numbers, ignored", "nodes.*.classStartIndex");
+        delete node.classStartIndex;
+      }
+    }
+    if (node.multipleChoiceParent !== undefined) {
+      try {
+        node.multipleChoiceParent = idNumber(node.multipleChoiceParent, `${p}.multipleChoiceParent`, notes);
+      } catch {
+        notes.add(`${p}.multipleChoiceParent`, "is not a number, ignored", "nodes.*.multipleChoiceParent");
+        delete node.multipleChoiceParent;
+      }
+      if (node.multipleChoiceParent !== undefined && !(String(node.multipleChoiceParent) in nodes)) {
+        notes.add(
+          `${p}.multipleChoiceParent`,
+          `refers to node ${String(node.multipleChoiceParent)}, which is not in "nodes", ignored`,
+          "nodes.*.multipleChoiceParent.missing",
+        );
+        delete node.multipleChoiceParent;
+      }
+    }
     if (node.unlockConstraint !== undefined) {
-      numbers(object(node.unlockConstraint, `${p}.unlockConstraint`).nodes, `${p}.unlockConstraint.nodes`);
+      const c = node.unlockConstraint;
+      if (!isObject(c) || !Array.isArray(c.nodes)) {
+        notes.add(
+          `${p}.unlockConstraint`,
+          "is not in the expected form, ignored",
+          "nodes.*.unlockConstraint",
+        );
+        delete node.unlockConstraint;
+      } else {
+        c.nodes = c.nodes.flatMap((x, i) => {
+          let id2: number;
+          try {
+            id2 = idNumber(x, `${p}.unlockConstraint.nodes[${i}]`, notes);
+          } catch {
+            notes.add(
+              `${p}.unlockConstraint.nodes[${i}]`,
+              "is not a number, ignored",
+              "nodes.*.unlockConstraint.nodes",
+            );
+            return [];
+          }
+          if (!(String(id2) in nodes)) {
+            notes.add(
+              `${p}.unlockConstraint.nodes[${i}]`,
+              `refers to node ${id2}, which is not in "nodes", ignored`,
+              "nodes.*.unlockConstraint.missing",
+            );
+            return [];
+          }
+          return [id2];
+        });
+      }
+    }
+    if (node.edges === undefined) {
+      notes.add(`${p}.edges`, "is missing, read as no entries");
+      node.edges = [];
     }
     for (const index of numbers(node.edges, `${p}.edges`)) {
       if (!Number.isInteger(index) || index < 0 || index >= edges.length) {
@@ -222,10 +491,16 @@ export function parseTreeExport(raw: unknown): TreeExport {
     }
   }
 
-  // In export 0.5.5, 12 of the 31 entries are not keys of "nodes" (sockets that are not in the tree),
-  // so they are only checked for type.
-  numbers(root.jewelSlots, "jewelSlots");
+  // In export 0.5.5, 12 of the 31 entries are not keys of "nodes" (sockets that are not in the tree), and the
+  // app takes its sockets from the nodes, so the list is only checked for type.
+  if (!Array.isArray(root.jewelSlots)) {
+    notes.add("jewelSlots", "is missing or not a list, read as empty");
+    root.jewelSlots = [];
+  } else {
+    root.jewelSlots = root.jewelSlots.map((x, i) => idNumber(x, `jewelSlots[${i}]`, notes));
+  }
 
+  root.warnings = notes.list();
   return raw as TreeExport;
 }
 
