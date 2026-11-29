@@ -657,6 +657,87 @@ describe("a build from nothing", { skip: !clone && "POB2_CLONE is not set" }, ()
       );
     });
 
+    it("with onlyIfBetter keeps a build as it is when nothing is better, and never lowers the figure", () => {
+      // a fresh build, tree empty: the choice is the one createBuild made
+      const made = create(request());
+      const same = call("setSupports", { exclude: [], onlyIfBetter: true });
+      assert.equal(same.changed, false);
+      assert.deepEqual(same.supports, made.supports);
+      assert.deepEqual(same.stats, made.stats);
+      // the exported build holds the same gems
+      const reloaded = JSON.parse(pob.engine.call("loadBuild", pob.engine.call("exportBuild")));
+      assert.deepEqual(reloaded.stats, made.stats);
+
+      // trees of several sizes, for an attack and a spell: the figure after is never lower; when the gems changed it is higher
+      const rows = [];
+      for (const gemType of ["Attack", "Spell"]) {
+        for (const length of [6, 30]) {
+          const cls = classes[0];
+          const r = { className: cls.name, level: 60, skill: pick(cls, 60, gemType).id, supports: undefined };
+          const first = create(r);
+          const path = pob.engine.run(`return pathFromStart(${length})`, "=path").split(",").map(Number);
+          const set = call("setTree", {
+            className: first.className,
+            ascendancyName: first.ascendancyName,
+            level: first.level,
+            nodes: [...first.nodes, ...path],
+            attributeChoices: {},
+          });
+          pob.engine.call("loadBuild", pob.engine.call("exportBuild"));
+          const t0 = performance.now();
+          const after = call("setSupports", { exclude: [], onlyIfBetter: true });
+          const ms = performance.now() - t0;
+          const figureBefore = Math.max(set.stats.TotalDPS ?? 0, set.stats.CombinedDPS ?? 0);
+          const figureAfter = damage(after);
+          const where = `${gemType} with ${length} nodes`;
+          assert.ok(figureAfter >= figureBefore, `${where}: ${figureAfter} is lower than ${figureBefore}`);
+          if (after.changed) {
+            assert.ok(figureAfter > figureBefore, `${where}: changed without a gain`);
+            assert.notDeepEqual(
+              after.supports.map((x) => x.id),
+              first.supports.map((x) => x.id),
+              where,
+            );
+          } else {
+            assert.deepEqual(after.supports, first.supports, where);
+            assert.deepEqual(after.stats, set.stats, where);
+          }
+          rows.push(`${where}: ${after.changed ? "changed" : "kept"}, ${figureBefore.toFixed(1)} -> ${figureAfter.toFixed(1)}, ${ms.toFixed(0)} ms`);
+        }
+      }
+      console.log(`setSupports onlyIfBetter\n${rows.join("\n")}`);
+    });
+
+    it("with onlyIfBetter takes the new choice when it is better, and says so", () => {
+      // a build whose gems are poor (one that supports nothing here), so the greedy choice is the better one
+      const support = pob.engine.run("return firstSupport()", "=support");
+      const poor = create({ ...request(), supports: [support] });
+      const better = call("setSupports", { exclude: [], onlyIfBetter: true });
+      assert.equal(better.changed, true);
+      assert.ok(damage(better) > damage(poor), `${damage(better)} is not above ${damage(poor)}`);
+      assert.ok(better.supports.length > 0);
+      // asking again changes nothing
+      const again = call("setSupports", { exclude: [], onlyIfBetter: true });
+      assert.equal(again.changed, false);
+      assert.deepEqual(again.supports, better.supports);
+      assert.deepEqual(again.stats, better.stats);
+    });
+
+    it("with onlyIfBetter puts the gems back exactly, also when the choice is forced to lose", () => {
+      const r = request();
+      const made = create(r);
+      // leave out every gem the choice made: the best of the rest cannot beat it
+      const exclude = made.supports.map((x) => x.id);
+      const forced = call("setSupports", { exclude, onlyIfBetter: true });
+      assert.equal(forced.changed, false);
+      assert.deepEqual(forced.supports, made.supports);
+      assert.deepEqual(forced.stats, made.stats);
+      // without the option it does choose other gems
+      const other = call("setSupports", { exclude });
+      assert.ok(!other.supports.some((x) => exclude.includes(x.id)));
+      assert.ok(!("changed" in other));
+    });
+
     it("refuses a build with real items and an unknown id, and changes nothing", () => {
       const xml = readFileSync(join(app, "engine", "reference", "mercenary-gemling-1.xml"), "utf8");
       pob.engine.call("loadBuild", xml);

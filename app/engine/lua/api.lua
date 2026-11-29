@@ -1218,6 +1218,8 @@ local function madeReply(items, untemplated, chosen, tierName)
     jlist(untemplated))
 end
 
+local CHOICE_OPTIONS = { nodeAlloc = true, requirementsItems = true, requirementsGems = true, skipEHP = true }
+
 -- Makes a build from nothing: {className, ascendancyName?, level, skill, supports?, gear?}. A new build of the newest tree with
 -- the class and ascendancy and no passive points, the level fixed, one skill group (the skill and its supports at the
 -- highest gem level the character level allows) as the main skill, and with `gear` rare gear of a tier: true or absent is
@@ -1341,9 +1343,12 @@ function engine_api.setGearTier(text)
   return madeReply(items, untemplated, chosen, tierName)
 end
 
--- {exclude = [gem id, ...]} -> like createBuild: takes the support gems out of the main skill's group and chooses them again
--- for the build's current level, as createBuild does, but never one of the excluded gems. Tree, level, gear and the skill
--- stay. Refuses a build createBuild did not make (see ownGear) and unknown gem ids, before anything changes.
+-- {exclude = [gem id, ...], onlyIfBetter = false} -> like createBuild: takes the support gems out of the main skill's group
+-- and chooses them again for the build's current level, as createBuild does, but never one of the excluded gems. Tree,
+-- level, gear and the skill stay. With onlyIfBetter the new choice is kept only when the damage figure the choice compares
+-- by is higher than with the gems the group had; otherwise those gems (the same tables, the same order) are put back. The
+-- reply then also says "changed". Refuses a build createBuild did not make (see ownGear) and unknown gem ids, before
+-- anything changes.
 function engine_api.setSupports(text)
   collectorPause()
   checkHealthy()
@@ -1357,13 +1362,43 @@ function engine_api.setSupports(text)
   end
   local items, group = ownGear()
   local level = build.characterLevel
+  -- the support gems the group holds now, as the very tables, to put them back when the new choice is not better
+  local before, figureBefore = {}, nil
+  for i = 2, #group.gemList do before[#before + 1] = group.gemList[i] end
+  if req.onlyIfBetter then
+    local calcFunc = calculator()
+    figureBefore = withCalcsView(function()
+      return report.figure(calcFunc(nil, false, CHOICE_OPTIONS))
+    end)
+  end
   for i = #group.gemList, 2, -1 do group.gemList[i] = nil end
   build.skillsTab:ProcessSocketGroup(group)
   recalculate()
   chooseMainActive(group)
   local chosen = chooseSupports(group, level, supportSockets(level), supportTierCap(level), excluded)
+  local changed = true
+  if req.onlyIfBetter then
+    local calcFunc = calculator()
+    local figureAfter = withCalcsView(function()
+      return report.figure(calcFunc(nil, false, CHOICE_OPTIONS))
+    end)
+    if not (figureAfter > figureBefore + 1e-9 * math.max(1, math.abs(figureBefore))) then
+      -- not better: the gems it had, the same tables in the same order
+      for i = #group.gemList, 2, -1 do group.gemList[i] = nil end
+      for _, gem in ipairs(before) do group.gemList[#group.gemList + 1] = gem end
+      build.skillsTab:ProcessSocketGroup(group)
+      chosen = {}
+      for i = 2, #group.gemList do
+        local gem = data.gems[group.gemList[i].gemId]
+        if gem then chosen[#chosen + 1] = { id = group.gemList[i].gemId, name = gem.name, tier = gem.Tier or 0 } end
+      end
+      changed = false
+    end
+  end
   recalculate()
-  return madeReply(items, {}, chosen, nil)
+  local reply = madeReply(items, {}, chosen, nil)
+  if req.onlyIfBetter then reply = reply:sub(1, -2) .. string.format(',"changed":%s}', tostring(changed)) end
+  return reply
 end
 
 -- {"ids":[gem id,...]} (absent: all skills of listSkills) -> {"ids":[...]}: the skills that give a damage figure. Each is
