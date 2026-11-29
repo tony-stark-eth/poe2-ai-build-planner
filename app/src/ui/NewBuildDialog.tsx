@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { session } from "../engine/app-session";
-import type { SkillInfo } from "../engine/protocol";
+import type { GearTier, SkillInfo } from "../engine/protocol";
+import { GearTierChoice } from "./GearTierChoice";
 import {
   mainAttributes,
   needsText,
@@ -29,6 +30,7 @@ export function NewBuildDialog() {
   const [level, setLevel] = useState(1);
   const [filter, setFilter] = useState("");
   const [skillId, setSkillId] = useState("");
+  const [gear, setGear] = useState<GearTier>("typical");
   const [skills, setSkills] = useState<SkillsState>({ kind: "loading" });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -58,6 +60,7 @@ export function NewBuildDialog() {
       setLevel(b && session.hasBuild.peek() ? b.level : 1);
       setFilter("");
       setSkillId("");
+      setGear("typical");
       setError("");
       el.showModal();
       load();
@@ -102,6 +105,7 @@ export function NewBuildDialog() {
         ...(ascName ? { ascendancyName: ascName } : {}),
         level,
         skill: chosen.id,
+        gear,
       });
       if (result.error) setError(result.error);
       else await result.done;
@@ -177,6 +181,10 @@ export function NewBuildDialog() {
               }
             />
           </label>
+        </div>
+        <div class="field newbuild-gear">
+          <span id="newbuild-gear-label">Gear</span>
+          <GearTierChoice value={gear} onChange={setGear} testid="newbuild-gear" lines />
         </div>
         <label class="field newbuild-filter">
           <span>Skill</span>

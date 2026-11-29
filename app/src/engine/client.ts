@@ -1,5 +1,6 @@
 import type {
   CreateBuildRequest,
+  GearTier,
   NodeChange,
   PowerStat,
   Reply,
@@ -81,6 +82,10 @@ export class EngineClient {
 
   createBuild(request: CreateBuildRequest) {
     return this.request("createBuild", request);
+  }
+
+  setGearTier(tier: GearTier) {
+    return this.request("setGearTier", { tier });
   }
 
   setTree(tree: TreeSpec) {

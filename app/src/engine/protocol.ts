@@ -81,7 +81,10 @@ export interface SkillInfo {
   attribute: "str" | "dex" | "int" | null;
 }
 
-/** A build to make from nothing (createBuild). `gear` defaults to true: typical rare gear for the level. */
+/** How good the gear assumed for a build made from nothing is: found while levelling, decent for the level, well-rolled. */
+export type GearTier = "starter" | "typical" | "strong";
+
+/** A build to make from nothing (createBuild). `gear` defaults to true, the "typical" tier; false puts on no gear. */
 export interface CreateBuildRequest {
   className: string;
   ascendancyName?: string;
@@ -89,7 +92,7 @@ export interface CreateBuildRequest {
   skill: string;
   /** How many support gems to choose by calculation (absent: the number for the level; 0: none), or the gem ids to use. */
   supports?: number | string[];
-  gear?: boolean;
+  gear?: boolean | GearTier;
 }
 
 /** An item createBuild put into a slot. */
@@ -126,6 +129,8 @@ export interface ChosenSupport {
 /** What createBuild answers: the build as loadBuild says it, and what was made for it. */
 export interface NewBuildInfo extends BuildInfo {
   gear: GearItem[];
+  /** The tier of the gear, or null when the build has none. */
+  gearTier: GearTier | null;
   /** The support gems chosen by calculation, in the order chosen; empty when none were asked for or none raised the damage. */
   supports: ChosenSupport[];
   /** PoB2's reason when the main skill cannot be used (for example no fitting weapon), else null. */
@@ -184,6 +189,8 @@ export interface RequestMap {
   usableSkills: { ids?: string[] };
   /** Replaces the build in the worker by a new one made from the request. */
   createBuild: CreateBuildRequest;
+  /** Replaces the gear that createBuild made by the gear of another tier; tree, skills and support gems stay. */
+  setGearTier: { tier: GearTier };
   setTree: { tree: TreeSpec };
   setMainSkill: { index: number };
   exportBuild: Record<string, never>;
@@ -236,6 +243,7 @@ export interface ResultMap {
   listSkills: Measure & { skills: SkillInfo[] };
   usableSkills: Measure & { ids: string[] };
   createBuild: Measure & { build: NewBuildInfo };
+  setGearTier: Measure & { build: NewBuildInfo };
   setTree: Measure & TreeResult;
   setMainSkill: Measure & { stats: Stats };
   exportBuild: Measure & { xml: string };

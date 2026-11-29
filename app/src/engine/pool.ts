@@ -11,6 +11,7 @@ import type {
   CreateBuildRequest,
   GameFile,
   GearItem,
+  GearTier,
   NodeChange,
   PowerStat,
   RequestMap,
@@ -29,6 +30,8 @@ export type NodePowerResult = Pick<ResultMap["nodePower"], "base" | "power" | "a
 export interface NewBuildCode {
   code: string;
   gear: GearItem[];
+  /** The tier of the gear, or null for none. */
+  gearTier?: GearTier | null;
   /** The support gems chosen by calculation. */
   supports?: ChosenSupport[];
   skillDisabled: string | null;
@@ -487,12 +490,45 @@ export class EnginePool {
         const value = {
           code: await encodePobCode(xml),
           gear: build.gear,
+          gearTier: build.gearTier,
           supports: build.supports,
           skillDisabled: build.skillDisabled,
         };
         return { status: "ok", value } as const;
       } finally {
         // the worker no longer holds what the pool wants; the catch-up reloads it
+        if (slot.client) slot.applied = emptyState();
+      }
+    });
+  }
+
+  /**
+   * The build on screen with the gear of another tier, as a PoB code that is imported like a pasted one (api.lua
+   * `setGearTier`). Worker 0 is brought to the current state first, so the tree on screen stays; the engine refuses a build
+   * whose items createBuild did not make. The state the pool wants is not changed: the caller imports the code.
+   */
+  async setGearTierCode(tier: GearTier): Promise<Outcome<NewBuildCode>> {
+    this.assertOpen();
+    if (this.desired.loadToken === null) throw new EngineError("No build is loaded");
+    const seq = ++this.newBuildSeq;
+    const slot = this.slots[0] as Slot;
+    return this.exclusive(slot, async () => {
+      if (seq !== this.newBuildSeq) return SUPERSEDED;
+      await this.catchUp(slot, true);
+      await this.ensureWorker(slot);
+      try {
+        const { build } = await this.call(slot, "setGearTier", { tier }, this.opts.calcTimeoutMs);
+        const { xml } = await this.call(slot, "exportBuild", {}, this.opts.calcTimeoutMs);
+        const value = {
+          code: await encodePobCode(xml),
+          gear: build.gear,
+          gearTier: build.gearTier,
+          supports: build.supports,
+          skillDisabled: build.skillDisabled,
+        };
+        return { status: "ok", value } as const;
+      } finally {
+        // the worker holds a build the pool did not ask for; the catch-up reloads it
         if (slot.client) slot.applied = emptyState();
       }
     });

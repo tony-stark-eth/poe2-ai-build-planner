@@ -25,6 +25,7 @@ import type {
   ChosenSupport,
   CreateBuildRequest,
   GameFile,
+  GearTier,
   PointsInfo,
   SkillGroup,
   SkillInfo,
@@ -52,6 +53,8 @@ export interface PoolLike {
   uncounted?(): Promise<Outcome<UncountedLine[]>>;
   /** A build made from nothing, as a PoB code. */
   createBuildCode?(request: CreateBuildRequest): Promise<Outcome<NewBuildCode>>;
+  /** The build on screen with the gear of another tier, as a PoB code. */
+  setGearTierCode?(tier: GearTier): Promise<Outcome<NewBuildCode>>;
 }
 
 /** Progress while the engine starts: files downloaded, or "start" once they are all there. */
@@ -209,13 +212,19 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 interface Imported {
   xml: string;
   code: string;
-  /** Set when the build was made by "New build": its numbers assume typical gear for this level. */
+  /** Set when the build was made by "New build": its numbers assume gear of a tier for this level. */
   assumed?: AssumedGear;
 }
 
-/** What a build made by "New build" assumes: gear for this level and the support gems the planner picked. */
+const GEAR_TIERS: readonly GearTier[] = ["starter", "typical", "strong"];
+
+/** A stored tier, or "typical" for anything else (what builds saved before the tiers existed were made with). */
+const tierOf = (value: unknown): GearTier => GEAR_TIERS.find((t) => t === value) ?? "typical";
+
+/** What a build made by "New build" assumes: gear of a tier for this level and the support gems the planner picked. */
 export interface AssumedGear {
   level: number;
+  tier: GearTier;
   supports: ChosenSupport[];
 }
 
@@ -343,7 +352,7 @@ export function createSession(deps: SessionDeps) {
     next: Imported,
     resume: boolean,
     /** When the player started it (`performance.now()`), and the level for a build made from nothing; for the Debug panel. */
-    measure?: { t0: number; newBuildLevel?: number },
+    measure?: { t0: number; newBuildLevel?: number; gearSwitch?: boolean },
   ): Promise<void> {
     const g = deps.graph.value;
     if (!g) return;
@@ -385,14 +394,16 @@ export function createSession(deps: SessionDeps) {
         importedMain.value = info.mainSkillGroup;
         stats.value = info.stats;
         pointsInfo.value = info.points;
-        extraPoints.value =
-          measure?.newBuildLevel === undefined ? extraOfImport(g, mapped, info.points) : NO_EXTRA_POINTS;
+        // a switch of the gear tier changes nothing about the points
+        if (!measure?.gearSwitch)
+          extraPoints.value =
+            measure?.newBuildLevel === undefined ? extraOfImport(g, mapped, info.points) : NO_EXTRA_POINTS;
         assumedGear.value = next.assumed ?? null;
         if (!keep) deps.history.value = createHistory(mapped.state);
       });
       refreshUncounted();
       if (!keep) deps.onImported?.();
-      if (measure) {
+      if (measure && !measure.gearSwitch) {
         if (measure.newBuildLevel === undefined) recordImport(measure.t0);
         else recordNewBuild(measure.t0, measure.newBuildLevel);
       }
@@ -584,7 +595,11 @@ export function createSession(deps: SessionDeps) {
         {
           xml,
           code: made.value.code,
-          assumed: { level: request.level, supports: made.value.supports ?? [] },
+          assumed: {
+            level: request.level,
+            tier: made.value.gearTier ?? "typical",
+            supports: made.value.supports ?? [],
+          },
         },
         false,
         {
@@ -597,6 +612,59 @@ export function createSession(deps: SessionDeps) {
     };
   }
 
+  /**
+   * Replaces the gear assumed for a build made by "New build" by the gear of another tier. The engine answers with the build
+   * on screen as a PoB code; it is imported like a pasted one, with the tree and the undo history kept.
+   */
+  async function setGearTier(tier: GearTier): Promise<{ error: string | null }> {
+    const assumed = assumedGear.peek();
+    if (!assumed || !imported) return { error: "This build has no assumed gear to change." };
+    if (assumed.tier === tier) return { error: null };
+    const t0 = performance.now();
+    const before = engine.peek();
+    let made: Outcome<NewBuildCode>;
+    try {
+      const p = await ensurePool();
+      if (!p.setGearTierCode) {
+        settle();
+        return { error: "This engine cannot change the gear." };
+      }
+      // a tree change waiting for its turn goes to the engine first, so that the gear is changed on the tree on screen
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        await send();
+      } else await flushing;
+      engine.value = { kind: "calculating" };
+      made = await p.setGearTierCode(tier);
+    } catch (e) {
+      settle();
+      engine.value = before;
+      const first = message(e).split("\n")[0] ?? "";
+      if (!/\.lua:\d+:/.test(first)) return { error: first };
+      recordProblem("gear tier", message(e));
+      return { error: "The gear could not be changed. Try again." };
+    }
+    settle();
+    if (made.status !== "ok") return { error: null };
+    if (made.value.skillDisabled !== null) {
+      engine.value = before;
+      return { error: `This skill cannot be used with that gear: ${made.value.skillDisabled}` };
+    }
+    let xml: string;
+    try {
+      xml = await decodePobCode(made.value.code);
+    } catch (e) {
+      engine.value = before;
+      return { error: message(e) };
+    }
+    await runImport(
+      { xml, code: made.value.code, assumed: { ...assumed, tier: made.value.gearTier ?? tier } },
+      true,
+      { t0, gearSwitch: true },
+    );
+    return { error: null };
+  }
+
   /** On app start: start the engine in the background and reload the last imported build. */
   async function resume(): Promise<void> {
     if (imported || engine.peek().kind !== "idle") return;
@@ -607,7 +675,7 @@ export function createSession(deps: SessionDeps) {
       return;
     }
     const v = last as
-      | { xml?: unknown; code?: unknown; assumed?: { level?: unknown; supports?: unknown } }
+      | { xml?: unknown; code?: unknown; assumed?: { level?: unknown; tier?: unknown; supports?: unknown } }
       | undefined;
     if (!v || typeof v.xml !== "string" || typeof v.code !== "string") return;
     const level = v.assumed?.level;
@@ -616,7 +684,12 @@ export function createSession(deps: SessionDeps) {
         typeof s === "object" && s !== null && typeof (s as ChosenSupport).name === "string",
     );
     await runImport(
-      { xml: v.xml, code: v.code, ...(typeof level === "number" && { assumed: { level, supports } }) },
+      {
+        xml: v.xml,
+        code: v.code,
+        // builds saved before the tiers existed were made with typical gear
+        ...(typeof level === "number" && { assumed: { level, tier: tierOf(v.assumed?.tier), supports } }),
+      },
       true,
     );
   }
@@ -738,6 +811,7 @@ export function createSession(deps: SessionDeps) {
     skills,
     usableSkills,
     createBuild,
+    setGearTier,
     resume,
     chooseMainSkill,
     copyCode,

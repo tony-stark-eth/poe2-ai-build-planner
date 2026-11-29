@@ -6,6 +6,7 @@ import type {
   CreateBuildRequest,
   EvaluationError,
   GameFile,
+  GearTier,
   NewBuildInfo,
   NodeChange,
   PowerStat,
@@ -186,6 +187,8 @@ export interface PobEngine {
   usableSkills(ids?: string[]): string[];
   /** Replaces the build by a new one made from nothing (api.lua `createBuild`). */
   createBuild(request: CreateBuildRequest): NewBuildInfo;
+  /** Replaces the gear createBuild made by the gear of a tier (api.lua `setGearTier`); refuses a build with its own items. */
+  setGearTier(tier: GearTier): NewBuildInfo;
   /** Puts a passive tree into the loaded build and calculates. */
   setTree(tree: TreeSpec): TreeResult;
   /** Chooses the skill group (1-based) the numbers refer to. */
@@ -241,6 +244,7 @@ export function startPob(engine: LuaEngine): PobEngine {
     usableSkills: (ids) =>
       (JSON.parse(engine.call("usableSkills", JSON.stringify(ids ? { ids } : {}))) as { ids: string[] }).ids,
     createBuild: (request) => JSON.parse(engine.call("createBuild", JSON.stringify(request))) as NewBuildInfo,
+    setGearTier: (tier) => JSON.parse(engine.call("setGearTier", JSON.stringify({ tier }))) as NewBuildInfo,
     setTree: (tree) => JSON.parse(engine.call("setTree", JSON.stringify(tree))) as TreeResult,
     setMainSkill: (index) =>
       (JSON.parse(engine.call("setMainSkill", String(index))) as { stats: Stats }).stats,
