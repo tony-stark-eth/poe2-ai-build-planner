@@ -211,6 +211,8 @@ export interface CheckpointInfo extends NewBuildInfo {
   counted: CountedPoints;
   /** The elemental resistance penalty the calculation used (read from PoB2's state). */
   resistancePenalty: number;
+  /** Only when the request had `questsUpTo`: how many quest rewards of PoB2's configuration count, and how many come later. */
+  quests?: { counted: number; later: number };
 }
 
 /** The request of `checkpoint`: the tree is what `setTree` takes; its own level is replaced by `level`. */
@@ -222,6 +224,8 @@ export interface CheckpointRequest {
   exclude: string[];
   /** One of the penalties of PoB2's list (`rules`); left out: PoB2's default, the endgame penalty. The caller picks it from the act. */
   resistancePenalty?: number;
+  /** Count only the quest rewards whose area level is at most this (a level, at least 1); left out: all of them, as PoB2 does. */
+  questsUpTo?: number;
   /** Choose helper skills on this tree and level (as createBuild does); absent or false: none. */
   companions?: boolean | CompanionOptions;
 }

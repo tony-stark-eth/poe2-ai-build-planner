@@ -15,7 +15,7 @@ import type { Checkpoint, PointsAtLevel } from "./checkpoints";
 import { MINION_SENTENCE, playRank, roleSentence } from "./roles";
 
 /** The format of the guide's text and data; one constant, shown in the technical list. */
-export const GUIDE_FORMAT = 3;
+export const GUIDE_FORMAT = 4;
 
 /** A node of the order: PoB2's node id, the name and kind from the tree, and the attribute choice if the node has one. */
 export type OrderNode = { id: number; name: string; kind: NodeKind; attribute?: Attribute };
@@ -234,6 +234,7 @@ export function guideRequests(input: GuideRequestInput): CheckpointRequest[] {
       },
       tier: build.gearTier as GearTier,
       exclude,
+      questsUpTo: cp.level,
       ...(penalty && { resistancePenalty: penalty.penalty }),
       ...(companions && { companions: { exclude: [...companions.exclude] } }),
     };
@@ -340,6 +341,7 @@ function gearSentence(tier: GearTier): string {
 
 const IMPORTED_SENTENCE =
   "This build has its own items and the planner cannot re-make them at lower levels, so the guide gives the order of the points only, without numbers.";
+const QUEST_SENTENCE = "Quest rewards count from the level of their area.";
 const NO_CAMPAIGN_SENTENCE =
   "There are no campaign facts for this game version, so the checkpoints are every tenth level, not the ends of the acts.";
 
@@ -372,7 +374,10 @@ export function assembleGuide(input: GuideInput): Guide {
   };
   if (pack.campaign === null) assume(NO_CAMPAIGN_SENTENCE);
   if (imported) assume(IMPORTED_SENTENCE);
-  else if (build.gearTier !== null) assume(gearSentence(build.gearTier));
+  else if (build.gearTier !== null) {
+    assume(gearSentence(build.gearTier));
+    assume(QUEST_SENTENCE);
+  }
   for (const p of points) for (const s of p.assumed) assume(s);
 
   const sections: GuideSection[] = [];
