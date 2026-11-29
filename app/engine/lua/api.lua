@@ -155,17 +155,64 @@ local function attributeChoices(spec)
   return "{" .. table.concat(out, ",") .. "}"
 end
 
+-- What an active skill is for, from PoB2's own skill types of its effect (no list of skill names anywhere): the first match of
+-- trigger (Meta, Triggers), curse (AppliesCurse), mark (Mark), offering (Offering), buff (Persistent), movement (Travel,
+-- Movement), minion (Minion, CreatesMinion, SummonsTotem, CreatesCompanion), damage (Damage, Attack, DamageOverTime), else "other".
+local ROLE_RULES = {
+  { "trigger", { "Meta", "Triggers" } }, { "curse", { "AppliesCurse" } }, { "mark", { "Mark" } }, { "offering", { "Offering" } },
+  { "buff", { "Persistent" } }, { "movement", { "Travel", "Movement" } },
+  { "minion", { "Minion", "CreatesMinion", "SummonsTotem", "CreatesCompanion" } },
+  { "damage", { "Damage", "Attack", "DamageOverTime" } },
+}
+
+local function roleOf(effect)
+  local types = effect and effect.skillTypes or {}
+  local names = {}
+  for t in pairs(types) do
+    if SkillTypeName[t] then names[SkillTypeName[t]] = true end
+  end
+  for _, rule in ipairs(ROLE_RULES) do
+    for _, name in ipairs(rule[2]) do
+      if names[name] then return rule[1] end
+    end
+  end
+  return "other"
+end
+
+-- What the group of the main active skill holds, per group: index, label, enabled, skills (display names), and the cheap
+-- parts of the build's own reading: role (of the group's active skill), gemLevel (of its gem), supports ([{id,name,tier}]),
+-- spirit (what the group's active skills reserve in the last full calculation), companion (the role it was chosen for when
+-- the planner chose it as a helper skill, else null).
 local function skillGroups()
   local out = {}
   local calcs = build.calcsTab.calcs
+  local env = build.calcsTab.mainEnv
+  local running = env and env.player and env.player.activeSkillList or {}
   for i, group in ipairs(build.skillsTab.socketGroupList) do
     local skills = {}
     for _, active in ipairs(group.displaySkillList or {}) do
       local ok, name = pcall(calcs.getActiveSkillDisplayName, active)
       skills[#skills + 1] = ok and name or "?"
     end
-    out[#out + 1] = string.format('{"index":%d,"label":%s,"enabled":%s,"skills":%s}', i,
-      jstr(group.displayLabel or group.label or ""), group.enabled and "true" or "false", jlist(skills))
+    local active = group.displaySkillList and group.displaySkillList[group.mainActiveSkill or 1]
+    local role = active and active.activeEffect and roleOf(active.activeEffect.grantedEffect)
+    -- the level the gem was given (srcInstance); the effect's own `level` also holds the levels items and the tree add
+    local gemLevel = active and active.activeEffect and ((active.activeEffect.srcInstance and active.activeEffect.srcInstance.level) or active.activeEffect.level)
+    local supports = {}
+    for _, gem in ipairs(group.gemList or {}) do
+      local data_ = gem.gemData
+      if data_ and data_.grantedEffect and data_.grantedEffect.support and gem.enabled ~= false then
+        supports[#supports + 1] = string.format('{"id":%s,"name":%s,"tier":%d}', jstr(gem.gemId or ""), jstr(data_.name or "?"), data_.Tier or 0)
+      end
+    end
+    local spirit = 0
+    for _, skill in ipairs(running) do
+      if skill.socketGroup == group then spirit = spirit + (skill.skillData and skill.skillData.SpiritReservedBase or 0) end
+    end
+    out[#out + 1] = string.format('{"index":%d,"label":%s,"enabled":%s,"skills":%s,"role":%s,"gemLevel":%s,"supports":[%s],"spirit":%s,"companion":%s}', i,
+      jstr(group.displayLabel or group.label or ""), group.enabled and "true" or "false", jlist(skills),
+      role and jstr(role) or "null", type(gemLevel) == "number" and string.format("%d", gemLevel) or "null", table.concat(supports, ","),
+      string.format("%.17g", spirit), group.plannerCompanion and jstr(group.plannerCompanion.role) or "null")
   end
   return "[" .. table.concat(out, ",") .. "]"
 end
@@ -1164,6 +1211,16 @@ local SUPPORT_SOCKET_STEPS = { { 30, 2 }, { 65, 3 }, { 85, 4 }, { math.huge, 5 }
 -- Assumed support gem tier a typical character has found, by character level: the highest `Tier` of a support gem offered.
 local SUPPORT_TIER_STEPS = { { 14, 1 }, { 30, 2 }, { 45, 3 }, { 65, 4 }, { math.huge, 5 } }
 
+-- The helper skills createBuild can choose for the main skill (`companions`): the roles that are candidates, at most
+-- COMPANION_MAX in all, and the smallest gain of the damage figure (relative to the figure before the candidate) that a
+-- helper skill must bring: a persistent buff costs no key press, every other helper skill costs one, so it must bring more.
+-- At most one offering is chosen; curses and marks are limited by PoB2's own limits of the build (EnemyCurseLimit,
+-- EnemyMarkLimit). An offering needs a minion to use up, so it is a candidate only when the main skill is a minion skill.
+local COMPANION_ROLES = { "curse", "mark", "buff", "offering" }
+local COMPANION_MAX = 4
+local COMPANION_THRESHOLD = { buff = 0.02, curse = 0.05, mark = 0.05, offering = 0.05 }
+local COMPANION_OFFERINGS = 1
+
 local function stepValue(steps, level)
   for _, step in ipairs(steps) do
     if level < step[1] then return step[2] end
@@ -1242,6 +1299,218 @@ local function chooseSupports(group, level, count, tierCap, excluded)
   return picked
 end
 
+-- The request field `companions` of createBuild and checkpoint: absent or false is none, true is "choose"; anything else is an
+-- error (checked before the build is touched).
+local function companionsRequest(value)
+  if value == nil or value == false then return false end
+  if value == true then return true end
+  error("companions must be true or false: " .. tostring(value), 0)
+end
+
+-- The helper skills (groups createBuild put next to the main group), in the order they sit in the build.
+local function companionGroups()
+  local list = {}
+  for _, group in ipairs(build.skillsTab.socketGroupList) do
+    if group.plannerCompanion then list[#list + 1] = group end
+  end
+  return list
+end
+
+-- Takes the helper groups out of the build (the main group stays); the caller recalculates.
+local function removeCompanions()
+  local groups = build.skillsTab.socketGroupList
+  for i = #groups, 1, -1 do
+    if groups[i].plannerCompanion then table.remove(groups, i) end
+  end
+  local main = groups[1]
+  if main then main.plannerCompanionsRejected = nil end
+end
+
+-- The highest gem level of a helper skill that the character level allows (gemLevelFor's rule) and whose attribute
+-- requirements (PoB2's calcLib.getGemStatRequirement, as skillRules gives them) stay within `limits` ({str,dex,int}), or nil.
+local function companionLevel(gem, effect, characterLevel, limits)
+  local maxLevel = gem.naturalMaxLevel or math.huge
+  local levels = {}
+  for level, row in pairs(effect.levels) do
+    if type(level) == "number" and level <= maxLevel and (row.levelRequirement or 0) <= characterLevel then levels[#levels + 1] = level end
+  end
+  table.sort(levels, function(a, b) return a > b end)
+  for _, level in ipairs(levels) do
+    local needed = effect.levels[level].levelRequirement or 0
+    if calcLib.getGemStatRequirement(needed, gem.reqStr or 0, false) <= limits.str
+      and calcLib.getGemStatRequirement(needed, gem.reqDex or 0, false) <= limits.dex
+      and calcLib.getGemStatRequirement(needed, gem.reqInt or 0, false) <= limits.int then
+      return level
+    end
+  end
+  return nil
+end
+
+local function isMinionSkill(effect)
+  if roleOf(effect) == "minion" then return true end
+  for t in pairs(effect.skillTypes or {}) do
+    local name = SkillTypeName[t]
+    if name == "Minion" or name == "CreatesMinion" then return true end
+  end
+  return false
+end
+
+-- Chooses helper skills for the main skill of `mainGroup` by calculation and puts each into the build as its own enabled
+-- socket group (no support gems) after the main group. The build must be calculated (a full calculation) and the Support Gems
+-- chosen. The rounds, all on PoB2's full calculation:
+--   1. Base: the damage figure of the build (none: no helper skills).
+--   2. Candidates: the active skills of listSkills other than the main skill, with the role curse, mark, buff or offering, by
+--      id; an offering only when the main skill is a minion skill. Gem level: companionLevel, with the attributes the build
+--      has or already requires as the limit; no level fits: out.
+--   3. A round puts each candidate in as a group, calculates, reads the figure, SpiritUnreserved, the Spirit it reserves and
+--      whether PoB2 disabled it, and takes it out again. Not eligible: disabled, a Spirit balance below 0 that the skill makes
+--      (it reserves Spirit), the role's limit reached, a gain below the role's threshold. The largest gain is kept
+--      (ties: lowest id) and stays in the build. Later rounds only try the candidates whose first-round gain reached the
+--      threshold. It ends after COMPANION_MAX helpers or when no candidate is eligible.
+-- Marks each chosen group (`plannerCompanion`: id, name, role, gemLevel, spirit, gain) and the main group with the rejected
+-- candidates (`plannerCompanionsRejected`: those that reached the threshold in round 1 but were not chosen), which
+-- companionReply writes. Leaves the build calculated.
+local function chooseCompanions(mainGroup, level)
+  local groups = build.skillsTab.socketGroupList
+  local mainGem = mainGroup.gemList[1]
+  local mainId = mainGem and mainGem.gemId
+  local mainEffect = mainGem and data.gems[mainId] and data.gems[mainId].grantedEffect
+  local function numbers()
+    local o = build.calcsTab.mainOutput
+    -- the Spirit reserved is Spirit minus SpiritUnreserved, not SpiritReserved: PoB2 caps that one at the maximum
+    return { figure = report.figure(o), unreserved = tonumber(o.SpiritUnreserved) or 0,
+      reserved = (tonumber(o.Spirit) or 0) - (tonumber(o.SpiritUnreserved) or 0),
+      curse = tonumber(o.EnemyCurseLimit) or 0, mark = tonumber(o.EnemyMarkLimit) or 0 }
+  end
+  local base = numbers()
+  mainGroup.plannerCompanionsRejected = {}
+  if not mainEffect or base.figure <= 0 then return end
+  local minionBuild = isMinionSkill(mainEffect)
+  local wanted = {}
+  for _, role in ipairs(COMPANION_ROLES) do wanted[role] = true end
+  local candidates = {}
+  for _, skill in ipairs(playerSkills()) do
+    local role = roleOf(skill.effect)
+    if skill.id ~= mainId and wanted[role] and (role ~= "offering" or minionBuild) then
+      candidates[#candidates + 1] = { id = skill.id, name = skill.name, gem = skill.gem, effect = skill.effect, role = role }
+    end
+  end
+  table.sort(candidates, function(a, b) return a.id < b.id end)
+
+  local function evaluate(candidate)
+    local o = build.calcsTab.mainOutput
+    local limits = { str = math.max(tonumber(o.Str) or 0, tonumber(o.ReqStr) or 0), dex = math.max(tonumber(o.Dex) or 0, tonumber(o.ReqDex) or 0),
+      int = math.max(tonumber(o.Int) or 0, tonumber(o.ReqInt) or 0) }
+    local gemLevel = companionLevel(candidate.gem, candidate.effect, level, limits)
+    if not gemLevel then return nil, "attributes" end
+    local instance = gemInstance(candidate.id, level)
+    instance.level = gemLevel
+    local group = { label = candidate.name, enabled = true, gemList = { instance } }
+    groups[#groups + 1] = group
+    build.skillsTab:ProcessSocketGroup(group)
+    recalculate()
+    local now = numbers()
+    local reason
+    for _, skill in ipairs(build.calcsTab.mainEnv.player.activeSkillList) do
+      if skill.socketGroup == group then
+        local flags = skill.skillFlags
+        if skill.disableReason then reason = skill.disableReason
+        elseif flags and flags.disable then reason = "disabled" end
+      end
+    end
+    -- by identity: PoB2 itself adds and takes away groups of granted skills during a calculation
+    for i = #groups, 1, -1 do if groups[i] == group then table.remove(groups, i) end end
+    -- the main group is processed again, as PoB2 keeps parts of the removed skill in the calculation otherwise
+    build.skillsTab:ProcessSocketGroup(mainGroup)
+    return { figure = now.figure, unreserved = now.unreserved, spirit = now.reserved, gemLevel = gemLevel, disabled = reason, group = group }
+  end
+
+  local chosen, count = {}, { curse = 0, mark = 0, offering = 0 }
+  local pool, firstGain = {}, {}
+  for i, candidate in ipairs(candidates) do pool[i] = candidate end
+  local stopped = nil
+  for round = 1, COMPANION_MAX do
+    local before = numbers()
+    local best, bestGain, bestResult
+    local survivors = {}
+    for _, candidate in ipairs(pool) do
+      local limit = (candidate.role == "curse" and before.curse) or (candidate.role == "mark" and before.mark)
+        or (candidate.role == "offering" and COMPANION_OFFERINGS) or nil
+      if limit and count[candidate.role] >= limit then
+        candidate.reason = "limit"
+        survivors[#survivors + 1] = candidate
+      else
+        local result, why = evaluate(candidate)
+        local gain = result and before.figure > 0 and (result.figure / before.figure - 1) or 0
+        if round == 1 then firstGain[candidate.id] = gain end
+        local eligible = result ~= nil and not result.disabled
+        if not result then candidate.reason = why elseif result.disabled then candidate.reason = result.disabled end
+        if eligible and gain >= COMPANION_THRESHOLD[candidate.role] then
+          survivors[#survivors + 1] = candidate
+          -- a skill that reserves Spirit may not push the balance below 0 (PoB2 itself does not refuse it)
+          local reserves = result.spirit - before.reserved
+          if result.unreserved < 0 and reserves > 0 then
+            candidate.reason = "spirit"
+          else
+            candidate.reason = nil
+            if not best or gain > bestGain then best, bestGain, bestResult = candidate, gain, result end
+          end
+        elseif eligible then
+          candidate.reason = "gain"
+        end
+      end
+    end
+    pool = survivors
+    if not best then break end
+    local result = bestResult
+    local reserves = result.spirit - before.reserved
+    result.group.plannerCompanion = { id = best.id, name = best.name, role = best.role, gemLevel = result.gemLevel,
+      spirit = reserves > 0 and reserves or 0, gain = bestGain }
+    groups[#groups + 1] = result.group
+    build.skillsTab:ProcessSocketGroup(result.group)
+    recalculate()
+    chosen[#chosen + 1] = best
+    count[best.role] = (count[best.role] or 0) + 1
+    local rest = {}
+    for _, candidate in ipairs(pool) do if candidate ~= best then rest[#rest + 1] = candidate end end
+    pool = rest
+    if round == COMPANION_MAX then stopped = "count" end
+  end
+  local rejected = {}
+  for _, candidate in ipairs(candidates) do
+    local gain = firstGain[candidate.id]
+    local taken = false
+    for _, c in ipairs(chosen) do if c == candidate then taken = true end end
+    if not taken and gain and gain >= COMPANION_THRESHOLD[candidate.role] then
+      local reason = candidate.reason or stopped or "gain"
+      rejected[#rejected + 1] = { id = candidate.id, name = candidate.name, role = candidate.role, gain = gain, reason = reason }
+    end
+  end
+  table.sort(rejected, function(a, b)
+    if a.gain ~= b.gain then return a.gain > b.gain end
+    return a.id < b.id
+  end)
+  mainGroup.plannerCompanionsRejected = rejected
+  recalculate()
+end
+
+-- The two fields of the answers that report the helper skills: "companions" (the helper groups in build order) and
+-- "companionsRejected"; both are empty lists when the build has none. Appended to a JSON object text.
+local function companionFields(reply)
+  local chosen, rejected = {}, {}
+  for _, group in ipairs(companionGroups()) do
+    local c = group.plannerCompanion
+    chosen[#chosen + 1] = string.format('{"id":%s,"name":%s,"role":%s,"gemLevel":%d,"spirit":%s,"gain":%s}', jstr(c.id), jstr(c.name),
+      jstr(c.role), c.gemLevel, string.format("%.17g", c.spirit), string.format("%.17g", c.gain))
+  end
+  local main = build.skillsTab.socketGroupList[build.mainSocketGroup or 1]
+  for _, r in ipairs(main and main.plannerCompanionsRejected or {}) do
+    rejected[#rejected + 1] = string.format('{"id":%s,"name":%s,"role":%s,"gain":%s,"reason":%s}', jstr(r.id), jstr(r.name), jstr(r.role),
+      string.format("%.17g", r.gain), jstr(r.reason))
+  end
+  return reply:sub(1, -2) .. string.format(',"companions":[%s],"companionsRejected":[%s]}', table.concat(chosen, ","), table.concat(rejected, ","))
+end
+
 -- The tier a request's `gear` asks for (true or absent: typical; false: none, answered as nil); errors on anything else.
 local function gearTierName(gear)
   if gear == nil or gear == true then return "typical" end
@@ -1266,9 +1535,10 @@ local function madeReply(items, untemplated, chosen, tierName)
   local assumed = {}
   for i, support in ipairs(chosen) do assumed[i] = string.format('{"id":%s,"name":%s,"tier":%d}', jstr(support.id), jstr(support.name), support.tier) end
   local reply = describe()
-  return reply:sub(1, -2) .. string.format(',"gear":[%s],"gearTier":%s,"gearResists":%d,"supports":[%s],"skillDisabled":%s,"untemplated":%s}',
+  reply = reply:sub(1, -2) .. string.format(',"gear":[%s],"gearTier":%s,"gearResists":%d,"supports":[%s],"skillDisabled":%s,"untemplated":%s}',
     table.concat(gear, ","), tierName and jstr(tierName) or "null", tierName and GEAR_TIERS[tierName].resists or 0, table.concat(assumed, ","), disabled and jstr(disabled) or "null",
     jlist(untemplated))
+  return companionFields(reply)
 end
 
 local CHOICE_OPTIONS = { nodeAlloc = true, requirementsItems = true, requirementsGems = true, skipEHP = true }
@@ -1278,8 +1548,10 @@ local CHOICE_OPTIONS = { nodeAlloc = true, requirementsItems = true, requirement
 -- highest gem level the character level allows) as the main skill, and with `gear` rare gear of a tier: true or absent is
 -- "typical", "starter" and "strong" are the other two, false is none. Replies like loadBuild, plus "gear"
 -- ([{slot,name,base,mods}]), "gearTier" (the tier, or null without gear), "supports", "skillDisabled" (PoB2's reason when
--- the main skill cannot be used, or null) and "untemplated" (base types that got no explicit modifiers). The request is
--- checked before the build is touched.
+-- the main skill cannot be used, or null) and "untemplated" (base types that got no explicit modifiers). With `companions`
+-- true, helper skills (curse, mark, persistent buff, offering) are chosen by calculation after the Support Gems
+-- (chooseCompanions) and the answer's "companions" and "companionsRejected" say what was chosen and what was not; absent or
+-- false, both are empty lists and nothing else changes. The request is checked before the build is touched.
 function engine_api.createBuild(text)
   collectorPause()
   checkHealthy()
@@ -1294,6 +1566,7 @@ function engine_api.createBuild(text)
   local skillGem, skillEffect = entryOfGem(req.skill, "skill")
   if skillEffect.support or not skillEffect.levels then error("not an active skill gem: " .. tostring(req.skill), 0) end
   local tierName = gearTierName(req.gear)
+  local wantCompanions = companionsRequest(req.companions)
   -- `supports` is a number of support gems to choose by calculation (absent: the number for the level), or a list of gem ids
   local supports, supportCount = {}, nil
   if type(req.supports) == "table" then
@@ -1344,6 +1617,7 @@ function engine_api.createBuild(text)
     chosen = chooseSupports(groups[1], level, supportCount, supportTierCap(level))
     if #chosen > 0 then recalculate() end
   end
+  if wantCompanions then chooseCompanions(groups[1], level) end
 
   return madeReply(items, untemplated, chosen, tierName)
 end
@@ -1497,6 +1771,7 @@ function engine_api.checkpoint(text)
     if not effect.support then error("not a support gem: " .. tostring(id), 0) end
     excluded[id] = true
   end
+  local wantCompanions = companionsRequest(req.companions)
   local penalty = req.resistancePenalty
   if penalty ~= nil then
     local allowed = resistancePenaltyValues()
@@ -1505,6 +1780,8 @@ function engine_api.checkpoint(text)
     if not found then error("resistancePenalty must be one of " .. table.concat(allowed, ", ") .. ": " .. tostring(penalty), 0) end
   end
   local made, group, skillGem, skillEffect = ownGear()
+  -- helper skills of an earlier call go: the answer depends on the request alone
+  removeCompanions()
   -- CalcSetup reads env.configInput.resistancePenalty (= configTab.input, the active config set's input) on every calculation
   local configTab = build.configTab
   configTab.input.resistancePenalty = penalty ~= nil and penalty or configTab.defaultState.resistancePenalty
@@ -1523,6 +1800,7 @@ function engine_api.checkpoint(text)
   chooseMainActive(group)
   local chosen = chooseSupports(group, level, supportSockets(level), supportTierCap(level), excluded)
   recalculate()
+  if wantCompanions then chooseCompanions(group, level) end
 
   local used, asc, _, _, w1, w2 = build.spec:CountAllocNodes()
   local extra = build.calcsTab.mainOutput.ExtraPoints or 0
@@ -1644,6 +1922,13 @@ local function gearTierList()
   return out
 end
 
+local function companionRules()
+  local thresholds = {}
+  for i, role in ipairs(COMPANION_ROLES) do thresholds[i] = O("role", role, "threshold", COMPANION_THRESHOLD[role]) end
+  return O("roles", COMPANION_ROLES, "max", COMPANION_MAX, "offerings", COMPANION_OFFERINGS, "thresholds", thresholds,
+    "note", "Helper skills are chosen by calculation when a request asks for them; each is its own socket group without Support Gems.")
+end
+
 -- -> the rules as JSON text. No input.
 function engine_api.rules()
   checkHealthy()
@@ -1660,7 +1945,8 @@ function engine_api.rules()
     "resistancePenalty", O("source", "Modules/ConfigOptions.lua (resistancePenalty)", "entries", resistancePenaltyList()),
     "classes", O("source", "TreeData (the newest passive tree)", "ascendancyPoints", NULL, "entries", classList(tree)),
     "assumptions", O("source", "planner assumption", "supportSockets", stepRanges(SUPPORT_SOCKET_STEPS),
-      "supportTier", stepRanges(SUPPORT_TIER_STEPS), "gearTiers", gearTierList(), "modLevelDivisor", MOD_LEVEL_DIVISOR))
+      "supportTier", stepRanges(SUPPORT_TIER_STEPS), "gearTiers", gearTierList(), "modLevelDivisor", MOD_LEVEL_DIVISOR,
+      "companions", companionRules()))
   return jsonText(reply)
 end
 
