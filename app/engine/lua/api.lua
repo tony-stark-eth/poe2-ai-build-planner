@@ -1299,12 +1299,24 @@ local function chooseSupports(group, level, count, tierCap, excluded)
   return picked
 end
 
--- The request field `companions` of createBuild and checkpoint: absent or false is none, true is "choose"; anything else is an
--- error (checked before the build is touched).
+-- The request field `companions` of createBuild and checkpoint: absent or false is none, true is "choose", an object
+-- {exclude = [gem id, ...]} is "choose without these skills"; anything else is an error, as is an unknown gem id or one that is
+-- not an active skill (checked before the build is touched). Returns false (none) or {excluded = set, list = [{id, name}]}.
 local function companionsRequest(value)
   if value == nil or value == false then return false end
-  if value == true then return true end
-  error("companions must be true or false: " .. tostring(value), 0)
+  if value == true then return { excluded = {}, list = {} } end
+  if type(value) ~= "table" or value[1] ~= nil then error("companions must be true, false or an object {exclude: [gem ids]}: " .. tostring(value), 0) end
+  local out = { excluded = {}, list = {} }
+  if value.exclude ~= nil and type(value.exclude) ~= "table" then error("companions.exclude must be a list of gem ids", 0) end
+  for _, id in ipairs(value.exclude or {}) do
+    local gem, effect = entryOfGem(id, "skill")
+    if effect.support or not effect.levels then error("not an active skill gem: " .. tostring(id), 0) end
+    if not out.excluded[id] then
+      out.excluded[id] = true
+      out.list[#out.list + 1] = { id = id, name = gem.name }
+    end
+  end
+  return out
 end
 
 -- The helper skills (groups createBuild put next to the main group), in the order they sit in the build.
@@ -1323,7 +1335,7 @@ local function removeCompanions()
     if groups[i].plannerCompanion then table.remove(groups, i) end
   end
   local main = groups[1]
-  if main then main.plannerCompanionsRejected = nil end
+  if main then main.plannerCompanionsRejected, main.plannerCompanionsExcluded = nil, nil end
 end
 
 -- The highest gem level of a helper skill that the character level allows (gemLevelFor's rule) and whose attribute
@@ -1370,7 +1382,7 @@ end
 -- Marks each chosen group (`plannerCompanion`: id, name, role, gemLevel, spirit, gain) and the main group with the rejected
 -- candidates (`plannerCompanionsRejected`: those that reached the threshold in round 1 but were not chosen), which
 -- companionReply writes. Leaves the build calculated.
-local function chooseCompanions(mainGroup, level)
+local function chooseCompanions(mainGroup, level, options)
   local groups = build.skillsTab.socketGroupList
   local mainGem = mainGroup.gemList[1]
   local mainId = mainGem and mainGem.gemId
@@ -1383,7 +1395,7 @@ local function chooseCompanions(mainGroup, level)
       curse = tonumber(o.EnemyCurseLimit) or 0, mark = tonumber(o.EnemyMarkLimit) or 0 }
   end
   local base = numbers()
-  mainGroup.plannerCompanionsRejected = {}
+  mainGroup.plannerCompanionsRejected, mainGroup.plannerCompanionsExcluded = {}, options.list
   if not mainEffect or base.figure <= 0 then return end
   local minionBuild = isMinionSkill(mainEffect)
   local wanted = {}
@@ -1391,7 +1403,7 @@ local function chooseCompanions(mainGroup, level)
   local candidates = {}
   for _, skill in ipairs(playerSkills()) do
     local role = roleOf(skill.effect)
-    if skill.id ~= mainId and wanted[role] and (role ~= "offering" or minionBuild) then
+    if skill.id ~= mainId and not options.excluded[skill.id] and wanted[role] and (role ~= "offering" or minionBuild) then
       candidates[#candidates + 1] = { id = skill.id, name = skill.name, gem = skill.gem, effect = skill.effect, role = role }
     end
   end
@@ -1443,6 +1455,7 @@ local function chooseCompanions(mainGroup, level)
         local result, why = evaluate(candidate)
         local gain = result and before.figure > 0 and (result.figure / before.figure - 1) or 0
         if round == 1 then firstGain[candidate.id] = gain end
+        candidate.lastGain = gain
         local eligible = result ~= nil and not result.disabled
         if not result then candidate.reason = why elseif result.disabled then candidate.reason = result.disabled end
         if eligible and gain >= COMPANION_THRESHOLD[candidate.role] then
@@ -1483,7 +1496,8 @@ local function chooseCompanions(mainGroup, level)
     for _, c in ipairs(chosen) do if c == candidate then taken = true end end
     if not taken and gain and gain >= COMPANION_THRESHOLD[candidate.role] then
       local reason = candidate.reason or stopped or "gain"
-      rejected[#rejected + 1] = { id = candidate.id, name = candidate.name, role = candidate.role, gain = gain, reason = reason }
+      -- the gain of the last round in which it was calculated, against the figure before that round
+      rejected[#rejected + 1] = { id = candidate.id, name = candidate.name, role = candidate.role, gain = candidate.lastGain or gain, reason = reason }
     end
   end
   table.sort(rejected, function(a, b)
@@ -1508,7 +1522,10 @@ local function companionFields(reply)
     rejected[#rejected + 1] = string.format('{"id":%s,"name":%s,"role":%s,"gain":%s,"reason":%s}', jstr(r.id), jstr(r.name), jstr(r.role),
       string.format("%.17g", r.gain), jstr(r.reason))
   end
-  return reply:sub(1, -2) .. string.format(',"companions":[%s],"companionsRejected":[%s]}', table.concat(chosen, ","), table.concat(rejected, ","))
+  local excluded = {}
+  for _, e in ipairs(main and main.plannerCompanionsExcluded or {}) do excluded[#excluded + 1] = string.format('{"id":%s,"name":%s}', jstr(e.id), jstr(e.name)) end
+  return reply:sub(1, -2) .. string.format(',"companions":[%s],"companionsRejected":[%s],"companionsExcluded":[%s]}', table.concat(chosen, ","),
+    table.concat(rejected, ","), table.concat(excluded, ","))
 end
 
 -- The tier a request's `gear` asks for (true or absent: typical; false: none, answered as nil); errors on anything else.
@@ -1617,7 +1634,7 @@ function engine_api.createBuild(text)
     chosen = chooseSupports(groups[1], level, supportCount, supportTierCap(level))
     if #chosen > 0 then recalculate() end
   end
-  if wantCompanions then chooseCompanions(groups[1], level) end
+  if wantCompanions then chooseCompanions(groups[1], level, wantCompanions) end
 
   return madeReply(items, untemplated, chosen, tierName)
 end
@@ -1732,6 +1749,29 @@ function engine_api.setSupports(text)
   return reply
 end
 
+-- {exclude = [gem id, ...]} -> like createBuild: takes the helper skills out of a build createBuild made and chooses them again
+-- (chooseCompanions) for its level and tree without the excluded skills. The main skill, its Support Gems, gear and tree stay.
+-- Replies like createBuild with "companions", "companionsRejected" and "companionsExcluded" ({id, name} in the order of the
+-- request). Refuses what setSupports refuses (ownGear) and unknown or non-skill gem ids, before anything changes.
+function engine_api.setCompanions(text)
+  collectorPause()
+  checkHealthy()
+  json = json or require("dkjson")
+  local req = assert(json.decode(text))
+  local options = companionsRequest({ exclude = req.exclude or {} })
+  local items, group = ownGear()
+  removeCompanions()
+  recalculate()
+  chooseMainActive(group)
+  chooseCompanions(group, build.characterLevel, options)
+  local chosen = {}
+  for i = 2, #group.gemList do
+    local gem = data.gems[group.gemList[i].gemId]
+    if gem then chosen[#chosen + 1] = { id = group.gemList[i].gemId, name = gem.name, tier = gem.Tier or 0 } end
+  end
+  return madeReply(items, {}, chosen, nil)
+end
+
 -- The values of PoB2's configuration list "Elemental Resistance penalty" (ConfigOptions.lua: var resistancePenalty).
 local function resistancePenaltyValues()
   local control = build.configTab.varControls and build.configTab.varControls.resistancePenalty
@@ -1800,7 +1840,7 @@ function engine_api.checkpoint(text)
   chooseMainActive(group)
   local chosen = chooseSupports(group, level, supportSockets(level), supportTierCap(level), excluded)
   recalculate()
-  if wantCompanions then chooseCompanions(group, level) end
+  if wantCompanions then chooseCompanions(group, level, wantCompanions) end
 
   local used, asc, _, _, w1, w2 = build.spec:CountAllocNodes()
   local extra = build.calcsTab.mainOutput.ExtraPoints or 0

@@ -147,6 +147,13 @@ async function handle(req: Request): Promise<Reply> {
         type: "setSupports",
         result: measured((p) => ({ build: p.setSupports(req.exclude, req.onlyIfBetter) })),
       };
+    case "setCompanions":
+      return {
+        id: req.id,
+        ok: true,
+        type: "setCompanions",
+        result: measured((p) => ({ build: p.setCompanions(req.exclude) })),
+      };
     case "setTree":
       return { id: req.id, ok: true, type: "setTree", result: measured((p) => p.setTree(req.tree)) };
     case "setMainSkill":
