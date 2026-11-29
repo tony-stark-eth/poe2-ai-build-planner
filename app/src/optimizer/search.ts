@@ -409,9 +409,12 @@ export async function optimise(
   let failedStarts = 0;
   while (idle < patience && failedStarts < MAX_FAILED_STARTS && stopReason() === null) {
     phase = "restart";
+    const from = (best as Scored).state;
+    // A node the best tree holds was taken on another path after all: locking it would make every restart invalid.
+    const avoid = [...refusedTakes].filter((i) => !from.allocated.has(i));
     const restartSpace =
-      refusedTakes.size === 0 ? space : { ...space, locked: new Set([...space.locked, ...refusedTakes]) };
-    const move = perturb(restartSpace, (best as Scored).state, rng, restartFraction);
+      avoid.length === 0 ? space : { ...space, locked: new Set([...space.locked, ...avoid]) };
+    const move = perturb(restartSpace, from, rng, restartFraction);
     if (move === null) {
       failedStarts++;
       continue;
