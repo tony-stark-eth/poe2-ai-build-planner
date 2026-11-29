@@ -2,7 +2,7 @@
 
 Stand: 28. November 2026. Die Meilensteine, Tauri 2 als Hülle und WebAssembly als Rechenkern hat der Auftraggeber am 28. November freigegeben. Ziel: eine erste Version zum Start von Path of Exile 2 1.0 am 11. Dezember 2026.
 
-Grundlage ist der Bericht `reports/PoE2 KI Build Planner Marktanalyse.md` und die Messung in `spikes/pob2-headless/`. Dieser Plan nennt nur Meilensteine. Die Detailplanung je Meilenstein steht in `docs/plan/` (bisher M0 und M1).
+Grundlage ist der Bericht `reports/PoE2 KI Build Planner Marktanalyse.md` und die Messung in `spikes/pob2-headless/`. Dieser Plan nennt nur Meilensteine. Die Detailplanung je Meilenstein steht in `docs/plan/` (M0 bis M4).
 
 ## Leitentscheidungen
 
@@ -69,7 +69,6 @@ Abnahme am 28. November: Kamerafahrt auf dem Telefon des Auftraggebers (Mali-G71
 - [x] Knotenstärke als Wärmebild (über PoB2s billigeren Rechenweg; Schritt 1 im Detailplan zu M3): Schalter „Node value“ mit Schaden oder Verteidigung, grüner Schein je Knoten, Gewinn in Prozent in den Knotendetails; rechnet in Teilen, nächste Knoten zuerst, je Gruppe gleicher Wirkung einmal
 - [x] Runic Ward in der Zahlenleiste (nach dem Energieschild, nur wenn über 0). Der Rechenkern liefert dazu die Anforderungen an Stärke, Geschick und Intelligenz und den freien Spirit; beides braucht der Optimierer
 - [x] Energieschild in der Zahlenleiste nur, wenn er über 0 liegt (Runic Ward rückt auf dem Telefon ins Bild); das Debug-Feld zeigt die Zeiten des eigenen Starts der App ohne zweiten Start
-- [ ] Knoten ohne Verbindung (Juwelen mit Wirkung im Umkreis) bearbeitbar machen; bisher nur angezeigt und mitgerechnet
 - [ ] Hinweis, wenn eine Zahl auf nicht unterstützten Modifikatoren beruht
 
 Fertig, wenn: drei Vergleichs-Builds dieselben Zahlen zeigen wie PoB2 selbst und der Durchsatz mit mehreren Workern am Desktop und auf dem Telefon gemessen ist.
@@ -95,6 +94,8 @@ Fertig, wenn: der Optimierer auf drei Vergleichs-Builds in höchstens 60 Sekunde
 
 ### M4 1.0-Daten und Auslieferung (8. bis 10. Dezember)
 
+Detailplan: `docs/plan/M4-auslieferung.md` (enthält auch die offenen Punkte aus M2 und den Gerätetest aus M0; Beginn am 30. November).
+
 - [x] Wächter für GGGs Baum-Export: prüft alle drei Stunden auf einen neuen Stand, lässt die Baum-Tests dagegen laufen und öffnet ein Issue mit dem Ergebnis (`.github/workflows/watch-tree-export.yml`)
 - [ ] 1.0-Baum einspielen, Format anpassen (Juwelenplätze in den Gruppen)
 - [ ] Baum-Modus ohne Rechenkern, deutlich gekennzeichnet
@@ -114,6 +115,7 @@ Fertig, wenn: ein Freigabekandidat auf einem Windows-Rechner mit dem 1.0-Baum l�
 
 ### M6 Nach dem Start (bis etwa 24. Dezember)
 
+- [ ] Knoten ohne Verbindung (Juwelen mit Wirkung im Umkreis) bearbeitbar machen; bisher nur angezeigt und mitgerechnet (am 29. November aus M2 hierher verschoben: geringer Nutzen vor dem Start, die Regeln können sich mit 1.0 ändern)
 - [ ] „Skill Z spielbar machen": Rückwärtsplanung mit Support-Wahl und drei Ausrüstungsstufen
 - [ ] Bestes Build je Klasse ganz ohne Vorgaben: Skills und Supports automatisch wählen und vergleichen (PoB2 hat die 1.0-Gems erst um den 17. Dezember); errechneter Level-Zeitstrahl
 - [ ] Gespräch in der App mit eigenem Schlüssel: OpenRouter und andere OpenAI-kompatible Dienste, auch lokale Modelle, auch auf Android; Vorschläge im Dialog anpassen
