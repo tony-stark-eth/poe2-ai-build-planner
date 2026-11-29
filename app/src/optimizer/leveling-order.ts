@@ -20,6 +20,7 @@ import type { Stats } from "../engine/protocol";
 import type { BuildState } from "../tree/build";
 import type { TreeGraph } from "../tree/model";
 import { rootNodes } from "../tree/path";
+import { jewelAnchors, looseAllocators } from "./anchors";
 import type { GoalOptions } from "./goal";
 import { type OrderResult, orderPoints } from "./order";
 import type { Candidate, Evaluator } from "./types";
@@ -93,9 +94,12 @@ export function withHeldNodes(
 }
 
 /**
- * The held nodes (graph indices, sorted) that a prefix of `state`'s tree leaves without a connection to the class start.
- * `held` is a list of groups: the nodes of one weapon set are connected through the tree and through each other only (a
- * node of the other set does not carry them, as in PoB2); a node in several groups lives when any group reaches it.
+ * The held nodes (graph indices, sorted) that a prefix of `state`'s tree leaves without what they hang on. `held` is a
+ * list of groups, the nodes of one weapon set or the detached nodes. A node of a group that the class start reaches in the
+ * full tree through the tree and its own group hangs on the nodes it is walked through (a node of the other weapon set
+ * does not carry it, as in PoB2). A node it does not reach is loose: the build holds it because a node lets nodes be
+ * allocated without a connection (an allocator and the keystones around it, `looseAllocators`; the sockets of jewels and the nodes
+ * on the way to them, `jewelAnchors`); it lives while all of those are in the prefix. Without any such node it is left alone.
  */
 export function heldToDrop(
   graph: TreeGraph,
@@ -118,17 +122,32 @@ export function heldToDrop(
     }
     return seen;
   };
-  /** Per group: the nodes of the group the class start reaches with `allocated`. */
-  const alive = (allocated: ReadonlySet<number>): Set<number> => {
-    const out = new Set<number>();
-    for (const group of held)
-      for (const i of reached(new Set([...allocated, ...group]))) if (group.includes(i)) out.add(i);
-    return out;
-  };
-  const hanging = [...alive(state.allocated)].sort((a, b) => a - b);
+  const outside = new Set(held.flat());
+  const needs = [
+    ...new Set([
+      ...looseAllocators(graph, state.allocated),
+      ...jewelAnchors(
+        graph,
+        state.allocated,
+        outside,
+        roots,
+        held.map((g) => new Set(g)),
+      ),
+    ]),
+  ].sort((a, b) => a - b);
+  const walkedAtFirst = new Set<number>();
+  for (const group of held)
+    for (const i of reached(new Set([...state.allocated, ...group])))
+      if (group.includes(i)) walkedAtFirst.add(i);
+  const loose = needs.length === 0 ? [] : held.flat().filter((i) => !walkedAtFirst.has(i));
   return (prefix) => {
-    const now = alive(prefix);
-    return hanging.filter((h) => !now.has(h));
+    const dropped = new Set<number>();
+    for (const group of held) {
+      const walked = reached(new Set([...prefix, ...group]));
+      for (const i of group) if (walkedAtFirst.has(i) && !walked.has(i)) dropped.add(i);
+    }
+    if (!needs.every((i) => prefix.has(i))) for (const i of loose) dropped.add(i);
+    return [...dropped].sort((a, b) => a - b);
   };
 }
 

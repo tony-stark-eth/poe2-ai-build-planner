@@ -261,4 +261,41 @@ describe("withHeldNodes", () => {
     expect(seen[1]?.remove).toEqual([i(402), i(501)].sort((a, b) => a - b));
     expect(seen[2]?.remove).toEqual([i(401), i(402), i(501)].sort((a, b) => a - b));
   });
+
+  it("drops loose nodes as soon as the allocator or a keystone around it is missing", async () => {
+    const g = buildGraph(
+      makeTree({
+        nodes: [
+          { id: 1, start: [0], name: "START" },
+          {
+            id: 401,
+            stats: [
+              "Non-Keystone Passive Skills in Medium Radius of allocated Keystone Passive Skills can be allocated without being connected to your tree",
+            ],
+          },
+          { id: 402, kind: "keystone" },
+          { id: 601 },
+        ],
+        edges: [
+          [1, 401],
+          [401, 402],
+        ],
+      }),
+    );
+    const i = (id: number) => indexOf(g, id);
+    const tree = allocateNodes(g, createBuild(0, 50), [401, 402].map(i));
+    const seen: Candidate[] = [];
+    const inner: Evaluator = {
+      evaluate: async (c) => {
+        seen.push(...c);
+        return c.map(() => statsOf({}));
+      },
+    };
+    await withHeldNodes(inner, g, tree, [[i(601)]]).evaluate([
+      { add: [], remove: [] },
+      { add: [], remove: [i(402)] },
+    ]);
+    expect(seen[0]?.remove).toEqual([]);
+    expect(seen[1]?.remove).toEqual([i(402), i(601)].sort((a, b) => a - b));
+  });
 });
