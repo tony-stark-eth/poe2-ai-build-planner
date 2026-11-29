@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { fixtureTree, importAny, plainEngine, ready, serveFixture } from "./support";
+import { fixtureTree, importAny, plainEngine, ready, serveFixture, storedValue } from "./support";
 
 const API = "https://api.github.com/repos/tony-stark-eth/poe2-ai-build-planner/releases/latest";
 const PROJECT = "https://github.com/tony-stark-eth/poe2-ai-build-planner";
@@ -105,6 +105,8 @@ test.describe("the update notice", () => {
     await expect(page.getByTestId("update-link")).toHaveAttribute("href", `${PROJECT}/releases/tag/v99.0.0`);
     await page.getByTestId("update-dismiss").click();
     await expect(notice).toHaveCount(0);
+    // the notice goes at once, the choice is stored a moment later
+    await expect.poll(() => storedValue(page, "update:dismissed")).toBeTruthy();
     await page.reload();
     await ready(page);
     await page.waitForTimeout(500);
