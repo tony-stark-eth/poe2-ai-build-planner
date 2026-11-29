@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { statsOf } from "../optimizer/fake";
 import {
   branchFigureText,
+  candidateFigureText,
   gainText,
   gainTone,
   pointsLabel,
@@ -79,5 +80,12 @@ describe("order rows", () => {
     expect(pointsLineText({ used: 26, limit: 24, over: 2 })).toBe(
       "2 points too many. Switch off an added branch or let one more old branch go.",
     );
+  });
+
+  it("writes the two figures of a proposal, the goal's first, in whole per cent", () => {
+    expect(candidateFigureText("damage", { goal: 10.4, other: 1.2 })).toBe("+10 % damage, +1 % defence");
+    expect(candidateFigureText("damage", { goal: 63.6, other: -14.6 })).toBe("+64 % damage, -15 % defence");
+    expect(candidateFigureText("defence", { goal: 8, other: -2 })).toBe("+8 % defence, -2 % damage");
+    expect(candidateFigureText("damage", { goal: null, other: 1 })).toBe("…");
   });
 });
