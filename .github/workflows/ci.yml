@@ -148,6 +148,9 @@ jobs:
           workspaces: app/src-tauri
       - run: npm ci
       - run: npx tauri build --bundles appimage,deb
+      - name: Rust tests (the local server for AI assistants)
+        working-directory: app/src-tauri
+        run: cargo test
       - uses: actions/upload-artifact@v4
         with:
           name: linux-packages
