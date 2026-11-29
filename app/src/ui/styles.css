@@ -1652,6 +1652,9 @@ button.about-close {
   display: flex;
   justify-content: space-between;
   gap: 0.6rem;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 .builds-row-name {
   min-width: 0;
@@ -1668,6 +1671,10 @@ button.about-close {
   }
 }
 @media (max-width: 640px) {
+  .more-sheet {
+    max-width: calc(100vw - 0.8rem);
+    box-sizing: border-box;
+  }
   .builds-dialog {
     width: calc(100vw - 1rem);
     box-sizing: border-box;

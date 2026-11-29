@@ -368,6 +368,11 @@ for (const size of [
       await newBuild(page, 30, "Alpha Slash", false);
       await showBuilds(page);
       await importCode(page, IMPORTED);
+      if (size.touch) {
+        await openMore(page);
+        await shot(page, "builds-more-phone.png");
+        await closeMore(page);
+      }
       await showBuilds(page);
       await rows(page).first().getByTestId("build-rename").click();
       await rows(page).first().getByTestId("build-name-field").fill("A".repeat(60));
@@ -388,8 +393,11 @@ for (const size of [
       if (!size.touch) {
         await shot(page.locator("header.toolbar"), "builds-header-desktop.png");
       } else {
+        // the longest name stays inside the sheet
         await openMore(page);
-        await shot(page, "builds-more-phone.png");
+        const sheet = await page.getByTestId("more-sheet").boundingBox();
+        expect((sheet?.x ?? -1) + (sheet?.width ?? 999)).toBeLessThanOrEqual(size.width);
+        expect(sheet?.x ?? -1).toBeGreaterThanOrEqual(0);
         await closeMore(page);
       }
     });
