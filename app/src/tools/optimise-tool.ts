@@ -38,7 +38,8 @@ export function optimiseTool(deps: ToolDeps): Tool {
       "panel shows: the gain for the goal in per cent, the numbers before and after, the keystones and notables it adds and " +
       'removes by name (small passives only counted) and the passive points it uses. The goal is "damage", "defence" or ' +
       '"both". The proposal is shown on screen and is NOT applied; the player applies it with a click, so tell them it is waiting. ' +
-      "Fails with a sentence when a search already runs, or when the engine is off or no build with numbers is loaded.",
+      "Fails with a sentence when a search already runs, or when the engine is off or no build with numbers is loaded. " +
+      "How many passive points a level has, and from which level a skill and its supports can be used, is in get_rules and get_skill_rules.",
     inputSchema: {
       type: "object",
       properties: {

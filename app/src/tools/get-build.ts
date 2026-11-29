@@ -26,7 +26,8 @@ export function getBuildTool(deps: ToolDeps): Tool {
       "the numbers of the stats bar (damage, life, mana, energy shield, spirit, effective hit points, armour, evasion, resistances) " +
       "as Path of Building 2 calculated them, the keystones and notables the build holds by name (small passives only as a count), " +
       "the game version of the tree and the pinned Path of Building 2 commit. The numbers are null, with a sentence saying why, " +
-      "when the engine is off or no build with numbers is loaded. Takes no input. Read this first; never estimate numbers yourself.",
+      "when the engine is off or no build with numbers is loaded. Takes no input. Read this first; never estimate numbers yourself. " +
+      "For what a level gives (points, quest rewards, gem and support requirements) ask get_rules, not your memory.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     async run() {
       const graph = deps.graph();

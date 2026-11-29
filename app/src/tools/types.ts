@@ -1,4 +1,5 @@
 import type { Stats } from "../engine/protocol";
+import type { RulesPack, SkillRulesPack } from "../engine/rules-pack";
 import type { Candidate } from "../optimizer/types";
 import type { BuildState } from "../tree/build";
 import type { TreeGraph } from "../tree/model";
@@ -47,6 +48,10 @@ export interface ToolDeps {
   /** True when a build with numbers is loaded and the optimiser can search. */
   optimiseAvailable(): boolean;
   optimise: OptimiseHandle;
+  /** The rules of the pinned PoB2 commit with their id (starts the engine when it is not running); an error sentence when it cannot. */
+  rules(): Promise<{ pack: RulesPack } | { error: string }>;
+  /** The level and support rules of one skill (a gem id or an exact name); an error sentence for an unknown skill. */
+  skillRules(skill: string): Promise<{ pack: SkillRulesPack } | { error: string }>;
   /** Longest wait for a search to end, in ms. Default 120 000. */
   searchWaitMs?: number;
 }

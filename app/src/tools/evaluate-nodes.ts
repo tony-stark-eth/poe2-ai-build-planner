@@ -63,7 +63,8 @@ export function evaluateNodesTool(deps: ToolDeps): Tool {
       "removed nodes take everything with them that hangs on them. Gives the numbers before and after (same keys as get_build), " +
       "the rows that change with their change in per cent, the nodes the change really contains (path nodes included) and the " +
       "points it costs or frees. Give node ids from search_nodes; 1 to 40 ids together. The engine refuses some changes " +
-      "(for example nodes that grant a skill); then the answer says so and has no numbers. Use this instead of guessing what a node is worth.",
+      "(for example nodes that grant a skill); then the answer says so and has no numbers. Use this instead of guessing what a node is worth. " +
+      "What the passive points of a level or a quest are worth in the rules of the game is in get_rules.",
     inputSchema: {
       type: "object",
       properties: {

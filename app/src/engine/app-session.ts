@@ -46,6 +46,7 @@ import {
   type SlotStatus,
 } from "./pool";
 import type { PowerStat } from "./protocol";
+import { rulesPack, skillRulesPack } from "./rules-pack";
 import { createSession, type PoolLike, type StartProgress } from "./session";
 import { spawnEngineWorker } from "./spawn";
 
@@ -323,6 +324,9 @@ export const heat = createHeat({
  * The tool interface for a language model (see `src/tools`): the same session, optimiser, tree and search the interface
  * uses, so a tool's numbers are the ones the screen shows.
  */
+const ENGINE_OFF_FOR_RULES =
+  "The calculation engine is off for this game version, so there are no rules from it.";
+
 export const tools = createTools({
   graph: () => graph.peek(),
   build: () => build.peek(),
@@ -357,4 +361,14 @@ export const tools = createTools({
   },
   optimiseAvailable: () => optimiseAvailable.peek(),
   optimise,
+  rules: async () => {
+    if (!engineOn.peek()) return { error: ENGINE_OFF_FOR_RULES };
+    const answer = await session.rulesText();
+    return "error" in answer ? answer : { pack: await rulesPack(answer.text, POB_MANIFEST) };
+  },
+  skillRules: async (skill) => {
+    if (!engineOn.peek()) return { error: ENGINE_OFF_FOR_RULES };
+    const answer = await session.skillRulesText(skill);
+    return "error" in answer ? answer : { pack: skillRulesPack(answer.text, POB_MANIFEST) };
+  },
 });

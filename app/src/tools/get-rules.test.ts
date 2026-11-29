@@ -1,0 +1,61 @@
+import { describe, expect, it } from "vitest";
+import { fakeDeps, fakeRulesPack } from "./fakes";
+import { createTools } from "./index";
+import { expectValidSchema } from "./schema-expect";
+
+describe("get_rules", () => {
+  it("has a valid schema without input", () => {
+    const info = createTools(fakeDeps())
+      .listTools()
+      .find((t) => t.name === "get_rules");
+    expect(info).toBeDefined();
+    expectValidSchema(info?.inputSchema ?? {});
+    expect(info?.inputSchema.properties).toEqual({});
+  });
+
+  it("answers the pack: the pin, the rules and their id", async () => {
+    const answer = await createTools(fakeDeps()).callTool("get_rules", {});
+    expect(answer).toEqual({ ok: true, result: fakeRulesPack().pack });
+  });
+
+  it("answers the same twice", async () => {
+    const tools = createTools(fakeDeps());
+    expect(await tools.callTool("get_rules", {})).toEqual(await tools.callTool("get_rules", {}));
+  });
+
+  it("does not need the passive tree", async () => {
+    const answer = await createTools({ ...fakeDeps(), graph: () => null, build: () => null }).callTool(
+      "get_rules",
+      {},
+    );
+    expect(answer.ok).toBe(true);
+  });
+
+  it("says why when the engine cannot give the rules", async () => {
+    const deps = fakeDeps({
+      rules: async () => ({ error: "The calculation engine is off for this game version." }),
+    });
+    expect(await createTools(deps).callTool("get_rules", {})).toEqual({
+      ok: false,
+      error: "The calculation engine is off for this game version.",
+    });
+  });
+
+  it("says a sentence when the engine fails with Lua's text", async () => {
+    const deps = fakeDeps({
+      rules: async () => {
+        throw new Error("Modules/Build.lua:9: boom\nstack traceback:\n\t[C]: in ?");
+      },
+    });
+    const answer = await createTools(deps).callTool("get_rules", {});
+    expect(answer.ok).toBe(false);
+    if (!answer.ok) expect(answer.error).not.toMatch(/lua|traceback/i);
+  });
+
+  it("is named in the descriptions of the tools that depend on levels", () => {
+    const list = createTools(fakeDeps()).listTools();
+    for (const name of ["get_build", "evaluate_nodes", "optimise"]) {
+      expect(list.find((t) => t.name === name)?.description, name).toContain("get_rules");
+    }
+  });
+});

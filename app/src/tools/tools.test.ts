@@ -9,12 +9,21 @@ const INPUTS: Record<string, unknown> = {
   search_nodes: { query: "alpha" },
   evaluate_nodes: { add: [104] },
   optimise: { goal: "damage" },
+  get_rules: {},
+  get_skill_rules: { skill: "known" },
 };
 
-describe("the four tools", () => {
+describe("the six tools", () => {
   it("are listed with a description and a valid schema", () => {
     const list = createTools(fakeDeps()).listTools();
-    expect(list.map((t) => t.name)).toEqual(["get_build", "search_nodes", "evaluate_nodes", "optimise"]);
+    expect(list.map((t) => t.name)).toEqual([
+      "get_build",
+      "search_nodes",
+      "evaluate_nodes",
+      "optimise",
+      "get_rules",
+      "get_skill_rules",
+    ]);
     for (const tool of list) {
       expect(tool.description.length).toBeGreaterThan(80);
       expect(tool.inputSchema.$schema).toBe("https://json-schema.org/draft/2020-12/schema");
@@ -26,7 +35,7 @@ describe("the four tools", () => {
     const tools = createTools(
       fakeDeps({ evaluate: async () => ({ ...fakeDeps().stats(), TotalDPS: 5 }) as never }),
     );
-    for (const name of ["get_build", "search_nodes", "evaluate_nodes"]) {
+    for (const name of ["get_build", "search_nodes", "evaluate_nodes", "get_rules", "get_skill_rules"]) {
       const answer = await tools.callTool(name, INPUTS[name]);
       expect(answer.ok).toBe(true);
       expect(JSON.parse(JSON.stringify(answer))).toEqual(answer);
@@ -49,6 +58,8 @@ describe("the four tools", () => {
       evaluator: boom,
       optimiseAvailable: boom,
       mainSkill: boom,
+      rules: boom,
+      skillRules: boom,
     };
     const tools = createTools(deps);
     for (const [name, input] of Object.entries(INPUTS)) {
@@ -63,7 +74,7 @@ describe("the four tools", () => {
     for (const name of Object.keys(INPUTS)) {
       for (const bad of [null as unknown, 42, "x", [1], { nonsense: true }]) {
         const answer = await tools.callTool(name, bad);
-        if (name === "get_build" && bad === null) continue;
+        if ((name === "get_build" || name === "get_rules") && bad === null) continue;
         expect(answer.ok).toBe(false);
       }
     }
