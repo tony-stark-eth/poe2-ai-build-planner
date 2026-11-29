@@ -1410,7 +1410,8 @@ button.about-close {
   margin: 0 0 0.3rem;
   font-size: 0.95rem;
 }
-.about-mcp p {
+.about-mcp-text,
+.about-mcp-problem {
   margin: 0.3rem 0;
 }
 .about-mcp-switch {
