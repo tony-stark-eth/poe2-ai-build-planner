@@ -634,6 +634,34 @@ for (const size of [
       await expect(kept).toHaveCount(0);
     });
 
+    test("the Apply bar reaches the lower edge of the panel while the list scrolls under it", async ({
+      page,
+    }) => {
+      await toProposal(page);
+      await page.getByTestId("optimise-order").click();
+      await expect(page.getByTestId("optimise-order-list")).toBeVisible();
+      // a low window, so that the panel scrolls; a safe area below, as a phone with a gesture bar has
+      await page.setViewportSize({ width: size.width, height: 420 });
+      await page.evaluate(() => document.documentElement.style.setProperty("--safe-bottom", "24px"));
+      const edges = await page.getByTestId("optimise-panel").evaluate((panel) => {
+        panel.scrollTop = 0;
+        const bar = panel.querySelector(".optimise-sticky") as HTMLElement;
+        const apply = panel.querySelector('[data-testid="optimise-apply"]') as HTMLElement;
+        return {
+          scrolls: panel.scrollHeight > panel.clientHeight + 40,
+          panel: panel.getBoundingClientRect().bottom,
+          bar: bar.getBoundingClientRect().bottom,
+          apply: apply.getBoundingClientRect().bottom,
+          background: getComputedStyle(bar).backgroundColor,
+        };
+      });
+      expect(edges.scrolls).toBe(true);
+      expect(Math.abs(edges.panel - edges.bar)).toBeLessThanOrEqual(1.5);
+      expect(edges.background).toBe("rgb(16, 18, 23)");
+      if (size.touch) expect(edges.apply).toBeLessThanOrEqual(edges.panel - 24);
+      await shot(page, `order-bar-${size.width}.png`);
+    });
+
     test("Discard drops the order with the proposal", async ({ page }) => {
       await toProposal(page);
       await page.getByTestId("optimise-order").click();

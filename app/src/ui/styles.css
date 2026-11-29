@@ -237,6 +237,9 @@ input {
   /* above the controls of the tree, which spill out of the squeezed tree area */
   position: relative;
   z-index: 5;
+  /* never more than 40 percent of the height: the tree keeps its place and the panel scrolls */
+  max-height: 40%;
+  overflow-y: auto;
   padding: 0.5rem 0.75rem;
   background: var(--panel);
   border-top: 1px solid var(--line);
@@ -745,7 +748,8 @@ button[data-testid="export-game"] {
   width: min(360px, calc(100% - 1rem));
   max-height: calc(100% - 4.4rem);
   overflow-y: auto;
-  padding: 0.6rem 0.75rem 0.75rem;
+  --optimise-pad-bottom: 0.75rem;
+  padding: 0.6rem 0.75rem var(--optimise-pad-bottom);
   background: rgba(16, 18, 23, 0.97);
   border: 1px solid var(--line);
   border-radius: 6px;
@@ -877,7 +881,7 @@ button[data-testid="export-game"] {
     max-height: 55%;
     border-width: 1px 0 0;
     border-radius: 0;
-    padding-bottom: calc(0.75rem + var(--safe-bottom));
+    --optimise-pad-bottom: calc(0.75rem + var(--safe-bottom));
   }
 }
 
@@ -1200,10 +1204,12 @@ div.optimise-step {
   font-size: 0.78rem;
 }
 .optimise-sticky {
+  /* sticks to the lower edge of the panel: the offset takes back the panel's padding, the bar's own padding fills it */
   position: sticky;
-  bottom: -0.75rem;
-  padding: 0.4rem 0 0.2rem;
-  background: rgba(16, 18, 23, 0.97);
+  bottom: calc(-1 * var(--optimise-pad-bottom));
+  margin-bottom: calc(-1 * var(--optimise-pad-bottom));
+  padding: 0.4rem 0 var(--optimise-pad-bottom);
+  background: rgb(16, 18, 23);
 }
 .optimise-takeback {
   display: flex;
