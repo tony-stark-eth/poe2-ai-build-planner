@@ -130,7 +130,7 @@ async function fakeEngine(page: Page): Promise<void> {
     };
 
     // The scripted guide: it waits for the test to release it (or for Cancel), then answers with a small invented guide.
-    const node = (id: number, name: string) => ({ id, name });
+    const node = (id: number, name: string, kind = "notable") => ({ id, name, kind });
     const section = (
       label: string,
       level: number,
@@ -158,7 +158,7 @@ async function fakeEngine(page: Page): Promise<void> {
     });
     const guide = {
       header: {
-        format: 1,
+        format: 2,
         gameVersion: "0.0.1",
         pobCommit: "pob0000",
         upstreamCommit: "up00000",

@@ -1,7 +1,7 @@
 // The leveling guide on screen: whether its dialog is open, how the blocks of the guide are laid out in it and what the
 // PDF is called. The words come from `guideBlocks`; nothing here formats a number.
 import { signal } from "@preact/signals";
-import { ASSUMPTIONS_HEADING, type GuideBlock } from "../guide/blocks";
+import { ABOUT_HEADING, ASSUMPTIONS_HEADING, type GuideBlock } from "../guide/blocks";
 
 /** Whether the dialog of the leveling guide is open. */
 export const guideOpen = signal(false);
@@ -55,26 +55,29 @@ function partsOf(blocks: readonly GuideBlock[]): GuidePart[] {
 
 /**
  * Lays the blocks out for the dialog: the title line, one section for every h2, and "About this guide" at the end with the
- * blocks before the first h2 and the section of assumptions.
+ * technical list and the section of assumptions.
  */
 export function layoutGuide(blocks: readonly GuideBlock[]): GuideLayout {
   let title = "";
-  const intro: GuideBlock[] = [];
   const sections: { heading: string; blocks: GuideBlock[] }[] = [];
   for (const block of blocks) {
     if (block.kind === "title") title = block.text;
     else if (block.kind === "h2") sections.push({ heading: block.text, blocks: [] });
-    else (sections[sections.length - 1]?.blocks ?? intro).push(block);
+    else sections[sections.length - 1]?.blocks.push(block);
   }
-  const shown = sections.filter((s) => s.heading !== ASSUMPTIONS_HEADING);
-  const assumptions = sections.filter((s) => s.heading === ASSUMPTIONS_HEADING);
-  const about = [
-    ...partsOf(intro),
-    ...assumptions.flatMap((s) => [{ kind: "h3" as const, text: s.heading }, ...partsOf(s.blocks)]),
-  ];
+  const isAbout = (s: { heading: string }) =>
+    s.heading === ABOUT_HEADING || s.heading === ASSUMPTIONS_HEADING;
+  const about = sections
+    .filter(isAbout)
+    .flatMap((s) => [
+      ...(s.heading === ASSUMPTIONS_HEADING ? [{ kind: "h3" as const, text: s.heading }] : []),
+      ...partsOf(s.blocks),
+    ]);
   return {
     title,
-    sections: shown.map((s) => ({ heading: s.heading, parts: partsOf(s.blocks) })),
+    sections: sections
+      .filter((s) => !isAbout(s))
+      .map((s) => ({ heading: s.heading, parts: partsOf(s.blocks) })),
     about,
   };
 }

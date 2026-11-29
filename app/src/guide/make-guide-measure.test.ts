@@ -234,6 +234,7 @@ describe.skipIf(!enabled)("makeGuide on the real engine", () => {
       return {
         id: n?.id ?? -1,
         name: n?.name ?? "Unknown node",
+        kind: n?.kind ?? "small",
         ...(attribute !== undefined && { attribute }),
       };
     };
