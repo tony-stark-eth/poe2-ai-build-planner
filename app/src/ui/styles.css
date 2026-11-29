@@ -1781,12 +1781,39 @@ button.about-close {
   min-height: 36px;
   display: flex;
   align-items: center;
+  gap: 0.5rem;
   cursor: pointer;
+  font-size: 1.05rem;
   font-weight: 600;
+  list-style: none;
+}
+.guide-section summary::-webkit-details-marker {
+  display: none;
+}
+/* the summary is a flex row, which drops the browser's own marker: a chevron that turns when the section is open */
+.guide-section summary::before {
+  content: "";
+  flex: none;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+.guide-section[open] > summary::before {
+  transform: rotate(45deg);
+}
+.guide-section[open] > summary {
+  color: var(--accent);
 }
 .guide-section h4 {
-  margin: 0.6rem 0 0.2rem;
-  font-size: 0.9rem;
+  margin: 0.8rem 0 0.25rem;
+  font-size: 0.85rem;
+  color: var(--accent);
+}
+.guide-section[open] {
+  padding-bottom: 0.7rem;
 }
 .guide-para {
   margin: 0.3rem 0;

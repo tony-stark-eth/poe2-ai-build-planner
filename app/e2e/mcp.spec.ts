@@ -227,5 +227,19 @@ test.describe("tools on the real engine", () => {
     await expect(page.getByTestId("stat-TotalDPS-value")).toHaveText(dps);
     const out = process.env.E2E_OUT;
     if (out) writeFileSync(join(out, "guide-live.md"), answer.text);
+
+    // the dialog shows the same guide, one section per checkpoint, and saves it as a PDF
+    await page.getByTestId("guide-open").click();
+    await expect(page.getByTestId("guide-section")).toHaveCount(answer.guide.sections.length);
+    await expect(page.getByTestId("guide-stale")).toHaveCount(0);
+    const download = page.waitForEvent("download");
+    await page.getByTestId("guide-pdf").click();
+    const file = await download;
+    const chunks: Buffer[] = [];
+    for await (const chunk of await file.createReadStream()) chunks.push(chunk as Buffer);
+    const pdf = Buffer.concat(chunks);
+    expect(pdf.subarray(0, 8).toString("latin1")).toBe("%PDF-1.4");
+    expect(pdf.length).toBeGreaterThan(10_000);
+    if (out) await page.getByTestId("guide-dialog").screenshot({ path: join(out, "guide-live-desktop.png") });
   });
 });

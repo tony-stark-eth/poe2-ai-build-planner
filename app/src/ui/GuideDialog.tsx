@@ -24,7 +24,7 @@ function Parts(props: { parts: readonly GuidePart[] }) {
           <ul key={i} class="guide-list">
             {part.items.map((item, j) => (
               <li key={j} class={item.depth === 1 ? "guide-item deep" : "guide-item"}>
-                <span class="guide-marker">{item.marker}</span>
+                <span class="guide-marker">{item.marker === "-" ? "\u2022" : item.marker}</span>
                 <span class="guide-item-text">{item.text}</span>
               </li>
             ))}
