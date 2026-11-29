@@ -1,0 +1,154 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { answer, input, node, pack } from "./fixtures";
+import { assembleGuide } from "./guide";
+import { formatGuideNumber, guideText } from "./text";
+
+describe("formatGuideNumber", () => {
+  it("groups with a comma and keeps at most one decimal with a point", () => {
+    expect(formatGuideNumber(1234567)).toBe("1,234,567");
+    expect(formatGuideNumber(1234.56)).toBe("1,234.6");
+    expect(formatGuideNumber(999.96)).toBe("1,000");
+    expect(formatGuideNumber(12.04)).toBe("12");
+    expect(formatGuideNumber(-60)).toBe("-60");
+    expect(formatGuideNumber(-0.01)).toBe("0");
+    expect(formatGuideNumber(null)).toBe("-");
+    expect(formatGuideNumber(Number.NaN)).toBe("-");
+  });
+});
+
+describe("guideText", () => {
+  const small = () => {
+    const base = input();
+    return assembleGuide(
+      input({
+        order: {
+          passive: [node(1), node(2, "strength")],
+          ascendancy: [],
+          notOrdered: [node(900)],
+        },
+        checkpoints: [{ level: 5, label: "End of Act 1" }],
+        points: [{ passive: 2, ascendancy: 0, assumed: ["Assumption P."] }],
+        answers: [
+          answer({
+            gemLevel: 2,
+            supports: [{ id: "sup.a", name: "Support A", tier: 1 }],
+            counted: { used: 3, ascendancyUsed: 0, weaponSet1: 0, weaponSet2: 0, extra: 0, max: 99 },
+          }),
+        ],
+        build: { ...base.build, level: 5, exclude: ["sup.q"] },
+        pack: pack({
+          rules: {
+            levels: { maxLevel: 50, passivePointsPerLevel: 2 },
+            questRewards: {
+              entries: [
+                { act: 1, areaLevel: 5, weaponSetPoints: 1, description: "Quest A", reward: "Reward A" },
+              ],
+            },
+          },
+        }),
+      }),
+    );
+  };
+
+  const expected = `# Leveling guide: Class X / Ascendancy Y, Skill Z
+
+- Format: 1
+- Game version: 9.9.9
+- Path of Building 2 commit: pob0000
+- Upstream commit: up00000
+- Rules id: aaaabbbbccccdddd
+- Campaign facts id: 1111222233334444
+- Input id: 0123456789abcdef
+- Build level: 5
+- Gear tier: typical
+- Excluded Support Gems: sup.q
+- Goal: Damage
+
+## Assumptions
+
+- The gear is assumed, not yours: the planner makes typical-tier gear for each level and chooses the Support Gems by calculation.
+- Assumption P.
+
+## End of Act 1 (level 5)
+
+Points: 2 passive, 0 ascendancy. Gem level: 2.
+
+### Take these nodes in this order
+
+1. Node 1 (1)
+2. Node 2 (2)
+
+### Support Gems
+
+- Support A (tier 1)
+
+New: Support A
+
+### Numbers
+
+- DPS: 1,234.6
+- Life: 1,000
+- Mana: 50
+- Spirit: 30
+- EHP: 20,000
+- Armour: 0
+- Evasion: 0
+- Fire: 75%
+- Cold: -10%
+- Lightning: 0%
+- Chaos: -60%
+
+### Quest rewards
+
+- Act 1, area level 5: Quest A. Reward: Reward A (1 passive point)
+
+## Not placed in the order
+
+Take these with the last checkpoint, in any order that stays connected.
+
+1. Node 900 (900)
+`;
+
+  it("gives the same string twice and matches the fixed text", () => {
+    const first = guideText(small());
+    expect(guideText(small())).toBe(first);
+    expect(first.endsWith("\n")).toBe(true);
+    expect(first.endsWith("\n\n")).toBe(false);
+    expect(first).toBe(expected);
+  });
+
+  it("leaves the damage out when the skill cannot be used and says from when", () => {
+    const answers = [answer({ skillDisabled: "No fitting weapon" })];
+    const text = guideText(
+      assembleGuide(
+        input({
+          answers,
+          checkpoints: [{ level: 5, label: "Level 5" }],
+          points: [{ passive: 0, ascendancy: 0, assumed: [] }],
+        }),
+      ),
+    );
+    expect(text).not.toContain("DPS:");
+    expect(text).toContain("The skill can be used from level 3.");
+  });
+
+  it("names the reason in an imported build and prints no numbers", () => {
+    const text = guideText(
+      assembleGuide(input({ answers: null, build: { ...input().build, gearTier: null } })),
+    );
+    expect(text).toContain("own items");
+    expect(text).not.toContain("### Numbers");
+    expect(text).toContain("- Gear tier: own items");
+  });
+});
+
+describe("source files of the guide", () => {
+  it("use no clock, no randomness and no locale", () => {
+    const dir = new URL(".", import.meta.url);
+    const sources = readdirSync(dir).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"));
+    expect(sources.length).toBeGreaterThan(2);
+    const banned = /\bDate\b|Math\.random|toLocale|\bIntl\b/;
+    for (const file of sources) expect(readFileSync(new URL(file, dir), "utf8"), file).not.toMatch(banned);
+  });
+});
