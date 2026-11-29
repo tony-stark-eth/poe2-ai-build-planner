@@ -1,6 +1,6 @@
 import type { ReadonlySignal } from "@preact/signals";
 import type { GuideState } from "../engine/guide-session";
-import type { GearTier, Stats } from "../engine/protocol";
+import type { GearTier, SkillUse, Stats } from "../engine/protocol";
 import type { RankRequest, RankState } from "../engine/rank-session";
 import type { RulesPack, SkillRulesPack } from "../engine/rules-pack";
 import type { Candidate } from "../optimizer/types";
@@ -164,6 +164,8 @@ export interface ToolDeps {
   mainSkill(): string | null;
   /** What the planner chose for a build made by "New build"; null for any other build. */
   made(): MadeBuild | null;
+  /** What the main skill needs and how it reaches enemies (`BuildInfo.skillUse` of the last answer); absent or null when unknown. */
+  skillUse?(): SkillUse | null;
   /** The game version of the tree in use. */
   treeVersion(): string;
   /** The pinned commit of Path of Building 2. */

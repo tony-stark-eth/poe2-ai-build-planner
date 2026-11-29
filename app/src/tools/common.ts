@@ -1,4 +1,4 @@
-import type { Stats } from "../engine/protocol";
+import type { SkillUse, Stats } from "../engine/protocol";
 import type { TreeGraph } from "../tree/model";
 import { PAIRS } from "../ui/stat-pairs";
 import type { JsonValue, ToolDeps } from "./types";
@@ -41,8 +41,7 @@ export function damageFields(stats: Stats | null): { [key: string]: string | num
  * What the main skill needs and how it reaches enemies, as the engine said it (`skillUse`); null when there is no main skill.
  * Empty lists and nulls are left out of the object.
  */
-export function skillUseOf(stats: Stats | null): { [key: string]: JsonValue } | null {
-  const use = stats?.SkillUse;
+export function skillUseOf(use: SkillUse | null): { [key: string]: JsonValue } | null {
   if (!use) return null;
   return {
     ...(use.castTime !== null && { castTime: Math.round(use.castTime * 100) / 100 }),
