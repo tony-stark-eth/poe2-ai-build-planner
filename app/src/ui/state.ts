@@ -89,6 +89,12 @@ export const source = signal<TreeSource>(TREE_SOURCE);
 /** False in tree mode: Path of Building does not know this tree yet, so the app starts no engine and shows no numbers. */
 export const engineOn = computed(() => engineKnowsTree(source.value, POB_MANIFEST));
 
+/** A version on offer that has numbers, for the way out of tree mode; null when none has. */
+export const numbersSource = computed(() => {
+  if (engineOn.value) return null;
+  return availableSources().find((s) => engineKnowsTree(s, POB_MANIFEST)) ?? null;
+});
+
 const currentBuildKey = () => buildKey(source.peek().version);
 
 export const graph = computed(() => {
@@ -570,10 +576,14 @@ export async function load(): Promise<void> {
     const picked = pickSource(availableSources(), chosen);
     source.value = picked;
     const { data, state } = await loadTree({ source: picked });
+    // Without a network the loader may hand out a stored export of another version: the build and the numbers follow the tree on screen.
+    if (state.version !== picked.version) {
+      source.value = availableSources().find((s) => s.version === state.version) ?? picked;
+    }
     const g = buildGraph(data);
     const hiddenIds = new Set<number>();
     for (const [key, n] of Object.entries(data.nodes)) if (n.hideConnection) hiddenIds.add(Number(key));
-    const stored = await readStoredBuild(appStore(), picked.version);
+    const stored = await readStoredBuild(appStore(), source.peek().version);
     const saved = restoreBuild(g, stored);
     pins.value = saved ? restorePins(g, stored) : pins.peek();
     const firstClass = Math.max(

@@ -543,6 +543,14 @@ footer > * {
   .stats-note {
     white-space: nowrap;
   }
+  /* Tree mode has one sentence and at most one button: they wrap instead of scrolling out of sight. */
+  .stats-bar[data-state="off"] {
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .stats-bar[data-state="off"] .stats-note {
+    white-space: normal;
+  }
   .stats-buttons {
     margin-left: 0;
   }

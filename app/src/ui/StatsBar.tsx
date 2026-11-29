@@ -6,7 +6,7 @@ import { listNames } from "./list-names";
 import { startText, startTextWidth } from "./progress-text";
 import { missingAttributes, requirementText } from "./requirements";
 import { formatNumber, PAIRS } from "./stat-pairs";
-import { engineOn, extraPoints } from "./state";
+import { chooseVersion, engineOn, extraPoints, numbersSource } from "./state";
 import { uncountedOpen } from "./UncountedSheet";
 import { uncountedLabel } from "./uncounted";
 
@@ -60,12 +60,23 @@ function NewBuildButton(props: { secondary?: boolean }) {
 
 /** In tree mode (Path of Building does not know this tree yet) one sentence stands where the numbers would be. */
 function TreeModeBar() {
+  const other = numbersSource.value;
   return (
     <div class="stats-wrap" data-more="false">
       <section class="stats-bar" data-testid="stats-bar" data-state="off" aria-label="Build numbers">
         <p class="stats-note" data-testid="tree-mode">
           Numbers arrive when Path of Building supports this version.
         </p>
+        {other && (
+          <button
+            type="button"
+            class="secondary"
+            data-testid="tree-mode-switch"
+            onClick={() => void chooseVersion(other.version)}
+          >
+            {`Use ${other.version} with numbers`}
+          </button>
+        )}
       </section>
     </div>
   );
