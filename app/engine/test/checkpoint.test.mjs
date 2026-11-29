@@ -181,7 +181,12 @@ describe("checkpoint", { skip: !clone && "POB2_CLONE is not set" }, () => {
         if (none.stats[key] >= 75) assert.ok(diff >= 0 && diff <= 60, `${key} ${diff}`);
         else assert.equal(diff, 60, key);
       }
-      assert.equal(none.stats.ChaosResist, endgame.stats.ChaosResist);
+      // the gear is chosen by measurement on the build with that penalty, so the choice (a chaos resistance suffix among the
+      // defence mods) can differ between the two answers: chaos is not moved by the penalty itself, which would be 60
+      assert.ok(
+        Math.abs(none.stats.ChaosResist - endgame.stats.ChaosResist) < 60,
+        "chaos is not moved by the penalty",
+      );
       console.log(
         `level 15 resistances at 0 / -60: fire ${none.stats.FireResist} / ${endgame.stats.FireResist}, cold ${none.stats.ColdResist} / ${endgame.stats.ColdResist}, lightning ${none.stats.LightningResist} / ${endgame.stats.LightningResist}, chaos ${none.stats.ChaosResist} / ${endgame.stats.ChaosResist}`,
       );

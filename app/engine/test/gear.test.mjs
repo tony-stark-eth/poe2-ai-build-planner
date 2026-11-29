@@ -1,0 +1,254 @@
+// Tests of the gear that createBuild, checkpoint and setGearTier choose by measurement (the answer's gearPlan and gearCheck), on
+// the WebAssembly engine under Node. Classes and skills come from the engine's own answers; no skill or mod names are written down.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { before, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { pobEngine } from "../node/load.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const app = join(here, "..", "..");
+const clone = process.env.POB2_CLONE;
+
+// What the build wears: per equipped slot "slot|prefix ids|suffix ids|problems", where a problem is a mod the base cannot spawn,
+// of the wrong type, above the level the tier allows (`maxLevel`, set by the test) or a group twice on the piece. Gear
+// slots are read the way the engine's own check of a made build reads them (every equipped item).
+const HELPERS = `
+function gearFacts(maxLevel)
+  local out = {}
+  for slot, control in pairs(build.itemsTab.slots) do
+    local item = build.itemsTab.items[control.selItemId]
+    if item then
+      local ids = { prefixes = {}, suffixes = {} }
+      local problems, groups = {}, {}
+      for _, kind in ipairs({ "prefixes", "suffixes" }) do
+        for k, a in pairs(item[kind]) do
+          if type(k) == "number" and a.modId ~= "None" then
+            ids[kind][#ids[kind] + 1] = a.modId
+            local mod = item.affixes[a.modId]
+            if not mod then problems[#problems + 1] = "unknown " .. a.modId
+            else
+              if (kind == "prefixes") ~= (mod.type == "Prefix") then problems[#problems + 1] = "type " .. a.modId end
+              if item:GetModSpawnWeight(mod) <= 0 then problems[#problems + 1] = "spawn " .. a.modId end
+              if mod.level > maxLevel then problems[#problems + 1] = "level " .. a.modId end
+              if groups[mod.group] then problems[#problems + 1] = "group " .. a.modId end
+              groups[mod.group] = true
+            end
+          end
+        end
+      end
+      table.sort(ids.prefixes)
+      table.sort(ids.suffixes)
+      out[#out + 1] = slot .. "|" .. table.concat(ids.prefixes, ",") .. "|" .. table.concat(ids.suffixes, ",") .. "|" .. table.concat(problems, ";")
+    end
+  end
+  table.sort(out)
+  return table.concat(out, "\\n")
+end
+`;
+
+const WHY = new Set(["resistance", "damage", "defence", "template"]);
+
+describe("gear chosen by measurement", { skip: !clone && "POB2_CLONE is not set" }, () => {
+  let pob;
+  let rules;
+  let cls;
+  let spell;
+  let noDamageSkill;
+  const call = (name, request) =>
+    JSON.parse(pob.engine.call(name, request === undefined ? undefined : JSON.stringify(request)));
+  const create = (level, tier = "typical", skill = spell) =>
+    call("createBuild", { className: cls.name, level, skill: skill.id, gear: tier, supports: 0 });
+  const tierOf = (name) => rules.assumptions.gearTiers.find((t) => t.name === name);
+  const facts = (tier, level) => {
+    const maxLevel = Math.floor((level / rules.assumptions.modLevelDivisor) * tierOf(tier).modLevel);
+    return pob.engine
+      .run(`return gearFacts(${maxLevel})`, "=facts")
+      .split("\n")
+      .map((line) => {
+        const [slot, prefixes, suffixes, problems] = line.split("|");
+        return {
+          slot,
+          prefixes: prefixes ? prefixes.split(",") : [],
+          suffixes: suffixes ? suffixes.split(",") : [],
+          problems: problems ? problems.split(";") : [],
+        };
+      });
+  };
+
+  before(async () => {
+    const manifest = JSON.parse(readFileSync(join(app, "src", "engine", "pob-manifest.json"), "utf8"));
+    ({ pob } = await pobEngine({ clone, manifest }));
+    pob.engine.run(HELPERS, "=helpers");
+    rules = JSON.parse(pob.engine.call("rules"));
+    cls = rules.classes.entries[0];
+    const skills = JSON.parse(pob.engine.call("listSkills"));
+    spell = skills.find((s) => s.gemType === "Spell" && s.minLevel <= 1);
+    // a skill that gives no damage figure: the first curse, aura or buff the character level 60 allows whose build has none
+    for (const candidate of skills.filter(
+      (s) => s.minLevel <= 60 && s.tags.some((t) => /curse|aura|buff|banner|warcry|mark/i.test(t)),
+    )) {
+      const test = create(60, false, candidate);
+      if (Math.max(test.stats.TotalDPS ?? 0, test.stats.CombinedDPS ?? 0) === 0) {
+        noDamageSkill = candidate;
+        break;
+      }
+    }
+  });
+
+  it("names its constants in the rules", () => {
+    const choice = rules.assumptions.gearChoice;
+    assert.ok(choice.pickMin > 0 && choice.pickMin < 1);
+    assert.ok(choice.pieceOrder.length >= 8);
+    assert.equal(new Set(choice.pieceOrder).size, choice.pieceOrder.length);
+  });
+
+  describe("at level 100", () => {
+    let answer;
+    before(() => {
+      answer = create(100);
+    });
+
+    it("gives the same gear and plan for the same request twice", () => {
+      const again = create(100);
+      assert.deepEqual(again.gear, answer.gear);
+      assert.deepEqual(again.gearPlan, answer.gearPlan);
+      assert.deepEqual(again.gearCheck, answer.gearCheck);
+    });
+
+    it("wears only mods its base can spawn, of the right type and level, within the limits, one group at most once", () => {
+      const tier = tierOf("typical");
+      const worn = facts("typical", 100);
+      assert.ok(worn.length >= 8);
+      for (const piece of worn) {
+        assert.deepEqual(piece.problems, [], piece.slot);
+        assert.ok(piece.prefixes.length <= tier.prefixes, `${piece.slot} prefixes`);
+        assert.ok(piece.suffixes.length <= tier.suffixes, `${piece.slot} suffixes`);
+      }
+    });
+
+    it("answers a plan that matches the gear the build wears", () => {
+      const worn = facts("typical", 100);
+      assert.deepEqual(answer.gearPlan.map((p) => p.slot).sort(), worn.map((w) => w.slot).sort());
+      assert.deepEqual(answer.gearPlan.map((p) => p.slot).sort(), answer.gear.map((g) => g.slot).sort());
+      for (const piece of answer.gearPlan) {
+        const wearing = worn.find((w) => w.slot === piece.slot);
+        const item = answer.gear.find((g) => g.slot === piece.slot);
+        assert.equal(piece.base, item.base, piece.slot);
+        assert.deepEqual(
+          piece.mods
+            .filter((m) => m.kind === "prefix")
+            .map((m) => m.id)
+            .sort(),
+          wearing.prefixes,
+          `${piece.slot} prefixes`,
+        );
+        assert.deepEqual(
+          piece.mods
+            .filter((m) => m.kind === "suffix")
+            .map((m) => m.id)
+            .sort(),
+          wearing.suffixes,
+          `${piece.slot} suffixes`,
+        );
+        assert.ok(Number.isFinite(piece.damage) && Number.isFinite(piece.ehp), piece.slot);
+        for (const mod of piece.mods) {
+          assert.ok(WHY.has(mod.why), `${piece.slot} ${mod.why}`);
+          assert.ok(mod.text.length > 0, `${piece.slot} ${mod.id}`);
+          assert.ok(Number.isFinite(mod.damage) && Number.isFinite(mod.ehp), `${piece.slot} ${mod.id}`);
+        }
+      }
+    });
+
+    it("lists the mods of a piece in the order of the choice: resistance first, template last", () => {
+      const rank = { resistance: 0, damage: 1, defence: 1, template: 2 };
+      for (const piece of answer.gearPlan) {
+        const ranks = piece.mods.map((m) => rank[m.why]);
+        assert.deepEqual(
+          ranks,
+          [...ranks].sort((a, b) => a - b),
+          piece.slot,
+        );
+      }
+    });
+
+    it("keeps the resistances of the tier: each armour and jewellery piece carries its resistance suffixes, weapons none", () => {
+      const tier = tierOf("typical");
+      for (const piece of answer.gearPlan) {
+        const resists = piece.mods.filter((m) => m.why === "resistance").length;
+        if (piece.slot.startsWith("Weapon")) assert.equal(resists, 0, piece.slot);
+        else assert.ok(resists >= tier.resists, piece.slot);
+      }
+    });
+
+    it("answers the resistance check: three elements, the cap PoB2 gives and whether each stands at it", () => {
+      assert.deepEqual(
+        answer.gearCheck.map((c) => c.element),
+        ["fire", "cold", "lightning"],
+      );
+      for (const c of answer.gearCheck) {
+        assert.ok(c.cap > 0, c.element);
+        assert.equal(c.atCap, c.resist >= c.cap, c.element);
+      }
+    });
+
+    it("measures a gain for every chosen group: a damage choice raises the damage figure, a defence choice the hit points", () => {
+      let damageChoices = 0;
+      for (const piece of answer.gearPlan) {
+        for (const mod of piece.mods) {
+          if (mod.why === "damage") {
+            damageChoices += 1;
+            assert.ok(mod.damage >= 0, `${piece.slot} ${mod.id}`);
+          }
+          if (mod.why === "defence") assert.ok(mod.ehp >= 0, `${piece.slot} ${mod.id}`);
+        }
+      }
+      assert.ok(damageChoices > 0, "a spell build chooses at least one group for damage");
+    });
+  });
+
+  it("chooses at level 30 with the starter tier within the tier's limits", () => {
+    const starter = create(30, "starter");
+    assert.ok(starter.gearPlan.length >= 8);
+    const tier = tierOf("starter");
+    for (const piece of facts("starter", 30)) {
+      assert.deepEqual(piece.problems, [], piece.slot);
+      assert.ok(piece.prefixes.length <= tier.prefixes && piece.suffixes.length <= tier.suffixes, piece.slot);
+    }
+  });
+
+  it("setGearTier gives a plan that matches the gear it makes, and the same twice", () => {
+    create(100);
+    const first = call("setGearTier", { tier: "strong" });
+    const second = call("setGearTier", { tier: "strong" });
+    assert.deepEqual(second.gearPlan, first.gearPlan);
+    const worn = facts("strong", 100);
+    assert.deepEqual(first.gearPlan.map((p) => p.slot).sort(), worn.map((w) => w.slot).sort());
+    for (const piece of worn) assert.deepEqual(piece.problems, [], piece.slot);
+  });
+
+  it("answers the plan after setSupports without changing the gear", () => {
+    const made = create(100);
+    const after = call("setSupports", { exclude: [] });
+    assert.deepEqual(after.gearPlan, made.gearPlan);
+    const bySlot = (list) => [...list].sort((a, b) => a.slot.localeCompare(b.slot));
+    assert.deepEqual(bySlot(after.gear), bySlot(made.gear));
+  });
+
+  it("keeps the template for a skill without a damage figure", (t) => {
+    if (!noDamageSkill) return t.skip("no such skill");
+    const answer = create(60, "typical", noDamageSkill);
+    assert.ok(answer.gearPlan.length > 0);
+    for (const piece of answer.gearPlan) {
+      for (const mod of piece.mods)
+        assert.ok(mod.why === "resistance" || mod.why === "template", `${piece.slot} ${mod.why}`);
+    }
+  });
+
+  it("answers no plan and a check for a build without gear", () => {
+    const bare = create(60, false);
+    assert.deepEqual(bare.gearPlan, []);
+    assert.equal(bare.gearCheck.length, 3);
+  });
+});
