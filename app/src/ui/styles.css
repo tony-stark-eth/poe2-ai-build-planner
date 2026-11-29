@@ -1638,7 +1638,37 @@ button.about-close {
 .build-actions {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 0.5rem;
+}
+.build-assistant {
+  font-size: 0.75rem;
+  color: var(--accent);
+}
+.assistant-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.75rem;
+  margin: 0;
+  padding: 0.3rem 0.75rem;
+  background: var(--panel-2);
+  border-top: 1px solid var(--accent);
+  font-size: 0.85rem;
+}
+.assistant-notice > span {
+  flex: 1 1 14rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.assistant-notice button {
+  min-height: 36px;
+}
+@media (pointer: coarse), (max-width: 640px) {
+  .assistant-notice button {
+    min-height: 44px;
+  }
 }
 .build-actions button,
 .build-undo {
@@ -1711,6 +1741,9 @@ button.about-close {
   }
   .build-actions button {
     flex: 1 1 0;
+  }
+  .build-actions .build-restore {
+    flex: 1 1 100%;
   }
   .builds-buttons {
     flex-wrap: wrap;

@@ -502,3 +502,90 @@ describe("the name proposal", () => {
     expect(name.endsWith(" (2)")).toBe(true);
   });
 });
+
+describe("saved versions", () => {
+  async function withBuild() {
+    const s = createMemoryStore();
+    const lib = await openLibrary(s, deps());
+    const id = await lib.create("0.5.5", { name: "Mine", origin: "user", tree: tree(60), engine });
+    return { s, lib, id };
+  }
+
+  it("saves tree, name and engine part, and restores them", async () => {
+    const { s, lib, id } = await withBuild();
+    const n = await lib.saveVersion(id);
+    expect(n).toBe(1);
+    expect(await s.get(`library:rev:${id}:1`)).toMatchObject({ name: "Mine", tree: tree(60), engine });
+    await lib.writeTree("0.5.5", tree(70, "Witch", { nodes: [9] }));
+    await lib.writeEngine("0.5.5", { ...engine, code: "other" });
+    await lib.rename(id, "Changed");
+    await lib.markAssistant(id, 1);
+    expect(await lib.restoreVersion(id, 1)).toBe(true);
+    expect(await lib.readTree(id)).toEqual(tree(60));
+    expect(await lib.readEngine(id)).toEqual(engine);
+    const entry = (await indexOf(s)).entries.find((e) => e.id === id) as LibraryEntry;
+    expect(entry).toMatchObject({ name: "Mine", level: 60 });
+    expect(entry.assistant).toBeUndefined();
+    expect(entry.revs).toEqual([]);
+    // the version is used up
+    expect(await s.get(`library:rev:${id}:1`)).toBeUndefined();
+    expect(await lib.restoreVersion(id, 1)).toBe(false);
+  });
+
+  it("keeps the last 10 versions of a build and drops the oldest keys", async () => {
+    const { s, lib, id } = await withBuild();
+    for (let i = 0; i < 12; i++) await lib.saveVersion(id);
+    const entry = (await indexOf(s)).entries.find((e) => e.id === id) as LibraryEntry;
+    expect(entry.revs).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    expect(await s.get(`library:rev:${id}:1`)).toBeUndefined();
+    expect(await s.get(`library:rev:${id}:2`)).toBeUndefined();
+    expect(await s.get(`library:rev:${id}:3`)).toBeDefined();
+    expect(await lib.saveVersion(id)).toBe(13);
+  });
+
+  it("restores a build without an engine part by removing the engine part", async () => {
+    const s = createMemoryStore();
+    const lib = await openLibrary(s, deps());
+    const id = await lib.create("0.5.5", { name: "Empty", origin: "user", tree: tree(1) });
+    await lib.saveVersion(id);
+    await lib.writeEngine("0.5.5", engine);
+    expect(await lib.restoreVersion(id, 1)).toBe(true);
+    expect(await lib.readEngine(id)).toBeUndefined();
+  });
+
+  it("refuses an unknown build or version and marks and unmarks the build", async () => {
+    const { lib, s, id } = await withBuild();
+    expect(await lib.saveVersion("nope")).toBeNull();
+    expect(await lib.restoreVersion(id, 5)).toBe(false);
+    await lib.saveVersion(id);
+    await lib.markAssistant(id, 1);
+    expect((await indexOf(s)).entries.find((e) => e.id === id)?.assistant).toBe(1);
+    await lib.markAssistant(id, null);
+    expect((await indexOf(s)).entries.find((e) => e.id === id)?.assistant).toBeUndefined();
+  });
+
+  it("a copy starts without versions or mark, and an entry that is removed takes its versions along", async () => {
+    const { s, lib, id } = await withBuild();
+    await lib.saveVersion(id);
+    await lib.markAssistant(id, 1);
+    const copyId = (await lib.copy(id, "Copy")) as string;
+    const copy = (await indexOf(s)).entries.find((e) => e.id === copyId) as LibraryEntry;
+    expect(copy.revs).toBeUndefined();
+    expect(copy.assistant).toBeUndefined();
+    await lib.setOpen("0.5.5", copyId);
+    await lib.markDeleted(id);
+    await openLibrary(s, deps());
+    expect(await s.get(`library:rev:${id}:1`)).toBeUndefined();
+  });
+
+  it("writes an engine part by the id of the entry, whatever is open", async () => {
+    const { s, lib, id } = await withBuild();
+    const other = await lib.create("0.5.5", { name: "Second", origin: "user", tree: tree(2), engine });
+    expect(lib.activeId("0.5.5")).toBe(other);
+    await lib.writeEngineOf(id, { ...engine, code: "late" });
+    expect(await s.get(engineKey(id))).toMatchObject({ code: "late" });
+    expect(await s.get(engineKey(other))).toEqual(engine);
+    await lib.writeEngineOf("nope", engine);
+    expect(await s.get(engineKey("nope"))).toBeUndefined();
+  });
+});

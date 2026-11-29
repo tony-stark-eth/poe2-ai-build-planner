@@ -11,6 +11,7 @@ import {
   openEntry,
   otherVersionBuilds,
   renameBuild,
+  restoreBeforeAssistant,
   undoDelete,
 } from "./builds";
 import { graph } from "./state";
@@ -98,6 +99,7 @@ function Row(props: { entry: LibraryEntry; open: boolean }) {
     );
   }
 
+  const changedByAssistant = entry.assistant !== undefined && (entry.revs ?? []).includes(entry.assistant);
   return (
     <li
       class={props.open ? "build-row open" : "build-row"}
@@ -128,6 +130,11 @@ function Row(props: { entry: LibraryEntry; open: boolean }) {
         <span class="build-meta" data-testid="build-meta">
           {summary(entry)}
         </span>
+        {changedByAssistant && (
+          <span class="build-assistant" data-testid="build-assistant-mark">
+            Changed by the assistant
+          </span>
+        )}
       </button>
       <div class="build-actions">
         <button type="button" class="secondary" data-testid="build-rename" onClick={() => setRenaming(true)}>
@@ -141,6 +148,16 @@ function Row(props: { entry: LibraryEntry; open: boolean }) {
         >
           Copy
         </button>
+        {changedByAssistant && (
+          <button
+            type="button"
+            class="secondary build-restore"
+            data-testid="build-restore"
+            onClick={() => void restoreBeforeAssistant(entry.id)}
+          >
+            Restore the version before
+          </button>
+        )}
         {!props.open && (
           <button
             type="button"

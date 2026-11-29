@@ -5,6 +5,7 @@ import { optimise, session } from "../engine/app-session";
 import { appLibrary } from "../library/app-library";
 import { type LibraryEntry, MAX_NAME } from "../library/library";
 import { libraryIndex, publishIndex } from "../library/library-state";
+import { assistantNotice, closeAssistantNotice } from "./assistant-notice";
 import {
   classJump,
   clearTargets,
@@ -140,4 +141,64 @@ export function undoDelete(id: string): Promise<void> {
     }
     publishIndex(library);
   });
+}
+
+/**
+ * Puts a saved version of a build back as its stored state (tree, name, engine part) and removes the version. When the build
+ * is the open one, the screen and the engine load it the way they load an opened build. False when the version is gone.
+ */
+export function restoreVersion(id: string, rev: number): Promise<boolean> {
+  let done = false;
+  return once(async () => {
+    const g = graph.peek();
+    if (!g) return;
+    const library = await appLibrary();
+    const entry = library.index().entries.find((e) => e.id === id);
+    if (!entry || entry.deleted) return;
+    const open = library.activeId(source.peek().version) === id;
+    optimise.close();
+    // a change of the player's waiting to be saved goes first, so that it cannot land on the restored state
+    await flushSave();
+    if (!(await library.restoreVersion(id, rev))) return;
+    done = true;
+    if (open) {
+      showStoredBuild(g, await library.readTree(id));
+      forgetDetachedClear();
+      classJump.value++;
+      clearTargets();
+      if (engineOn.peek()) void session.reopen(performance.now());
+    }
+    publishIndex(library);
+  }).then(() => done);
+}
+
+/** "Restore the version before" in the list: the version saved before the assistant's last change. */
+export async function restoreBeforeAssistant(id: string): Promise<boolean> {
+  const rev = libraryIndex.peek()?.entries.find((e) => e.id === id)?.assistant;
+  if (rev === undefined) return false;
+  const done = await restoreVersion(id, rev);
+  if (done && assistantNotice.peek()?.change.id === id) closeAssistantNotice();
+  return done;
+}
+
+/**
+ * "Undo" in the notice. For a new build that took over an untouched one, or any change: the saved version comes back. For a
+ * new build in an entry of its own: the build that was open opens again and the new one is marked as deleted (the list's
+ * usual two steps; it is gone at the next start, and "Undo" in the list brings it back before that).
+ */
+export async function undoAssistantNotice(): Promise<void> {
+  const notice = assistantNotice.peek();
+  if (!notice) return;
+  const change = notice.change;
+  closeAssistantNotice();
+  if (change.kind === "changed") {
+    await restoreVersion(change.id, change.rev);
+  } else if (change.rev !== null) {
+    await restoreVersion(change.id, change.rev);
+  } else if (change.previousId !== null) {
+    await openBuild(change.previousId);
+    const library = await appLibrary();
+    await library.markDeleted(change.id);
+    publishIndex(library);
+  }
 }
