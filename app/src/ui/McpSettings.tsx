@@ -61,8 +61,9 @@ export function McpSettings(props: { open: boolean }) {
     <section class="about-mcp" data-testid="mcp-settings">
       <h3>AI assistants</h3>
       <p class="about-mcp-text">
-        An AI assistant on this computer, such as Claude, can read your build and ask the planner to
-        calculate. It cannot change your build. Off unless you switch it on.
+        An AI assistant on this computer, such as Claude, can read your builds, ask the planner to calculate,
+        and make and change builds. Every change is shown and can be undone, and the assistant never deletes a
+        build. Off unless you switch it on.
       </p>
       <label class="about-mcp-switch">
         <input
