@@ -327,3 +327,20 @@ export async function closeMore(page: Page): Promise<void> {
     await expect(page.getByTestId("more-sheet")).toHaveCount(0);
   }
 }
+
+/** What the app's own store holds under `key`; undefined when nothing is stored. */
+export function storedValue(page: Page, key: string): Promise<unknown> {
+  return page.evaluate(
+    (k) =>
+      new Promise<unknown>((resolve, reject) => {
+        const open = indexedDB.open("poe2planner-app");
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const get = open.result.transaction("kv", "readonly").objectStore("kv").get(k);
+          get.onsuccess = () => resolve(get.result);
+          get.onerror = () => reject(get.error);
+        };
+      }),
+    key,
+  );
+}
