@@ -3,6 +3,8 @@
 import type {
   Attribute,
   BuildInfo,
+  CheckpointInfo,
+  CheckpointRequest,
   CreateBuildRequest,
   EvaluationError,
   GameFile,
@@ -193,6 +195,8 @@ export interface PobEngine {
   createBuild(request: CreateBuildRequest): NewBuildInfo;
   /** Replaces the gear createBuild made by the gear of a tier (api.lua `setGearTier`); refuses a build with its own items. */
   setGearTier(tier: GearTier): NewBuildInfo;
+  /** The made build at a character level with a partial tree (api.lua `checkpoint`); the build is changed. */
+  checkpoint(request: CheckpointRequest): CheckpointInfo;
   /** Chooses the support gems again without the gems (ids) left out (api.lua `setSupports`); refuses a build with its own items. */
   setSupports(exclude: string[], onlyIfBetter?: boolean): NewBuildInfo;
   /** Puts a passive tree into the loaded build and calculates. */
@@ -253,6 +257,7 @@ export function startPob(engine: LuaEngine): PobEngine {
     skillRules: (skill) => engine.call("skillRules", JSON.stringify({ skill })),
     createBuild: (request) => JSON.parse(engine.call("createBuild", JSON.stringify(request))) as NewBuildInfo,
     setGearTier: (tier) => JSON.parse(engine.call("setGearTier", JSON.stringify({ tier }))) as NewBuildInfo,
+    checkpoint: (request) => JSON.parse(engine.call("checkpoint", JSON.stringify(request))) as CheckpointInfo,
     setSupports: (exclude, onlyIfBetter) =>
       JSON.parse(
         engine.call("setSupports", JSON.stringify({ exclude, ...(onlyIfBetter && { onlyIfBetter }) })),

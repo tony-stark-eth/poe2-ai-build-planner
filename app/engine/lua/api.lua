@@ -255,10 +255,9 @@ end
 -- and configuration stay. Weapon-set points of nodes that are still in the list stay as they were, unless
 -- weaponSetNodes ({"1":[ids],"2":[ids]}) says otherwise. A level turns the automatic level off.
 -- Returns {"stats":...,"unknownNodes":[ids PoB2's tree does not have]}.
-function engine_api.setTree(text)
-  checkHealthy()
-  json = json or require("dkjson")
-  local req = assert(json.decode(text))
+-- What setTree does with a decoded request; also what checkpoint does for its tree. Returns the reply text and the ids PoB2's
+-- tree does not have. Everything that can be refused (the class, the ascendancy, an attribute) is checked before the build changes.
+local function applyTree(req)
   local spec = build.spec
   local tree = spec.tree
 
@@ -277,7 +276,10 @@ function engine_api.setTree(text)
 
   -- attribute nodes back to their plain state, then the chosen ones switched
   local choices = {}
-  for id, name in pairs(req.attributeChoices or {}) do choices[tonumber(id)] = name end
+  for id, name in pairs(req.attributeChoices or {}) do
+    choices[tonumber(id)] = name
+    if not ATTRIBUTE_INDEX[name] then error("unknown attribute: " .. tostring(name), 0) end
+  end
   for id in pairs(spec.hashOverrides) do
     local node = spec.nodes[id]
     if node then
@@ -310,7 +312,13 @@ function engine_api.setTree(text)
     build.characterLevelAutoMode = false
   end
   recalculate()
-  return '{"stats":' .. stats() .. ',"unknownNodes":' .. jlist(unknown) .. ',"points":' .. points() .. "}"
+  return '{"stats":' .. stats() .. ',"unknownNodes":' .. jlist(unknown) .. ',"points":' .. points() .. "}", unknown
+end
+
+function engine_api.setTree(text)
+  checkHealthy()
+  json = json or require("dkjson")
+  return (applyTree(assert(json.decode(text))))
 end
 
 -- Points the group's main active skill at one that has a damage figure. A group can hold more than one active skill: a totem
@@ -1407,6 +1415,59 @@ function engine_api.setSupports(text)
   local reply = madeReply(items, {}, chosen, nil)
   if req.onlyIfBetter then reply = reply:sub(1, -2) .. string.format(',"changed":%s}', tostring(changed)) end
   return reply
+end
+
+-- {level, tree, tier, exclude = [gem id, ...]} -> like createBuild: the build as it would be at the character level with the
+-- partial tree. `tree` is what setTree takes (its own `level` is overridden by `level`). The main skill's gem gets the gem
+-- level the character level allows (gemLevelFor), the gear of `tier` is made again for the level (as setGearTier does) and the
+-- support gems are chosen again for the level without the excluded ones (as setSupports does, without onlyIfBetter). Nothing of
+-- what the build held before the call goes into the answer: tree, level, gem level, gear and supports are all set from the
+-- request, so two calls with the same request on the same made build give the same text, whatever came before. Refuses
+-- a build createBuild did not make (ownGear), a bad level, an unknown tier or gem id and what setTree refuses, before anything
+-- changes. The held build is changed: the caller loads the build it wants afterwards. Replies like createBuild
+-- (madeReply), then "gemLevel", "unknownNodes" (the tree ids PoB2 does not have) and "counted": PoB2's own point count
+-- (CountAllocNodes: used, ascendancyUsed, weaponSet1, weaponSet2, plus extra and max as countPoints says).
+function engine_api.checkpoint(text)
+  collectorPause()
+  checkHealthy()
+  json = json or require("dkjson")
+  local req = assert(json.decode(text))
+  local level = req.level
+  if type(level) ~= "number" or level ~= math.floor(level) or level < 1 or level > MAX_LEVEL then
+    error("level must be a whole number from 1 to " .. MAX_LEVEL .. ": " .. tostring(level), 0)
+  end
+  local tierName = type(req.tier) == "string" and GEAR_TIERS[req.tier] and req.tier
+  if not tierName then error('tier must be "starter", "typical" or "strong": ' .. tostring(req.tier), 0) end
+  if type(req.tree) ~= "table" then error("tree must be a tree as setTree takes it", 0) end
+  local excluded = {}
+  for _, id in ipairs(type(req.exclude) == "table" and req.exclude or {}) do
+    local _, effect = entryOfGem(id, "support")
+    if not effect.support then error("not a support gem: " .. tostring(id), 0) end
+    excluded[id] = true
+  end
+  local made, group, skillGem, skillEffect = ownGear()
+  local tree = req.tree
+  tree.level = level
+  local _, unknown = applyTree(tree)
+
+  local gemLevel = gemLevelFor(skillGem, skillEffect, level)
+  group.gemList[1].level = gemLevel
+  for _, item in ipairs(made) do build.itemsTab:DeleteItem(item, true) end
+  local items, untemplated = equipGear(level, skillEffect, skillGem.tags or {}, classAttribute(build.spec.tree.classes[build.spec.curClassId]),
+    false, GEAR_TIERS[tierName])
+  for i = #group.gemList, 2, -1 do group.gemList[i] = nil end
+  build.skillsTab:ProcessSocketGroup(group)
+  recalculate()
+  chooseMainActive(group)
+  local chosen = chooseSupports(group, level, supportSockets(level), supportTierCap(level), excluded)
+  recalculate()
+
+  local used, asc, _, _, w1, w2 = build.spec:CountAllocNodes()
+  local extra = build.calcsTab.mainOutput.ExtraPoints or 0
+  local reply = madeReply(items, untemplated, chosen, tierName)
+  return reply:sub(1, -2) .. string.format(
+    ',"gemLevel":%d,"unknownNodes":%s,"counted":{"used":%d,"ascendancyUsed":%d,"weaponSet1":%d,"weaponSet2":%d,"extra":%s,"max":%s}}',
+    gemLevel, jlist(unknown), used, asc, w1, w2, string.format("%.17g", extra), string.format("%.17g", PASSIVE_POINTS_BASE + build.maxWeaponSets + extra))
 end
 
 -- ---- the rules: rules and skillRules ----

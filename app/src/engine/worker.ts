@@ -131,6 +131,15 @@ async function handle(req: Request): Promise<Reply> {
         type: "setGearTier",
         result: measured((p) => ({ build: p.setGearTier(req.tier) })),
       };
+    case "checkpoint": {
+      const { id: _id, type: _type, ...request } = req;
+      return {
+        id: req.id,
+        ok: true,
+        type: "checkpoint",
+        result: measured((p) => ({ build: p.checkpoint(request) })),
+      };
+    }
     case "setSupports":
       return {
         id: req.id,

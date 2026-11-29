@@ -1,4 +1,5 @@
 import type {
+  CheckpointRequest,
   CreateBuildRequest,
   GearTier,
   NodeChange,
@@ -94,6 +95,10 @@ export class EngineClient {
 
   setGearTier(tier: GearTier) {
     return this.request("setGearTier", { tier });
+  }
+
+  checkpoint(request: CheckpointRequest) {
+    return this.request("checkpoint", request);
   }
 
   setSupports(exclude: string[], onlyIfBetter?: boolean) {
