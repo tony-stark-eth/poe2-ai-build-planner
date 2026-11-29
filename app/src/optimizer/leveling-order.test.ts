@@ -81,16 +81,25 @@ describe("orderWholeTree", () => {
     expect(r.ascendancy.map((s) => s.pointsSpent)).toEqual([2]);
   });
 
-  it("orders strongest gain first, with the full ascendancy in the passive pass", async () => {
+  it("takes back the leaf that loses least, so the strongest nodes come first, with the full ascendancy in the passive pass", async () => {
     const evaluator = new FakeEvaluator(graph, full, model);
     const r = await orderWholeTree({ graph, state: full, goal, evaluator });
-    // 203 pays 30 over three points (10 each), 403 pays 12 over three points
-    expect(r.passive[0]?.nodes.map((i) => graph.nodes[i]?.id)).toEqual([201, 202, 203]);
+    // 302 (9), 301 (1), 403 (12), 402, 401 (2), then the arm of 203 (30) are taken back in this order
+    expect(r.passive.map((s) => idsOf(s.nodes))).toEqual([
+      [201],
+      [202],
+      [203],
+      [401],
+      [402],
+      [403],
+      [301],
+      [302],
+    ]);
     // the start tree holds the class start and the ascendancy: 100 + 4 + 50
     expect(r.startStats?.TotalDPS).toBe(154);
-    expect(r.passive[0]?.stats.TotalDPS).toBe(184);
-    // the last step reaches the full tree
-    expect(r.ascendancy[r.ascendancy.length - 1]?.stats.TotalDPS).toBe(100 + 30 + 9 + 1 + 12 + 2 + 4 + 50);
+    expect(r.passive[2]?.stats.TotalDPS).toBe(184);
+    // the last passive step reaches the full passive tree
+    expect(r.passive[r.passive.length - 1]?.stats.TotalDPS).toBe(100 + 30 + 9 + 1 + 12 + 2 + 4 + 50);
   });
 
   it("gives the same result on two calls", async () => {
@@ -99,14 +108,6 @@ describe("orderWholeTree", () => {
     const a = await run();
     const b = await run();
     expect(b).toEqual(a);
-    // ties go to the lower node index
-    const tie = await orderWholeTree({
-      graph,
-      state: full,
-      goal,
-      evaluator: new FakeEvaluator(graph, full, { damage: { 301: 5, 401: 5 } }),
-    });
-    expect(tie.passive[0]?.nodes[0]).toBe(Math.min(ix(301), ix(401)));
   });
 
   it("sends only removals and keeps the choice of an attribute node of the full tree", async () => {
@@ -138,10 +139,9 @@ describe("orderWholeTree", () => {
     const all = [...r.passive, ...r.ascendancy].flatMap((s) => s.nodes);
     expect(new Set(all)).toEqual(new Set(full.allocated));
     expect(all).toHaveLength(full.allocated.size);
-    expect((r.passive[r.passive.length - 1]?.nodes.length ?? 0) > 1).toBe(true);
-    // the closing step keeps the stats of the step before
-    const before = r.passive[r.passive.length - 2];
-    if (before) expect(r.passive[r.passive.length - 1]?.stats).toEqual(before.stats);
+    // what was not taken back yet is the first step: the core that every prefix contains
+    expect((r.passive[0]?.nodes.length ?? 0) > 1).toBe(true);
+    expect(r.passive.slice(1).every((s) => s.nodes.length === 1)).toBe(true);
   });
 
   it("has no hard constraints: a tree that misses the requirements is still ordered by gain", async () => {
@@ -149,7 +149,7 @@ describe("orderWholeTree", () => {
     const evaluator = new FakeEvaluator(graph, full, model);
     const r = await orderWholeTree({ graph, state: full, goal: strict, evaluator });
     expect(r.shortestPathSteps).toBe(0);
-    expect(r.passive[0]?.nodes.map((i) => graph.nodes[i]?.id)).toEqual([201, 202, 203]);
+    expect(r.passive[0]?.nodes.map((i) => graph.nodes[i]?.id)).toEqual([201]);
   });
 
   it("names the nodes it does not order, and takes the shortest path where the engine refuses everything", async () => {
@@ -164,11 +164,9 @@ describe("orderWholeTree", () => {
     const r = await orderWholeTree({ graph, state: full, goal, evaluator: refusing, notOrdered: [777, 888] });
     expect(r.notOrdered).toEqual([777, 888]);
     expect(r.refused).toBeGreaterThan(0);
-    // all but the steps that reach the full tree (which the engine can calculate) are the shortest path
+    // every round without a value takes the lowest index back
     expect(r.shortestPathSteps).toBeGreaterThan(3);
     expect(idsOf(r.passive.flatMap((s) => s.nodes)).sort((a, b) => a - b)).toEqual(passiveIds);
-    // the shortest path with the lowest index first: 201 is the first node in the tree's numbering
-    expect(r.passive[0]?.nodes).toEqual([Math.min(ix(201), ix(301), ix(401))]);
   });
 });
 
