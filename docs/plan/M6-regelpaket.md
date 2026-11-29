@@ -538,3 +538,32 @@ Engine im Browser und Vergleich des letzten Stützpunkts mit der Leiste.
 Stand (Pull Request 79): gebaut wie geplant. Gemessen auf einer Engine 71,5 statt 36,9 Sekunden für den ganzen Leitfaden. Befund: Die
 Stützpunkte zählen alle Quest-Belohnungen als erhalten (Spirit 100 schon nach Akt 1); `checkpoint` muss sie nach
 Gebietslevel schalten. Das steht als eigener Punkt im Plan.
+
+## Detailplan: Stützpunkte folgen der Kampagne (Quest-Belohnungen nach Level)
+
+Befund (29. November, beim Lesen eines echten Leitfadens): PoB2 schaltet jede Quest-Belohnung als erhalten ein
+(Einstellungen „Quest Rewards“, Standard an). Ein Stützpunkt nach Akt 1 zeigt deshalb Spirit 100 und wählt einen Buff für
+60 Spirit; Widerstände, Leben und weitere Belohnungen späterer Akte zählen ebenfalls zu früh.
+
+### Regel
+
+- Eine Belohnung zählt auf einem Stützpunkt, wenn ihr Gebietslevel höchstens das Level des Stützpunkts ist. Das ist
+  dieselbe Regel, nach der der Leitfaden die Punkte aus Quests zählt und die Belohnungen je Abschnitt nennt.
+- `checkpoint` bekommt dafür `questsUpTo` (ein Level). Ohne Angabe gilt PoB2s Standard, alle Belohnungen; nichts sonst
+  ändert sich. Der Leitfaden gibt bei jedem Stützpunkt dessen Level an.
+- Belohnungen mit Auswahl (PoB2s Listen): Bleibt die Einstellung des Builds, wenn die Belohnung zählt, sonst „Nothing“.
+  Der Leitfaden nennt als Annahme, dass der Planer bei Auswahl-Belohnungen PoB2s Standard nimmt.
+- Die Einstellung wird vor der Rechnung gesetzt, wie der Widerstands-Abzug; der Helfer lädt seinen Build danach neu.
+- Die Wahl der Begleit-Skills sieht damit das Spirit, das der Spieler dort wirklich hat.
+
+### Antwort und Leitfaden
+
+- `checkpoint` nennt, wie viele Belohnungen zählen und wie viele nicht (`quests: { counted, later }`).
+- Der Leitfaden sagt in den Annahmen: „Quest rewards count from the level of their area.“ Format 4, weil sich Zahlen
+  und Begleit-Skills früher Stützpunkte ändern.
+
+### Nicht in diesem Schritt
+
+„New build“ auf niedrigem Level (Abzug und Belohnungen wie in der Kampagne) bleibt ein eigener offener Punkt.
+
+Stand (Pull Request 80): gebaut wie geplant. Alle 29 Einträge von PoB2s Quest-Liste haben ein Gebietslevel; 17 stehen in den Einstellungen.
