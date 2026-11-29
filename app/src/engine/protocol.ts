@@ -100,6 +100,17 @@ export interface GearItem {
   mods: string[];
 }
 
+/** A line of the build that Path of Building 2 did not count (fully), as api.lua `uncounted` reports it. */
+export interface UncountedLine {
+  /** Where the line comes from: a passive node, an equipped item or a gem. */
+  source: "node" | "item" | "gem";
+  /** The name of the node or item. */
+  name: string;
+  line: string;
+  /** The piece of the line left over when PoB2 understood only part of it. */
+  part?: string;
+}
+
 /** A support gem createBuild chose. */
 export interface ChosenSupport {
   name: string;
@@ -170,6 +181,8 @@ export interface RequestMap {
   setTree: { tree: TreeSpec };
   setMainSkill: { index: number };
   exportBuild: Record<string, never>;
+  /** No calculation: the lines of the allocated nodes and equipped items that PoB2 did not (fully) understand. */
+  uncounted: Record<string, never>;
   evaluate: NodeChange;
   evaluateMany: { candidates: NodeChange[] };
   /** Default node list: every unallocated node of the normal tree and of the build's own ascendancy. */
@@ -218,6 +231,7 @@ export interface ResultMap {
   setTree: Measure & TreeResult;
   setMainSkill: Measure & { stats: Stats };
   exportBuild: Measure & { xml: string };
+  uncounted: Measure & { lines: UncountedLine[] };
   evaluate: Measure & { stats: Stats };
   /** `results[i]` is null where `errors` has an entry with `index` i. */
   evaluateMany: Measure & { results: (Stats | null)[]; errors: EvaluationError[] };

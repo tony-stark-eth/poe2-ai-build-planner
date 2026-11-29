@@ -15,6 +15,7 @@ import {
   type Stats,
   type TreeResult,
   type TreeSpec,
+  type UncountedLine,
 } from "./protocol";
 import { createSession, LAST_IMPORT_KEY, mapBuildInfo, type PoolLike, treeSpecOf } from "./session";
 
@@ -112,6 +113,12 @@ class FakePool implements PoolLike {
   async usableSkills(): Promise<string[]> {
     if (this.usableError) throw new Error(this.usableError);
     return this.usable;
+  }
+  uncountedLines: UncountedLine[] = [];
+  uncountedError = false;
+  async uncounted(): Promise<Outcome<UncountedLine[]>> {
+    if (this.uncountedError) throw new Error("no uncounted");
+    return { status: "ok", value: this.uncountedLines };
   }
   supports: { name: string; tier: number }[] = [];
   async createBuildCode(request: CreateBuildRequest): Promise<Outcome<NewBuildCode>> {
@@ -688,6 +695,35 @@ describe("new build", () => {
     const result = await t.session.createBuild(request);
     expect(result.error).toBe("This skill cannot be used: needs a bow");
     expect(t.pool.loads).toEqual([]);
+  });
+});
+
+describe("uncounted lines", () => {
+  const line: UncountedLine = { source: "node", name: "Notable", line: "Frobnicates the quux" };
+
+  it("holds what the engine did not count after an import and after an edit", async () => {
+    const t = setup();
+    t.pool.uncountedLines = [line];
+    expect(t.session.uncounted.value).toEqual([]);
+    await (await t.session.importCode(await code())).done;
+    await vi.waitFor(() => expect(t.session.uncounted.value).toEqual([line]));
+    t.pool.uncountedLines = [];
+    edit(t.history, IDS.keystone);
+    await vi.advanceTimersByTimeAsync(60);
+    await t.session.settled();
+    await vi.waitFor(() => expect(t.session.uncounted.value).toEqual([]));
+  });
+
+  it("stays empty when the engine cannot say or fails", async () => {
+    const t = setup();
+    t.pool.uncountedError = true;
+    await (await t.session.importCode(await code())).done;
+    expect(t.session.uncounted.value).toEqual([]);
+    expect(t.session.engine.value.kind).toBe("ready");
+    const bare = setup();
+    (bare.pool as { uncounted?: unknown }).uncounted = undefined;
+    await (await bare.session.importCode(await code())).done;
+    expect(bare.session.uncounted.value).toEqual([]);
   });
 });
 

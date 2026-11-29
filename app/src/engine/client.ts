@@ -107,6 +107,10 @@ export class EngineClient {
     return this.request("evaluateMany", { candidates });
   }
 
+  uncounted() {
+    return this.request("uncounted", {});
+  }
+
   powerGroups() {
     return this.request("powerGroups", {});
   }

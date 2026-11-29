@@ -1307,3 +1307,70 @@ function engine_api.usableSkills(text)
   end
   return '{"ids":' .. jlist(ids) .. "}"
 end
+
+-- ---- lines PoB2 did not count ----
+
+-- The piece of a line the parser left over when it understood only part of it, or nil when it understood nothing or
+-- the whole line is what is left.
+local function leftOver(line, extra)
+  if type(extra) ~= "string" then return nil end
+  local part = extra:gsub("^%s+", ""):gsub("%s+$", "")
+  if part == "" or part == line then return nil end
+  return part
+end
+
+-- The lines of the build that PoB2's parser did not understand fully, as {"lines":[{source,name,line,part?}]}. Reads the
+-- marks PoB2 itself sets while it parses (node.mods[i].extra / .list, item modLine.extra) and calculates nothing: only
+-- allocated nodes and equipped items, each line once.
+function engine_api.uncounted()
+  local found, seen = {}, {}
+  local function add(source, name, line, extra)
+    line = StripEscapes(line):gsub("^%s+", ""):gsub("%s+$", "")
+    local part = leftOver(line, extra)
+    local key = source .. "\0" .. name .. "\0" .. line .. "\0" .. (part or "")
+    if line == "" or seen[key] then return end
+    seen[key] = true
+    found[#found + 1] = { source = source, name = name, line = line, part = part }
+  end
+  for _, id in ipairs(sortedKeys(build.spec.allocNodes)) do
+    local node = build.spec.allocNodes[id]
+    local mods = node.mods
+    if mods and node.sd and (node.extra or node.unknown) then
+      for i, line in ipairs(node.sd) do
+        local mod = mods[i]
+        if line ~= " " and mod and not mod.combined and (mod.extra or not mod.list) then
+          add("node", node.dn or node.name or tostring(id), line, mod.extra)
+        end
+      end
+    end
+  end
+  local items = build.itemsTab
+  for _, slotName in ipairs(sortedKeys(items.slots)) do
+    local slot = items.slots[slotName]
+    local item = items.items[slot.selItemId]
+    local live = item and not (slot.nodeId and not build.spec.allocNodes[slot.nodeId])
+    if live then
+      for _, key in ipairs({ "implicitModLines", "explicitModLines", "enchantModLines", "runeModLines" }) do
+        for _, modLine in ipairs(item[key] or {}) do
+          local grants = type(modLine.line) == "string" and modLine.line:lower():match("^grants skill:")
+          if modLine.extra and not modLine.disabled and not grants and item:CheckModLineVariant(modLine) then
+            local line = modLine.line
+            if itemLib and (modLine.range or modLine.displayValueScalar) then
+              local scalar = modLine.displayValueScalar and (modLine.valueScalar or 1) * modLine.displayValueScalar
+                or modLine.valueScalar
+              line = itemLib.applyRange(line, modLine.range or main.defaultItemAffixQuality, scalar, modLine.corruptedRange)
+                or line
+            end
+            add("item", item.title or item.name or slotName, line, modLine.extra)
+          end
+        end
+      end
+    end
+  end
+  local out = {}
+  for i, f in ipairs(found) do
+    out[i] = '{"source":' .. jstr(f.source) .. ',"name":' .. jstr(f.name) .. ',"line":' .. jstr(f.line)
+      .. (f.part and (',"part":' .. jstr(f.part)) or "") .. "}"
+  end
+  return '{"lines":[' .. table.concat(out, ",") .. "]}"
+end

@@ -141,6 +141,14 @@ class FakeWorker implements WorkerLike {
           result: { ...measure, stats: statsOf(this.nodes * 100 + this.index) },
         });
         break;
+      case "uncounted":
+        reply({
+          id: m.id,
+          ok: true,
+          type: "uncounted",
+          result: { ...measure, lines: [{ source: "node", name: "Notable", line: `nodes ${this.nodes}` }] },
+        });
+        break;
       case "exportBuild":
         reply({
           id: m.id,
@@ -332,6 +340,21 @@ describe("EnginePool", () => {
     expect(ok(await pool.setMainSkill(3)).Life).toBe(703);
     expect(await pool.exportBuild()).toBe('<build nodes="7"/>');
     expect(pool.version).toBe(3);
+    pool.dispose();
+  });
+
+  it("asks worker 0 for the uncounted lines once per build state", async () => {
+    const { start, workers } = setup();
+    const pool = await start();
+    await expect(pool.uncounted()).rejects.toThrow(/No build is loaded/);
+    ok(await pool.loadBuild("<x/>"));
+    ok(await pool.setTree(tree(7)));
+    const first = ok(await pool.uncounted());
+    expect(first).toEqual([{ source: "node", name: "Notable", line: "nodes 7" }]);
+    expect(ok(await pool.uncounted())).toBe(first);
+    expect((workers[0] as FakeWorker).types().filter((t) => t === "uncounted")).toHaveLength(1);
+    ok(await pool.setTree(tree(8)));
+    expect(ok(await pool.uncounted())[0]?.line).toBe("nodes 8");
     pool.dispose();
   });
 
