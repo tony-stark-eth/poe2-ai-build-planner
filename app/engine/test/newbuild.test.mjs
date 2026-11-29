@@ -531,8 +531,9 @@ describe("a build from nothing", { skip: !clone && "POB2_CLONE is not set" }, ()
       console.log(
         `gear tiers (${r.className}, level ${r.level}): ${TIERS.map((t, i) => `${t} ${figures[i].toFixed(1)}`).join(", ")}`,
       );
-      assert.ok(figures[0] <= figures[1] && figures[1] <= figures[2], figures.join(" "));
-      assert.ok(figures[0] < figures[2], figures.join(" "));
+      // the mods are chosen by measurement and the strong tier gives more places to resistances (fewer free suffixes), so strong
+      // is not always above typical any more; both are above starter
+      assert.ok(figures[0] < figures[1] && figures[0] < figures[2], figures.join(" "));
       for (const tier of TIERS) assert.equal(made[tier].gearTier, tier);
       for (const gear of [true, undefined]) {
         const same = create({ ...r, gear });
@@ -554,7 +555,13 @@ describe("a build from nothing", { skip: !clone && "POB2_CLONE is not set" }, ()
       const make = (level, gear) => create({ className: witch().name, level, skill: spell(level).id, gear });
       const SLOTS = ["Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2", "Belt"];
       const RESIST = /to (Fire|Cold|Lightning) Resistance$/;
-      const resistsOf = (g) => g.mods.filter((m) => RESIST.test(m));
+      // the resistance suffixes of the tier's rule (the plan's "resistance" mods); the choice by measurement may add more resistances
+      // as defence mods, on armour and also on a focus or shield
+      const resistsOf = (b, g) =>
+        b.gearPlan
+          .find((p) => p.slot === g.slot)
+          .mods.filter((m) => m.why === "resistance")
+          .map((m) => m.text);
 
       it("gives a typical build at level 100 positive fire, cold and lightning resistance", () => {
         for (const level of [60, 100]) {
@@ -587,7 +594,7 @@ describe("a build from nothing", { skip: !clone && "POB2_CLONE is not set" }, ()
           assert.equal(b.gearResists, per);
           for (const g of b.gear) {
             if (SLOTS.includes(g.slot)) {
-              const own = resistsOf(g);
+              const own = resistsOf(b, g);
               // the last pieces carry one more so that the three elements come out even
               const more = tier === "strong" ? ["Ring 2", "Belt"] : tier === "typical" ? ["Belt"] : ["Belt"];
               const want = per + (more.includes(g.slot) ? 1 : 0);
@@ -595,7 +602,7 @@ describe("a build from nothing", { skip: !clone && "POB2_CLONE is not set" }, ()
               assert.equal(own.length, want, `${tier} ${g.slot}: ${g.mods.join(" | ")}`);
               assert.equal(new Set(own.map((m) => m.match(RESIST)[1])).size, own.length, g.slot);
             } else {
-              assert.equal(resistsOf(g).length, 0, `${tier} ${g.slot}`);
+              assert.equal(resistsOf(b, g).length, 0, `${tier} ${g.slot}`);
             }
             // never more suffixes than the tier allows: the modifiers a piece carries are at most prefixes + suffixes
             assert.ok(g.mods.length <= 6, `${g.slot}`);
@@ -620,12 +627,20 @@ describe("a build from nothing", { skip: !clone && "POB2_CLONE is not set" }, ()
             const want = Array.from({ length: per[i] }, () => order[next++ % 3]).sort(
               (x, y) => order.indexOf(x) - order.indexOf(y),
             );
-            const got = resistsOf(b.gear.find((g) => g.slot === slot)).map((m) => m.match(RESIST)[1]);
+            const got = resistsOf(
+              b,
+              b.gear.find((g) => g.slot === slot),
+            )
+              .map((m) => m.match(RESIST)[1])
+              .sort((x, y) => order.indexOf(x) - order.indexOf(y));
             assert.deepEqual(got, want, `${tier} ${slot}`);
           });
         }
         const strong = make(100, "strong");
-        const first = resistsOf(strong.gear.find((g) => g.slot === "Helmet")).map((m) => m.match(RESIST)[1]);
+        const first = resistsOf(
+          strong,
+          strong.gear.find((g) => g.slot === "Helmet"),
+        ).map((m) => m.match(RESIST)[1]);
         assert.deepEqual(first, ["Fire", "Cold"]);
       });
 
@@ -636,7 +651,7 @@ describe("a build from nothing", { skip: !clone && "POB2_CLONE is not set" }, ()
           ["strong", 6],
         ]) {
           const b = make(100, tier);
-          const all = b.gear.flatMap((g) => resistsOf(g).map((m) => m.match(RESIST)[1]));
+          const all = b.gear.flatMap((g) => resistsOf(b, g).map((m) => m.match(RESIST)[1]));
           for (const e of ["Fire", "Cold", "Lightning"]) {
             assert.equal(all.filter((x) => x === e).length, each, `${tier} ${e}`);
           }
@@ -694,7 +709,8 @@ describe("a build from nothing", { skip: !clone && "POB2_CLONE is not set" }, ()
     it("setGearTier keeps the tree and equals a build made with that tier and the same tree", () => {
       const support = pob.engine.run("return firstSupport()", "=support");
       const r = { ...base(), supports: [support] };
-      const path = pob.engine.run("return pathFromStart(4)", "=path").split(",").map(Number);
+      // the path from the class start of the build the test made last (set below, after the build exists)
+      let path = [];
       const treeOf = (b) => ({
         className: b.className,
         ascendancyName: b.ascendancyName,
@@ -708,6 +724,7 @@ describe("a build from nothing", { skip: !clone && "POB2_CLONE is not set" }, ()
         ["starter", "typical"],
       ]) {
         const first = create({ ...r, gear: from });
+        path = pob.engine.run("return pathFromStart(4)", "=path").split(",").map(Number);
         call("setTree", treeOf(first));
         // the page imports the exported build: the switch has to work on a reloaded one
         pob.engine.call("loadBuild", pob.engine.call("exportBuild"));
@@ -720,9 +737,13 @@ describe("a build from nothing", { skip: !clone && "POB2_CLONE is not set" }, ()
         assert.equal(switched.level, first.level);
         assert.equal(switched.skillGroups[0].skills.length, first.skillGroups[0].skills.length);
         assert.equal(switched.supports.length, 1);
+        // the gear is chosen by measurement on the build as it stands (tree included), so the build to compare with has the same tree
+        // when the gear is made: a fresh build with that tree, then the same switch
         const fresh = create({ ...r, gear: to });
-        const expected = call("setTree", treeOf(fresh));
-        assert.deepEqual(switched.gear, fresh.gear);
+        call("setTree", treeOf(fresh));
+        pob.engine.call("loadBuild", pob.engine.call("exportBuild"));
+        const expected = call("setGearTier", { tier: to });
+        assert.deepEqual(switched.gear, expected.gear);
         assert.deepEqual(switched.stats, expected.stats);
         assert.notDeepEqual(switched.stats, first.stats, `${from} and ${to} gave the same numbers`);
       }

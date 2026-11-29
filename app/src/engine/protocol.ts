@@ -144,6 +144,37 @@ export interface GearItem {
   mods: string[];
 }
 
+/** Why a mod is on a piece of the assumed gear: the tier's resistance suffixes, the best group for the damage figure, the best for the total effective hit points, or the template's. */
+export type GearModWhy = "resistance" | "damage" | "defence" | "template";
+
+/** One mod of a piece in the order of the choice, with its measured worth: the gain of the piece over the same piece without the mod, as a ratio minus one (0.25 is 25 per cent more). `null` for a piece that was not measured (a build loaded after it was made). */
+export interface GearPlanMod {
+  id: string;
+  /** PoB2's item text for the mod at the tier's roll. */
+  text: string;
+  kind: "prefix" | "suffix";
+  why: GearModWhy;
+  damage: number | null;
+  ehp: number | null;
+}
+
+/** What one piece of the assumed gear carries and is worth: the gain of the whole piece over its base without mods, in the damage figure and in the total effective hit points (ratio minus one). */
+export interface GearPlanPiece {
+  slot: string;
+  base: string;
+  mods: GearPlanMod[];
+  damage: number | null;
+  ehp: number | null;
+}
+
+/** One elemental resistance of the build, the cap PoB2 gives it and whether it stands at the cap. */
+export interface GearCheckElement {
+  element: "fire" | "cold" | "lightning";
+  resist: number;
+  cap: number;
+  atCap: boolean;
+}
+
 /** The build as a file for the game's build planner: the JSON text and the file name PoB2 suggests (no directory). */
 export interface GameFile {
   json: string;
@@ -176,6 +207,10 @@ export interface NewBuildInfo extends BuildInfo {
   gearTier: GearTier | null;
   /** The tier's number of elemental resistance suffixes per armour and jewellery piece; the last pieces carry one more so that the three elements come out even. 0 without gear. */
   gearResists?: number;
+  /** The mods chosen by measurement per piece, in the order the pieces are chosen (optional: a build saved earlier has none). */
+  gearPlan?: GearPlanPiece[];
+  /** The three elemental resistances and their caps (optional: a build saved earlier has none). */
+  gearCheck?: GearCheckElement[];
   /** The support gems chosen by calculation, in the order chosen; empty when none were asked for or none raised the damage. */
   supports: ChosenSupport[];
   /** Helper skills in the order chosen; empty without the `companions` option (optional: a build saved earlier has none). */
