@@ -20,6 +20,12 @@ export interface LibraryEntry {
   readonly origin: BuildOrigin;
   readonly changedAt: number;
   readonly deleted?: true;
+  /** Numbers of the saved versions of this build, oldest first (`library:rev:<id>:<n>`); at most `MAX_VERSIONS`. */
+  readonly revs?: readonly number[];
+  /** The number the next saved version gets; it only counts up. */
+  readonly nextRev?: number;
+  /** Set when an assistant changed the build: the number of the saved version from before its last change. */
+  readonly assistant?: number;
 }
 
 export interface LibraryIndex {
@@ -42,6 +48,23 @@ const TREE_KEY_PREFIX = "library:tree:";
 const ENGINE_KEY_PREFIX = "library:engine:";
 export const treeKey = (id: string) => `${TREE_KEY_PREFIX}${id}`;
 export const engineKey = (id: string) => `${ENGINE_KEY_PREFIX}${id}`;
+export const revKey = (id: string, n: number) => `library:rev:${id}:${n}`;
+
+/** How many saved versions a build keeps. */
+export const MAX_VERSIONS = 10;
+
+/** A saved version of a build: what an assistant's change can be taken back to. */
+export interface SavedVersion {
+  readonly version: 1;
+  readonly name: string;
+  readonly className: string;
+  readonly ascendancy: string;
+  readonly level: number;
+  readonly skillName: string | null;
+  readonly tree: unknown;
+  /** The engine part; undefined when the build had none. */
+  readonly engine: unknown;
+}
 
 /** Keys of the app before the library (read by the takeover only). */
 const LEGACY_TREE_KEY = "build:current";
@@ -64,6 +87,8 @@ export interface Library {
   writeTree(gameVersion: string, saved: TreeFacts): Promise<void>;
   /** Writes the engine part of the open build of the version (creating the entry when there is none). */
   writeEngine(gameVersion: string, value: unknown): Promise<void>;
+  /** Writes the engine part of a build by its id (no entry is made); a late write cannot land in another entry. */
+  writeEngineOf(id: string, value: unknown): Promise<void>;
   /** A copy of the index as the library holds it now. */
   index(): LibraryIndex;
   /** A new entry, made the open build of its game version; answers its id. Tree and engine part are written first. */
@@ -82,6 +107,17 @@ export interface Library {
   markDeleted(id: string): Promise<boolean>;
   /** Takes `markDeleted` back. */
   restore(id: string): Promise<boolean>;
+  /**
+   * Saves the stored state of a build (tree, name, engine part) as a new version and drops the oldest beyond
+   * `MAX_VERSIONS`; answers its number, null for an unknown build. Write the tree first when it may be behind.
+   */
+  saveVersion(id: string): Promise<number | null>;
+  /** Marks the build as changed by an assistant (the number of the version from before), or takes the mark off (null). */
+  markAssistant(id: string, rev: number | null): Promise<void>;
+  /** Puts a saved version back as the build's stored state and removes the version; false when it is not there. */
+  restoreVersion(id: string, n: number): Promise<boolean>;
+  /** The saved version, or null. */
+  readVersion(id: string, n: number): Promise<SavedVersion | null>;
 }
 
 export interface CreateOptions {
@@ -155,6 +191,12 @@ function newEntry(id: string, gameVersion: string, raw: unknown, now: number): L
     origin: "user",
     changedAt: now,
   };
+}
+
+function isVersion(v: unknown): v is SavedVersion {
+  if (typeof v !== "object" || v === null) return false;
+  const s = v as Record<string, unknown>;
+  return s.version === 1 && typeof s.name === "string" && typeof s.level === "number";
 }
 
 function isIndex(v: unknown): v is LibraryIndex {
@@ -240,6 +282,7 @@ export async function openLibrary(store: KeyValueStore, deps: LibraryDeps): Prom
     for (const e of gone) {
       await store.delete(treeKey(e.id));
       await store.delete(engineKey(e.id));
+      for (const n of e.revs ?? []) await store.delete(revKey(e.id, n));
     }
     index = { ...index, active, entries: kept };
     await store.put(INDEX_KEY, index);
@@ -320,7 +363,7 @@ export async function openLibrary(store: KeyValueStore, deps: LibraryDeps): Prom
         const engine = await store.get(engineKey(id));
         if (tree !== undefined) await store.put(treeKey(copyId), tree);
         if (engine !== undefined) await store.put(engineKey(copyId), engine);
-        const { deleted: _no, ...rest } = entry;
+        const { deleted: _no, revs: _revs, nextRev: _next, assistant: _assistant, ...rest } = entry;
         index = {
           ...index,
           nextId: index.nextId + 1,
@@ -362,6 +405,70 @@ export async function openLibrary(store: KeyValueStore, deps: LibraryDeps): Prom
         await store.put(INDEX_KEY, index);
         return true;
       }),
+    saveVersion: (id) =>
+      queue(async () => {
+        const entry = find(id);
+        if (!entry || entry.deleted) return null;
+        const n = entry.nextRev ?? 1;
+        const saved: SavedVersion = {
+          version: 1,
+          name: entry.name,
+          className: entry.className,
+          ascendancy: entry.ascendancy,
+          level: entry.level,
+          skillName: entry.skillName,
+          tree: await store.get(treeKey(id)),
+          engine: await store.get(engineKey(id)),
+        };
+        await store.put(revKey(id, n), saved);
+        const all = [...(entry.revs ?? []), n];
+        const dropped = all.slice(0, Math.max(0, all.length - MAX_VERSIONS));
+        // the index first: a version that is not listed is harmless, a listed one that is gone is not
+        await patch(id, { revs: all.slice(dropped.length), nextRev: n + 1 });
+        for (const old of dropped) await store.delete(revKey(id, old));
+        return n;
+      }),
+    markAssistant: (id, rev) =>
+      queue(async () => {
+        const entry = find(id);
+        if (!entry) return;
+        const { assistant: _gone, ...rest } = entry;
+        index = {
+          ...index,
+          entries: index.entries.map((e) =>
+            e.id === id ? (rev === null ? rest : { ...rest, assistant: rev }) : e,
+          ),
+        };
+        await store.put(INDEX_KEY, index);
+      }),
+    readVersion: async (id, n) => {
+      const v = await store.get(revKey(id, n));
+      return isVersion(v) ? v : null;
+    },
+    restoreVersion: (id, n) =>
+      queue(async () => {
+        const entry = find(id);
+        const v = await store.get(revKey(id, n));
+        if (!entry || entry.deleted || !isVersion(v) || !(entry.revs ?? []).includes(n)) return false;
+        if (v.tree !== undefined) await store.put(treeKey(id), v.tree);
+        if (v.engine !== undefined) await store.put(engineKey(id), v.engine);
+        else await store.delete(engineKey(id));
+        const { assistant: _gone, ...rest } = entry;
+        const restored: LibraryEntry = {
+          ...rest,
+          name: v.name,
+          className: v.className,
+          ascendancy: v.ascendancy,
+          level: v.level,
+          skillName: v.skillName,
+          revs: (entry.revs ?? []).filter((r) => r !== n),
+          changedAt: deps.now(),
+        };
+        index = { ...index, entries: index.entries.map((e) => (e.id === id ? restored : e)) };
+        await store.put(INDEX_KEY, index);
+        await store.delete(revKey(id, n));
+        return true;
+      }),
     readTree: (id) => store.get(treeKey(id)),
     readEngine: (id) => store.get(engineKey(id)),
     index: () => index,
@@ -381,6 +488,11 @@ export async function openLibrary(store: KeyValueStore, deps: LibraryDeps): Prom
         const updated = { ...entry, ...facts, changedAt: deps.now() };
         index = { ...index, entries: index.entries.map((e) => (e.id === entry.id ? updated : e)) };
         await store.put(INDEX_KEY, index);
+      }),
+    writeEngineOf: (id, value) =>
+      queue(async () => {
+        const entry = find(id);
+        if (entry && !entry.deleted) await store.put(engineKey(id), value);
       }),
     writeEngine: (gameVersion, value) =>
       queue(async () => {
