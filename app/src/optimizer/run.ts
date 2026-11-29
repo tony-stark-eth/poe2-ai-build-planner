@@ -1,7 +1,7 @@
 // One run of the search as the user sees it: preparing (node power for the prior), searching, then a result, a stop or an
 // error. No DOM, no Pixi; the signals are read by the interface. Every number comes from the engine pool.
 import { type ReadonlySignal, signal } from "@preact/signals";
-import type { Attribute } from "../engine/protocol";
+import type { Attribute, Stats } from "../engine/protocol";
 import { type BuildState, defaultAttribute } from "../tree/build";
 import type { TreeGraph } from "../tree/model";
 import { computeReach, rootNodes, UNREACHED } from "../tree/path";
@@ -79,6 +79,8 @@ export interface RunDeps {
 /** How far past `maxTakeCost` a key node may be and still be asked for its power (paths get shorter as the tree grows). */
 const PRIOR_REACH_MARGIN = 4;
 const PROGRESS_INTERVAL_MS = 100;
+/** The least time the second search (from the balanced tree, with the loosest floor) gets. */
+const MIN_SECOND_MS = 5000;
 /** The least time the fallback search gets; without that much time left it does not run. */
 const MIN_FALLBACK_MS = 5000;
 /** Share of the time limit the node power for the prior may use; nodes not asked for have no estimate. */
@@ -106,6 +108,18 @@ interface PowerPart {
 /** Change relative to the base figure; 0 when the base figure is missing or zero. */
 const relative = (gain: number | undefined, base: number | null): number =>
   gain === undefined || base === null || base === 0 ? 0 : gain / base;
+
+/** A proposal of the search as the result lists it. */
+function asCandidate(kind: ResultCandidate["kind"], r: SearchResult, score: number): ResultCandidate {
+  return {
+    kind,
+    floor: FLOORS[kind],
+    state: r.state,
+    stats: r.stats,
+    score,
+    ...(r.requirements && { requirements: r.requirements }),
+  };
+}
 
 /** The state without `nodes` (and their attribute choices). */
 function withoutNodes(state: BuildState, nodes: ReadonlySet<number>): BuildState {
@@ -306,7 +320,8 @@ export function createOptimiserRun(deps: RunDeps): {
 
       const helpers = Math.max(1, (pool.size ?? 1) - 1);
       const several = options.candidates === true && options.goal !== "balanced";
-      const keep = several ? FLOORS.bold : options.keep;
+      // The main search is today's: with several proposals it keeps what the balanced class keeps.
+      const keep = several ? FLOORS.balanced : options.keep;
       const goalOptions: GoalOptions = {
         kind: options.goal,
         damageKey,
@@ -316,7 +331,14 @@ export function createOptimiserRun(deps: RunDeps): {
       let evaluations = 0;
 
       /** One search from the build on screen, or from the tree of the fallback phase. */
-      const searchFrom = async (phase: RequirementsPhase | null, limit: number): Promise<SearchResult> => {
+      const searchFrom = async (
+        phase: RequirementsPhase | null,
+        limit: number,
+        /** The floor of the other side for this search; default the run's. */
+        floor?: number,
+        /** True when the archive should see this search's evaluations. */
+        watched = false,
+      ): Promise<SearchResult> => {
         const started = clock();
         let shown = Number.NEGATIVE_INFINITY;
         let pending: Progress | null = null;
@@ -334,11 +356,10 @@ export function createOptimiserRun(deps: RunDeps): {
         showProgress({ evaluations: 0, bestScore: null, phase: "baseline" });
         const found = await optimise(graph, base, {
           evaluator:
-            archive && !phase
+            archive && watched
               ? archive.watch(new PoolEvaluator(pool, graph, attribute))
               : new PoolEvaluator(pool, graph, attribute),
-          // the fallback search is a single proposal: it keeps what the balanced class keeps
-          goal: phase && several ? { ...goalOptions, keep: FLOORS.balanced } : goalOptions,
+          goal: floor !== undefined ? { ...goalOptions, keep: floor } : goalOptions,
           seed: options.seed ?? 1,
           clock,
           timeLimitMs: limit,
@@ -402,68 +423,19 @@ export function createOptimiserRun(deps: RunDeps): {
 
       let attempt: Attempt;
       // What the prior used is out of the limit, and so is the time the relabelling pass needs afterwards.
-      const first = await searchFrom(null, Math.max(1, deadline - clock() - AFTER_SEARCH_MS));
+      const first = await searchFrom(
+        null,
+        Math.max(1, deadline - clock() - AFTER_SEARCH_MS),
+        undefined,
+        true,
+      );
       // A cancel has dropped `active`; an abort alone is a finish and keeps the best result.
       if (!live()) return;
       attempt = options.meetRequirements ? await relabelled(first, null) : { result: first };
       if (!live()) return;
 
-      // Several proposals: each class winner gets the end treatment of a single result (the relabelling pass).
-      let candidates: ResultCandidate[] | null = null;
-      if (archive) {
-        const goal = createGoal(goalOptions, first.baseStats, first.baselineStats);
-        candidates = [];
-        for (const w of archive.winners()) {
-          if (!live()) return;
-          const treated = options.meetRequirements
-            ? (
-                await relabelled(
-                  { ...first, state: stateOfCandidate(base, w.candidate), stats: w.stats },
-                  null,
-                )
-              ).result
-            : { ...first, state: stateOfCandidate(base, w.candidate), stats: w.stats, score: first.score };
-          candidates.push({
-            kind: w.kind,
-            floor: FLOORS[w.kind],
-            state: treated.state,
-            stats: treated.stats,
-            score: goal.score(treated.stats) ?? treated.score,
-            ...(treated.requirements && { requirements: treated.requirements }),
-          });
-        }
-        // callers that know nothing of candidates get the balanced tree, or the nearest stricter, else the first
-        const chosen =
-          candidates.find((c) => c.kind === "balanced") ??
-          candidates.find((c) => c.kind === "safe") ??
-          candidates[0];
-        if (!chosen) {
-          // no tree beats the build within the loosest floor: the proposal is the build itself, as the panel says today
-          attempt = {
-            result: {
-              ...first,
-              state: base,
-              stats: first.baseStats,
-              score: goal.score(first.baseStats) ?? first.score,
-              ...(options.meetRequirements && {
-                requirements: { chosen: noCounts(), missing: attributeGaps(first.baseStats) },
-              }),
-            },
-          };
-        } else {
-          attempt = {
-            result: {
-              ...first,
-              state: chosen.state,
-              stats: chosen.stats,
-              score: chosen.score,
-              ...(chosen.requirements && { requirements: chosen.requirements }),
-            },
-          };
-        }
-      }
-
       // Fallback: the attribute nodes of the proposal were not enough, so free points go into attribute nodes first.
+      let replaced = false;
       const missing = attempt.result.requirements?.missing;
       // It runs only when the limit leaves it the time; a search that used the limit leaves none.
       const left = deadline - clock() - AFTER_SEARCH_MS;
@@ -490,11 +462,75 @@ export function createOptimiserRun(deps: RunDeps): {
           if (gapB < gapA || (gapB === gapA && b.score > a.score)) {
             attempt = second;
             // meeting the requirements comes first: the proposal is the single result of the second search
-            candidates = null;
+            replaced = true;
           }
         }
       }
       if (!live()) return;
+
+      // Several proposals. The balanced one is the search's own result (as without this feature); the archive may hold a
+      // better tree for it. Safe and bold come from the archive; a second search from the balanced tree with the loosest
+      // floor uses the time the first one left. Every proposal gets the end treatment of a single result.
+      let candidates: ResultCandidate[] | null = null;
+      if (archive && !replaced) candidates = [];
+      if (archive && !replaced && stateKey(attempt.result.state) !== stateKey(base)) {
+        const plain = createGoal({ kind: options.goal, damageKey }, first.baseStats, first.baselineStats);
+        const treat = async (state: BuildState, stats: Stats): Promise<SearchResult> =>
+          options.meetRequirements
+            ? (await relabelled({ ...first, state, stats }, null)).result
+            : { ...first, state, stats };
+        let balanced = attempt.result;
+        const held = archive.best("balanced");
+        const own = archive.primaryOf(balanced.stats) ?? Number.NEGATIVE_INFINITY;
+        if (held && (archive.primaryOf(held.stats) ?? Number.NEGATIVE_INFINITY) > own + 1e-9) {
+          const better = await treat(stateOfCandidate(base, held.candidate), held.stats);
+          if (!live()) return;
+          balanced = { ...better, score: plain.score(better.stats) ?? better.score };
+          attempt = { result: balanced };
+        }
+        const balancedPrimary = archive.primaryOf(balanced.stats) ?? Number.NEGATIVE_INFINITY;
+        const balancedKey = stateKey(balanced.state);
+
+        // bold: the archive's neighbours between the floors, and a second search from the balanced tree
+        let bold: { state: BuildState; stats: Stats } | null = null;
+        const bestBold = archive.best("bold");
+        if (bestBold) bold = { state: stateOfCandidate(base, bestBold.candidate), stats: bestBold.stats };
+        const left2 = deadline - clock() - 2 * AFTER_SEARCH_MS;
+        if (left2 >= MIN_SECOND_MS && !controller.signal.aborted) {
+          const found2 = await searchFrom(
+            {
+              state: balanced.state,
+              stats: balanced.stats,
+              baseStats: first.baseStats,
+              spent: noCounts(),
+              evaluations: 0,
+            },
+            left2,
+            FLOORS.bold,
+            true,
+          );
+          if (!live()) return;
+          const p2 = archive.primaryOf(found2.stats) ?? Number.NEGATIVE_INFINITY;
+          if (
+            p2 >
+            (bold ? (archive.primaryOf(bold.stats) ?? Number.NEGATIVE_INFINITY) : Number.NEGATIVE_INFINITY)
+          )
+            bold = { state: found2.state, stats: found2.stats };
+        }
+
+        const safe = archive.best("safe");
+        if (safe && stateKey(stateOfCandidate(base, safe.candidate)) !== balancedKey) {
+          const t = await treat(stateOfCandidate(base, safe.candidate), safe.stats);
+          if (!live()) return;
+          candidates?.push(asCandidate("safe", t, plain.score(t.stats) ?? t.score));
+        }
+        candidates?.push(asCandidate("balanced", balanced, balanced.score));
+        if (bold && (archive.primaryOf(bold.stats) ?? Number.NEGATIVE_INFINITY) > balancedPrimary + 1e-9) {
+          const t = await treat(bold.state, bold.stats);
+          if (!live()) return;
+          candidates?.push(asCandidate("bold", t, plain.score(t.stats) ?? t.score));
+        }
+      }
       active = null;
       // The walls (weapon-set nodes) go back into the result; the search and the requirement code worked without them.
       const final = attempt.result;
