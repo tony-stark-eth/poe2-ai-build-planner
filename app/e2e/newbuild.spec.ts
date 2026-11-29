@@ -601,7 +601,7 @@ for (const size of [
 
       await page.getByTestId("gear-tier-starter").check({ force: true });
       // while the engine chooses, the buttons are disabled and a text says so
-      await expect(page.getByTestId("gear-tier-busy")).toHaveText("Choosing gear…");
+      await expect(page.getByTestId("gear-tier-busy")).toHaveText("Choosing gear and gems…");
       await expect(page.getByTestId("gear-tier-strong")).toBeDisabled();
       await expect(damage(page)).toHaveText("100");
       await expect(page.getByTestId("gear-tier-busy")).toHaveCount(0);

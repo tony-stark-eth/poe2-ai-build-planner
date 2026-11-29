@@ -368,7 +368,9 @@ export const optimise = createOptimise({
     if (h) history.value = record(h, state);
   },
   afterApply() {
-    repicking = session.repickSupports().then(() => session.repickCompanions());
+    repicking = session.fit().then((r) => {
+      if (r.error) session.repickError.value = r.error;
+    });
   },
   blocked: () =>
     guideSession.guide.peek().kind === "running"
