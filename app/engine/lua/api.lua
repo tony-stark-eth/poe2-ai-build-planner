@@ -199,10 +199,12 @@ end
 
 -- PoB2's own point count as "used,ascendancyUsed,weaponSet1,weaponSet2,extra,max" (for the tests and engine-ids):
 -- the passive points PoB2 charges are used minus the smaller weapon set; the maximum is 99 + quest points + extra.
+local PASSIVE_POINTS_BASE = 99 -- the 99 of PoB2's Build.lua EstimatePlayerProgress (usedMax = 99 + weapon set points + extra)
+local MAX_LEVEL = 100 -- the highest level PoB2's EstimatePlayerProgress and createBuild accept
 function engine_api.countPoints()
   local used, asc, _, _, w1, w2 = build.spec:CountAllocNodes()
   local extra = build.calcsTab.mainOutput.ExtraPoints or 0
-  return string.format("%d,%d,%d,%d,%.17g,%.17g", used, asc, w1, w2, extra, 99 + build.maxWeaponSets + extra)
+  return string.format("%d,%d,%d,%d,%.17g,%.17g", used, asc, w1, w2, extra, PASSIVE_POINTS_BASE + build.maxWeaponSets + extra)
 end
 
 -- ---- commands ----
@@ -892,6 +894,9 @@ local GEAR_TIERS = {
   strong = { modLevel = 1, range = "0.9", prefixes = 3, suffixes = 3 },
 }
 
+-- The highest modifier level an item of a character level can have is level / MOD_LEVEL_DIVISOR (before the tier scales it).
+local MOD_LEVEL_DIVISOR = 0.8
+
 local ARMOUR_BY_ATTRIBUTE = { str = "Armour", dex = "Evasion", int = "Energy Shield" }
 local ARMOUR_SLOTS = { { "Helmet", "Helmet" }, { "Body Armour", "Body Armour" }, { "Gloves", "Gloves" }, { "Boots", "Boots" } }
 local JEWELLERY_SLOTS = { { "Amulet", "Amulet" }, { "Ring 1", "Ring" }, { "Ring 2", "Ring" }, { "Belt", "Belt" } }
@@ -986,7 +991,7 @@ local function makeRare(slotName, baseName, level, skillTags, tier)
   local probe = new("Item"):Item(head, "RARE", true)
   local template = templateFor(base, skillTags)
   local lines, counts = {}, { Prefix = 0, Suffix = 0 }
-  local maxModLevel = math.floor(level / 0.8 * tier.modLevel)
+  local maxModLevel = math.floor(level / MOD_LEVEL_DIVISOR * tier.modLevel)
   local limits = { Prefix = tier.prefixes, Suffix = tier.suffixes }
   for _, affix in ipairs(template and template.affixes or {}) do
     local mod = probe.affixes[affix.id]
@@ -1103,23 +1108,22 @@ local function classAttribute(class)
   return attribute
 end
 
--- Assumed support sockets of a typical character, by character level. Ladder characters at level 100 hold up to five
--- supports on their main skills.
-local function supportSockets(level)
-  if level < 30 then return 2 end
-  if level < 65 then return 3 end
-  if level < 85 then return 4 end
-  return 5
-end
+-- Assumed support sockets of a typical character, by character level: {first level that does NOT get it, value}, the last
+-- step open-ended. Ladder characters at level 100 hold up to five supports on their main skills.
+local SUPPORT_SOCKET_STEPS = { { 30, 2 }, { 65, 3 }, { 85, 4 }, { math.huge, 5 } }
 
 -- Assumed support gem tier a typical character has found, by character level: the highest `Tier` of a support gem offered.
-local function supportTierCap(level)
-  if level < 14 then return 1 end
-  if level < 30 then return 2 end
-  if level < 45 then return 3 end
-  if level < 65 then return 4 end
-  return 5
+local SUPPORT_TIER_STEPS = { { 14, 1 }, { 30, 2 }, { 45, 3 }, { 65, 4 }, { math.huge, 5 } }
+
+local function stepValue(steps, level)
+  for _, step in ipairs(steps) do
+    if level < step[1] then return step[2] end
+  end
+  return steps[#steps][2]
 end
+
+local function supportSockets(level) return stepValue(SUPPORT_SOCKET_STEPS, level) end
+local function supportTierCap(level) return stepValue(SUPPORT_TIER_STEPS, level) end
 
 -- A gem instance for a socket group's list.
 local function gemInstance(id, level)
@@ -1235,7 +1239,7 @@ function engine_api.createBuild(text)
   local tree = build.spec.tree
   local classId, ascendClassId = resolveClass(tree, req.className, req.ascendancyName)
   local level = req.level
-  if type(level) ~= "number" or level ~= math.floor(level) or level < 1 or level > 100 then
+  if type(level) ~= "number" or level ~= math.floor(level) or level < 1 or level > MAX_LEVEL then
     error("level must be a whole number from 1 to 100: " .. tostring(level), 0)
   end
   local skillGem, skillEffect = entryOfGem(req.skill, "skill")
@@ -1403,6 +1407,197 @@ function engine_api.setSupports(text)
   local reply = madeReply(items, {}, chosen, nil)
   if req.onlyIfBetter then reply = reply:sub(1, -2) .. string.format(',"changed":%s}', tostring(changed)) end
   return reply
+end
+
+-- ---- the rules: rules and skillRules ----
+-- What PoB2 holds about the game, as one JSON text that is the same every time for the same data: lists in PoB2's own order or
+-- sorted, objects with their keys in the order written here, numbers without a decimal point when whole. Nothing here changes
+-- the build. Every part names its `source`.
+
+local NULL = {}
+-- An object whose keys keep the order they are written in: O("key", value, "key", value, ...); nil is written as null.
+local function O(...)
+  return { ordered = true, n = select("#", ...), ... }
+end
+
+local function jsonNumber(n)
+  if n == math.floor(n) and math.abs(n) < 2 ^ 53 then return string.format("%d", n) end
+  return string.format("%.17g", n)
+end
+
+local function jsonText(v)
+  local kind = type(v)
+  if v == nil or v == NULL then return "null" end
+  if kind == "boolean" then return v and "true" or "false" end
+  if kind == "number" then return jsonNumber(v) end
+  if kind == "string" then return jstr(v) end
+  local out = {}
+  if v.ordered then
+    for i = 1, v.n, 2 do out[#out + 1] = jstr(v[i]) .. ":" .. jsonText(v[i + 1]) end
+    return "{" .. table.concat(out, ",") .. "}"
+  end
+  for i, item in ipairs(v) do out[i] = jsonText(item) end
+  return "[" .. table.concat(out, ",") .. "]"
+end
+
+-- The steps of a {first level that does not get it, value} list as {fromLevel, toLevel, value} (the last one runs to the highest level).
+local function stepRanges(steps)
+  local out, from = {}, 1
+  for _, step in ipairs(steps) do
+    local last = step[1] == math.huge
+    out[#out + 1] = O("fromLevel", from, "toLevel", last and MAX_LEVEL or step[1] - 1, "value", step[2])
+    from = step[1]
+  end
+  return out
+end
+
+local GEAR_TIER_ORDER = { "starter", "typical", "strong" }
+
+local function questRewardList()
+  local out = {}
+  for _, quest in ipairs(data.questRewards) do
+    local options
+    if quest.Options then
+      options = {}
+      for i, option in ipairs(quest.Options) do options[i] = option end
+    end
+    out[#out + 1] = O("act", quest.Act, "description", quest.Description, "area", quest.Area, "areaLevel", quest.AreaLevel,
+      "info", quest.Info, "reward", quest.Stat or NULL, "options", options or NULL,
+      "weaponSetPoints", quest.questPoints or 0, "inConfig", quest.useConfig ~= false)
+  end
+  return out
+end
+
+local function actList()
+  local out = {}
+  for i, act in ipairs(build.acts) do
+    out[i] = O("act", i - 1, "level", act.level, "weaponSetPoints", act.questPoints)
+  end
+  return out
+end
+
+-- The elemental resistance penalty per act: the options of PoB2's configuration list "Elemental Resistance penalty".
+local function resistancePenaltyList()
+  local control = build.configTab.varControls and build.configTab.varControls.resistancePenalty
+  local out = {}
+  for i, option in ipairs(control and control.list or {}) do
+    out[i] = O("index", i, "label", option.label, "penalty", option.val)
+  end
+  return out
+end
+
+local function classList()
+  local tree = build.spec.tree
+  local ids = {}
+  for id in pairs(tree.classes) do ids[#ids + 1] = id end
+  table.sort(ids)
+  local out = {}
+  for _, id in ipairs(ids) do
+    local class = tree.classes[id]
+    local ascendancyIds = {}
+    for ascendId in pairs(class.classes or {}) do
+      if ascendId ~= 0 then ascendancyIds[#ascendancyIds + 1] = ascendId end
+    end
+    table.sort(ascendancyIds)
+    local ascendancies = {}
+    for i, ascendId in ipairs(ascendancyIds) do
+      local ascend = class.classes[ascendId]
+      ascendancies[i] = O("name", ascend.name, "id", ascend.id or NULL)
+    end
+    out[#out + 1] = O("name", class.name, "str", class.base_str or 0, "dex", class.base_dex or 0, "int", class.base_int or 0,
+      "ascendancies", ascendancies)
+  end
+  return out
+end
+
+local function gearTierList()
+  local out = {}
+  for i, name in ipairs(GEAR_TIER_ORDER) do
+    local tier = GEAR_TIERS[name]
+    out[i] = O("name", name, "modLevel", tier.modLevel, "range", tonumber(tier.range), "prefixes", tier.prefixes, "suffixes", tier.suffixes)
+  end
+  return out
+end
+
+-- -> the rules as JSON text. No input.
+function engine_api.rules()
+  checkHealthy()
+  local tree = build.spec.tree
+  local reply = O(
+    "gameVersion", O("source", "GameVersions.lua, Launch.lua", "treeVersion", tree.treeVersion or NULL,
+      "latestTreeVersion", latestTreeVersion or NULL, "treeVersions", treeVersionList or {}, "liveTargetVersion", liveTargetVersion or NULL,
+      "pobVersion", launch and launch.versionNumber or NULL),
+    "levels", O("source", "Modules/Build.lua (EstimatePlayerProgress, acts)", "maxLevel", MAX_LEVEL,
+      "passivePointsAtMaxLevel", PASSIVE_POINTS_BASE, "passivePointsPerLevel", PASSIVE_POINTS_BASE / (MAX_LEVEL - 1),
+      "maxWeaponSetPoints", build.maxWeaponSets, "acts", actList()),
+    "questRewards", O("source", "Data/QuestRewards.lua", "entries", questRewardList()),
+    "resistancePenalty", O("source", "Modules/ConfigOptions.lua (resistancePenalty)", "entries", resistancePenaltyList()),
+    "classes", O("source", "TreeData (the passive tree of the loaded build)", "ascendancyPoints", NULL, "entries", classList()),
+    "assumptions", O("source", "planner assumption", "supportSockets", stepRanges(SUPPORT_SOCKET_STEPS),
+      "supportTier", stepRanges(SUPPORT_TIER_STEPS), "gearTiers", gearTierList(), "modLevelDivisor", MOD_LEVEL_DIVISOR))
+  return jsonText(reply)
+end
+
+-- {skill} (a gem id as createBuild takes it, or an exact skill name) -> JSON text: per gem level the character level the gem needs and its attribute
+-- requirements as PoB2 calculates them (calcLib.getGemStatRequirement), and the support gems PoB2 lets support it (Tier 1 and
+-- up, as createBuild chooses among them) with the character level each needs, sorted by id. The skill is tested as it stands
+-- alone (its own skill types, no other gem); a support that only fits through what other gems add is not listed.
+function engine_api.skillRules(text)
+  checkHealthy()
+  json = json or require("dkjson")
+  local req = assert(json.decode(text))
+  -- the gem id as createBuild takes it, or the skill's exact name (case does not matter) when exactly one skill has it
+  local skillId = req.skill
+  if type(skillId) == "string" and not data.gems[skillId] then
+    local wanted, found = skillId:lower(), {}
+    for _, skill in ipairs(playerSkills()) do
+      if skill.name:lower() == wanted then found[#found + 1] = skill.id end
+    end
+    if #found > 1 then error("more than one skill is called " .. skillId .. "; ask by gem id", 0) end
+    skillId = found[1] or skillId
+  end
+  local gem, effect = entryOfGem(skillId, "skill")
+  if effect.support or not effect.levels then error("not an active skill gem: " .. tostring(req.skill), 0) end
+  local maxLevel = gem.naturalMaxLevel or math.huge
+  local gemLevels = {}
+  for level in pairs(effect.levels) do
+    if type(level) == "number" and level <= maxLevel then gemLevels[#gemLevels + 1] = level end
+  end
+  table.sort(gemLevels)
+  local levels = {}
+  for i, level in ipairs(gemLevels) do
+    local needed = effect.levels[level].levelRequirement or 0
+    levels[i] = O("gemLevel", level, "characterLevel", needed,
+      "str", calcLib.getGemStatRequirement(needed, gem.reqStr or 0, false),
+      "dex", calcLib.getGemStatRequirement(needed, gem.reqDex or 0, false),
+      "int", calcLib.getGemStatRequirement(needed, gem.reqInt or 0, false))
+  end
+  -- the actor of a calculated build has the enemy's player as itself; a trigger support needs that
+  local actor = {}
+  actor.enemy = { player = actor }
+  local active = { activeEffect = { grantedEffect = effect, gemData = gem }, skillTypes = effect.skillTypes or {}, actor = actor }
+  local ids = {}
+  for id, candidate in pairs(data.gems) do
+    local supportEffect = candidate.grantedEffect
+    if supportEffect and supportEffect.support and (candidate.Tier or 0) >= 1 and supportEffect.levels
+      and calcLib.canGrantedEffectSupportActiveSkill(supportEffect, active) then
+      ids[#ids + 1] = id
+    end
+  end
+  table.sort(ids)
+  local supports = {}
+  for i, id in ipairs(ids) do
+    local candidate = data.gems[id]
+    local first
+    for level in pairs(candidate.grantedEffect.levels) do
+      if type(level) == "number" and (not first or level < first) then first = level end
+    end
+    supports[i] = O("id", id, "name", candidate.name, "tier", candidate.Tier, "characterLevel",
+      first and candidate.grantedEffect.levels[first].levelRequirement or 0)
+  end
+  local reply = O("source", "Data/Gems.lua, Modules/CalcTools.lua", "skill", skillId, "name", gem.name,
+    "naturalMaxLevel", gem.naturalMaxLevel or NULL, "levels", levels, "supports", supports)
+  return jsonText(reply)
 end
 
 -- {"ids":[gem id,...]} (absent: all skills of listSkills) -> {"ids":[...]}: the skills that give a damage figure. Each is
