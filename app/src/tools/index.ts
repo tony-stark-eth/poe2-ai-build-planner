@@ -6,6 +6,7 @@
 import { sentenceOf } from "./common";
 import { evaluateNodesTool } from "./evaluate-nodes";
 import { getBuildTool } from "./get-build";
+import { getGuideTool } from "./get-guide";
 import { getRulesTool } from "./get-rules";
 import { getSkillRulesTool } from "./get-skill-rules";
 import { optimiseTool } from "./optimise-tool";
@@ -14,7 +15,7 @@ import { searchNodesTool } from "./search-nodes";
 import { type Tool, type ToolAnswer, type ToolDeps, ToolError } from "./types";
 
 export type { JsonSchema, JsonValue, ToolInfo } from "./schema";
-export type { OptimiseHandle, ToolAnswer, ToolDeps } from "./types";
+export type { GuideHandle, OptimiseHandle, ToolAnswer, ToolDeps } from "./types";
 
 export interface Tools {
   listTools(): ToolInfo[];
@@ -28,9 +29,10 @@ const appTools = (deps: ToolDeps): Tool[] => [
   optimiseTool(deps),
   getRulesTool(deps),
   getSkillRulesTool(deps),
+  getGuideTool(deps),
 ];
 
-/** The tools over these dependencies. `make` is for tests of the frame; the app uses the six tools. */
+/** The tools over these dependencies. `make` is for tests of the frame; the app uses the seven tools. */
 export function createTools(deps: ToolDeps, make: (deps: ToolDeps) => Tool[] = appTools): Tools {
   const tools = make(deps);
   const byName = new Map(tools.map((t) => [t.name, t]));

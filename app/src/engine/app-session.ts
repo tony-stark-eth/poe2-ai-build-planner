@@ -11,6 +11,7 @@ import { browserWays } from "../ui/game-file";
 import { createHeat, type PowerSource } from "../ui/heat";
 import { createOptimise } from "../ui/optimise";
 import { NO_PINS, pins } from "../ui/pins";
+import { saveBuild } from "../ui/saved-build";
 import { skillGroupName } from "../ui/skill-name";
 import {
   build,
@@ -36,6 +37,8 @@ import {
   weaponSetIndices,
 } from "../ui/state";
 import { createEngineFileStore, loadPobFiles, type PobFilesProgress } from "./files";
+import { buildGuideDeps } from "./guide-deps";
+import { createGuideSession } from "./guide-session";
 import { POB_MANIFEST } from "./manifest";
 import {
   detectPoolSize,
@@ -317,6 +320,35 @@ effect(() => {
     p && !p.empty ? (step ? { add: step, remove: [] } : { add: shown.added, remove: shown.removed }) : null;
 });
 
+/** Names the build the guide is made for: the saved tree, the main skill and the assumed gear; null without a build. */
+const guideFingerprint = computed(() => {
+  const g = graph.value;
+  const b = build.value;
+  if (!g || !b || session.stats.value === null) return null;
+  const main = session.skillGroups.value.find((x) => x.index === session.mainSkill.value);
+  const a = session.assumedGear.value;
+  return JSON.stringify([
+    saveBuild(g, b),
+    session.mainSkill.value,
+    main ? skillGroupName(main) : null,
+    a && [a.tier, a.level, a.supports.map((x) => x.id || x.name), a.excluded.map((x) => x.id)],
+  ]);
+});
+
+/** The leveling guide of the build on screen: made on request, kept in memory, stale once the build changes. */
+export const guideSession = createGuideSession({
+  prepare: () =>
+    buildGuideDeps(session, {
+      graph: () => graph.peek(),
+      build: () => build.peek(),
+      searchPool,
+      weaponSets: () => weaponSetIndices.peek(),
+      detached: () => detachedIndices.peek(),
+    }),
+  fingerprint: guideFingerprint,
+  optimiseRunning: () => optimise.phase.peek() === "running",
+});
+
 /** The heat map of node value: the mode the player chose and the values as far as they are calculated. */
 export const heat = createHeat({
   graph,
@@ -370,6 +402,13 @@ export const tools = createTools({
   },
   optimiseAvailable: () => optimiseAvailable.peek(),
   optimise,
+  guide: {
+    state: guideSession.guide,
+    stale: guideSession.guideStale,
+    make: guideSession.makeGuideNow,
+    cancel: guideSession.cancelGuide,
+    forgetOutcome: guideSession.forgetOutcome,
+  },
   rules: async () => {
     if (!engineOn.peek()) return { error: ENGINE_OFF_FOR_RULES };
     const answer = await session.rulesText();

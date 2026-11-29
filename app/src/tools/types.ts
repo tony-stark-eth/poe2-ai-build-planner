@@ -1,3 +1,5 @@
+import type { ReadonlySignal } from "@preact/signals";
+import type { GuideState } from "../engine/guide-session";
 import type { Stats } from "../engine/protocol";
 import type { RulesPack, SkillRulesPack } from "../engine/rules-pack";
 import type { Candidate } from "../optimizer/types";
@@ -16,6 +18,17 @@ export type OptimiseHandle = Pick<
   ReturnType<typeof createOptimise>,
   "phase" | "goal" | "proposal" | "notice" | "open" | "start" | "cancel"
 >;
+
+/** What the `get_guide` tool needs of the app's guide: it reads the state and starts or stops a run; it cannot change the build. */
+export interface GuideHandle {
+  state: ReadonlySignal<GuideState>;
+  /** True when the guide in `state` is not for the build on screen any more. */
+  stale: ReadonlySignal<boolean>;
+  make(): Promise<void>;
+  cancel(): void;
+  /** After a superseded or failed answer was given: back to idle. */
+  forgetOutcome(): void;
+}
 
 /** What the engine is doing, as far as a tool must tell. */
 export type EngineKind = "idle" | "starting" | "ready" | "calculating" | "error";
@@ -48,6 +61,7 @@ export interface ToolDeps {
   /** True when a build with numbers is loaded and the optimiser can search. */
   optimiseAvailable(): boolean;
   optimise: OptimiseHandle;
+  guide: GuideHandle;
   /** The rules of the pinned PoB2 commit with their id (starts the engine when it is not running); an error sentence when it cannot. */
   rules(): Promise<{ pack: RulesPack } | { error: string }>;
   /** The level and support rules of one skill (a gem id or an exact name); an error sentence for an unknown skill. */

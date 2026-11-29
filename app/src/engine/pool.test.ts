@@ -1203,6 +1203,130 @@ describe("EnginePool", () => {
       pool.dispose();
     });
 
+    describe("spread over three helpers", () => {
+      const levels = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+      const checkpointsOf = (w: FakeWorker): number => w.types().filter((t) => t === "checkpoint").length;
+
+      it("shares nine checkpoints, keeps the order of the list and counts the progress to nine", async () => {
+        const { workers, start } = setup({ size: 4 });
+        const pool = await start();
+        await pool.loadBuild("<x/>");
+        await pool.setTree(tree(7));
+        const helpers = [1, 2, 3].map((i) => workers[i] as FakeWorker);
+        for (const w of helpers) w.hold = true;
+        const progress: string[] = [];
+        const running = pool.checkpoints(list(levels), { onProgress: (d, t) => progress.push(`${d}/${t}`) });
+        await settle();
+        // every helper gets its state and then holds its first checkpoint
+        for (let n = 0; n < 20 && helpers.some((w) => w.received.at(-1)?.type !== "checkpoint"); n++) {
+          for (const w of helpers) if (w.received.at(-1)?.type !== "checkpoint") w.release();
+          await settle();
+        }
+        // the helper with the first checkpoint is the slow one: the others finish the rest first
+        const first = (w: FakeWorker) => {
+          const m = w.received.at(-1);
+          return m?.type === "checkpoint" && m.level === 1;
+        };
+        const slow = helpers.find(first) as FakeWorker;
+        for (const w of helpers.filter((x) => x !== slow)) {
+          w.hold = false;
+          while (w.heldCount > 0) w.release();
+        }
+        await settle();
+        slow.hold = false;
+        while (slow.heldCount > 0) {
+          slow.release();
+          await settle();
+        }
+        const answer = ok(await running);
+        expect(answer.map((a) => a.gemLevel)).toEqual(levels);
+        expect(progress).toEqual(levels.map((n) => `${n}/9`));
+        const counts = helpers.map(checkpointsOf);
+        expect(counts.reduce((a, b) => a + b, 0)).toBe(9);
+        for (const n of counts) expect(n).toBeGreaterThanOrEqual(1);
+        expect(checkpointsOf(workers[0] as FakeWorker)).toBe(0);
+        // each helper was brought to the current state once
+        for (const i of [1, 2, 3]) {
+          const types = (workers[i] as FakeWorker).types();
+          expect(types.filter((t) => t === "loadBuild")).toHaveLength(1);
+          expect(types.filter((t) => t === "setTree")).toHaveLength(1);
+        }
+        pool.dispose();
+      });
+
+      it("starts no new checkpoint after an abort and answers the gap-free start of the list", async () => {
+        const { start } = setup({ size: 4 });
+        const pool = await start();
+        await pool.loadBuild("<x/>");
+        const controller = new AbortController();
+        let done = 0;
+        const answer = ok(
+          await pool.checkpoints(list(levels), {
+            signal: controller.signal,
+            onProgress: (d) => {
+              done = d;
+              if (d === 4) controller.abort();
+            },
+          }),
+        );
+        expect(answer.length).toBeGreaterThanOrEqual(4);
+        expect(answer.length).toBeLessThan(9);
+        expect(answer.length).toBe(done);
+        expect(answer.map((a) => a.gemLevel)).toEqual(levels.slice(0, answer.length));
+        pool.dispose();
+      });
+
+      it("is superseded when the build changes meanwhile", async () => {
+        const { workers, start } = setup({ size: 4 });
+        const pool = await start();
+        await pool.loadBuild("<x/>");
+        await settle();
+        for (const i of [1, 2, 3]) (workers[i] as FakeWorker).hold = true;
+        const running = pool.checkpoints(list(levels));
+        await settle();
+        await pool.setTree(tree(3));
+        for (const i of [1, 2, 3]) {
+          const w = workers[i] as FakeWorker;
+          w.hold = false;
+          while (w.heldCount > 0) {
+            w.release();
+            await settle();
+          }
+        }
+        expect((await running).status).toBe("superseded");
+        pool.dispose();
+      });
+
+      it("throws the failure of one helper and stops the others", async () => {
+        const { workers, start } = setup({ size: 4 });
+        const pool = await start();
+        await pool.loadBuild("<x/>");
+        (workers[2] as FakeWorker).failTypes.add("checkpoint");
+        await expect(pool.checkpoints(list(levels))).rejects.toThrow(/fake checkpoint failed/);
+        const total = [1, 2, 3].reduce((n, i) => n + checkpointsOf(workers[i] as FakeWorker), 0);
+        expect(total).toBeLessThan(9);
+        pool.dispose();
+      });
+
+      it("treats every helper's state as unknown afterwards", async () => {
+        const { workers, start } = setup({ size: 4 });
+        const pool = await start();
+        await pool.loadBuild("<x/>");
+        await pool.setTree(tree(7));
+        ok(await pool.checkpoints(list(levels)));
+        const loads = [1, 2, 3].map(
+          (i) => (workers[i] as FakeWorker).types().filter((t) => t === "loadBuild").length,
+        );
+        ok(await pool.evaluateMany(Array.from({ length: 9 }, () => ({ add: [1], remove: [] }))));
+        [1, 2, 3].forEach((i, k) => {
+          expect((workers[i] as FakeWorker).types().filter((t) => t === "loadBuild").length).toBe(
+            (loads[k] as number) + 1,
+          );
+        });
+        pool.dispose();
+      });
+    });
+
     it("answers an empty list with an empty answer", async () => {
       const { start } = setup({ size: 1 });
       const pool = await start();

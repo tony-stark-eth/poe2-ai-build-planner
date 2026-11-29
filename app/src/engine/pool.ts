@@ -599,14 +599,15 @@ export class EnginePool {
   }
 
   /**
-   * The made build on screen as it would be at each checkpoint (api.lua `checkpoint`), one after the other on one helper (worker
-   * 0 in a pool of one). The helper is brought to the current state once, before the first checkpoint, and keeps the slot's
-   * lock for the whole run, so nothing else can load a build between two checkpoints. That is enough because the engine's
-   * `checkpoint` sets tree, level, gem level, gear and supports from its request alone: the answer of one does not depend on the
-   * one before (the engine test shows it). A reload before each would cost a build load per checkpoint for nothing. Afterwards the
-   * slot's state counts as unknown and the next catch-up reloads the build. Superseded when the build, the display tree or the main
-   * skill changed meanwhile (checked before each checkpoint and at the end). An aborted `signal` stops between two checkpoints and
-   * answers what is done. `onProgress(done, total)` is called after each checkpoint.
+   * The made build on screen as it would be at each checkpoint (api.lua `checkpoint`), spread over all evaluation slots (worker 0
+   * alone in a pool of one). The slots pull from one shared queue. Each slot is brought to the current state once, before its
+   * first checkpoint, and keeps its lock for the whole run, so nothing else can load a build between two checkpoints. That is
+   * enough because the engine's `checkpoint` sets tree, level, gem level, gear and supports from its request alone: the answer of
+   * one does not depend on the one before (the engine test shows it). Afterwards the slot's state counts as unknown and the next
+   * catch-up reloads the build. The answer is in the order of `list`, whichever slot was first. Superseded when the build, the
+   * display tree or the main skill changed meanwhile (checked before each checkpoint and at the end). An aborted `signal` starts
+   * no new checkpoint and answers the gap-free start of the list (what is finished from index 0 up to the first unfinished
+   * one). A failure on one slot stops the others and is thrown. `onProgress(done, total)` counts the finished checkpoints.
    */
   async checkpoints(
     list: readonly CheckpointRequest[],
@@ -615,26 +616,52 @@ export class EnginePool {
     this.assertOpen();
     if (this.desired.loadToken === null) throw new EngineError("No build is loaded");
     const version = this.desired.version;
-    const slot = this.evaluationSlots().reduce((best, x) => (x.load < best.load ? x : best));
-    const done: CheckpointInfo[] = [];
-    const finished = await this.exclusive(slot, async () => {
-      await this.syncForEvaluation(slot);
-      try {
-        for (const request of list) {
-          if (options.signal?.aborted) break;
-          if (version !== this.desired.version) return false;
-          this.assertOpen();
-          const { build } = await this.call(slot, "checkpoint", request, this.opts.loadTimeoutMs);
-          done.push(build);
-          options.onProgress?.(done.length, list.length);
-        }
-      } finally {
-        // the helper holds a build the pool did not ask for; the next catch-up reloads it
-        if (slot.client) slot.applied = emptyState();
-      }
-      return true;
-    });
-    return finished && version === this.desired.version ? { status: "ok", value: done } : SUPERSEDED;
+    const slots = this.evaluationSlots();
+    const results: (CheckpointInfo | undefined)[] = new Array(list.length).fill(undefined);
+    let next = 0;
+    let finished = 0;
+    let failure: Error | undefined;
+    let superseded = false;
+    await Promise.all(
+      slots.map((slot) =>
+        this.exclusive(slot, async () => {
+          if (next >= list.length || failure || superseded || options.signal?.aborted) return;
+          await this.syncForEvaluation(slot);
+          try {
+            while (next < list.length && !failure && !superseded && !options.signal?.aborted) {
+              if (version !== this.desired.version) {
+                superseded = true;
+                return;
+              }
+              this.assertOpen();
+              const index = next++;
+              const { build } = await this.call(
+                slot,
+                "checkpoint",
+                list[index] as CheckpointRequest,
+                this.opts.loadTimeoutMs,
+              );
+              results[index] = build;
+              finished++;
+              options.onProgress?.(finished, list.length);
+            }
+          } finally {
+            // the helper holds a build the pool did not ask for; the next catch-up reloads it
+            if (slot.client) slot.applied = emptyState();
+          }
+        }).catch((e: unknown) => {
+          failure ??= e as Error;
+        }),
+      ),
+    );
+    if (failure) throw failure;
+    if (superseded || version !== this.desired.version) return SUPERSEDED;
+    const start: CheckpointInfo[] = [];
+    for (const r of results) {
+      if (r === undefined) break;
+      start.push(r);
+    }
+    return { status: "ok", value: start };
   }
 
   // ---- the other workers ----

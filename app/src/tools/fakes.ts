@@ -1,6 +1,7 @@
 // Invented tree, numbers and dependencies for the tests of the tools. Nothing here is game data.
 import { signal } from "@preact/signals";
 import { makeTree } from "../../tests/helpers/make-tree";
+import type { GuideState } from "../engine/guide-session";
 import type { Stats } from "../engine/protocol";
 import type { RulesPack } from "../engine/rules-pack";
 import { statsOf } from "../optimizer/fake";
@@ -10,7 +11,7 @@ import { computeReach } from "../tree/path";
 import { pointsOf } from "../tree/rules";
 import type { OptimisePhase, Proposal } from "../ui/optimise";
 import { nodeInfo } from "../ui/state";
-import type { OptimiseHandle, ToolDeps } from "./types";
+import type { GuideHandle, OptimiseHandle, ToolDeps } from "./types";
 
 /**
  * Start 1, an arm 101 - 102 (notable Alpha) - 103 - 104 (keystone Omega), a second arm 201 - 202 (notable Beta), and an
@@ -62,6 +63,7 @@ export interface FakeSetup {
   evaluate?: (add: number[], remove: number[]) => Promise<Stats | null>;
   evaluator?: ToolDeps["evaluator"];
   optimise?: OptimiseHandle;
+  guide?: GuideHandle;
   optimiseAvailable?: boolean;
   searchWaitMs?: number;
   rules?: ToolDeps["rules"];
@@ -128,6 +130,7 @@ export function fakeDeps(setup: FakeSetup = {}): ToolDeps {
           : null),
     optimiseAvailable: () => setup.optimiseAvailable ?? true,
     optimise: setup.optimise ?? fakeOptimise().handle,
+    guide: setup.guide ?? fakeGuide().handle,
     rules: setup.rules ?? (async () => fakeRulesPack()),
     skillRules: setup.skillRules ?? fakeSkillRules,
     ...(setup.searchWaitMs !== undefined && { searchWaitMs: setup.searchWaitMs }),
@@ -163,4 +166,27 @@ export function fakeOptimise(initial: OptimisePhase = "closed") {
     },
   } as unknown as OptimiseHandle;
   return { handle, phase, goal, proposal, notice, calls, hooks };
+}
+
+/** A guide handle whose `make` does what a script says: `onMake` runs when a run starts. */
+export function fakeGuide(initial: GuideState = { kind: "idle" }) {
+  const state = signal<GuideState>(initial);
+  const stale = signal(false);
+  const calls: string[] = [];
+  const hooks: { onMake: () => void } = { onMake: () => {} };
+  const handle: GuideHandle = {
+    state,
+    stale,
+    make: async () => {
+      calls.push("make");
+      state.value = { kind: "running", phase: "order", done: 0, total: 0 };
+      hooks.onMake();
+    },
+    cancel: () => calls.push("cancel"),
+    forgetOutcome: () => {
+      calls.push("forget");
+      if (state.value.kind === "superseded" || state.value.kind === "failed") state.value = { kind: "idle" };
+    },
+  };
+  return { handle, state, stale, calls, hooks };
 }
