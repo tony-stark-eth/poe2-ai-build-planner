@@ -255,6 +255,21 @@ describe("stopping", () => {
   });
 });
 
+describe("restarts", () => {
+  it("keeps trying after a restart the engine cannot evaluate, and counts only searched restarts against patience", async () => {
+    // A and D cannot be evaluated; once the search has seen that, a restart must avoid them instead of ending the run.
+    const model: FakeModel = { damage: { 302: 10, 502: 6, 602: -5, 702: -3 }, failing: new Set([102, 402]) };
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
+      const none = run(model, { patience: 0 }, seed);
+      await none.result;
+      const one = run(model, { patience: 1 }, seed);
+      await one.result;
+      // one restart that was searched costs its start and at least one round of the local search
+      expect(one.evaluator.calls.length - none.evaluator.calls.length).toBeGreaterThanOrEqual(2);
+    }
+  });
+});
+
 describe("evaluator trouble and constraints", () => {
   it("ignores candidates the engine cannot evaluate", async () => {
     const model: FakeModel = { damage: { 302: 10, 402: 8 }, failing: new Set([302]) };
