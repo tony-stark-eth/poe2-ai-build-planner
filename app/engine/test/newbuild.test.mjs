@@ -588,7 +588,11 @@ describe("a build from nothing", { skip: !clone && "POB2_CLONE is not set" }, ()
           for (const g of b.gear) {
             if (SLOTS.includes(g.slot)) {
               const own = resistsOf(g);
-              assert.equal(own.length, per, `${tier} ${g.slot}: ${g.mods.join(" | ")}`);
+              // the last pieces carry one more so that the three elements come out even
+              const more = tier === "strong" ? ["Ring 2", "Belt"] : tier === "typical" ? ["Belt"] : ["Belt"];
+              const want = per + (more.includes(g.slot) ? 1 : 0);
+              if (own.length !== want) console.log(`${tier} ${g.slot}: ${own.length} of ${want}`);
+              assert.equal(own.length, want, `${tier} ${g.slot}: ${g.mods.join(" | ")}`);
               assert.equal(new Set(own.map((m) => m.match(RESIST)[1])).size, own.length, g.slot);
             } else {
               assert.equal(resistsOf(g).length, 0, `${tier} ${g.slot}`);
@@ -603,19 +607,56 @@ describe("a build from nothing", { skip: !clone && "POB2_CLONE is not set" }, ()
         );
       });
 
-      it("takes fire, cold and lightning round over the pieces from the helmet to the belt", () => {
-        const b = make(100, "typical");
+      it("takes fire, cold and lightning round without a break from the helmet to the belt", () => {
         const order = ["Fire", "Cold", "Lightning"];
-        const got = SLOTS.flatMap((slot) =>
-          resistsOf(b.gear.find((g) => g.slot === slot)).map((m) => m.match(RESIST)[1]),
-        );
-        // eight pieces with one each; a base that cannot spawn an element skips it
-        assert.ok(got.length >= 6, got.join(","));
-        assert.equal(got[0], "Fire");
-        assert.ok(order.every((e) => got.includes(e)));
+        for (const [tier, per] of [
+          ["typical", [1, 1, 1, 1, 1, 1, 1, 2]],
+          ["strong", [2, 2, 2, 2, 2, 2, 3, 3]],
+        ]) {
+          const b = make(100, tier);
+          let next = 0;
+          SLOTS.forEach((slot, i) => {
+            // the mod lines of a piece come in the order of the groups, not of the round
+            const want = Array.from({ length: per[i] }, () => order[next++ % 3]).sort(
+              (x, y) => order.indexOf(x) - order.indexOf(y),
+            );
+            const got = resistsOf(b.gear.find((g) => g.slot === slot)).map((m) => m.match(RESIST)[1]);
+            assert.deepEqual(got, want, `${tier} ${slot}`);
+          });
+        }
         const strong = make(100, "strong");
         const first = resistsOf(strong.gear.find((g) => g.slot === "Helmet")).map((m) => m.match(RESIST)[1]);
         assert.deepEqual(first, ["Fire", "Cold"]);
+      });
+
+      it("gives each element the same number of suffixes for every tier at level 100", () => {
+        for (const [tier, each] of [
+          ["starter", 3],
+          ["typical", 3],
+          ["strong", 6],
+        ]) {
+          const b = make(100, tier);
+          const all = b.gear.flatMap((g) => resistsOf(g).map((m) => m.match(RESIST)[1]));
+          for (const e of ["Fire", "Cold", "Lightning"]) {
+            assert.equal(all.filter((x) => x === e).length, each, `${tier} ${e}`);
+          }
+        }
+        const t = make(100, "typical");
+        assert.equal(t.stats.FireResist, t.stats.ColdResist);
+        assert.equal(t.stats.ColdResist, t.stats.LightningResist);
+        for (const [level, tier] of [
+          [60, "typical"],
+          [30, "starter"],
+          [100, "strong"],
+        ]) {
+          const r = make(level, tier);
+          console.log(
+            `${tier} ${level}: fire ${r.stats.FireResist} cold ${r.stats.ColdResist} lightning ${r.stats.LightningResist}`,
+          );
+        }
+        console.log(
+          `typical 100: fire ${t.stats.FireResist} cold ${t.stats.ColdResist} lightning ${t.stats.LightningResist}`,
+        );
       });
 
       it("keeps to the suffix limit of the tier", () => {

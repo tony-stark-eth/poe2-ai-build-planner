@@ -133,7 +133,7 @@ export interface NewBuildInfo extends BuildInfo {
   gear: GearItem[];
   /** The tier of the gear, or null when the build has none. */
   gearTier: GearTier | null;
-  /** How many elemental resistance suffixes each armour and jewellery piece of the assumed gear carries; 0 without gear. */
+  /** The tier's number of elemental resistance suffixes per armour and jewellery piece; the last pieces carry one more so that the three elements come out even. 0 without gear. */
   gearResists?: number;
   /** The support gems chosen by calculation, in the order chosen; empty when none were asked for or none raised the damage. */
   supports: ChosenSupport[];
