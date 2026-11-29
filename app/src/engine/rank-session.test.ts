@@ -27,6 +27,13 @@ const build = (figure: number, over: Record<string, unknown> = {}): NewBuildInfo
     mainSkillGroup: 1,
     gear: [{ slot: "Weapon 1", name: "x", base: "Wand", mods: [] }],
     skillDisabled: null,
+    skillUse: {
+      castTime: 0.8,
+      cooldown: null,
+      reach: ["area"],
+      needs: ["corpse"],
+      description: "Invented text.",
+    },
     ...over,
   }) as unknown as NewBuildInfo;
 
@@ -96,6 +103,10 @@ describe("the skill ranking session", () => {
       weapon: "Wand",
       ehp: 9000,
       allMinions: null,
+      castTime: 0.8,
+      reach: ["area"],
+      needs: ["corpse"],
+      description: "Invented text.",
     });
     expect(s.result.rows[2]).toMatchObject({ figure: 0, error: "cannot be made" });
   });

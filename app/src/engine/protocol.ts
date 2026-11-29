@@ -38,6 +38,23 @@ export type DamageKind = "hit" | "damage over time" | "per minion";
 export interface Stats extends Record<StatKey, number | null> {
   DamageKind?: DamageKind | null;
   MinionLimit?: number | null;
+  /** The main skill's use, the same as `BuildInfo.skillUse`; only in the stats of a whole build (loadBuild, createBuild, ...). */
+  SkillUse?: SkillUse | null;
+}
+
+/**
+ * What the main skill needs and how it reaches enemies (api.lua `skillUse`, report.lua `skillUse`), read from Path of Building
+ * 2's skill data at run time. `needs` is in the planner's own words ("corpse", "consumes freeze", "requires charges",
+ * "channel", ...), `reach` is a sorted list of "area", "chain", "projectile"; `description` is PoB2's text, null when it has none.
+ */
+export interface SkillUse {
+  /** Seconds for one use as PoB2 calculated it; null when there is none. */
+  castTime: number | null;
+  /** Seconds, only for a skill with a cooldown. */
+  cooldown: number | null;
+  reach: string[];
+  needs: string[];
+  description: string | null;
 }
 
 export type Attribute = "strength" | "dexterity" | "intelligence";
@@ -84,6 +101,8 @@ export interface BuildInfo {
   mainSkillGroup: number;
   stats: Stats;
   points: PointsInfo;
+  /** The main skill's use; null when the build has no main skill (absent in an answer of an older cache). */
+  skillUse?: SkillUse | null;
 }
 
 /** A skill gem a player can choose as the main skill (answer of listSkills; `id` is the key of PoB2's gem table). */

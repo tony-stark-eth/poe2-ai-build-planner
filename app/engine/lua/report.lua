@@ -78,4 +78,53 @@ function M.json(o, keys)
   end
   return "{" .. table.concat(out, ",") .. "}"
 end
+
+-- ---- what the main skill needs and how it reaches enemies ----
+
+-- Skill types (names of PoB2's SkillType) to the short codes of `needs`, in our own words. A name PoB2 does not know is skipped.
+local NEEDS = {
+  TargetsDestructibleCorpses = "corpse", TargetsDestructibleRareCorpses = "corpse", CanTargetUnusableCorpse = "corpse",
+  SkillConsumesFreeze = "consumes freeze", SkillConsumesIgnite = "consumes ignite", SkillConsumesShock = "consumes shock",
+  SkillConsumesBleeding = "consumes bleeding", SkillConsumesPoison = "consumes poison", SkillConsumesParried = "consumes parried",
+  SkillConsumesDazed = "consumes dazed", ConsumesFullyBrokenArmour = "consumes broken armour",
+  ConsumesCharges = "consumes charges", SkillConsumesPowerChargesOnUse = "consumes charges",
+  SkillConsumesFrenzyChargesOnUse = "consumes charges", SkillConsumesEnduranceChargesOnUse = "consumes charges",
+  RequiresCharges = "requires charges", ConsumesRage = "consumes rage", ConsumesInstillment = "consumes instillment",
+  HasUsageCondition = "usage condition", Channel = "channel", ComboStacking = "combo", GainsStages = "stages",
+  DetonatesAfterTime = "detonates after time", Detonator = "detonator", RequiresShield = "shield", RequiresBuckler = "shield",
+}
+local REACH = { Area = "area", Chains = "chain", Projectile = "projectile" }
+
+local function sortedSet(set)
+  local out = {}
+  for k in pairs(set) do out[#out + 1] = k end
+  table.sort(out)
+  return out
+end
+
+-- What a main skill needs and how it reaches enemies, from its granted effect (skill types, cast time, description) and the
+-- output of the calculation: { castTime = seconds | nil, cooldown = seconds | nil, reach = {...}, needs = {...},
+-- description = text | nil }. `names` maps a skill type's number to its name (SkillTypeName). The cast time is the output's
+-- own (1 / Speed) when PoB2 gives a usable speed, else the skill data's castTime.
+function M.skillUse(effect, o, names)
+  local reach, needs = {}, {}
+  for t in pairs(effect.skillTypes or {}) do
+    local name = names[t]
+    if name and REACH[name] then reach[REACH[name]] = true end
+    if name and NEEDS[name] then needs[NEEDS[name]] = true end
+  end
+  local castTime
+  if usable(o.Speed) and o.Speed > 0 then
+    castTime = 1 / o.Speed
+  elseif usable(effect.castTime) and effect.castTime > 0 then
+    castTime = effect.castTime
+  end
+  local description = effect.description
+  return {
+    castTime = castTime,
+    cooldown = (usable(o.Cooldown) and o.Cooldown > 0) and o.Cooldown or nil,
+    reach = sortedSet(reach), needs = sortedSet(needs),
+    description = (type(description) == "string" and description ~= "") and description or nil,
+  }
+end
 return M
