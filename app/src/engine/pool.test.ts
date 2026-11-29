@@ -246,7 +246,7 @@ class FakeWorker implements WorkerLike {
           points: { extra: 0, freeNodes: [] },
           gear: [{ slot: "Weapon 1", name: "Gear", base: "Base", mods: ["a mod"] }],
           gearTier: "typical" as const,
-          supports: [{ name: "Support", tier: 1 }],
+          supports: [{ id: "S1", name: "Support", tier: 1 }],
           skillDisabled: null,
           untemplated: [],
         };
@@ -268,11 +268,32 @@ class FakeWorker implements WorkerLike {
           points: { extra: 0, freeNodes: [] },
           gear: [{ slot: "Weapon 1", name: "Gear", base: "Base", mods: [`a ${m.tier} mod`] }],
           gearTier: m.tier,
-          supports: [{ name: "Support", tier: 1 }],
+          supports: [{ id: "S1", name: "Support", tier: 1 }],
           skillDisabled: null,
           untemplated: [],
         };
         reply({ id: m.id, ok: true, type: "setGearTier", result: { ...measure, build } });
+        break;
+      }
+      case "setSupports": {
+        const build = {
+          className: "Witch",
+          ascendancyName: "",
+          level: 50,
+          nodes: [1],
+          weaponSetNodes: {},
+          attributeChoices: {},
+          skillGroups: [],
+          mainSkillGroup: 1,
+          stats: statsOf(this.nodes * 100 + this.index),
+          points: { extra: 0, freeNodes: [] },
+          gear: [],
+          gearTier: null,
+          supports: [{ id: "S2", name: `without ${m.exclude.join(",")}`, tier: 1 }],
+          skillDisabled: null,
+          untemplated: [],
+        };
+        reply({ id: m.id, ok: true, type: "setSupports", result: { ...measure, build } });
         break;
       }
       case "powerGroups":
@@ -1177,7 +1198,7 @@ describe("EnginePool", () => {
       const made = ok(await pool.createBuildCode(request));
       expect(await decodePobCode(made.code)).toBe('<build nodes="1"/>');
       expect(made.gear).toEqual([{ slot: "Weapon 1", name: "Gear", base: "Base", mods: ["a mod"] }]);
-      expect(made.supports).toEqual([{ name: "Support", tier: 1 }]);
+      expect(made.supports).toEqual([{ id: "S1", name: "Support", tier: 1 }]);
       expect(made.skillDisabled).toBeNull();
       expect(pool.version).toBe(version);
       expect((workers[0] as FakeWorker).types().slice(-2)).toEqual(["createBuild", "exportBuild"]);
@@ -1195,9 +1216,22 @@ describe("EnginePool", () => {
       expect(await decodePobCode(made.code)).toBe('<build nodes="7"/>');
       expect(made.gearTier).toBe("strong");
       expect(made.gear[0]?.mods).toEqual(["a strong mod"]);
-      expect(made.supports).toEqual([{ name: "Support", tier: 1 }]);
+      expect(made.supports).toEqual([{ id: "S1", name: "Support", tier: 1 }]);
       expect(pool.version).toBe(version);
       expect((workers[0] as FakeWorker).types().slice(-2)).toEqual(["setGearTier", "exportBuild"]);
+      pool.dispose();
+    });
+
+    it("chooses the support gems again on the state on screen, with the exclusion", async () => {
+      const { workers, start } = setup();
+      const pool = await start();
+      await pool.loadBuild("<x/>");
+      await pool.setTree(tree(7));
+      const made = ok(await pool.setSupportsCode(["S1"]));
+      expect(await decodePobCode(made.code)).toBe('<build nodes="7"/>');
+      expect(made.supports).toEqual([{ id: "S2", name: "without S1", tier: 1 }]);
+      expect(made.level).toBe(50);
+      expect((workers[0] as FakeWorker).types().slice(-2)).toEqual(["setSupports", "exportBuild"]);
       pool.dispose();
     });
 
