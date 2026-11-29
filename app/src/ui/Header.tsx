@@ -1,6 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { optimiseAvailable } from "../engine/app-session";
-import { type PointCount, QUEST_POINTS } from "../tree/rules";
+import { levelPoints, type PointCount, QUEST_POINTS } from "../tree/rules";
 import { aboutOpen } from "./AboutDialog";
 import { openBuilds, openEntry } from "./builds";
 import { VersionSetting } from "./DataLine";
@@ -23,7 +23,8 @@ import {
   undoBuild,
 } from "./state";
 
-const QUEST_NOTE = `Includes ${QUEST_POINTS} points from quests.`;
+const questNote = (level: number): string =>
+  `Includes ${levelPoints.value?.(level).quest ?? QUEST_POINTS} points from quests.`;
 
 function Counter(props: {
   label: string;
@@ -36,7 +37,9 @@ function Counter(props: {
   const over = props.count.used > props.count.max;
   const extra = props.count.extra;
   const kept =
-    extra > 0 ? `${extra} point${extra === 1 ? "" : "s"} more than Path of Building counts, kept` : "";
+    extra > 0
+      ? `${extra} point${extra === 1 ? "" : "s"} more than ${levelPoints.value ? "a character has at this level" : "Path of Building counts"}, kept`
+      : "";
   const hint = [props.note ?? "", kept ? `${kept}.` : ""].filter(Boolean).join(" ");
   return (
     // biome-ignore lint/a11y/useSemanticElements: a fieldset would bring its own box; the group only carries the label
@@ -126,7 +129,7 @@ function MoreSheet(props: { onClose: () => void }) {
           />
         </label>
         <p class="more-note" data-testid="quest-note">
-          {QUEST_NOTE}
+          {questNote(b.level)}
         </p>
         <VersionSetting />
         <button
@@ -234,7 +237,7 @@ export function Header() {
           short={phone ? "Passive" : undefined}
           count={p.passive}
           testId="points-passive"
-          note={QUEST_NOTE}
+          note={questNote(build.value?.level ?? 1)}
         />
         <Counter
           label="Ascendancy"

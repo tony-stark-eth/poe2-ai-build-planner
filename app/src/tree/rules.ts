@@ -13,8 +13,28 @@
  *   Extra points come from the stat "Grants N Passive Skill Points" (`ExtraPoints`, parsed in
  *   `ModParser.lua`); in the export these are the nodes with `grantedPassivePoints`.
  */
+import { type ReadonlySignal, signal } from "@preact/signals";
 import type { BuildState } from "./build";
 import type { TreeGraph } from "./model";
+
+/** What a character has at a level, from the rules of the pinned PoB2 and the campaign facts. */
+export interface PointsAtLevel {
+  passive: number;
+  ascendancy: number;
+  /** The passive points of the quests reached at this level (part of `passive`). */
+  quest: number;
+}
+
+const levelPointsSignal = signal<((level: number) => PointsAtLevel) | null>(null);
+/**
+ * How many points a character has at a level, once the rules and the campaign facts are loaded: the guide's `pointsAtLevel`.
+ * Until then (and for a game version without campaign facts) null, and `pointsOf` counts one point per level plus every quest
+ * point and 8 ascendancy points at any level.
+ */
+export const levelPoints: ReadonlySignal<((level: number) => PointsAtLevel) | null> = levelPointsSignal;
+export const setLevelPoints = (provider: ((level: number) => PointsAtLevel) | null): void => {
+  levelPointsSignal.value = provider;
+};
 
 export const MIN_LEVEL = 1;
 export const MAX_LEVEL = 100;
@@ -76,13 +96,17 @@ export function extraPointsOf(points: Points): ExtraPoints {
 const poolName = (n: number, pool: string) => `${n} ${pool} point${n === 1 ? "" : "s"}`;
 
 /** The quiet note for a build that came with more points than Path of Building counts; empty when it did not. */
-export function extraPointsNote(extra: ExtraPoints): string {
+export function extraPointsNote(extra: ExtraPoints, level?: number): string {
   const parts = [
     extra.passive > 0 ? poolName(extra.passive, "passive") : "",
     extra.ascendancy > 0 ? poolName(extra.ascendancy, "ascendancy") : "",
   ].filter((t) => t !== "");
   if (parts.length === 0) return "";
-  return `This character has ${parts.join(" and ")} more than Path of Building counts. The planner keeps ${extra.passive + extra.ascendancy === 1 ? "it" : "them"}.`;
+  const than =
+    level !== undefined && levelPoints.peek()
+      ? `a character has at level ${level}`
+      : "Path of Building counts";
+  return `This character has ${parts.join(" and ")} more than ${than}. The planner keeps ${extra.passive + extra.ascendancy === 1 ? "it" : "them"}.`;
 }
 
 export interface Points {
@@ -130,15 +154,19 @@ export function pointsOf(
   };
   for (const i of state.allocated) count(i);
   for (const i of detached) if (!state.allocated.has(i)) count(i);
+  const byLevel = levelPointsSignal.value?.(state.level);
   return {
     passive: {
       used: passive + Math.max(0, ...inSet),
-      max: state.level - 1 + (engine ? engine.extra : granted) + QUEST_POINTS + extra.passive,
+      max:
+        (byLevel ? byLevel.passive : state.level - 1 + QUEST_POINTS) +
+        (engine ? engine.extra : granted) +
+        extra.passive,
       extra: extra.passive,
     },
     ascendancy: {
       used: ascendancy,
-      max: ASCENDANCY_POINTS_MAX + extra.ascendancy,
+      max: (byLevel ? byLevel.ascendancy : ASCENDANCY_POINTS_MAX) + extra.ascendancy,
       extra: extra.ascendancy,
     },
   };

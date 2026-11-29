@@ -1,5 +1,6 @@
 import { computed, effect, type Signal, signal } from "@preact/signals";
 import type { KeyValueStore } from "../data/kv";
+import { pointsAtLevel } from "../guide/checkpoints";
 import { type GuideDeps, type GuideOptions, type GuideOutcome, makeGuide } from "../guide/make";
 import { appLibrary } from "../library/app-library";
 import { DEFAULT_BUILD_NAME, proposeName } from "../library/library";
@@ -8,6 +9,7 @@ import { heldKeystones } from "../optimizer/anchors";
 import { type EvaluationPool, PoolEvaluator } from "../optimizer/pool-evaluator";
 import { record } from "../tree/history";
 import type { TreeGraph } from "../tree/model";
+import { ASCENDANCY_POINTS_MAX, setLevelPoints } from "../tree/rules";
 import { browserWays } from "../ui/game-file";
 import { createHeat, type PowerSource } from "../ui/heat";
 import { createOptimise } from "../ui/optimise";
@@ -48,6 +50,7 @@ import {
 } from "./pool";
 import type { PowerStat } from "./protocol";
 import { createRankSession } from "./rank-session";
+import { type RulesData, rulesPack } from "./rules-pack";
 import { createSession, type NewEntry, type PoolLike, type StartProgress } from "./session";
 import { spawnEngineWorker } from "./spawn";
 
@@ -157,6 +160,41 @@ async function openNewEntry(entry: NewEntry): Promise<void> {
   publishIndex(library);
 }
 
+/**
+ * Reads the rules of the pinned PoB2 and the campaign facts once and tells the point rules what a character has at a level (the
+ * guide's `pointsAtLevel`). Without campaign facts for the game version the old counts stay. Never rejects.
+ */
+let pointRulesLoaded: Promise<void> | null = null;
+function loadPointRules(): Promise<void> {
+  pointRulesLoaded ??= (async () => {
+    try {
+      const answer = await session.rulesText();
+      if ("error" in answer) {
+        pointRulesLoaded = null;
+        return;
+      }
+      const pack = await rulesPack(answer.text, POB_MANIFEST);
+      const campaign = pack.campaign;
+      if (campaign === null) return;
+      const rules = pack.rules as unknown as RulesData;
+      setLevelPoints((level) => {
+        const at = pointsAtLevel(rules, campaign, level);
+        const flat = Math.max(0, (level - 1) * rules.levels.passivePointsPerLevel);
+        // facts that do not name the first trial leave the ascendancy points uncounted: the full eight stay then
+        const counted = !at.assumed.some((a) => /ascendancy points are not counted/.test(a));
+        return {
+          passive: at.passive,
+          ascendancy: counted ? at.ascendancy : ASCENDANCY_POINTS_MAX,
+          quest: at.passive - flat,
+        };
+      });
+    } catch {
+      pointRulesLoaded = null;
+    }
+  })();
+  return pointRulesLoaded;
+}
+
 export const session = createSession({
   graph,
   history,
@@ -179,6 +217,7 @@ export const session = createSession({
       publishIndex(library);
     },
   }),
+  pointRules: loadPointRules,
   newEntry: openNewEntry,
   weaponSets: weaponSetIndices,
   detached: importedDetached,
