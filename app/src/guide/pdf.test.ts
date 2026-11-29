@@ -86,7 +86,7 @@ describe("guidePdf", () => {
     );
     expect(file).not.toMatch(/CreationDate|ModDate/);
     const id = "0123456789abcdefaaaabbbbccccdddd";
-    expect(file).toContain(`/ID [<${id}> <${id}02>]`);
+    expect(file).toContain(`/ID [<${id}> <${id}03>]`);
     const none = text(guidePdf(assembleGuide(input({ inputId: "short" }))).bytes);
     expect(none).not.toContain("/ID");
   });
@@ -170,5 +170,32 @@ describe.skipIf(!process.env.GUIDE_PDF_OUT)("PDF files for a foreign tool", () =
     const dir = process.env.GUIDE_PDF_OUT as string;
     writeFileSync(`${dir}/fixture.pdf`, guidePdf(guide()).bytes);
     writeFileSync(`${dir}/long.pdf`, guidePdf(longGuide()).bytes);
+  });
+
+  it("carries the helper lines and How to play in the width table's alphabet", () => {
+    const h = {
+      id: "h.a",
+      name: "Alpha",
+      role: "buff",
+      gemLevel: 1,
+      spirit: 100,
+      gain: 0.1,
+    };
+    const base = input();
+    const g = assembleGuide(
+      input({
+        build: { ...base.build, companions: { exclude: [] } },
+        answers: (base.answers ?? []).map((a) => ({ ...a, companions: [h] })),
+        skillTexts: { "h.a": { role: "buff", description: "Invented text." } },
+      }),
+    );
+    const lines = readPages(text(guidePdf(g).bytes))
+      .flat()
+      .map((o) => o.text)
+      .join("\n");
+    expect(lines).toContain("Helper skills: Alpha (buff, Spirit 100)");
+    expect(lines).toContain("How to play");
+    expect(lines).toContain("Path of Building says: Invented text.");
+    expect(guidePdf(g).replaced).toEqual([]);
   });
 });

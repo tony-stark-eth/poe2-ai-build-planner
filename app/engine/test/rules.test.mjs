@@ -158,6 +158,31 @@ describe("the rules", { skip: !clone && "POB2_CLONE is not set" }, () => {
       });
     }
 
+    it("says the skill's role and the description PoB2 holds", () => {
+      const skill = skillOf("Spell");
+      const r = JSON.parse(call("skillRules", { skill: skill.id }));
+      assert.ok(
+        ["curse", "mark", "offering", "buff", "movement", "minion", "damage", "trigger", "other"].includes(
+          r.role,
+        ),
+      );
+      const real = pob.engine.run(
+        `local d = data.gems[${JSON.stringify(skill.id)}].grantedEffect.description
+         return type(d) == "string" and d or ""`,
+        "=real",
+      );
+      assert.equal(r.description ?? "", real);
+      let withText = 0;
+      for (const s of skills.slice(0, 40)) {
+        const x = JSON.parse(call("skillRules", { skill: s.id }));
+        if (x.description !== null) {
+          assert.equal(typeof x.description, "string");
+          withText++;
+        }
+      }
+      assert.ok(withText > 0);
+    });
+
     it("takes the skill by its exact name as well", () => {
       const skill = skillOf("Spell");
       const byId = call("skillRules", { skill: skill.id });

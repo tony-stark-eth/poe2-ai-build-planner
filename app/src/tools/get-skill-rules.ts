@@ -6,7 +6,9 @@ export function getSkillRulesTool(deps: ToolDeps): Tool {
     description:
       "Gives the rules of one skill gem as the pinned Path of Building 2 holds them: for each gem level the character level it " +
       "needs and the strength, dexterity and intelligence the character needs for it, and the support gems that can support " +
-      "the skill (id, name, tier, the character level each needs), sorted by id. Use it to say from which level a skill and " +
+      "the skill (id, name, tier, the character level each needs), sorted by id. It also names the skill's role (buff, curse, " +
+      "mark, offering, minion, damage, movement, trigger or other) and gives PoB2's description text of the skill, or null " +
+      "when there is none. Use it to say from which level a skill and " +
       "its supports can be used; never guess these numbers. Takes the skill as its gem id or its exact name (for example " +
       '"Arc"). Fails with a sentence for a skill that does not exist. Starts the engine when it is not running.',
     inputSchema: {

@@ -175,6 +175,8 @@ describe("assembleGuide", () => {
       "gearTier",
       "excludedSupports",
       "goal",
+      "helpers",
+      "excludedHelpers",
     ]);
     expect(guide.header.excludedSupports).toEqual(["sup.p", "sup.q"]);
     expect(guide.sections.map((s) => s.passiveNodes.map((n) => n.id))).toEqual([
