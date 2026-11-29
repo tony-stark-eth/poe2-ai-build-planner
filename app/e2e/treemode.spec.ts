@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import { expect, type Page, test } from "@playwright/test";
@@ -166,6 +166,48 @@ test.describe("tree mode", () => {
     await expect(page.getByTestId("engine-off")).toContainText("engine: off (tree 9.9.0 not known to PoB2 ");
     await expect(page.getByTestId("engine-start")).toHaveCount(0);
 
+    expect(await starts(page)).toBe(0);
+    expect(engineFiles).toEqual([]);
+  });
+
+  test("Export for the game writes the allocated passives of the tree alone, and asks for no engine file", async ({
+    page,
+  }) => {
+    const engineFiles = watchEngineFiles(page);
+    await setup(page, [UNKNOWN]);
+    await open(page);
+    const button = page.getByTestId("export-game");
+    await expect(button).toHaveText("Export for the game");
+    await expect(button).toBeDisabled();
+    expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    await clickNode(page, N.T);
+    expect(await allocatedIds(page)).toEqual([N.A1, N.A2, N.T]);
+    await expect(button).toBeEnabled();
+    const download = page.waitForEvent("download");
+    await button.click();
+    const file = await download;
+    expect(file.suggestedFilename()).toBe("Tester build [9.9.0].build");
+    const json = JSON.parse(readFileSync((await file.path()) as string, "utf8"));
+    expect(json.name).toBe("Tester build");
+    expect(json).not.toHaveProperty("ascendancy");
+    expect(json.passives).toEqual([N.A1, N.A2, N.T].map((id) => ({ id: `fixture_${id}`, weapon_set: 0 })));
+    await expect(page.getByTestId("export-game-done")).toHaveText(
+      "Saved. Put the file into Documents/My Games/Path of Exile 2/BuildPlanner, then open the build planner in the game.",
+    );
+    await shot(page, "export-game-tree-448.png");
+    // the next change of the build takes the notice away
+    await clickNode(page, N.T);
+    await expect(page.getByTestId("export-game-done")).toHaveCount(0);
+    await clickNode(page, N.T);
+    await page.setViewportSize({ width: 360, height: 800 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.getByTestId("export-game").click();
+    await expect(page.getByTestId("export-game-done")).toBeVisible();
+    await shot(page, "export-game-tree-1280.png");
+    // nothing allocated: disabled again
+    await page.getByTestId("reset").click();
+    await expect(page.getByTestId("export-game")).toBeDisabled();
     expect(await starts(page)).toBe(0);
     expect(engineFiles).toEqual([]);
   });
