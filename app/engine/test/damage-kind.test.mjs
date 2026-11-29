@@ -18,7 +18,9 @@ describe("the kind of the damage figure", { skip: !clone && "POB2_CLONE is not s
   let skills;
   let className;
   const create = (skill, level) =>
-    JSON.parse(pob.engine.call("createBuild", JSON.stringify({ className, level, skill: skill.id, supports: 0 })));
+    JSON.parse(
+      pob.engine.call("createBuild", JSON.stringify({ className, level, skill: skill.id, supports: 0 })),
+    );
 
   before(async () => {
     const manifest = JSON.parse(readFileSync(join(app, "src", "engine", "pob-manifest.json"), "utf8"));
@@ -43,7 +45,8 @@ describe("the kind of the damage figure", { skip: !clone && "POB2_CLONE is not s
       const b = create(skill, 40);
       const kind = b.stats.DamageKind;
       const figure = Math.max(b.stats.TotalDPS ?? 0, b.stats.CombinedDPS ?? 0);
-      if (figure > 0) assert.ok(KINDS.includes(kind), `${skill.name}: kind ${kind} for a figure of ${figure}`);
+      if (figure > 0)
+        assert.ok(KINDS.includes(kind), `${skill.name}: kind ${kind} for a figure of ${figure}`);
       if (kind !== null) seen[kind]++;
       if (kind === "per minion") {
         limits.push(b.stats.MinionLimit);
@@ -56,9 +59,14 @@ describe("the kind of the damage figure", { skip: !clone && "POB2_CLONE is not s
       }
       if (kind === "hit") assert.ok(b.stats.TotalDPS > 0, `${skill.name}: a hit without hit damage`);
     }
-    console.log(`kinds over ${skills.length} usable skills: ${JSON.stringify(seen)}; minion limits ${limits.slice(0, 12)}`);
+    console.log(
+      `kinds over ${skills.length} usable skills: ${JSON.stringify(seen)}; minion limits ${limits.slice(0, 12)}`,
+    );
     assert.ok(seen.hit > 0, "some skill gives a hit");
     assert.ok(seen["per minion"] > 0, "some skill gives a minion's figure");
-    assert.ok(limits.some((n) => typeof n === "number" && n > 0), "PoB2 answers a minion limit for some minion skill");
+    assert.ok(
+      limits.some((n) => typeof n === "number" && n > 0),
+      "PoB2 answers a minion limit for some minion skill",
+    );
   });
 });
