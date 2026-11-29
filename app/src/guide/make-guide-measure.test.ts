@@ -4,7 +4,7 @@
  * that tree. Not part of the normal test run: it needs the real tree export and a PoB2 clone.
  *
  *   MEASURE_GUIDE=1 TREE_EXPORT=<data.json> POB2_CLONE=<clone> MEASURE_OUT=<file.jsonl> MEASURE_GUIDE_TEXT=<file.md> \
- *   [GUIDEM_SEARCH_MS=20000] node --stack-size=4000 node_modules/vitest/vitest.mjs run --pool=forks \
+ *   [MEASURE_GUIDE_PDF=<file.pdf>] [GUIDEM_SEARCH_MS=20000] node --stack-size=4000 node_modules/vitest/vitest.mjs run --pool=forks \
  *     src/guide/make-guide-measure.test.ts
  *
  * Three engines: the first holds the full build and answers the order's candidates, the second calculates whole trees with
@@ -24,6 +24,7 @@ import { PoolEvaluator } from "../optimizer/pool-evaluator";
 import { buildGraph } from "../tree/model";
 import { type Guide, type GuideBuild, type GuideOrder, guideRequests, type OrderNode } from "./guide";
 import { type GuideDeps, makeGuide } from "./make";
+import { guidePdf } from "./pdf";
 import { guideText } from "./text";
 
 const env = process.env;
@@ -178,6 +179,7 @@ describe.skipIf(!enabled)("makeGuide on the real engine", () => {
     }
     const [a, b] = runs as [(typeof runs)[number], (typeof runs)[number]];
     writeFileSync(env.MEASURE_GUIDE_TEXT as string, a.text);
+    if (env.MEASURE_GUIDE_PDF) writeFileSync(env.MEASURE_GUIDE_PDF, guidePdf(firstGuide as Guide).bytes);
     const attributeNodes = (firstGuide as Guide).sections
       .flatMap((x) => x.passiveNodes)
       .filter((n) => n.name === "Attribute");
