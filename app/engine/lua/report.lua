@@ -34,6 +34,25 @@ function M.figure(o)
   return math.max(usable(a) and a or 0, usable(b) and b or 0)
 end
 
+-- What the damage figure is: "per minion" when it is the minion's (the skill's own figures are both 0), "hit" when the
+-- skill's own hit damage (TotalDPS) is above 0, "damage over time" when it has only damage over time (CombinedDPS or
+-- TotalDot above 0 without a hit); nil when there is no figure.
+function M.kind(o)
+  local hit = usable(o.TotalDPS) and o.TotalDPS > 0
+  local combined = usable(o.CombinedDPS) and o.CombinedDPS > 0
+  if not hit and not combined and minionFigure(o) then return "per minion" end
+  if hit then return "hit" end
+  if combined or (usable(o.TotalDot) and o.TotalDot > 0) then return "damage over time" end
+  return nil
+end
+
+-- PoB2's limit of active minions (output.ActiveMinionLimit) for a minion skill that has one; nil otherwise.
+function M.minionLimit(o)
+  local n = o.ActiveMinionLimit
+  if M.kind(o) == "per minion" and usable(n) then return n end
+  return nil
+end
+
 -- "CHECK Key=998.96666666666681" lines; a missing value is "nan".
 function M.lines(o)
   local out = {}
@@ -50,6 +69,12 @@ function M.json(o, keys)
   for _, k in ipairs(keys or M.keys) do
     local v = value(o, k)
     out[#out + 1] = string.format('"%s":%s', k, usable(v) and string.format("%.17g", v) or "null")
+  end
+  if keys == M.stats then
+    -- beside the numbers: what the damage figure is, and the minion limit of a minion skill
+    local kind, limit = M.kind(o), M.minionLimit(o)
+    out[#out + 1] = string.format('"DamageKind":%s', kind and string.format('"%s"', kind) or "null")
+    out[#out + 1] = string.format('"MinionLimit":%s', limit and string.format("%.17g", limit) or "null")
   end
   return "{" .. table.concat(out, ",") .. "}"
 end
