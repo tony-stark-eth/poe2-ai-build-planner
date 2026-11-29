@@ -1556,6 +1556,24 @@ describe("EnginePool", () => {
       pool.dispose();
     });
 
+    it("gives the gear change the long limit of a new build, not the one of a calculation", async () => {
+      const { workers, start } = setup();
+      const pool = await start();
+      await pool.loadBuild("<x/>");
+      const w = workers[0] as FakeWorker;
+      w.hold = true;
+      const pending = pool.setGearTierCode("strong");
+      const caught = pending.catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(w.terminated).toBe(false);
+      while (w.heldCount > 0) {
+        w.release();
+        await vi.advanceTimersByTimeAsync(1);
+      }
+      expect(await caught).toMatchObject({ status: "ok", value: { gearTier: "strong" } });
+      pool.dispose();
+    });
+
     it("chooses the support gems again on the state on screen, with the exclusion", async () => {
       const { workers, start } = setup();
       const pool = await start();

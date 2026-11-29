@@ -14,3 +14,6 @@ export const GEAR_LABEL = "Assumed gear";
 export function gearLevelText(level: number): string {
   return `for level ${level}`;
 }
+
+/** Shown beside the tier buttons while the engine chooses the gear again (a few seconds on a phone). */
+export const GEAR_BUSY_TEXT = "Choosing gear…";
