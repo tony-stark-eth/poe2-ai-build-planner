@@ -91,12 +91,45 @@ Die Abnahme mit einem echten Assistenten lief über eine Wegwerf-Datei. Sie wird
 läuft (`app/build.sh assistant-bridge`): die App in Chromium, die Werkzeuge über HTTP auf 127.0.0.1 im Container, nie im
 Produkt. So ist die Abnahme zu 1.0 und zu jeder Saison wiederholbar.
 
+Stand: Teil C ist gebaut (Pull Request 86): `app/build.sh assistant-bridge`, `scripts/assistant-ask.sh`,
+`scripts/assistant-digest.mjs`. Die Brücke läuft nur mit `BRIDGE=1`, der normale Testlauf überspringt sie.
+
 ### D. „Was wäre wenn“
 
 `try_change` rechnet den offenen Build mit einem anderen Hauptskill, anderen Support Gems, ohne einen Begleit-Skill,
 mit anderer Ausrüstungs-Stufe oder anderem Level auf einer Hilfs-Engine und nennt die Zahlen davor und danach. Der Build
 ändert sich nicht. Ob es das Werkzeug braucht, entscheidet die zweite Abnahme: Kommt der Assistent mit `rank_skills`,
 `create_build` und `optimise` zum Ziel, rückt `try_change` hinter die Ausrüstung im Leitfaden.
+
+## Zweite Abnahme (29. November, Opus, Stufe medium, 560 Sekunden, 27 Züge, 0,98 USD)
+
+Der Satz des Auftraggebers für die Witch von Level 1 bis 100. Ablauf: Regeln gelesen, Rangliste aller 162 Skills, sieben
+davon mit Support Gems gemessen, drei nachgeschlagen (`get_skill_rules`), fünf Builds gebaut und optimiert (Detonate Dead,
+Living Bomb und Hexblast ohne Aufstiegsklasse, Hexblast und Detonate Dead als Lich). Gewählt: Witch, Lich, Hexblast
+(380.000 DPS, 35.000 EHP) vor Detonate Dead (406.000, braucht Leichen). Den Leitfaden gab der Assistent in Kurzform.
+
+Kriterien: mehr als zwei Skills auf gemessener Grundlage erfüllt; keine Gleichsetzung verschiedener Zahlen erfüllt;
+Leitfaden in Kurzform erfüllt; unter zehn Minuten knapp erfüllt (Rangliste nicht im Speicher); kein Werkzeugfehler
+nicht erfüllt.
+
+Befunde:
+
+1. Drei Aufrufe von `rank_skills` endeten beim Client als Zeitüberschreitung. Das Warten von 100 Sekunden ist länger, als
+   der Client erlaubt, und die Seite beantwortet eine Anfrage nach der anderen, also hingen auch Aufrufe ohne Warten
+   dahinter. Behoben mit Pull Request 86: höchstens 45 Sekunden, und eine neue Anfrage beendet das Warten.
+2. Der Assistent meldet selbst drei Zahlen für denselben Build: 380.000 im Vorschlag, 344.000 nach dem Übernehmen,
+   612.000 im Leitfaden. Ursache und Lösung stehen in `docs/plan/M6-ein-build.md` (ein Build, eine Rechnung).
+3. Die Aufstiegsklasse wird nicht gemessen gewählt: probiert wurden nur „ohne“ und Lich. Ein Vergleich über Skill und
+   Aufstiegsklasse in einem Aufruf (bauen, optimieren, Zahlen nebeneinander) fehlt.
+4. Jeder Vergleichs-Build bleibt in der Liste des Spielers (fünf Einträge nach einer Frage).
+5. `get_skill_rules` antwortet rund 18.000 Zeichen je Skill; für die Frage „braucht der Skill eine Bedingung“ ist das
+   zu viel. Eine Kurzform fehlt.
+6. Der Leitfaden hat keinen Block zur Ausrüstung, die Spielweise ist ein Satz (beides bekannt).
+
+Entscheidung zu Teil D: Der Assistent kommt mit `rank_skills`, `create_build` und `optimise` zum Ziel. `try_change`
+entfällt in der geplanten Form; an seine Stelle tritt der Vergleich aus Befund 3, der die Befunde 3 und 4 zusammen löst
+(Vergleichs-Builds werden nicht gespeichert, nur der Sieger). Reihenfolge danach: ein Build, eine Rechnung; Vergleich über
+Skill und Aufstiegsklasse; Block Ausrüstung im Leitfaden; Kurzform der Skill-Regeln.
 
 ## Reihenfolge
 
