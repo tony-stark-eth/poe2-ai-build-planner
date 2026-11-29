@@ -201,7 +201,7 @@ test.describe("AI assistants in About", () => {
     expect(JSON.parse(await page.evaluate(() => navigator.clipboard.readText()))).toEqual({
       mcpServers: { "poe2-planner": { command: "/opt/poe2-planner", args: ["--mcp-stdio"] } },
     });
-    expect(await page.getByTestId("about").innerText()).not.toContain("secret-token");
+    expect(await page.getByTestId("about").textContent()).not.toContain("secret-token");
 
     // a request from the shell is answered through reply
     await page.evaluate(() =>

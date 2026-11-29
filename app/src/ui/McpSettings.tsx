@@ -60,7 +60,7 @@ export function McpSettings(props: { open: boolean }) {
   return (
     <section class="about-mcp" data-testid="mcp-settings">
       <h3>AI assistants</h3>
-      <p>
+      <p class="about-mcp-text">
         An AI assistant on this computer, such as Claude, can read your build and ask the planner to
         calculate. It cannot change your build. Off unless you switch it on.
       </p>
@@ -80,7 +80,7 @@ export function McpSettings(props: { open: boolean }) {
       )}
       {status.enabled && status.running && (
         <>
-          <p>
+          <p class="about-mcp-text">
             Address: <code data-testid="mcp-address">{`http://127.0.0.1:${status.port}/mcp`}</code>
           </p>
           <div class="about-mcp-buttons">
