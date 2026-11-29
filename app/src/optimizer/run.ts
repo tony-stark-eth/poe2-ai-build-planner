@@ -337,7 +337,8 @@ export function createOptimiserRun(deps: RunDeps): {
             archive && !phase
               ? archive.watch(new PoolEvaluator(pool, graph, attribute))
               : new PoolEvaluator(pool, graph, attribute),
-          goal: goalOptions,
+          // the fallback search is a single proposal: it keeps what the balanced class keeps
+          goal: phase && several ? { ...goalOptions, keep: FLOORS.balanced } : goalOptions,
           seed: options.seed ?? 1,
           clock,
           timeLimitMs: limit,
@@ -450,7 +451,7 @@ export function createOptimiserRun(deps: RunDeps): {
       }
 
       // Fallback: the attribute nodes of the proposal were not enough, so free points go into attribute nodes first.
-      const missing = candidates ? undefined : attempt.result.requirements?.missing;
+      const missing = attempt.result.requirements?.missing;
       // It runs only when the limit leaves it the time; a search that used the limit leaves none.
       const left = deadline - clock() - AFTER_SEARCH_MS;
       if (
@@ -473,7 +474,11 @@ export function createOptimiserRun(deps: RunDeps): {
           const b = second.result;
           const gapA = totalGap(a.requirements?.missing ?? noCounts());
           const gapB = totalGap(b.requirements?.missing ?? noCounts());
-          if (gapB < gapA || (gapB === gapA && b.score > a.score)) attempt = second;
+          if (gapB < gapA || (gapB === gapA && b.score > a.score)) {
+            attempt = second;
+            // meeting the requirements comes first: the proposal is the single result of the second search
+            candidates = null;
+          }
         }
       }
       if (!live()) return;

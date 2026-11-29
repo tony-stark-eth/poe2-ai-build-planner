@@ -327,9 +327,13 @@ test.describe("optimiser, desktop", () => {
     await importBuild(page);
     await page.getByTestId("optimise-open").click();
     await expect(page.getByTestId("optimise-goal-damage")).toHaveAttribute("aria-checked", "true");
-    await expect(page.getByTestId("optimise-goal-note")).toHaveText("Keeps at least 90 % of your defence.");
+    await expect(page.getByTestId("optimise-goal-note")).toHaveText(
+      "You get up to three proposals: one that loses no defence, one that keeps 90 % of it, one that keeps 75 %.",
+    );
     await page.getByTestId("optimise-goal-defence").click();
-    await expect(page.getByTestId("optimise-goal-note")).toHaveText("Keeps at least 90 % of your damage.");
+    await expect(page.getByTestId("optimise-goal-note")).toHaveText(
+      "You get up to three proposals: one that loses no damage, one that keeps 90 % of it, one that keeps 75 %.",
+    );
     await page.getByTestId("optimise-goal-balanced").click();
     await expect(page.getByTestId("optimise-goal-balanced")).toHaveAttribute("aria-checked", "true");
     await expect(page.getByTestId("optimise-goal-note")).toHaveText("Raises damage and defence together.");
