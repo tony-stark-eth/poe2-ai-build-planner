@@ -15,6 +15,7 @@ import {
   PoolEvaluator,
   type ProposalBranch,
   pointsOver,
+  type ResultCandidate,
   type RunGoal,
   type RunState,
   type SearchResult,
@@ -141,6 +142,18 @@ export interface OptimiseDeps {
 export function plainMessage(message: string): string {
   const cut = message.indexOf(" stack traceback");
   return (cut >= 0 ? message.slice(0, cut) : message).split("\n")[0]?.trim() ?? "";
+}
+
+/** The search's result as the proposal of one candidate: its tree and numbers, and only its own requirement lines. */
+export function resultOfCandidate(found: SearchResult, c: ResultCandidate, stats: Stats): SearchResult {
+  const { requirements: _balanced, ...rest } = found;
+  return {
+    ...rest,
+    state: c.state,
+    stats,
+    score: c.score,
+    ...(c.requirements && { requirements: c.requirements }),
+  };
 }
 
 /** True when two states hold the same nodes. */
@@ -529,16 +542,7 @@ export function createOptimise(deps: OptimiseDeps): {
       }
       candidateStats.value = new Map(candidateStats.peek()).set(kind, { stats, checked });
       chosenKind.value = kind;
-      proposal.value = proposalFor(
-        {
-          ...found,
-          state: c.state,
-          stats,
-          score: c.score,
-          ...(c.requirements && { requirements: c.requirements }),
-        },
-        base,
-      );
+      proposal.value = proposalFor(resultOfCandidate(found, c, stats), base);
       choosing.value = false;
     })();
   };

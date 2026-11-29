@@ -42,6 +42,8 @@ const goals = (env.MEASURE_GOALS ?? "damage,defence").split(",") as GoalKind[];
 const MOVE = 15;
 const meetRequirements = env.MEASURE_REQ === "1";
 const keep = env.MEASURE_KEEP ? Number(env.MEASURE_KEEP) : undefined;
+/** MEASURE_CANDIDATES=1: one search hands out up to three proposals; the rows list them. */
+const candidates = env.MEASURE_CANDIDATES === "1";
 
 const out = (row: Record<string, unknown>): void => {
   const line = JSON.stringify(row);
@@ -302,6 +304,7 @@ describe.skipIf(!enabled)("the optimiser run on the real engine", () => {
                 lockedGroups: l.lockedGroups,
                 seed: 1,
                 ...(keep !== undefined && { keep }),
+                ...(candidates && { candidates }),
                 ...(meetRequirements && { meetRequirements }),
               });
               stop();
@@ -342,6 +345,14 @@ describe.skipIf(!enabled)("the optimiser run on the real engine", () => {
                 endPercent: percent(l.figure(result.stats), baseF),
                 otherEndPercent: percent(l.other(result.stats), l.other(result.baseStats)),
                 keep,
+                candidates,
+                overshootMs: Math.round(elapsed - limit),
+                proposals: result.candidates?.map((c) => ({
+                  kind: c.kind,
+                  damagePercent: percent(l.figure(c.stats), baseF),
+                  otherPercent: percent(l.other(c.stats), l.other(result.baseStats)),
+                  nodes: [...c.state.allocated].filter((i) => !base.allocated.has(i)).length,
+                })),
                 meetRequirements,
                 gapBefore: attributeGaps(l.info.stats),
                 gapEnd: attributeGaps(result.stats),

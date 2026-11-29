@@ -437,7 +437,20 @@ export function createOptimiserRun(deps: RunDeps): {
           candidates.find((c) => c.kind === "balanced") ??
           candidates.find((c) => c.kind === "safe") ??
           candidates[0];
-        if (chosen) {
+        if (!chosen) {
+          // no tree beats the build within the loosest floor: the proposal is the build itself, as the panel says today
+          attempt = {
+            result: {
+              ...first,
+              state: base,
+              stats: first.baseStats,
+              score: goal.score(first.baseStats) ?? first.score,
+              ...(options.meetRequirements && {
+                requirements: { chosen: noCounts(), missing: attributeGaps(first.baseStats) },
+              }),
+            },
+          };
+        } else {
           attempt = {
             result: {
               ...first,
