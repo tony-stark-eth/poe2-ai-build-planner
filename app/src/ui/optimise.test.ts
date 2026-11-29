@@ -5,10 +5,18 @@ import type { NodePowerResult, Outcome } from "../engine/pool";
 import type { NodeChange, PowerStat, Stats } from "../engine/protocol";
 import { statsOf } from "../optimizer/fake";
 import type { EvaluationPool } from "../optimizer/pool-evaluator";
+import type { SearchResult } from "../optimizer/search";
 import { timings } from "../timings";
 import { allocateNodes, type BuildState, createBuild } from "../tree/build";
 import { buildGraph } from "../tree/model";
-import { createOptimise, GOAL_NOTE, KEEP_OTHER_SIDE, plainMessage, stepsOf } from "./optimise";
+import {
+  createOptimise,
+  GOAL_NOTE,
+  KEEP_OTHER_SIDE,
+  plainMessage,
+  resultOfCandidate,
+  stepsOf,
+} from "./optimise";
 
 const chain = Array.from({ length: 6 }, (_, k) => 301 + k);
 const graph = buildGraph(
@@ -786,5 +794,44 @@ describe("several proposals of one search", () => {
     await reaches(both.optimise, "proposal");
     expect(both.optimise.candidates.value).toBeNull();
     expect(both.optimise.chosenKind.value).toBeNull();
+  });
+});
+
+describe("the result of a chosen proposal", () => {
+  const found = {
+    state: createBuild(0, 10),
+    stats: statsOf({ TotalDPS: 100 }),
+    score: 1.1,
+    baselineState: createBuild(0, 10),
+    baselineStats: statsOf({ TotalDPS: 100 }),
+    baselineScore: 1,
+    baseStats: statsOf({ TotalDPS: 100 }),
+    evaluations: 5,
+    seed: 1,
+    taken: [],
+    dropped: [],
+    stopReason: "finished",
+    requirements: { chosen: { str: 2, dex: 0, int: 0 }, missing: { str: 0, dex: 0, int: 0 } },
+  } as unknown as SearchResult;
+  const candidate = {
+    kind: "bold",
+    floor: 0.75,
+    state: createBuild(0, 11),
+    stats: statsOf({ TotalDPS: 150 }),
+    score: 1.5,
+  } as const;
+
+  it("shows no requirement lines when the proposal has no report, instead of the balanced tree's", () => {
+    const result = resultOfCandidate(found, candidate, candidate.stats);
+    expect(result.requirements).toBeUndefined();
+    expect(result.state).toBe(candidate.state);
+    expect(result.score).toBe(1.5);
+  });
+
+  it("shows its own report when it has one", () => {
+    const own = { chosen: { str: 0, dex: 3, int: 0 }, missing: { str: 0, dex: 0, int: 0 } };
+    expect(
+      resultOfCandidate(found, { ...candidate, requirements: own }, candidate.stats).requirements,
+    ).toEqual(own);
   });
 });

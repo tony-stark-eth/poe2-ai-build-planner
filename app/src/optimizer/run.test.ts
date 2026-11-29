@@ -664,6 +664,25 @@ describe("several proposals from one search", () => {
     expect(both.candidates).toBeUndefined();
   });
 
+  it("proposes the unchanged build when no tree keeps the loosest floor", async () => {
+    const pool = new FakePool();
+    // every added node costs half of the defence: no tree keeps 75 %
+    pool.evaluateMany = async (candidates) => ({
+      status: "ok",
+      value: candidates.map((c) =>
+        statsOf({
+          CombinedDPS: 100 + c.add.length,
+          TotalDPS: 100 + c.add.length,
+          TotalEHP: 100 - 50 * (c.add.length - c.remove.length),
+        }),
+      ),
+    });
+    const result = await runWith(pool, { maxEvaluations: 300 });
+    expect(result.candidates).toEqual([]);
+    expect(result.state.allocated).toEqual(base.allocated);
+    expect(result.stats).toEqual(result.baseStats);
+  });
+
   it("is today's single search when candidates are not asked for", async () => {
     const result = await runWith(new FakePool(), { candidates: false, maxEvaluations: 200 });
     expect(result.candidates).toBeUndefined();
