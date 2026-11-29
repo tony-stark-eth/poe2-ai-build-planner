@@ -1,7 +1,7 @@
 // Tests of the commands rules and skillRules on the WebAssembly engine under Node. The rules come from PoB2's own tables at
 // run time; nothing of the game's data is written down here, only what the answers must satisfy.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -11,6 +11,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const app = join(here, "..", "..");
 const clone = process.env.POB2_CLONE;
 
+const reference = join(app, "engine", "reference");
 const manifest = () => JSON.parse(readFileSync(join(app, "src", "engine", "pob-manifest.json"), "utf8"));
 
 describe("the rules", { skip: !clone && "POB2_CLONE is not set" }, () => {
@@ -178,6 +179,36 @@ describe("the rules", { skip: !clone && "POB2_CLONE is not set" }, () => {
       assert.throws(() => call("skillRules", { skill: support }), /not an active skill gem/);
       assert.throws(() => call("skillRules", {}), /unknown skill gem/);
     });
+  });
+
+  it("gives the same text whatever build the worker holds", () => {
+    const skill = skillOf("Spell");
+    const xmls = readdirSync(reference)
+      .filter((f) => f.endsWith(".xml"))
+      .sort();
+    assert.ok(xmls.length >= 2);
+    const texts = [];
+    const skillTexts = [];
+    const take = () => {
+      texts.push(pob.engine.call("rules"));
+      skillTexts.push(pob.engine.call("skillRules", JSON.stringify({ skill: skill.id })));
+    };
+    for (const f of xmls.slice(0, 3)) {
+      pob.engine.call("loadBuild", readFileSync(join(reference, f), "utf8"));
+      take();
+    }
+    for (const entry of rules.classes.entries.slice(0, 2)) {
+      call("createBuild", {
+        className: entry.name,
+        ascendancyName: entry.ascendancies[0]?.name,
+        level: 1,
+        skill: skill.id,
+        supports: 0,
+      });
+      take();
+    }
+    for (const t of texts) assert.equal(t, rulesText);
+    for (const t of skillTexts) assert.equal(t, skillTexts[0]);
   });
 
   it("leaves the held build as it was", () => {
