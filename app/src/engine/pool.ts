@@ -478,9 +478,9 @@ export class EnginePool {
   }
 
   /**
-   * The rules PoB2 holds (api.lua `rules`) as the exact JSON text the engine wrote, kept in memory and, with `usableCache`,
-   * in the store under the pinned PoB2 commit, so that the text (and a hash of it) is the same on every run for the same data.
-   * A helper answers without a calculation; no build is touched and the state a worker holds stays valid.
+   * The rules PoB2 holds (api.lua `rules`) as the exact JSON text the engine wrote, kept in memory for the life of the pool
+   * only: the text also holds the planner's own assumptions and format (api.lua ships with the app), so a store keyed by the
+   * pinned commit would hand out an old text after an app update. A helper answers without a calculation; no build is touched and the state a worker holds stays valid.
    */
   rules(): Promise<string> {
     return this.ruleText(
@@ -489,7 +489,7 @@ export class EnginePool {
     );
   }
 
-  /** The level and support rules of one skill (api.lua `skillRules`) as JSON text, cached like `rules`. Rejects an unknown skill. */
+  /** The level and support rules of one skill (api.lua `skillRules`) as JSON text, kept in memory like `rules`. Rejects an unknown skill. */
   skillRules(skill: string): Promise<string> {
     return this.ruleText(
       `skill-rules:${skill}`,
@@ -501,22 +501,12 @@ export class EnginePool {
     this.assertOpen();
     const known = this.ruleTexts.get(name);
     if (known) return known;
-    const cache = this.usableCache;
-    const key = cache && `${name}:${cache.key}`;
-    const made = (async () => {
-      if (cache && key) {
-        const hit = await cache.store.get<string>(key).catch(() => undefined);
-        if (typeof hit === "string") return hit;
-      }
-      const slot = this.evaluationSlots().reduce((best, x) => (x.load < best.load ? x : best));
-      const text = await this.exclusive(slot, async () => {
-        this.assertOpen();
-        await this.ensureWorker(slot);
-        return ask(slot);
-      });
-      if (cache && key) await cache.store.put(key, text).catch(() => {});
-      return text;
-    })().catch((e: unknown) => {
+    const slot = this.evaluationSlots().reduce((best, x) => (x.load < best.load ? x : best));
+    const made = this.exclusive(slot, async () => {
+      this.assertOpen();
+      await this.ensureWorker(slot);
+      return ask(slot);
+    }).catch((e: unknown) => {
       this.ruleTexts.delete(name);
       throw e;
     });
