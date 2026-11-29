@@ -23,7 +23,7 @@ New: Support A
 
 ### Numbers
 
-- DPS: 1,234.6
+- DPS: 1,235
 - Life: 1,000
 - Mana: 50
 - Spirit: 30
@@ -66,7 +66,7 @@ New: Support B
 
 ### Numbers
 
-- DPS: 1,234.6
+- DPS: 1,235
 - Life: 1,000
 - Mana: 50
 - Spirit: 30
@@ -109,7 +109,7 @@ Leaves: Support A
 
 ### Numbers
 
-- DPS: 1,234.6
+- DPS: 1,235
 - Life: 1,000
 - Mana: 50
 - Spirit: 30

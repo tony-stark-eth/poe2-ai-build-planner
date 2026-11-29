@@ -16,6 +16,18 @@ export function formatGuideNumber(value: number | null | undefined): string {
   return `${value < 0 && tenths > 0 ? "-" : ""}${whole}${decimal > 0 ? `.${decimal}` : ""}`;
 }
 
+/** A figure of the numbers block as the stats bar shows it: whole, comma for thousands; a dash where there is none. */
+export function formatWholeNumber(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return "-";
+  const whole = Math.round(Math.abs(value));
+  return `${value < 0 && whole > 0 ? "-" : ""}${String(whole).replace(/\B(?=(\d{3})+$)/g, ",")}`;
+}
+
+/** The label of a row: the damage figure of a minion skill is one minion's, and the label says so (as the stats bar does). */
+function rowLabel(row: { key: StatKey; label: string }, stats: { DamageKind?: string | null }): string {
+  return row.key === "TotalDPS" && stats.DamageKind === "per minion" ? `${row.label} per minion` : row.label;
+}
+
 /** The numbers in the order of the app's numbers strip (a copy of its list, so that this file stays free of the interface). */
 const ROWS: ReadonlyArray<{ key: StatKey; label: string; unit?: string; onlyAboveZero?: boolean }> = [
   { key: "TotalDPS", label: "DPS" },
@@ -158,7 +170,7 @@ function sectionBlocks(s: GuideSection, first: boolean): GuideBlock[] {
       if (row.key === "TotalDPS" && !a.skillUsable) continue;
       const v = a.stats[row.key];
       if (row.onlyAboveZero && !(v !== null && v > 0)) continue;
-      rows.push(`${row.label}: ${formatGuideNumber(v)}${v === null ? "" : (row.unit ?? "")}`);
+      rows.push(`${rowLabel(row, a.stats)}: ${formatWholeNumber(v)}${v === null ? "" : (row.unit ?? "")}`);
     }
     out.push(...bullets(rows));
   }

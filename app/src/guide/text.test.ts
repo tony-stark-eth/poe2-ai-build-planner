@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { answer, input, node, pack } from "./fixtures";
+import { answer, input, node, pack, stats } from "./fixtures";
 import { assembleGuide } from "./guide";
 import { formatGuideNumber, guideText } from "./text";
 
@@ -70,7 +70,7 @@ New: Support A
 
 ### Numbers
 
-- DPS: 1,234.6
+- DPS: 1,235
 - Life: 1,000
 - Mana: 50
 - Spirit: 30
@@ -141,6 +141,30 @@ Take these with the last checkpoint, in any order that stays connected.
     );
     expect(text).not.toContain("DPS:");
     expect(text).toContain("The skill can be used from level 3.");
+  });
+
+  it("labels the damage figure by its kind and shows whole numbers", () => {
+    const withKind = (kind: "hit" | "damage over time" | "per minion") =>
+      guideText(
+        assembleGuide(
+          input({
+            answers: [
+              answer({
+                stats: stats({ TotalDPS: 2335.7, DamageKind: kind, FireResist: 74.6 }),
+                resistancePenalty: 0,
+              }),
+            ],
+            checkpoints: [{ level: 5, label: "Level 5" }],
+            points: [{ passive: 0, ascendancy: 0, assumed: [] }],
+          }),
+        ),
+      );
+    const minion = withKind("per minion");
+    expect(minion).toContain("- DPS per minion: 2,336\n");
+    expect(minion).toContain("- Fire: 75%\n");
+    expect(minion).not.toContain("- DPS:");
+    expect(withKind("hit")).toContain("- DPS: 2,336\n");
+    expect(withKind("damage over time")).toContain("- DPS: 2,336\n");
   });
 
   it("prints the label of the resistance penalty and nothing else", () => {
