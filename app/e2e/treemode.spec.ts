@@ -108,6 +108,15 @@ async function open(page: Page) {
   await ready(page);
 }
 
+/** Choosing a version stores the choice and reloads the page; the More sheet is gone with the reload. */
+async function pickVersion(page: Page, version: string): Promise<void> {
+  await openMore(page);
+  const loaded = page.waitForEvent("load");
+  await page.getByTestId("version-select").selectOption(version);
+  await loaded;
+  await ready(page);
+}
+
 test.describe("tree mode", () => {
   test.use({ viewport: { width: 448, height: 900 } });
 
@@ -189,10 +198,7 @@ test.describe("tree mode", () => {
     expect(await starts(page)).toBe(0);
 
     // The known version brings the numbers back and has its own, empty, build.
-    await openMore(page);
-    await select.selectOption("0.5.5");
-    await closeMore(page);
-    await ready(page);
+    await pickVersion(page, "0.5.5");
     await expect(page.getByTestId("data-version")).toHaveText("0.5.5");
     await expect(page.getByTestId("tree-mode")).toHaveCount(0);
     await expect(page.getByTestId("import-open")).toBeVisible();
@@ -205,10 +211,7 @@ test.describe("tree mode", () => {
     await page.waitForTimeout(400);
 
     // Back: the first version has its build, and the choice stays over a reload.
-    await openMore(page);
-    await page.getByTestId("version-select").selectOption("9.9.0");
-    await closeMore(page);
-    await ready(page);
+    await pickVersion(page, "9.9.0");
     await expect(page.getByTestId("tree-mode")).toBeVisible();
     expect(await allocatedIds(page)).toEqual([N.A1]);
     await page.reload();
