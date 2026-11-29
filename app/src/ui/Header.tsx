@@ -1,5 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import type { PointCount } from "../tree/rules";
+import { aboutOpen } from "./AboutDialog";
 import { VersionSetting } from "./DataLine";
 import { isPhone } from "./phone";
 import { Search, SearchField } from "./Search";
@@ -95,6 +96,17 @@ function MoreSheet(props: { onClose: () => void }) {
           }}
         >
           Reset build
+        </button>
+        <button
+          type="button"
+          class="secondary"
+          data-testid="about-open"
+          onClick={() => {
+            aboutOpen.value = true;
+            props.onClose();
+          }}
+        >
+          About
         </button>
       </section>
     </>
