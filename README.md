@@ -134,7 +134,7 @@ flowchart LR
 - **Path of Building 2 runs unchanged.** Lua 5.2.4 is compiled to WebAssembly (383 KB) and runs PoB2 in Web Workers. PoB2 uses syntax that only its own LuaJIT accepts (`+=`, `?.`, `continue`, `|a| -> expr`); a token-based translator rewrites it at load time and is tested against all 1,082 Lua files of the pinned commit.
 - **Pinned and comparable.** The app pins one commit of the fork [`tony-stark-eth/PathOfBuilding-PoE2`](https://github.com/tony-stark-eth/PathOfBuilding-PoE2). CI compares the WebAssembly engine with PoB2 under LuaJIT on the reference builds, to the last digit.
 - **No game data in this repository.** The tree export and the PoB2 files are downloaded at run time, checked against their SHA-256 and cached.
-- **The language model never calculates.** It translates goals and explains results through a tool interface. Planned ways in: an MCP server on the desktop and a chat in the app with your own key.
+- **The language model never calculates.** It translates goals and explains results through a tool interface (`app/src/tools/`): four tools that read the build on screen, search nodes, ask the engine what a change is worth and start the Optimise search, each calling the same functions as the interface. A proposal is shown, never applied. Planned ways in: an MCP server on the desktop and a chat in the app with your own key.
 
 ### Measured
 

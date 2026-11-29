@@ -100,6 +100,8 @@ Steht auf der Streichliste an erster Stelle. Reihenfolge, damit ein Teil auch al
 2. MCP-Server am Desktop über diese Schnittstelle.
 3. Ziel in Worten und Erklärung des Ergebnisses: braucht ein Modell und kommt nur, wenn 1 und 2 bis zum 7. Dezember fertig sind; sonst M6.
 
+Stand 29. November: Teil 1 ist eingespielt (Pull Request 56). Das Modul `app/src/tools/` bietet `listTools()` und `callTool(name, eingabe)` mit vier Werkzeugen: `get_build`, `search_nodes`, `evaluate_nodes` (höchstens 40 Knoten, rechnet über die Kandidaten-Bewertung des Pools und ändert das Build nicht) und `optimise` (startet die Suche des Knopfes, wartet auf ihr Ende und gibt den Vorschlag zurück; angewendet wird er nur durch den Klick des Spielers). `callTool` wirft nie; Fehler sind ein Satz ohne Lua-Text. Jedes Ergebnis mit Zahlen nennt den PoB2-Commit. `optimise` hat keine Zeitvorgabe, weil die Suche ihr Zeitlimit als feste Größe führt.
+
 ## Zeitplan
 
 | Tage | Inhalt |
