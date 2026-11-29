@@ -21,7 +21,7 @@ import {
   type TreeSpec,
   type UncountedLine,
 } from "./protocol";
-import { createSession, mapBuildInfo, type PoolLike, treeSpecOf } from "./session";
+import { createSession, mapBuildInfo, type NewEntry, type PoolLike, treeSpecOf } from "./session";
 
 const graph = makeWorld();
 const statsOf = (dps: number): Stats =>
@@ -211,6 +211,8 @@ function setup(
   const detachedActive = signal(true);
   const points = signal<PointsInfo | null>(null);
   const store = createMemoryStore();
+  const skillNames: Array<string | null | undefined> = [];
+  const newEntry = vi.fn(async (_entry: NewEntry) => {});
   const starts: Array<(p: { done: number; total: number } | "start") => void> = [];
   let started = 0;
   const startPool = vi.fn(async (onProgress: (p: { done: number; total: number } | "start") => void) => {
@@ -226,8 +228,12 @@ function setup(
     startPool,
     engineKeep: () => ({
       read: () => store.get(LAST_IMPORT_KEY),
-      write: (value) => store.put(LAST_IMPORT_KEY, value),
+      write: (value, skillName) => {
+        skillNames.push(skillName);
+        return store.put(LAST_IMPORT_KEY, value);
+      },
     }),
+    newEntry,
     weaponSets,
     detached,
     detachedActive,
@@ -244,6 +250,8 @@ function setup(
     detachedActive,
     points,
     store,
+    skillNames,
+    newEntry,
     session,
     startPool,
     started: () => started,
@@ -1125,5 +1133,129 @@ describe("usable skills", () => {
     expect(await bare.session.usableSkills()).toEqual({
       error: "This engine cannot say which skills are usable.",
     });
+  });
+});
+
+describe("the main skill is stored with the build", () => {
+  it("stores the choice and the skill's name, and restores it on the next start", async () => {
+    const first = setup();
+    await (await first.session.importCode(await code())).done;
+    expect(first.skillNames.at(-1)).toBe("Fireball");
+    await first.session.chooseMainSkill(2);
+    expect(first.session.mainSkill.value).toBe(2);
+    expect(await first.store.get(LAST_IMPORT_KEY)).toMatchObject({ xml: XML, mainSkill: 2 });
+    expect(first.skillNames.at(-1)).toBe("Frost, Ice");
+
+    const next = setup();
+    await next.store.put(LAST_IMPORT_KEY, await first.store.get(LAST_IMPORT_KEY));
+    await next.session.resume();
+    await vi.advanceTimersByTimeAsync(60);
+    await next.session.settled();
+    expect(next.pool.mains).toEqual([2]);
+    expect(next.session.mainSkill.value).toBe(2);
+    expect(next.skillNames.at(-1)).toBe("Frost, Ice");
+  });
+
+  it("ignores a main skill the build no longer has", async () => {
+    const t = setup();
+    await t.store.put(LAST_IMPORT_KEY, { version: 1, xml: XML, code: "c", mainSkill: 9 });
+    await t.session.resume();
+    expect(t.pool.mains).toEqual([]);
+    expect(t.session.mainSkill.value).toBe(1);
+  });
+
+  it("writes the choice into the engine part at once", async () => {
+    const t = setup();
+    await (await t.session.importCode(await code())).done;
+    await t.session.chooseMainSkill(2);
+    expect(await t.store.get(LAST_IMPORT_KEY)).toMatchObject({ mainSkill: 2 });
+  });
+});
+
+describe("a new entry for an import and a new build", () => {
+  it("is announced before the build replaces the one on screen", async () => {
+    const t = setup();
+    const before = present(t.history);
+    let seen: BuildState | undefined;
+    t.newEntry.mockImplementation(async () => {
+      seen = present(t.history);
+    });
+    await (await t.session.importCode(await code())).done;
+    expect(t.newEntry).toHaveBeenCalledTimes(1);
+    expect(seen).toBe(before);
+    expect(present(t.history)).not.toBe(before);
+    const entry = t.newEntry.mock.calls[0]?.[0];
+    expect(entry).toMatchObject({
+      origin: "import",
+      skillName: "Fireball",
+      engine: { version: 1, xml: XML },
+    });
+    expect(entry?.state.level).toBe(50);
+  });
+
+  it("is not announced for a resume, so the stored build stays in its entry", async () => {
+    const t = setup();
+    await t.store.put(LAST_IMPORT_KEY, { version: 1, xml: XML, code: "c" });
+    await t.session.resume();
+    expect(t.newEntry).not.toHaveBeenCalled();
+  });
+
+  it("is not announced when the import fails, so it leaves no entry", async () => {
+    const t = setup();
+    t.pool.build = info({ className: "Nobody" });
+    await (await t.session.importCode(await code())).done;
+    expect(t.newEntry).not.toHaveBeenCalled();
+    expect(t.session.engine.value.kind).toBe("error");
+    expect(t.session.hasBuild.value).toBe(false);
+  });
+
+  it("is announced as a new build when made from nothing", async () => {
+    const t = setup();
+    const made = await t.session.createBuild({
+      className: "Alpha",
+      level: 40,
+      skill: "a",
+    } as CreateBuildRequest);
+    await made.done;
+    expect(t.newEntry.mock.calls[0]?.[0]).toMatchObject({ origin: "new-build" });
+  });
+});
+
+describe("opening another build in place", () => {
+  it("loads the engine part of the build and forgets the one before", async () => {
+    const t = setup();
+    await (await t.session.importCode(await code())).done;
+    await t.session.chooseMainSkill(2);
+    const other = { version: 1, xml: "<PathOfBuilding2><Other/></PathOfBuilding2>", code: "c2" };
+    await t.store.put(LAST_IMPORT_KEY, other);
+    t.history.value = createHistory(createBuild(0, 70));
+    await t.session.reopen(performance.now());
+    await vi.advanceTimersByTimeAsync(60);
+    await t.session.settled();
+    expect(t.pool.loads.at(-1)).toBe(other.xml);
+    expect(t.session.mainSkill.value).toBe(1);
+    expect(t.session.hasBuild.value).toBe(true);
+    expect(t.newEntry).toHaveBeenCalledTimes(1);
+  });
+
+  it("ends as a start without an import when the build has no engine part", async () => {
+    const t = setup();
+    await (await t.session.importCode(await code())).done;
+    expect(t.session.hasBuild.value).toBe(true);
+    await t.store.delete(LAST_IMPORT_KEY);
+    await t.session.reopen(performance.now());
+    expect(t.session.hasBuild.value).toBe(false);
+    expect(t.session.stats.value).toBeNull();
+    expect(t.session.engine.value.kind).toBe("idle");
+    expect(t.session.skillGroups.value).toEqual([]);
+    expect(t.session.assumedGear.value).toBeNull();
+    // an edit of the tree sends nothing to the engine
+    const sent = t.pool.trees.length;
+    edit(t.history, IDS.keystone);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(t.pool.trees).toHaveLength(sent);
+    // and an import after it works as on a fresh start
+    await (await t.session.importCode(await code())).done;
+    expect(t.session.hasBuild.value).toBe(true);
   });
 });

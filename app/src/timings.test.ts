@@ -27,6 +27,7 @@ const run = (over = {}) => ({
 
 const full: Timings = {
   importSeconds: 1.234,
+  openSeconds: 0.5,
   newBuild: { seconds: 0.75, level: 60 },
   search: run(),
   history: [run(), run({ goal: "defence", seconds: 4, evaluations: 400, stopReason: "timeout", gain: -1.5 })],
@@ -51,6 +52,7 @@ describe("timings text", () => {
       "usable skills: 13.20 s, 120 of 150, calculated",
       "last problem: skills: bad | stack traceback: | [C]: in ?",
       "import: 1.23 s",
+      "open build: 0.50 s",
       "new build: 0.75 s, level 60",
       "search: goal damage, 12.50 s, 2500 evaluations (200/s), finished, gain +12.3 %, move 10, free 24, helpers 3",
       "verify: equal (0.40 s)",
@@ -65,6 +67,7 @@ describe("timings text", () => {
   it("reads - where nothing has been measured", () => {
     const empty: Timings = {
       importSeconds: null,
+      openSeconds: null,
       newBuild: null,
       search: null,
       history: [],
