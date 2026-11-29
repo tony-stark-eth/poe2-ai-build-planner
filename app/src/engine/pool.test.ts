@@ -219,6 +219,26 @@ class FakeWorker implements WorkerLike {
           },
         });
         break;
+      case "rules":
+        reply({
+          id: m.id,
+          ok: true,
+          type: "rules",
+          result: { ...measure, text: '{"levels":{"maxLevel":9}}' },
+        });
+        break;
+      case "skillRules":
+        if (m.skill === "nope") {
+          reply({ id: m.id, ok: false, type: "skillRules", error: `unknown skill gem: ${m.skill}` });
+        } else {
+          reply({
+            id: m.id,
+            ok: true,
+            type: "skillRules",
+            result: { ...measure, text: `{"skill":"${m.skill}"}` },
+          });
+        }
+        break;
       case "usableSkills":
         // the worker's build is gone afterwards; skills with an odd number have no figure
         this.nodes = 0;
@@ -1058,6 +1078,57 @@ describe("EnginePool", () => {
       await expect(pool.evaluateMany([])).rejects.toThrow(/No build is loaded/);
       await expect(pool.nodePower("Life")).rejects.toThrow(/No build is loaded/);
       pool.dispose();
+    });
+  });
+
+  describe("rules", () => {
+    it("asks a helper once, keeps the text and never changes what the workers hold", async () => {
+      const { workers, start } = setup({ size: 2 });
+      const pool = await start();
+      await pool.loadBuild("<x/>");
+      await pool.setTree(tree(5));
+      const before = await pool.exportBuild();
+      const text = await pool.rules();
+      expect(text).toBe('{"levels":{"maxLevel":9}}');
+      expect(await pool.rules()).toBe(text);
+      expect(workers.flatMap((w) => w.types()).filter((t) => t === "rules")).toHaveLength(1);
+      expect((workers[0] as FakeWorker).types()).not.toContain("rules");
+      expect(await pool.skillRules("g1")).toBe('{"skill":"g1"}');
+      expect(await pool.skillRules("g1")).toBe('{"skill":"g1"}');
+      expect(workers.flatMap((w) => w.types()).filter((t) => t === "skillRules")).toHaveLength(1);
+      expect(await pool.exportBuild()).toBe(before);
+      expect((workers[1] as FakeWorker).nodes).toBe(0);
+      pool.dispose();
+    });
+
+    it("asks again after a refusal and says why", async () => {
+      const { start } = setup({ size: 1 });
+      const pool = await start();
+      await expect(pool.skillRules("nope")).rejects.toThrow(/unknown skill gem/);
+      await expect(pool.skillRules("nope")).rejects.toThrow(/unknown skill gem/);
+      pool.dispose();
+    });
+
+    it("keeps the text in the store per commit", async () => {
+      const store = createMemoryStore();
+      const first = setup({ size: 1, usableCache: { store, key: "c1" } });
+      const pool = await first.start();
+      const text = await pool.rules();
+      const skill = await pool.skillRules("g1");
+      pool.dispose();
+      const second = setup({ size: 1, usableCache: { store, key: "c1" } });
+      const again = await second.start();
+      expect(await again.rules()).toBe(text);
+      expect(await again.skillRules("g1")).toBe(skill);
+      expect(
+        second.workers.some((w) => w.types().includes("rules") || w.types().includes("skillRules")),
+      ).toBe(false);
+      again.dispose();
+      const third = setup({ size: 1, usableCache: { store, key: "c2" } });
+      const other = await third.start();
+      await other.rules();
+      expect(third.workers.some((w) => w.types().includes("rules"))).toBe(true);
+      other.dispose();
     });
   });
 

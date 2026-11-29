@@ -185,6 +185,10 @@ export interface PobEngine {
   listSkills(): SkillInfo[];
   /** The skills (default: all) that give a damage figure (api.lua `usableSkills`); the worker's build is replaced. */
   usableSkills(ids?: string[]): string[];
+  /** The rules PoB2 holds as JSON text, the same text every time (api.lua `rules`); the build is not touched. */
+  rules(): string;
+  /** The level and support rules of one skill as JSON text (api.lua `skillRules`); the build is not touched. */
+  skillRules(skill: string): string;
   /** Replaces the build by a new one made from nothing (api.lua `createBuild`). */
   createBuild(request: CreateBuildRequest): NewBuildInfo;
   /** Replaces the gear createBuild made by the gear of a tier (api.lua `setGearTier`); refuses a build with its own items. */
@@ -245,6 +249,8 @@ export function startPob(engine: LuaEngine): PobEngine {
     listSkills: () => JSON.parse(engine.call("listSkills")) as SkillInfo[],
     usableSkills: (ids) =>
       (JSON.parse(engine.call("usableSkills", JSON.stringify(ids ? { ids } : {}))) as { ids: string[] }).ids,
+    rules: () => engine.call("rules"),
+    skillRules: (skill) => engine.call("skillRules", JSON.stringify({ skill })),
     createBuild: (request) => JSON.parse(engine.call("createBuild", JSON.stringify(request))) as NewBuildInfo,
     setGearTier: (tier) => JSON.parse(engine.call("setGearTier", JSON.stringify({ tier }))) as NewBuildInfo,
     setSupports: (exclude, onlyIfBetter) =>

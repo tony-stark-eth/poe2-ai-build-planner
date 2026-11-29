@@ -106,6 +106,15 @@ async function handle(req: Request): Promise<Reply> {
         type: "usableSkills",
         result: measured((p) => ({ ids: p.usableSkills(req.ids) })),
       };
+    case "rules":
+      return { id: req.id, ok: true, type: "rules", result: measured((p) => ({ text: p.rules() })) };
+    case "skillRules":
+      return {
+        id: req.id,
+        ok: true,
+        type: "skillRules",
+        result: measured((p) => ({ text: p.skillRules(req.skill) })),
+      };
     case "createBuild": {
       const { id: _id, type: _type, ...request } = req;
       return {
