@@ -85,6 +85,10 @@ export async function buildGuideDeps(
     gearTier: assumed?.tier ?? null,
     exclude: (assumed?.excluded ?? []).map((x) => x.id),
     goal: "Damage",
+    // a build with helper skills is calculated with them at every checkpoint, minus the ones the player left out
+    ...(assumed?.companions !== undefined && {
+      companions: { exclude: (assumed.companionsExcluded ?? []).map((x) => x.id).sort() },
+    }),
   };
   const verifyTree = pool.verifyTree.bind(pool);
   return {

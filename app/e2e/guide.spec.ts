@@ -131,11 +131,22 @@ async function fakeEngine(page: Page): Promise<void> {
 
     // The scripted guide: it waits for the test to release it (or for Cancel), then answers with a small invented guide.
     const node = (id: number, name: string, kind = "notable") => ({ id, name, kind });
+    const helper = (id: string, name: string, role: string, spirit: number) => ({
+      id,
+      name,
+      role,
+      gemLevel: 3,
+      spirit,
+    });
+    const buff = helper("HelperBuff", "Invented Buff", "buff", 100);
+    const curse = helper("HelperCurse", "Invented Curse", "curse", 0);
+    const helpersOf = [[buff], [buff], [buff, curse]];
     const section = (
       label: string,
       level: number,
       passive: number,
       nodes: { id: number; name: string }[],
+      index: number,
     ) => ({
       label,
       level,
@@ -149,6 +160,9 @@ async function fakeEngine(page: Page): Promise<void> {
         supports: [{ id: "SupportOne", name: "Support One", tier: 1 }],
         supportsAdded: [],
         supportsRemoved: [],
+        helpers: helpersOf[index],
+        helpersNew: index === 2 ? [curse] : [],
+        helpersGone: [],
         stats: stats(1000 * level),
         gear: [],
       },
@@ -158,7 +172,7 @@ async function fakeEngine(page: Page): Promise<void> {
     });
     const guide = {
       header: {
-        format: 2,
+        format: 3,
         gameVersion: "0.0.1",
         pobCommit: "pob0000",
         upstreamCommit: "up00000",
@@ -172,17 +186,48 @@ async function fakeEngine(page: Page): Promise<void> {
         gearTier: "typical",
         excludedSupports: [],
         goal: "Damage",
+        helpers: true,
+        excludedHelpers: [],
       },
       assumptions: ["The gear is assumed, not yours.", "Invented assumption."],
       sections: [
-        section("End of Act 1", 12, 6, [node(101, "Left One"), node(102, "Left Two")]),
-        section("End of Act 2", 24, 12, [
-          node(103, "Right One"),
-          node(104, "A node with a very long name that must wrap"),
-        ]),
-        section("End of Act 3", 40, 20, [node(106, "Target Notable")]),
+        section("End of Act 1", 12, 6, [node(101, "Left One"), node(102, "Left Two")], 0),
+        section(
+          "End of Act 2",
+          24,
+          12,
+          [node(103, "Right One"), node(104, "A node with a very long name that must wrap")],
+          1,
+        ),
+        section("End of Act 3", 40, 20, [node(106, "Target Notable")], 2),
       ],
       notOrdered: [node(107, "Odd Keystone")],
+      howToPlay: [
+        {
+          id: "HelperBuff",
+          name: "Invented Buff",
+          role: "buff",
+          spirit: 100,
+          sentence: "Switch it on once; it stays on and reserves Spirit.",
+          description: "Invented description of the buff.",
+        },
+        {
+          id: "HelperCurse",
+          name: "Invented Curse",
+          role: "curse",
+          spirit: 0,
+          sentence: "Cast it on the enemies before you attack.",
+          description: null,
+        },
+        {
+          id: "SkillAlphaSlash",
+          name: "Alpha Slash",
+          role: "main",
+          spirit: 0,
+          sentence: "Your main damage skill.",
+          description: "Invented description of the main skill.",
+        },
+      ],
     };
     const w = window as unknown as Record<string, unknown>;
     w.__guideRuns = 0;
@@ -287,11 +332,19 @@ test.describe("leveling guide, desktop", () => {
     await page.getByTestId("guide-make").click();
     const sections = page.getByTestId("guide-section");
     // three acts and the nodes that are not placed
-    await expect(sections).toHaveCount(4);
+    await expect(sections).toHaveCount(5);
     await expect(page.getByTestId("guide-title")).toHaveText("Leveling guide: Tester, Alpha Slash");
     await expect(sections.nth(0)).toHaveAttribute("open", "");
     await expect(sections.nth(1)).not.toHaveAttribute("open", "");
     await expect(sections.nth(0)).toContainText("Left One");
+    await expect(sections.nth(0)).toContainText("Helper skills: Invented Buff (buff, Spirit 100)");
+    await expect(sections.nth(1)).toContainText("Helper skills: as before");
+    await expect(sections.nth(2)).toContainText("New here: Invented Curse (curse)");
+    const howTo = sections.nth(4);
+    await expect(howTo.locator("summary")).toHaveText("How to play");
+    await expect(howTo).toContainText("This order follows from what each skill does");
+    await expect(howTo).toContainText("Path of Building says: Invented description of the buff.");
+    await expect(howTo).toContainText("Alpha Slash (main): Your main damage skill.");
     await sections.nth(1).locator("summary").click();
     await expect(sections.nth(1)).toHaveAttribute("open", "");
     await expect(sections.nth(1)).toContainText("A node with a very long name that must wrap");
@@ -411,6 +464,11 @@ test.describe("leveling guide, phone", () => {
       .evaluate((el) => el.scrollWidth - el.clientWidth);
     expect(scrollWidth).toBeLessThanOrEqual(0);
     await page.getByTestId("guide-section").nth(1).locator("summary").click();
+    await expect(page.getByTestId("guide-section").nth(1)).toContainText("Helper skills: as before");
+    await page.getByTestId("guide-section").nth(4).locator("summary").click();
+    await expect(page.getByTestId("guide-section").nth(4)).toContainText("Path of Building says");
+    const wide = await page.getByTestId("guide-body").evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(wide).toBeLessThanOrEqual(0);
     await shot(page, "guide-ready-phone.png");
     await page.getByTestId("guide-close").click();
     await expect(dialog(page)).toBeHidden();

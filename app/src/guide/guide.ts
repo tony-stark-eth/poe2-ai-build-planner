@@ -12,9 +12,10 @@ import type {
 import type { RulesData } from "../engine/rules-pack";
 import type { CampaignFile } from "../rules/campaign";
 import type { Checkpoint, PointsAtLevel } from "./checkpoints";
+import { MINION_SENTENCE, playRank, roleSentence } from "./roles";
 
 /** The format of the guide's text and data; one constant, shown in the technical list. */
-export const GUIDE_FORMAT = 2;
+export const GUIDE_FORMAT = 3;
 
 /** A node of the order: PoB2's node id, the name and kind from the tree, and the attribute choice if the node has one. */
 export type OrderNode = { id: number; name: string; kind: NodeKind; attribute?: Attribute };
@@ -64,7 +65,15 @@ export type GuideBuild = {
   /** Support Gem ids that are never chosen. */
   exclude: string[];
   goal: string;
+  /**
+   * Helper skills: null when the build on screen has none (the guide calculates without them); else the gem ids of the helper
+   * skills the player left out, which hold for every checkpoint.
+   */
+  companions?: { exclude: string[] } | null;
 };
+
+/** What `skillRules` says of a skill that the guide shows: its role and PoB2's description text (null when none). */
+export type SkillText = { role: string; description: string | null };
 
 export type GuideInput = {
   pack: GuidePack;
@@ -78,6 +87,8 @@ export type GuideInput = {
   answers: CheckpointInfo[] | null;
   /** The level from which the skill can be used (`skillRules`); null when unknown. */
   skillUsableFrom: number | null;
+  /** By gem id: the role and description of the main skill and of the last checkpoint's helper skills. Read at run time. */
+  skillTexts?: Record<string, SkillText>;
 };
 
 export type GuideHeader = {
@@ -95,6 +106,9 @@ export type GuideHeader = {
   gearTier: GearTier | null;
   excludedSupports: string[];
   goal: string;
+  /** Whether the guide was made with helper skills, and the ids of those the player left out (ascending). */
+  helpers: boolean;
+  excludedHelpers: string[];
 };
 
 export type GuideQuestReward = {
@@ -106,6 +120,20 @@ export type GuideQuestReward = {
   weaponSetPoints: number;
 };
 
+export type GuideHelper = { id: string; name: string; role: string; gemLevel: number; spirit: number };
+
+/** One step of "How to play". `role` is a helper's role, or "main". */
+export type HowToPlayStep = {
+  id: string;
+  name: string;
+  role: string;
+  /** Spirit the skill reserves; 0 for none and for the main skill. */
+  spirit: number;
+  sentence: string;
+  /** PoB2's description of the skill; null when PoB2 has none. */
+  description: string | null;
+};
+
 export type SectionAnswer = {
   gemLevel: number;
   /** False when the damage figure must not be shown (the skill is disabled or gives 0). */
@@ -114,6 +142,11 @@ export type SectionAnswer = {
   /** By gem id, ascending, against the previous section. */
   supportsAdded: ChosenSupport[];
   supportsRemoved: ChosenSupport[];
+  /** The helper skills at this checkpoint in the engine's order; null when the guide has none. */
+  helpers: GuideHelper[] | null;
+  /** Against the previous checkpoint, in the engine's order (the previous one's order for the gone). */
+  helpersNew: GuideHelper[];
+  helpersGone: GuideHelper[];
   stats: Stats;
   gear: GearItem[];
 };
@@ -139,6 +172,8 @@ export type Guide = {
   assumptions: string[];
   sections: GuideSection[];
   notOrdered: OrderNode[];
+  /** For the build on the highest level; null when the guide has no helper skills. */
+  howToPlay: HowToPlayStep[] | null;
 };
 
 /** The part of a tree at a level: the node ids (ascending) and the attribute choices of exactly those nodes. */
@@ -172,7 +207,7 @@ export function treeAtLevel(order: GuideOrder, points: PointsAtLevel, isLast: bo
 
 /** What `guideRequests` needs: the input without the engine's answers and without the id they feed. */
 export type GuideRequestInput = Pick<GuideInput, "order" | "checkpoints" | "points"> & {
-  build: Pick<GuideBuild, "className" | "ascendancyName" | "gearTier" | "exclude">;
+  build: Pick<GuideBuild, "className" | "ascendancyName" | "gearTier" | "exclude" | "companions">;
   pack: { rules: Pick<GuideRules, "resistancePenalty"> };
 };
 
@@ -184,6 +219,7 @@ export function guideRequests(input: GuideRequestInput): CheckpointRequest[] {
   const { build, order, checkpoints, points, pack } = input;
   if (build.gearTier === null) return [];
   const exclude = [...build.exclude].sort();
+  const companions = build.companions ? { exclude: [...build.companions.exclude].sort() } : null;
   return checkpoints.map((cp, i) => {
     const tree = treeAtLevel(order, points[i] as PointsAtLevel, i === checkpoints.length - 1);
     const penalty = penaltyOf(pack.rules, cp);
@@ -199,6 +235,7 @@ export function guideRequests(input: GuideRequestInput): CheckpointRequest[] {
       tier: build.gearTier as GearTier,
       exclude,
       ...(penalty && { resistancePenalty: penalty.penalty }),
+      ...(companions && { companions: { exclude: [...companions.exclude] } }),
     };
   });
 }
@@ -214,6 +251,8 @@ export type InputIdRequest = {
   tier: GearTier | null;
   exclude: string[];
   goal: string;
+  /** Left out: helper skills off. Else the ids the player left out. */
+  helpersExcluded?: string[] | null;
 };
 
 /** The fixed text the id is hashed over. Every list is sorted here, so the caller's order does not matter. */
@@ -231,6 +270,8 @@ function inputIdText(r: InputIdRequest): string {
     `tier=${r.tier ?? ""}`,
     `exclude=${[...r.exclude].sort().join(",")}`,
     `goal=${r.goal}`,
+    `helpers=${r.helpersExcluded ? "on" : "off"}`,
+    `helpersExcluded=${[...(r.helpersExcluded ?? [])].sort().join(",")}`,
   ].join("\n");
 }
 
@@ -254,6 +295,7 @@ export function inputRequestOf(input: Pick<GuideInput, "build" | "order" | "poin
     tier: build.gearTier,
     exclude: build.exclude,
     goal: build.goal,
+    helpersExcluded: build.companions ? build.companions.exclude : null,
   };
 }
 
@@ -334,12 +376,21 @@ export function assembleGuide(input: GuideInput): Guide {
   for (const p of points) for (const s of p.assumed) assume(s);
 
   const sections: GuideSection[] = [];
-  let previous: { passive: number; ascendancy: number; level: number; supports: ChosenSupport[] } = {
+  const withHelpers = Boolean(build.companions);
+  let previous: {
+    passive: number;
+    ascendancy: number;
+    level: number;
+    supports: ChosenSupport[];
+    helpers: GuideHelper[];
+  } = {
     passive: 0,
     ascendancy: 0,
     level: 0,
     supports: [],
+    helpers: [],
   };
+  let lastHelpers: GuideHelper[] = [];
   checkpoints.forEach((cp, i) => {
     const isLast = i === checkpoints.length - 1;
     const pts = points[i] as PointsAtLevel;
@@ -388,12 +439,27 @@ export function assembleGuide(input: GuideInput): Guide {
             : `The skill can be used from level ${input.skillUsableFrom}.`,
         );
       const diff = supportDifference(answer.supports, previous.supports);
+      const helpers: GuideHelper[] | null = withHelpers
+        ? (answer.companions ?? []).map((c) => ({
+            id: c.id,
+            name: c.name,
+            role: c.role,
+            gemLevel: c.gemLevel,
+            spirit: c.spirit,
+          }))
+        : null;
+      const had = new Set(previous.helpers.map((h) => h.id));
+      const has = new Set((helpers ?? []).map((h) => h.id));
+      if (helpers !== null) lastHelpers = helpers;
       sectionAnswer = {
         gemLevel: answer.gemLevel,
         skillUsable: usable,
         supports: answer.supports,
         supportsAdded: diff.added,
         supportsRemoved: diff.removed,
+        helpers,
+        helpersNew: (helpers ?? []).filter((h) => !had.has(h.id)),
+        helpersGone: previous.helpers.filter((h) => !has.has(h.id)),
         stats: answer.stats,
         gear: answer.gear,
       };
@@ -430,8 +496,38 @@ export function assembleGuide(input: GuideInput): Guide {
       ascendancy: Math.max(previous.ascendancy, tree.ascendancyCount),
       level: cp.level,
       supports: answer?.supports ?? [],
+      helpers: sectionAnswer?.helpers ?? [],
     };
   });
+
+  let howToPlay: HowToPlayStep[] | null = null;
+  if (withHelpers && !imported) {
+    const texts = input.skillTexts ?? {};
+    const steps: HowToPlayStep[] = lastHelpers
+      .map((h, i) => ({ h, i }))
+      .sort((a, b) => playRank(a.h.role) - playRank(b.h.role) || a.i - b.i)
+      .map(({ h }) => ({
+        id: h.id,
+        name: h.name,
+        role: h.role,
+        spirit: h.spirit,
+        sentence: roleSentence(h.role),
+        description: texts[h.id]?.description ?? null,
+      }));
+    if (build.skill !== null) {
+      const text = texts[build.skill.id];
+      steps.push({
+        id: build.skill.id,
+        name: build.skill.name,
+        role: "main",
+        spirit: 0,
+        sentence: roleSentence("main"),
+        description: text?.description ?? null,
+      });
+      if (text?.role === "minion") assume(MINION_SENTENCE);
+    }
+    howToPlay = steps;
+  }
 
   return {
     header: {
@@ -449,9 +545,12 @@ export function assembleGuide(input: GuideInput): Guide {
       gearTier: build.gearTier,
       excludedSupports: [...build.exclude].sort(),
       goal: build.goal,
+      helpers: withHelpers,
+      excludedHelpers: [...(build.companions?.exclude ?? [])].sort(),
     },
     assumptions,
     sections,
     notOrdered: order.notOrdered,
+    howToPlay,
   };
 }

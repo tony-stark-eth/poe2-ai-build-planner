@@ -276,7 +276,7 @@ export interface RequestMap {
   usableSkills: { ids?: string[] };
   /** The rules PoB2 holds, as JSON text (api.lua `rules`); the same text every time. No change to the build. */
   rules: Record<string, never>;
-  /** The level and support rules of one skill (api.lua `skillRules`). No change to the build. */
+  /** The level and support rules of one skill (api.lua `skillRules`), with its `role` (api.lua `roleOf`) and its `description` text (null when PoB2 has none). No change to the build. */
   skillRules: { skill: string };
   /** Replaces the build in the worker by a new one made from the request. */
   createBuild: CreateBuildRequest;
@@ -340,6 +340,7 @@ export interface ResultMap {
   listSkills: Measure & { skills: SkillInfo[] };
   usableSkills: Measure & { ids: string[] };
   rules: Measure & { text: string };
+  /** JSON text: skill, name, role, description (string or null), naturalMaxLevel, levels, supports. */
   skillRules: Measure & { text: string };
   createBuild: Measure & { build: NewBuildInfo };
   setGearTier: Measure & { build: NewBuildInfo };

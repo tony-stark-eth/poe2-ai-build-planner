@@ -4,8 +4,11 @@
  * that tree. Not part of the normal test run: it needs the real tree export and a PoB2 clone.
  *
  *   MEASURE_GUIDE=1 TREE_EXPORT=<data.json> POB2_CLONE=<clone> MEASURE_OUT=<file.jsonl> MEASURE_GUIDE_TEXT=<file.md> \
- *   [MEASURE_GUIDE_PDF=<file.pdf>] [GUIDEM_SEARCH_MS=20000] node --stack-size=4000 node_modules/vitest/vitest.mjs run --pool=forks \
+ *   [MEASURE_GUIDE_PDF=<file.pdf>] [MEASURE_HELPERS=1] [GUIDEM_SEARCH_MS=20000] node --stack-size=4000 node_modules/vitest/vitest.mjs run --pool=forks \
  *     src/guide/make-guide-measure.test.ts
+ *
+ * With `MEASURE_HELPERS=1` the build is made with helper skills and every checkpoint is asked with them; at the end the last
+ * checkpoint's helper skills and damage figure are compared with what `createBuild` and `setCompanions` give for the same tree.
  *
  * Three engines: the first holds the full build and answers the order's candidates, the second calculates whole trees with
  * `setTree` (the fallback), the third answers the `checkpoint` requests one after another. The guide's text goes to
@@ -32,6 +35,7 @@ const enabled = Boolean(
   env.MEASURE_GUIDE && env.TREE_EXPORT && env.POB2_CLONE && env.MEASURE_OUT && env.MEASURE_GUIDE_TEXT,
 );
 const searchMs = Number(env.GUIDEM_SEARCH_MS ?? 20000);
+const withHelpers = env.MEASURE_HELPERS === "1";
 
 const out = (row: Record<string, unknown>): void => {
   const line = JSON.stringify(row);
@@ -51,6 +55,7 @@ describe.skipIf(!enabled)("makeGuide on the real engine", () => {
       skill: "Raging Spirits",
       level: 100,
       gear: "typical",
+      ...(withHelpers && { companions: true }),
     } as const;
     const made = createMade(graph, pob, request);
     const skill = { id: made.request.skill, name: "Raging Spirits" };
@@ -94,6 +99,7 @@ describe.skipIf(!enabled)("makeGuide on the real engine", () => {
         gearTier: "typical",
         exclude: [],
         goal: "Damage",
+        ...(withHelpers && { companions: { exclude: [] } }),
       },
       goal: {
         kind: "damage",
@@ -183,8 +189,33 @@ describe.skipIf(!enabled)("makeGuide on the real engine", () => {
     const attributeNodes = (firstGuide as Guide).sections
       .flatMap((x) => x.passiveNodes)
       .filter((n) => n.name === "Attribute");
+    if (withHelpers) {
+      // what the app would show for the same tree: a made build with helper skills, the tree set, the helper skills chosen again
+      const lastAnswer = (firstGuide as Guide).sections.at(-1)?.answer;
+      helper.createBuild(made.request);
+      helper.setTree(full);
+      const plain = helper.setCompanions([]); // the made build's own support gems, as chosen for the level-100 start tree
+      const repicked = helper.setSupports([]); // the support gems chosen again for this tree, as Apply does
+      const again = helper.setCompanions([]);
+      const ids = (list: Array<{ id: string }> | undefined | null) => (list ?? []).map((c) => c.id);
+      out({
+        what: "compare-last-checkpoint",
+        guideHelpers: ids(lastAnswer?.helpers),
+        buildHelpers: ids(again.companions),
+        sameHelpers: ids(lastAnswer?.helpers).join() === ids(again.companions).join(),
+        guideDamage: lastAnswer ? damageOf(lastAnswer.stats) : null,
+        buildDamage: damageOf(again.stats),
+        buildDamageWithoutRepick: damageOf(plain.stats),
+        buildDamageAfterSupportsOnly: damageOf(repicked.stats),
+        guideSupports: lastAnswer?.supports.map((x) => x.id),
+        buildSupports: again.supports.map((x) => x.id),
+        guideGemLevel: lastAnswer?.gemLevel,
+        buildGemLevel: again.skillGroups.find((g) => g.index === again.mainSkillGroup)?.gemLevel,
+      });
+    }
     out({
       ...a.row,
+      helpers: withHelpers,
       identical: a.text === b.text,
       secondMs: { orderMs: b.row.orderMs, checkpointMs: b.row.checkpointMs, totalMs: b.row.totalMs },
       stateAttributeChoices: state.attributes.size,

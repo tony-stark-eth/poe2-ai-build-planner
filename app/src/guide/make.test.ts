@@ -196,4 +196,38 @@ describe("makeGuide", () => {
     const order = seen.filter((p) => p.phase === "order");
     expect(order.at(-1)?.done).toBe(order.at(-1)?.total);
   });
+
+  it("asks every checkpoint with the left-out helper list and reads role and description of the last helpers and the main skill", async () => {
+    const seen: CheckpointRequest[] = [];
+    const asked: string[] = [];
+    const { deps } = makeDeps({
+      checkpoints: async (list): Promise<Outcome<CheckpointInfo[]>> => {
+        seen.push(...list);
+        return {
+          status: "ok",
+          value: list.map((r: CheckpointRequest) => ({
+            ...answer({ level: r.level, resistancePenalty: r.resistancePenalty ?? -60 }),
+            companions: [{ id: "h.one", name: "One", role: "buff", gemLevel: 1, spirit: 30, gain: 0.1 }],
+          })),
+        };
+      },
+      skillRules: async (id) => {
+        asked.push(id);
+        return JSON.stringify({
+          levels: [{ gemLevel: 1, characterLevel: 4 }],
+          role: id === "skill.z" ? "minion" : "buff",
+          description: id === "h.one" ? "Invented text." : null,
+        });
+      },
+    });
+    deps.build = { ...deps.build, companions: { exclude: ["h.b", "h.a"] } };
+    const r = okOf(await makeGuide(deps));
+    expect(seen.length).toBeGreaterThan(0);
+    for (const q of seen) expect(q.companions).toEqual({ exclude: ["h.a", "h.b"] });
+    expect(asked).toContain("h.one");
+    expect(r.guide.howToPlay?.map((x) => x.name)).toEqual(["One", "Skill Z"]);
+    expect(r.guide.howToPlay?.[0]?.description).toBe("Invented text.");
+    expect(r.guide.assumptions).toContain("The damage figure is for one minion.");
+    expect(r.guide.header.inputId).not.toBe(okOf(await makeGuide(makeDeps().deps)).guide.header.inputId);
+  });
 });

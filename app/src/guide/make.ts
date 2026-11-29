@@ -19,6 +19,7 @@ import {
   inputIdOf,
   inputRequestOf,
   type OrderNode,
+  type SkillText,
 } from "./guide";
 
 /** Everything `makeGuide` calls, so that it runs with the pool in the app, with a bare engine in a measurement and with fakes. */
@@ -69,6 +70,16 @@ function usableFromOf(text: string): number | null {
   const parsed = JSON.parse(text) as { levels?: Array<{ characterLevel?: unknown }> };
   const first = parsed.levels?.[0]?.characterLevel;
   return typeof first === "number" ? first : null;
+}
+
+/** The role and the description of a skill (`skillRules` text); a description that is not text counts as none. */
+function textOf(text: string): SkillText {
+  const parsed = JSON.parse(text) as { role?: unknown; description?: unknown };
+  return {
+    role: typeof parsed.role === "string" ? parsed.role : "other",
+    description:
+      typeof parsed.description === "string" && parsed.description !== "" ? parsed.description : null,
+  };
 }
 
 /** The game version of the header: the campaign file's, else the live target version the rules name. */
@@ -156,6 +167,17 @@ export async function makeGuide(deps: GuideDeps, options: GuideOptions = {}): Pr
     }
 
     const skillUsableFrom = build.skill === null ? null : usableFromOf(await deps.skillRules(build.skill.id));
+    // role and description of the main skill and of the last checkpoint's helper skills, for "How to play"
+    let skillTexts: Record<string, SkillText> | undefined;
+    if (build.companions && answers !== null) {
+      skillTexts = {};
+      const ids = [
+        ...new Set([...(answers.at(-1)?.companions ?? []).map((c) => c.id), build.skill?.id ?? ""]),
+      ]
+        .filter((id) => id !== "")
+        .sort();
+      for (const id of ids) skillTexts[id] = textOf(await deps.skillRules(id));
+    }
     const inputId = await inputIdOf(inputRequestOf({ build, order, points }));
     const guide = assembleGuide({
       pack: guidePack,
@@ -166,6 +188,7 @@ export async function makeGuide(deps: GuideDeps, options: GuideOptions = {}): Pr
       points,
       answers,
       skillUsableFrom,
+      ...(skillTexts && { skillTexts }),
     });
     return {
       status: "ok",

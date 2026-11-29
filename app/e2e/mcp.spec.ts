@@ -230,7 +230,10 @@ test.describe("tools on the real engine", () => {
 
     // the dialog shows the same guide, one section per checkpoint, and saves it as a PDF
     await page.getByTestId("guide-open").click();
-    await expect(page.getByTestId("guide-section")).toHaveCount(answer.guide.sections.length);
+    // "How to play" is one more section when the build has helper skills
+    const howTo = answer.guide.howToPlay ? 1 : 0;
+    expect(answer.text.includes("## How to play")).toBe(howTo === 1);
+    await expect(page.getByTestId("guide-section")).toHaveCount(answer.guide.sections.length + howTo);
     await expect(page.getByTestId("guide-stale")).toHaveCount(0);
     const download = page.waitForEvent("download");
     await page.getByTestId("guide-pdf").click();

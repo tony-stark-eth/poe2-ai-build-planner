@@ -1,5 +1,6 @@
 import type { StatKey } from "../engine/protocol";
-import type { Guide, GuideQuestReward, GuideSection, OrderNode } from "./guide";
+import type { Guide, GuideHelper, GuideQuestReward, GuideSection, HowToPlayStep, OrderNode } from "./guide";
+import { ROTATION_SENTENCE } from "./roles";
 
 /** One block of the guide: what `guideText` and `guidePdf` both lay out. All wording, number formats and orders live here. */
 export type GuideBlock =
@@ -34,6 +35,9 @@ const ROWS: ReadonlyArray<{ key: StatKey; label: string; unit?: string; onlyAbov
 
 /** The heading of the technical list at the end; the interface shows it as the collapsed part. */
 export const ABOUT_HEADING = "About this guide";
+
+/** The heading of the section about how to use the helper skills; the same words in every layout. */
+export const HOW_TO_PLAY_HEADING = "How to play";
 
 /** The heading of the list of assumptions; the interface files that section under "About this guide". */
 export const ASSUMPTIONS_HEADING = "Assumptions";
@@ -97,7 +101,33 @@ function questText(q: GuideQuestReward): string {
   return line;
 }
 
-function sectionBlocks(s: GuideSection): GuideBlock[] {
+/** "Archmage (buff, Spirit 100)": the spirit only where the skill reserves some. */
+const helperText = (h: Pick<GuideHelper, "name" | "role" | "spirit">) =>
+  `${h.name} (${h.role}${h.spirit > 0 ? `, Spirit ${formatGuideNumber(h.spirit)}` : ""})`;
+
+/** The lines about the helper skills of one checkpoint; `first` is true for the first checkpoint with numbers. */
+function helperBlocks(a: NonNullable<GuideSection["answer"]>, first: boolean): GuideBlock[] {
+  const helpers = a.helpers;
+  if (helpers === null) return [];
+  const out: GuideBlock[] = [];
+  const unchanged = !first && helpers.length > 0 && a.helpersNew.length === 0 && a.helpersGone.length === 0;
+  if (helpers.length === 0) out.push(paragraph("Helper skills: none yet"));
+  else if (unchanged) out.push(paragraph("Helper skills: as before"));
+  else out.push(paragraph(`Helper skills: ${helpers.map(helperText).join(", ")}`));
+  if (!first && !unchanged) {
+    if (a.helpersNew.length > 0) out.push(paragraph(`New here: ${a.helpersNew.map(helperText).join(", ")}`));
+    if (a.helpersGone.length > 0)
+      out.push(paragraph(`No longer: ${a.helpersGone.map((h) => h.name).join(", ")}`));
+  }
+  return out;
+}
+
+function stepText(step: HowToPlayStep): string {
+  const head = `${step.name} (${step.role}${step.spirit > 0 ? `, Spirit ${formatGuideNumber(step.spirit)}` : ""})`;
+  return `${head}: ${step.sentence}${step.description === null ? "" : ` Path of Building says: ${step.description}`}`;
+}
+
+function sectionBlocks(s: GuideSection, first: boolean): GuideBlock[] {
   // "Level 60" already names its level; an act's end gets it in brackets
   const out: GuideBlock[] = [h2(s.label === `Level ${s.level}` ? s.label : `${s.label} (level ${s.level})`)];
   out.push(
@@ -121,6 +151,7 @@ function sectionBlocks(s: GuideSection): GuideBlock[] {
       out.push(paragraph(`New: ${a.supportsAdded.map((g) => g.name).join(", ")}`));
     if (a.supportsRemoved.length > 0)
       out.push(paragraph(`Leaves: ${a.supportsRemoved.map((g) => g.name).join(", ")}`));
+    out.push(...helperBlocks(a, first));
     out.push(h3("Numbers"));
     const rows: string[] = [];
     for (const row of ROWS) {
@@ -145,7 +176,7 @@ export function guideBlocks(guide: Guide): GuideBlock[] {
       `Leveling guide: ${h.className}${h.ascendancyName === "" ? "" : ` / ${h.ascendancyName}`}, ${h.skill?.name ?? "no skill"}`,
     ),
   ];
-  for (const s of guide.sections) out.push(...sectionBlocks(s));
+  for (const [i, s] of guide.sections.entries()) out.push(...sectionBlocks(s, i === 0));
   if (guide.notOrdered.length > 0) {
     out.push(
       h2("Not placed in the order"),
@@ -153,6 +184,19 @@ export function guideBlocks(guide: Guide): GuideBlock[] {
       ...nodeList(guide.notOrdered),
     );
   }
+  if (guide.howToPlay !== null && guide.howToPlay.length > 0)
+    out.push(
+      h2(HOW_TO_PLAY_HEADING),
+      paragraph(ROTATION_SENTENCE),
+      ...guide.howToPlay.map(
+        (step, i): GuideBlock => ({
+          kind: "item",
+          text: stepText(step),
+          marker: `${i + 1}.`,
+          depth: 0,
+        }),
+      ),
+    );
   out.push(
     h2(ABOUT_HEADING),
     ...bullets([
@@ -167,6 +211,12 @@ export function guideBlocks(guide: Guide): GuideBlock[] {
       `Gear tier: ${h.gearTier ?? "own items"}`,
       `Excluded Support Gems: ${h.excludedSupports.length === 0 ? "none" : h.excludedSupports.join(", ")}`,
       `Goal: ${h.goal}`,
+      ...(h.helpers
+        ? [
+            "Helper skills: on",
+            `Left-out helper skills: ${h.excludedHelpers.length === 0 ? "none" : h.excludedHelpers.join(", ")}`,
+          ]
+        : []),
     ]),
   );
   if (guide.assumptions.length > 0) out.push(h2(ASSUMPTIONS_HEADING), ...bullets(guide.assumptions));

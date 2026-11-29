@@ -2085,6 +2085,7 @@ function engine_api.skillRules(text)
       first and candidate.grantedEffect.levels[first].levelRequirement or 0)
   end
   local reply = O("source", "Data/Gems.lua, Modules/CalcTools.lua", "skill", skillId, "name", gem.name,
+    "role", roleOf(effect), "description", (type(effect.description) == "string" and effect.description ~= "") and effect.description or NULL,
     "naturalMaxLevel", gem.naturalMaxLevel or NULL, "levels", levels, "supports", supports)
   return jsonText(reply)
 end
