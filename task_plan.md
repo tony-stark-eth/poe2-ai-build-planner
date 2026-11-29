@@ -98,7 +98,7 @@ Detailplan: `docs/plan/M4-auslieferung.md` (enthält auch die offenen Punkte aus
 
 - [x] Wächter für GGGs Baum-Export: prüft alle drei Stunden auf einen neuen Stand, lässt die Baum-Tests dagegen laufen und öffnet ein Issue mit dem Ergebnis (`.github/workflows/watch-tree-export.yml`)
 - [ ] 1.0-Baum einspielen, Format anpassen (Juwelenplätze in den Gruppen)
-- [ ] Baum-Modus ohne Rechenkern, deutlich gekennzeichnet
+- [x] Baum-Modus ohne Rechenkern, deutlich gekennzeichnet: Liste der Datenstände, Regel „kennt PoB2 den Baum“ aus dem Manifest, Wahl „Game version“, Build je Datenstand (29. November)
 - [ ] Feinschliff der Oberfläche vor dem Start (Wunsch des Auftraggebers nach dem Gerätetest vom 28. November). Liste aus den Bildschirmfotos: „Import PoB code" liegt auf dem Telefon außerhalb des Sichtbereichs der Zahlenleiste (behoben am 28. November: der Knopf steht auf schmalen Bildschirmen vorn); die Leiste ist rechts abgeschnitten, ohne Hinweis aufs Verschieben; gesperrte Knöpfe „Undo" und „Redo" wirken hervorgehoben (behoben am 28. November); leerer Streifen über der Kopfzeile; Kopfzeile bricht je nach Aszendenz verschieden um; Fußzeile nimmt viel Platz; auffällige Werte (Leben 1) ohne Erklärung
 - [ ] Export als `.build` für den Build Planner im Spiel. Das Schema ist öffentlich (JSON, „Version 1 (Experimental)", GGGs Entwicklerseite); das Spiel liest solche Dateien nur ein. Weg: PoB2s eigenen Exporter über den Rechenkern aufrufen (`src/Modules/BuildExportPoE2.lua`, schon in der Dateiliste); im Baum-Modus ohne Rechenkern ein eigener Schreiber aus den Text-Kennungen des Baum-Exports
 - [ ] Hinweis „nicht mit GGG verbunden"; Installer für Windows, AppImage für Linux; Update-Weg
