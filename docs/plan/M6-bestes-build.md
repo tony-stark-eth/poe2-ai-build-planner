@@ -74,6 +74,17 @@ nennt sie für Diener-Skills als „alle Diener“ aus PoB2s Full DPS, die App m
   leeren Baum die Rangfolge nach Optimise für die ersten zehn ungefähr trifft (fünf Stichproben), Speicherwachstum der
   Hilfs-Engine über den Lauf.
 
+Stand: Teil B ist gebaut (Pull Request 83). Die Messung davor: 162 nutzbare Skills, die Klasse ändert die Liste nicht (die
+Ausrüstung folgt der Waffe des Skills); ein Build je Skill kostet voll 5,3 Sekunden, ohne Support Gems 2,2 Sekunden bei fast
+gleicher Rangfolge (Rangkorrelation 0,94); ohne gemessene Ausrüstung wäre es zehnmal schneller, aber die Rangfolge kippt (0,73).
+Der leere Baum sagt die Reihenfolge nach Optimise grob voraus (sechs Stichproben, Rangkorrelation 0,83; der gefüllte Baum hebt
+den Schaden um das 4,5- bis 13-Fache). Der Speicher einer Engine bleibt nach dem ersten Wachstum bei 571 MB. Gebaut: ohne
+Support Gems für alle Skills, mit Support Gems nur für eine genannte Liste bis 20 Skills; `allMinions` aus PoB2s Full DPS;
+Zwischenspeicher je Commit, Regel-Kennung, Klasse, Level, Stufe. Gemessen im Browser: 183 Sekunden für 162 Skills auf vier
+Engines, 30 Zeilen sind 5.000 Zeichen. Die ersten Plätze für die Witch auf Level 100: Detonate Dead, Hexblast, Profane Ritual,
+Living Bomb. Offen: Skills mit Bedingung (Leiche, verfluchter Gegner) stehen oben, die Zeile sagt die Bedingung nicht; die
+Beschreibung schickt das Modell dafür zu `get_skill_rules`. Kriegsschreie zeigen den Schaden des verstärkten Angriffs.
+
 ### C. Die Brücke für die Abnahme gehört ins Repository
 
 Die Abnahme mit einem echten Assistenten lief über eine Wegwerf-Datei. Sie wird ein fester Test, der nur auf Wunsch
