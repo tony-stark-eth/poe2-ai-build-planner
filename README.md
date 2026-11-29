@@ -67,6 +67,7 @@ The details of each feature are under [Recent changes](#recent-changes).
 ### What comes next
 
 - After the launch: "make this skill work".
+- Planned: keep several builds side by side, and let the assistant make a build for you or change one of yours. Every change it makes shows in the app and can be undone.
 - Planned: a leveling guide for your build, from level 1 to 100, with the order of the points and what gear to look for first, to read in the app or save as a PDF.
 - The 1.0 passive tree as soon as Grinding Gear Games publishes it.
 
@@ -89,7 +90,7 @@ The Windows installer is not signed yet, so Windows may show a blue "Windows pro
 | M3 | Optimizer: best build for a class from a given level | 8 Dec | `██████████` 12/12 | ✅ done |
 | M4 | 1.0 data and packaging | 10 Dec | `██████░░░░` 5/8 | 🚧 in progress |
 | M5 | Launch day, version 0.1 | 11 Dec | `░░░░░░░░░░` 0/3 | ⏳ planned |
-| M6 | After launch: make a chosen skill work, chat, faster engine | about 24 Dec | `░░░░░░░░░░` 0/5 | ⏳ planned |
+| M6 | After launch: make a chosen skill work, chat, faster engine | about 24 Dec | `░░░░░░░░░░` 0/6 | ⏳ planned |
 | M7 | Android polish | open | `░░░░░░░░░░` 0/3 | ⏳ planned |
 <!-- status:end -->
 
