@@ -10,7 +10,7 @@ import {
   type PoolOptions,
   poolSize,
 } from "./pool";
-import type { BuildInfo, Reply, Request, Stats, TreeSpec } from "./protocol";
+import type { BuildInfo, CheckpointRequest, Reply, Request, Stats, TreeSpec } from "./protocol";
 import { STAT_KEYS } from "./protocol";
 
 // ---- fakes: workers that answer by script, without WebAssembly ----
@@ -271,6 +271,39 @@ class FakeWorker implements WorkerLike {
           untemplated: [],
         };
         reply({ id: m.id, ok: true, type: "createBuild", result: { ...measure, build } });
+        break;
+      }
+      case "checkpoint": {
+        // the worker now holds the checkpoint's tree
+        this.nodes = m.tree.nodes.length;
+        const build = {
+          className: m.tree.className,
+          ascendancyName: m.tree.ascendancyName,
+          level: m.level,
+          nodes: m.tree.nodes,
+          weaponSetNodes: {},
+          attributeChoices: {},
+          skillGroups: [],
+          mainSkillGroup: 1,
+          stats: statsOf(this.nodes * 100 + this.index),
+          points: { extra: 0, freeNodes: [] },
+          gear: [],
+          gearTier: m.tier,
+          supports: [],
+          skillDisabled: null,
+          untemplated: [],
+          gemLevel: m.level,
+          unknownNodes: [],
+          counted: {
+            used: m.tree.nodes.length,
+            ascendancyUsed: 0,
+            weaponSet1: 0,
+            weaponSet2: 0,
+            extra: 0,
+            max: 99,
+          },
+        };
+        reply({ id: m.id, ok: true, type: "checkpoint", result: { ...measure, build } });
         break;
       }
       case "setGearTier": {
@@ -1077,6 +1110,110 @@ describe("EnginePool", () => {
       await expect(pool.powerGroups()).rejects.toThrow(/No build is loaded/);
       await expect(pool.evaluateMany([])).rejects.toThrow(/No build is loaded/);
       await expect(pool.nodePower("Life")).rejects.toThrow(/No build is loaded/);
+      pool.dispose();
+    });
+  });
+
+  describe("checkpoints", () => {
+    const list = (levels: number[]): CheckpointRequest[] =>
+      levels.map((level) => ({ level, tree: tree(level), tier: "typical", exclude: [] }));
+
+    it("brings the helper to the current state once, then calculates one checkpoint after the other", async () => {
+      const { workers, start } = setup({ size: 2 });
+      const pool = await start();
+      await pool.loadBuild("<x/>");
+      await pool.setTree(tree(7));
+      const progress: string[] = [];
+      const answer = ok(
+        await pool.checkpoints(list([1, 31, 100]), { onProgress: (d, t) => progress.push(`${d}/${t}`) }),
+      );
+      expect(answer.map((a) => a.gemLevel)).toEqual([1, 31, 100]);
+      expect(progress).toEqual(["1/3", "2/3", "3/3"]);
+      const helper = workers[1] as FakeWorker;
+      expect(helper.types().slice(-5)).toEqual([
+        "loadBuild",
+        "setTree",
+        "checkpoint",
+        "checkpoint",
+        "checkpoint",
+      ]);
+      expect(helper.types().filter((t) => t === "loadBuild")).toHaveLength(1);
+      expect((workers[0] as FakeWorker).types()).not.toContain("checkpoint");
+      pool.dispose();
+    });
+
+    it("loads the build again after the checkpoints, because the helper's state is unknown", async () => {
+      const { workers, start } = setup({ size: 2 });
+      const pool = await start();
+      await pool.loadBuild("<x/>");
+      await pool.setTree(tree(7));
+      ok(await pool.checkpoints(list([20])));
+      const helper = workers[1] as FakeWorker;
+      const loads = helper.types().filter((t) => t === "loadBuild").length;
+      ok(await pool.evaluateMany([{ add: [1], remove: [] }]));
+      expect(helper.types().filter((t) => t === "loadBuild").length).toBe(loads + 1);
+      expect(helper.nodes).toBe(7);
+      pool.dispose();
+    });
+
+    it("uses worker 0 in a pool of one", async () => {
+      const { workers, start } = setup({ size: 1 });
+      const pool = await start();
+      await pool.loadBuild("<x/>");
+      ok(await pool.checkpoints(list([5, 6])));
+      expect((workers[0] as FakeWorker).types().filter((t) => t === "checkpoint")).toHaveLength(2);
+      pool.dispose();
+    });
+
+    it("is superseded when the build changes meanwhile", async () => {
+      const { workers, start } = setup({ size: 2 });
+      const pool = await start();
+      await pool.loadBuild("<x/>");
+      await settle();
+      const helper = workers[1] as FakeWorker;
+      helper.hold = true;
+      const running = pool.checkpoints(list([10, 20, 30]));
+      await settle();
+      await pool.setTree(tree(3));
+      helper.hold = false;
+      while (helper.heldCount > 0) {
+        helper.release();
+        await settle();
+      }
+      expect((await running).status).toBe("superseded");
+      pool.dispose();
+    });
+
+    it("stops between two checkpoints when the signal is aborted and answers what is done", async () => {
+      const { workers, start } = setup({ size: 2 });
+      const pool = await start();
+      await pool.loadBuild("<x/>");
+      const controller = new AbortController();
+      const answer = ok(
+        await pool.checkpoints(list([10, 20, 30]), {
+          signal: controller.signal,
+          onProgress: (done) => {
+            if (done === 1) controller.abort();
+          },
+        }),
+      );
+      expect(answer.map((a) => a.gemLevel)).toEqual([10]);
+      expect((workers[1] as FakeWorker).types().filter((t) => t === "checkpoint")).toHaveLength(1);
+      pool.dispose();
+    });
+
+    it("answers an empty list with an empty answer", async () => {
+      const { start } = setup({ size: 1 });
+      const pool = await start();
+      await pool.loadBuild("<x/>");
+      expect(ok(await pool.checkpoints([]))).toEqual([]);
+      pool.dispose();
+    });
+
+    it("refuses without a build", async () => {
+      const { start } = setup({ size: 1 });
+      const pool = await start();
+      await expect(pool.checkpoints(list([1]))).rejects.toThrow(/No build is loaded/);
       pool.dispose();
     });
   });
