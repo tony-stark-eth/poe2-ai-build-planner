@@ -19,12 +19,16 @@ const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(r
 /** The number the list is sorted by: PoB2's Full DPS with all minions out where there is one, else the damage figure. */
 const sortFigure = (r: RankRow): number => r.allMinions ?? r.figure;
 
-function rowJson(r: RankRow): { [key: string]: JsonValue } {
+function rowJson(r: RankRow, withDescription: boolean): { [key: string]: JsonValue } {
   return {
     skill: r.name,
     damage: Math.round(r.figure),
     damageKind: r.damageKind,
     ...(r.minionLimit !== null && { minionLimit: r.minionLimit }),
+    ...(r.castTime !== null && { castTime: Math.round(r.castTime * 100) / 100 }),
+    ...(r.reach.length > 0 && { reach: r.reach }),
+    ...(r.needs.length > 0 && { needs: r.needs }),
+    ...(withDescription && r.description !== null && { description: r.description }),
     ...(r.allMinions !== null && { allMinions: Math.round(r.allMinions) }),
     totalEhp: r.ehp === null ? null : Math.round(r.ehp),
     weapon: r.weapon,
@@ -65,8 +69,9 @@ export function rankSkillsTool(deps: ToolDeps): Tool {
       "depending on the skill). " +
       KIND_SENTENCE +
       " A warcry or buff with a figure shows the attack it empowers (the row's role says so). " +
-      "A figure can depend on something the skill needs in play (a corpse, a cursed enemy, charges); the row does not say so, " +
-      "so read get_skill_rules for a candidate before you recommend it. " +
+      "A figure assumes one target and that what the skill needs is there. Every row has `castTime` (seconds for one use), `reach` " +
+      "(area, chain, projectile) and `needs` (a corpse, a status to consume, charges, a channel, ...); read `needs` and the description " +
+      "(in the rows when `skills` is named) before choosing: a skill that needs preparation deals its figure less often. " +
       "Input: className and level (required), gearTier (default typical), `kind` to show one kind only, `top` (default 30, at most 60), " +
       `\`skills\` (up to ${RANK_SKILLS_MAX} skill names: rank only these; then \`supports: true\` measures them with Support Gems, the full build). ` +
       "A full ranking takes about a minute or two on a desktop (more on a phone): the call waits up to 45 seconds and then answers " +
@@ -196,7 +201,7 @@ export function rankSkillsTool(deps: ToolDeps): Tool {
           gearTier,
           total: kept.length,
           shown: shown.length,
-          skills: shown.map(rowJson),
+          skills: shown.map((r) => rowJson(r, typedSkills !== undefined)),
           ...(typedSkills && without.length > 0 && { withoutFigure: without }),
           assumptions: assumptions(request.supports, gearTier),
         };

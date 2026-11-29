@@ -15,6 +15,10 @@ const row = (n: number, over: Partial<RankRow> = {}): RankRow => ({
   figure: 1000 + n * 10.4,
   damageKind: "hit",
   minionLimit: null,
+  castTime: null,
+  reach: [],
+  needs: [],
+  description: null,
   allMinions: null,
   ehp: 5000.6,
   weapon: "Wand",
@@ -58,6 +62,8 @@ describe("rank_skills", () => {
     expect(info?.description).toMatch(/optimise/);
     expect(info?.description).toMatch(/never compare figures of different kinds/);
     expect(info?.description).toMatch(/warcry or buff/);
+    expect(info?.description).toMatch(/assumes one target/);
+    expect(info?.description).toMatch(/needs preparation/);
   });
 
   it("sorts by allMinions where it exists, else by the figure, and rounds to whole numbers", async () => {
@@ -73,6 +79,33 @@ describe("rank_skills", () => {
     expect(r.skills[1]).toMatchObject({ damage: 701 });
     expect(r.assumptions.join(" ")).toMatch(/empty passive tree/);
     expect(r.assumptions.join(" ")).toMatch(/4 to 13 times/);
+  });
+
+  it("answers castTime, reach and needs for every row and the description only when skills are named", async () => {
+    const used = {
+      castTime: 0.5298,
+      reach: ["area"],
+      needs: ["corpse", "detonator"],
+      description: "Invented words about a skill.",
+    };
+    const { tools } = setup([row(1, { ...used, name: "Known Skill" }), row(2, { name: "Other Skill" })]);
+    const all = await call(tools, { className: "tester", level: 40 });
+    const first = all.skills.find((s) => s.skill === "Known Skill");
+    expect(first).toMatchObject({ castTime: 0.53, reach: ["area"], needs: ["corpse", "detonator"] });
+    expect(first).not.toHaveProperty("description");
+    const plain = all.skills.find((s) => s.skill === "Other Skill");
+    expect(plain).not.toHaveProperty("castTime");
+    expect(plain).not.toHaveProperty("reach");
+    expect(plain).not.toHaveProperty("needs");
+    const named = await call(tools, {
+      className: "tester",
+      level: 40,
+      skills: ["Known Skill", "Other Skill"],
+    });
+    expect(named.skills.find((s) => s.skill === "Known Skill")).toMatchObject({
+      description: "Invented words about a skill.",
+    });
+    expect(named.skills.find((s) => s.skill === "Other Skill")).not.toHaveProperty("description");
   });
 
   it("filters by kind, cuts to top and leaves out skills without a figure", async () => {

@@ -1,4 +1,4 @@
-import { barNumbers, damageFields, describeNodes, KIND_SENTENCE, sourceLine } from "./common";
+import { barNumbers, damageFields, describeNodes, KIND_SENTENCE, skillUseOf, sourceLine } from "./common";
 import type { JsonValue } from "./schema";
 import { type Tool, type ToolDeps, ToolError } from "./types";
 
@@ -45,6 +45,7 @@ export function buildSummary(deps: ToolDeps): JsonValue {
         }
       : null,
     mainSkill: deps.mainSkill(),
+    skillUse: skillUseOf(stats),
     gearTier: made?.gearTier ?? null,
     mainSkillGemLevel: made?.gemLevel ?? null,
     mainSkillSupports: made?.supports ?? null,
@@ -69,7 +70,7 @@ export function getBuildTool(deps: ToolDeps): Tool {
     description:
       "Reads the build on screen: class, ascendancy, level, passive and ascendancy points used and still free, the main skill, " +
       "the numbers of the stats bar (damage, life, mana, energy shield, spirit, effective hit points, armour, evasion, resistances) " +
-      "as Path of Building 2 calculated them, the keystones and notables the build holds by name (small passives only as a count), " +
+      "as Path of Building 2 calculated them, what the main skill needs and how it reaches enemies (`skillUse`: cast time, reach, needs such as a corpse or charges, its description), the keystones and notables the build holds by name (small passives only as a count), " +
       "the game version of the tree and the pinned Path of Building 2 commit. For a build made by New build it also says the gear " +
       "tier, the main skill's gem level and support gems, the helper skills the planner chose (name, role, gem level, Spirit, gain " +
       "as a fraction of the damage figure) and the ones it rejected with the reason; these are null or empty for any other build. " +

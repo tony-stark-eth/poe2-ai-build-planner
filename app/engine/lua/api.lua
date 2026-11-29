@@ -271,12 +271,31 @@ local function points()
     jlist(free))
 end
 
+-- The main skill's `skillUse` (report.skillUse) as JSON: what it needs and how it reaches enemies; "null" without a main skill.
+local function skillUseJson()
+  local env = build.calcsTab.mainEnv
+  local main = env and env.player and env.player.mainSkill
+  local effect = main and main.activeEffect and main.activeEffect.grantedEffect
+  if not effect then return "null" end
+  local use = report.skillUse(effect, build.calcsTab.mainOutput, SkillTypeName)
+  local num = function(v) return v and string.format("%.17g", v) or "null" end
+  return string.format('{"castTime":%s,"cooldown":%s,"reach":%s,"needs":%s,"description":%s}', num(use.castTime), num(use.cooldown),
+    jlist(use.reach), jlist(use.needs), use.description and jstr(use.description) or "null")
+end
+
+-- The stats of the build on screen with the skill's use inside ("SkillUse"), so that everything that keeps the stats (the page's
+-- signal, the tools) carries it too.
+local function statsWithUse(use)
+  return stats():sub(1, -2) .. ',"SkillUse":' .. use .. "}"
+end
+
 local function describe()
   local spec = build.spec
+  local use = skillUseJson()
   return string.format(
-    '{"className":%s,"ascendancyName":%s,"level":%d,"nodes":%s,"weaponSetNodes":%s,"attributeChoices":%s,"skillGroups":%s,"mainSkillGroup":%d,"stats":%s,"points":%s}',
+    '{"className":%s,"ascendancyName":%s,"level":%d,"nodes":%s,"weaponSetNodes":%s,"attributeChoices":%s,"skillGroups":%s,"mainSkillGroup":%d,"stats":%s,"points":%s,"skillUse":%s}',
     jstr(spec.curClassName), jstr(ascendancyName(spec)), build.characterLevel, jlist(allocatedNodes(spec)),
-    (weaponSets(spec)), attributeChoices(spec), skillGroups(), build.mainSocketGroup or 1, stats(), points())
+    (weaponSets(spec)), attributeChoices(spec), skillGroups(), build.mainSocketGroup or 1, statsWithUse(use), points(), use)
 end
 
 -- PoB2's own point count as "used,ascendancyUsed,weaponSet1,weaponSet2,extra,max" (for the tests and engine-ids):

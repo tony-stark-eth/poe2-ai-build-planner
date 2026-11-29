@@ -16,6 +16,23 @@ describe("get_build", () => {
     expectValidSchema(info?.inputSchema ?? {});
   });
 
+  it("carries the use of the main skill and leaves out what is empty", async () => {
+    const stats = {
+      ...statsOf({ TotalDPS: 1000 }),
+      SkillUse: { castTime: 0.5298, cooldown: null, reach: [], needs: ["corpse"], description: "Invented." },
+    };
+    const answer = await call(fakeDeps({ stats }));
+    expect(answer.ok).toBe(true);
+    if (!answer.ok) return;
+    expect((answer.result as { skillUse: unknown }).skillUse).toEqual({
+      castTime: 0.53,
+      needs: ["corpse"],
+      description: "Invented.",
+    });
+    const none = await call(fakeDeps({ stats: statsOf({ TotalDPS: 1000 }) }));
+    if (none.ok) expect((none.result as { skillUse: unknown }).skillUse).toBeNull();
+  });
+
   it("describes the build and gives the numbers of the stats bar", async () => {
     const answer = await call();
     expect(answer.ok).toBe(true);

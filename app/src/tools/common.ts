@@ -37,6 +37,22 @@ export function damageFields(stats: Stats | null): { [key: string]: string | num
   return out;
 }
 
+/**
+ * What the main skill needs and how it reaches enemies, as the engine said it (`skillUse`); null when there is no main skill.
+ * Empty lists and nulls are left out of the object.
+ */
+export function skillUseOf(stats: Stats | null): { [key: string]: JsonValue } | null {
+  const use = stats?.SkillUse;
+  if (!use) return null;
+  return {
+    ...(use.castTime !== null && { castTime: Math.round(use.castTime * 100) / 100 }),
+    ...(use.cooldown !== null && { cooldown: Math.round(use.cooldown * 100) / 100 }),
+    ...(use.reach.length > 0 && { reach: use.reach }),
+    ...(use.needs.length > 0 && { needs: use.needs }),
+    ...(use.description !== null && { description: use.description }),
+  };
+}
+
 /** The sentence every tool description with damage numbers carries. */
 export const KIND_SENTENCE =
   'The damage figure has a kind (`damageKind`: "hit", "damage over time" or "per minion", and for minions `minionLimit`, ' +

@@ -27,6 +27,14 @@ export interface RankRow {
   figure: number;
   damageKind: DamageKind | null;
   minionLimit: number | null;
+  /** Seconds for one use as PoB2 calculated it; null when there is none. */
+  castTime: number | null;
+  /** "area", "chain", "projectile" (sorted); empty when none. */
+  reach: string[];
+  /** What the skill needs before it deals its figure (own words: "corpse", "consumes freeze", ...); empty when nothing. */
+  needs: string[];
+  /** PoB2's description text of the skill as loaded, null when it has none. */
+  description: string | null;
   /** PoB2's Full DPS with all minions out, for a per-minion skill with a limit. */
   allMinions: number | null;
   ehp: number | null;
@@ -90,9 +98,9 @@ export interface RankSession {
 
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e)).split("\n")[0] ?? "";
 
-/** The key a ranking is kept under: the commit, the rules, class, level, gear tier and whether Support Gems were chosen. */
+/** The key a ranking is kept under (`v2`: rows since the skill's use is part of them): the commit, the rules, class, level, gear tier and whether Support Gems were chosen. */
 export function rankKey(commit: string, r: RankRequest): string {
-  return `rank:${commit}:${r.rulesId}:${r.className}:${r.level}:${r.gearTier}:${r.supports ? "supports" : "none"}`;
+  return `rank:${commit}:${r.rulesId}:${r.className}:${r.level}:${r.gearTier}:${r.supports ? "supports" : "none"}:v2`;
 }
 
 /** The figure of a build's numbers as the engine defines it: the larger of TotalDPS and CombinedDPS. */
@@ -108,6 +116,10 @@ function rowOf(skill: SkillInfo, measure: RankMeasure): RankRow {
     figure: 0,
     damageKind: null,
     minionLimit: null,
+    castTime: null,
+    reach: [] as string[],
+    needs: [] as string[],
+    description: null,
     allMinions: null,
     ehp: null,
     weapon: null,
@@ -123,6 +135,10 @@ function rowOf(skill: SkillInfo, measure: RankMeasure): RankRow {
     figure: disabled ? 0 : figureOf(b),
     damageKind: disabled ? null : (b.stats.DamageKind ?? null),
     minionLimit: b.stats.MinionLimit ?? null,
+    castTime: b.skillUse?.castTime ?? null,
+    reach: b.skillUse?.reach ?? [],
+    needs: b.skillUse?.needs ?? [],
+    description: b.skillUse?.description ?? null,
     allMinions: disabled ? null : (b.allMinions ?? null),
     ehp: b.stats.TotalEHP,
     weapon,
