@@ -524,16 +524,14 @@ describe("a build from nothing", { skip: !clone && "POB2_CLONE is not set" }, ()
     const cls = () => classes[0];
     const base = () => ({ className: cls().name, level: 60, skill: pick(cls(), 60, "Attack").id });
 
-    it("give starter <= typical <= strong and starter < strong, and typical is the default", () => {
+    it("give starter < typical < strong, and typical is the default", () => {
       const r = base();
       const made = Object.fromEntries(TIERS.map((tier) => [tier, create({ ...r, gear: tier })]));
       const figures = TIERS.map((tier) => damage(made[tier]));
       console.log(
         `gear tiers (${r.className}, level ${r.level}): ${TIERS.map((t, i) => `${t} ${figures[i].toFixed(1)}`).join(", ")}`,
       );
-      // the mods are chosen by measurement and the strong tier gives more places to resistances (fewer free suffixes), so strong
-      // is not always above typical any more; both are above starter
-      assert.ok(figures[0] < figures[1] && figures[0] < figures[2], figures.join(" "));
+      assert.ok(figures[0] < figures[1] && figures[1] < figures[2], figures.join(" "));
       for (const tier of TIERS) assert.equal(made[tier].gearTier, tier);
       for (const gear of [true, undefined]) {
         const same = create({ ...r, gear });
@@ -588,7 +586,7 @@ describe("a build from nothing", { skip: !clone && "POB2_CLONE is not set" }, ()
         for (const [tier, per] of [
           ["starter", 1],
           ["typical", 1],
-          ["strong", 2],
+          ["strong", 1],
         ]) {
           const b = make(100, tier);
           assert.equal(b.gearResists, per);
@@ -596,7 +594,7 @@ describe("a build from nothing", { skip: !clone && "POB2_CLONE is not set" }, ()
             if (SLOTS.includes(g.slot)) {
               const own = resistsOf(b, g);
               // the last pieces carry one more so that the three elements come out even
-              const more = tier === "strong" ? ["Ring 2", "Belt"] : tier === "typical" ? ["Belt"] : ["Belt"];
+              const more = ["Belt"];
               const want = per + (more.includes(g.slot) ? 1 : 0);
               if (own.length !== want) console.log(`${tier} ${g.slot}: ${own.length} of ${want}`);
               assert.equal(own.length, want, `${tier} ${g.slot}: ${g.mods.join(" | ")}`);
@@ -618,7 +616,7 @@ describe("a build from nothing", { skip: !clone && "POB2_CLONE is not set" }, ()
         const order = ["Fire", "Cold", "Lightning"];
         for (const [tier, per] of [
           ["typical", [1, 1, 1, 1, 1, 1, 1, 2]],
-          ["strong", [2, 2, 2, 2, 2, 2, 3, 3]],
+          ["strong", [1, 1, 1, 1, 1, 1, 1, 2]],
         ]) {
           const b = make(100, tier);
           let next = 0;
@@ -641,14 +639,14 @@ describe("a build from nothing", { skip: !clone && "POB2_CLONE is not set" }, ()
           strong,
           strong.gear.find((g) => g.slot === "Helmet"),
         ).map((m) => m.match(RESIST)[1]);
-        assert.deepEqual(first, ["Fire", "Cold"]);
+        assert.deepEqual(first, ["Fire"]);
       });
 
       it("gives each element the same number of suffixes for every tier at level 100", () => {
         for (const [tier, each] of [
           ["starter", 3],
           ["typical", 3],
-          ["strong", 6],
+          ["strong", 3],
         ]) {
           const b = make(100, tier);
           const all = b.gear.flatMap((g) => resistsOf(b, g).map((m) => m.match(RESIST)[1]));
@@ -687,8 +685,7 @@ describe("a build from nothing", { skip: !clone && "POB2_CLONE is not set" }, ()
             const [slot, pair] = c.split("=");
             const [p, sfx] = pair.split("/").map(Number);
             assert.ok(p <= prefixes && sfx <= suffixes, `${tier} ${slot} ${pair}`);
-            if (SLOTS.includes(slot))
-              assert.ok(sfx >= (tier === "strong" ? 2 : 1), `${tier} ${slot} ${pair}`);
+            if (SLOTS.includes(slot)) assert.ok(sfx >= 1, `${tier} ${slot} ${pair}`);
           }
         }
       });

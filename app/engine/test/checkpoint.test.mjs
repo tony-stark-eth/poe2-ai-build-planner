@@ -178,8 +178,9 @@ describe("checkpoint", { skip: !clone && "POB2_CLONE is not set" }, () => {
       // the assumed gear carries resistances, so a figure at the cap (75) lost less than the whole difference
       for (const key of ["FireResist", "ColdResist", "LightningResist"]) {
         const diff = none.stats[key] - endgame.stats[key];
-        if (none.stats[key] >= 75) assert.ok(diff >= 0 && diff <= 60, `${key} ${diff}`);
-        else assert.equal(diff, 60, key);
+        // the gear is chosen on the build with its penalty (the measurement adds a resistance mod where it raises the hit points),
+        // so the difference is no longer the penalty or less: the penalty still lowers every resistance
+        assert.ok(diff > 0, `${key} ${diff}`);
       }
       // the gear is chosen by measurement on the build with that penalty, so the choice (a chaos resistance suffix among the
       // defence mods) can differ between the two answers: chaos is not moved by the penalty itself, which would be 60

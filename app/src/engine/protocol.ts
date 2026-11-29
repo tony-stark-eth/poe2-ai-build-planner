@@ -158,11 +158,22 @@ export interface GearPlanMod {
   ehp: number | null;
 }
 
+/** A mod group measured alone on a piece (with only its resistance suffixes): its gains as ratios minus one. */
+export interface GearRankingEntry {
+  id: string;
+  text: string;
+  kind: "prefix" | "suffix";
+  damage: number;
+  ehp: number;
+}
+
 /** What one piece of the assumed gear carries and is worth: the gain of the whole piece over its base without mods, in the damage figure and in the total effective hit points (ratio minus one). */
 export interface GearPlanPiece {
   slot: string;
   base: string;
   mods: GearPlanMod[];
+  /** The groups that gain at least the rules' pickMin alone, by damage gain, then hit points gain, then id; at most rankingMax. The same for every tier. */
+  ranking?: GearRankingEntry[];
   damage: number | null;
   ehp: number | null;
 }
