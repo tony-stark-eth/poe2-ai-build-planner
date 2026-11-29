@@ -3,7 +3,7 @@ import { session } from "../engine/app-session";
 import type { GearTier, Stats } from "../engine/protocol";
 import { extraPointsNote } from "../tree/rules";
 import { GearTierChoice } from "./GearTierChoice";
-import { gearLabelText } from "./gear-tiers";
+import { GEAR_LABEL, gearLevelText } from "./gear-tiers";
 import { listNames } from "./list-names";
 import { keystoneNames, oddValueNotes } from "./odd-values";
 import { startText, startTextWidth } from "./progress-text";
@@ -73,13 +73,16 @@ function GearTierRow(props: { tier: GearTier; level: number; supports: string[] 
   };
   return (
     <div class="stats-notice gear-tier-row" data-testid="gear-note">
-      <span class="gear-tier-label">{gearLabelText(props.level)}</span>
+      <span class="gear-tier-label">{GEAR_LABEL}</span>
       <GearTierChoice
         value={asked ?? props.tier}
         onChange={(tier) => void choose(tier)}
         testid="gear-tier"
         disabled={!ready || asked !== null}
       />
+      <span class="gear-tier-level" data-testid="gear-level">
+        {gearLevelText(props.level)}
+      </span>
       {props.supports.length > 0 && (
         <span class="gear-supports" data-testid="gear-supports">
           {`Support gems: ${listNames(props.supports)}. They are picked by calculated damage. Some only pay off under conditions the calculation does not check.`}

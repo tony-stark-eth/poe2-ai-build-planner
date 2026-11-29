@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GEAR_TIER_CHOICES, gearLabelText } from "./gear-tiers";
+import { GEAR_LABEL, GEAR_TIER_CHOICES, gearLevelText } from "./gear-tiers";
 
 describe("gear tiers", () => {
   it("offers starter, typical and strong in that order, each with a line", () => {
@@ -7,8 +7,9 @@ describe("gear tiers", () => {
     for (const c of GEAR_TIER_CHOICES) expect(c.line.length).toBeGreaterThan(10);
   });
 
-  it("labels the row with the level the gear was made for", () => {
-    expect(gearLabelText(34)).toBe("Assumed gear, level 34");
-    expect(gearLabelText(5)).toBe("Assumed gear, level 5");
+  it("labels the row and names the level the gear was made for", () => {
+    expect(GEAR_LABEL).toBe("Assumed gear");
+    expect(gearLevelText(34)).toBe("for level 34");
+    expect(gearLevelText(5)).toBe("for level 5");
   });
 });
