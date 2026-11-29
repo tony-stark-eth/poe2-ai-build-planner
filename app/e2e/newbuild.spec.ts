@@ -311,9 +311,9 @@ for (const size of [
       await openMore(page);
       await expect(page.getByTestId("level-input")).toHaveValue("34");
       await closeMore(page);
-      await expect(page.getByTestId("gear-note")).toHaveText(
-        "Numbers assume typical rare gear for level 34.",
-      );
+      await expect(page.getByTestId("gear-note")).toContainText("Assumed gear, level 34");
+      await expect(page.getByTestId("gear-tier-typical")).toBeChecked();
+      await expect(page.getByTestId("gear-supports")).toHaveCount(0);
       await expect(page.getByTestId("optimise-panel")).toBeVisible();
       await expect(page.getByTestId("optimise-free")).toHaveText(/^\d+ free points? to spend$/);
       const request = await page.evaluate(
@@ -322,9 +322,9 @@ for (const size of [
       expect(request).toMatchObject({ className: "Mocker", level: 34, skill: "SkillZetaBolt" });
       await shot(page, `newbuild-created-${size.width}.png`);
 
-      // the note is one line, not cut off
+      // the row is one line, not cut off
       const note = await page.getByTestId("gear-note").boundingBox();
-      expect(note?.height ?? 0).toBeLessThan(40);
+      expect(note?.height ?? 0).toBeLessThan(48);
       expect(await page.getByTestId("gear-note").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
         true,
       );
@@ -504,7 +504,7 @@ for (const size of [
 
       await makeBuild(page, "strong");
       expect((await requests(page))[0]).toMatchObject({ skill: "SkillZetaBolt", level: 34, gear: "strong" });
-      await expect(page.getByTestId("gear-note")).toContainText("strong, well-rolled rare gear for level 34");
+      await expect(page.getByTestId("gear-note")).toContainText("level 34");
       await expect(damage(page)).toHaveText("2,000");
       await expect(page.getByTestId("gear-tier-strong")).toBeChecked();
     });
@@ -524,15 +524,12 @@ for (const size of [
     }) => {
       await open(page);
       await makeBuild(page);
-      await expect(page.getByTestId("gear-note")).toHaveText(
-        "Numbers assume typical rare gear for level 34.",
-      );
+      await expect(page.getByTestId("gear-note")).toContainText("Assumed gear, level 34");
       await expect(page.getByTestId("gear-tier-typical")).toBeChecked();
       await expect(damage(page)).toHaveText("1,000");
 
       await page.getByTestId("gear-tier-starter").check({ force: true });
       await expect(damage(page)).toHaveText("100");
-      await expect(page.getByTestId("gear-note")).toHaveText("Numbers assume starter gear for level 34.");
       await expect(page.getByTestId("gear-tier-starter")).toBeChecked();
       await shot(page, `gear-switch-${size.width}.png`);
 
@@ -551,7 +548,7 @@ for (const size of [
       await ready(page);
       await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready");
       await expect(page.getByTestId("gear-tier-strong")).toBeChecked();
-      await expect(page.getByTestId("gear-note")).toContainText("strong, well-rolled rare gear");
+      await expect(page.getByTestId("gear-note")).toContainText("level 34");
 
       // a pasted build has no assumed gear, so no switch
       await importPasted(page);
@@ -595,10 +592,79 @@ test.describe("gear choice on a 360 px phone", () => {
   });
 });
 
+test.describe("gear row on a 360 px phone", () => {
+  test.use({ viewport: { width: 360, height: 800 }, hasTouch: true, isMobile: true });
+
+  const makeBuild = async (page: Page, skillName: string) => {
+    await openDialog(page);
+    await page.getByTestId("newbuild-level").fill("34");
+    await skill(page, skillName).click();
+    await page.getByTestId("newbuild-create").click();
+    await expect(page.getByTestId("newbuild-dialog")).toBeHidden();
+    await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready");
+    await expect(page.getByTestId("gear-note")).toBeVisible();
+  };
+
+  /** Label and the three buttons on one line: the same vertical centre within 2 px, nothing cut off. */
+  const expectOneLine = async (page: Page) => {
+    const row = page.getByTestId("gear-note");
+    const label = await row.locator(".gear-tier-label").boundingBox();
+    const buttons = await row.locator(".gear-tier-option").evaluateAll((els) =>
+      els.map((el) => {
+        const r = el.getBoundingClientRect();
+        return { centre: r.y + r.height / 2, right: r.right };
+      }),
+    );
+    expect(label).not.toBeNull();
+    expect(buttons).toHaveLength(3);
+    const labelCentre = (label?.y ?? 0) + (label?.height ?? 0) / 2;
+    for (const b of buttons) expect(Math.abs(b.centre - labelCentre)).toBeLessThanOrEqual(2);
+    expect(buttons[2]?.right ?? 999).toBeLessThanOrEqual(360);
+    test.info().annotations.push({
+      type: "gear-row-360",
+      description: JSON.stringify({
+        label: await row.locator(".gear-tier-label").textContent(),
+        labelWidth: label?.width,
+        lastButtonRight: buttons[2]?.right,
+      }),
+    });
+  };
+
+  test("the label and the three buttons sit on one line", async ({ page }) => {
+    await open(page);
+    await makeBuild(page, "Zeta Bolt");
+    await expect(page.getByTestId("gear-supports")).toHaveCount(0);
+    await expectOneLine(page);
+    await shot(page, "gear-row-360.png");
+  });
+
+  test("with support gems the sentence follows on a second line of the same block", async ({ page }) => {
+    await open(page);
+    await setFake(page, {
+      supports: [
+        { name: "Alpha Support", tier: 1 },
+        { name: "Beta Support", tier: 2 },
+      ],
+    });
+    await makeBuild(page, "Zeta Bolt");
+    await expect(page.getByTestId("gear-supports")).toContainText(
+      "Support gems: Alpha Support and Beta Support.",
+    );
+    await expectOneLine(page);
+    const row = await page.getByTestId("gear-note").boundingBox();
+    const supports = await page.getByTestId("gear-supports").boundingBox();
+    expect(supports?.y ?? 0).toBeGreaterThan((await page.getByTestId("gear-tier").boundingBox())?.y ?? 0);
+    expect((supports?.y ?? 0) + (supports?.height ?? 0)).toBeLessThanOrEqual(
+      (row?.y ?? 0) + (row?.height ?? 0),
+    );
+    await shot(page, "gear-row-supports-360.png");
+  });
+});
+
 test.describe("requirement line and gear note together", () => {
   test.use({ viewport: { width: 448, height: 900 }, hasTouch: true, isMobile: true });
 
-  test("push the tree down by at most three lines", async ({ page }) => {
+  test("push the tree down by at most four lines", async ({ page }) => {
     await open(page);
     await setFigures(page, { Str: 10, ReqStr: 60, Dex: 10, ReqDex: 40, Int: 10, ReqInt: 30 });
     await openDialog(page);
@@ -617,7 +683,7 @@ test.describe("requirement line and gear note together", () => {
       return { gear: count("gear-note"), requirement: count("requirement-note") };
     });
     test.info().annotations.push({ type: "lines", description: JSON.stringify(lines) });
-    expect(Math.round(lines.gear) + Math.round(lines.requirement)).toBeLessThanOrEqual(3);
+    expect(Math.round(lines.gear) + Math.round(lines.requirement)).toBeLessThanOrEqual(4);
     await shot(page, "fit-notes-448.png");
   });
 });
@@ -691,10 +757,9 @@ for (const size of [
       await skill(page, "Test Minion").click();
       await page.getByTestId("newbuild-create").click();
       await expect(page.getByTestId("newbuild-dialog")).toBeHidden();
-      await expect(page.getByTestId("gear-note")).toContainText(
-        "Numbers assume typical rare gear for level 20.",
-      );
-      await expect(page.getByTestId("gear-note")).toContainText(
+      await expect(page.getByTestId("gear-note")).toContainText("Assumed gear, level 20");
+      await expect(page.getByTestId("gear-tier-typical")).toBeChecked();
+      await expect(page.getByTestId("gear-supports")).toHaveText(
         "Support gems: Alpha Support, Beta Support and Gamma Support. They are picked by calculated damage. Some only pay off under conditions the calculation does not check.",
       );
       const request = await page.evaluate(
@@ -707,7 +772,7 @@ for (const size of [
       await expect(page.getByTestId("optimise-panel")).toBeVisible();
       await page.reload();
       await ready(page);
-      await expect(page.getByTestId("gear-note")).toContainText(
+      await expect(page.getByTestId("gear-supports")).toContainText(
         "Support gems: Alpha Support, Beta Support and Gamma Support.",
       );
     });

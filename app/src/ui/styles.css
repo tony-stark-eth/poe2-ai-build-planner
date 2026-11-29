@@ -882,15 +882,14 @@ button[data-testid="export-game"] {
 }
 
 /* ---- new build ---- */
-.gear-note {
-  border-left-color: var(--line);
-}
 .gear-tier-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.3rem 0.6rem;
-  border-left-color: var(--line);
+}
+.gear-supports {
+  flex-basis: 100%;
 }
 .gear-tier-error {
   flex-basis: 100%;

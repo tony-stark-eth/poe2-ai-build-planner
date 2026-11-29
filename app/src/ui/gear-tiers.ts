@@ -7,13 +7,7 @@ export const GEAR_TIER_CHOICES: readonly { tier: GearTier; label: string; line: 
   { tier: "strong", label: "Strong", line: "Well-rolled rares, traded or crafted" },
 ];
 
-/** The sentence under the stats that says what the numbers assume. */
-export function gearNoteText(tier: GearTier, level: number): string {
-  const what =
-    tier === "starter"
-      ? "starter gear"
-      : tier === "strong"
-        ? "strong, well-rolled rare gear"
-        : "typical rare gear";
-  return `Numbers assume ${what} for level ${level}.`;
+/** The label before the tier buttons: the buttons name the tier, the label says what they are for. */
+export function gearLabelText(level: number): string {
+  return `Assumed gear, level ${level}`;
 }
