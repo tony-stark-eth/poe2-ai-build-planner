@@ -227,3 +227,101 @@ export async function nodePoint(page: Page, id: number): Promise<{ x: number; y:
 export async function allocatedIds(page: Page): Promise<number[]> {
   return page.evaluate(() => window.__planner?.build()?.allocated ?? []);
 }
+
+/** A scripted engine in the page (no network): every import is a build with a few invented numbers. */
+export async function plainEngine(
+  page: Page,
+  who: { className: string; ascendancyName: string } = { className: "Tester", ascendancyName: "" },
+): Promise<void> {
+  await page.addInitScript((who) => {
+    const stats = (dps: number) => ({
+      TotalDPS: dps,
+      CombinedDPS: 0,
+      AverageDamage: 0,
+      Life: 4321.4,
+      Mana: 812,
+      EnergyShield: 150,
+      Spirit: 100,
+      TotalEHP: 123456.6,
+      Armour: 2500,
+      Evasion: 900,
+      FireResist: 75,
+      ColdResist: 75,
+      LightningResist: -10,
+      ChaosResist: 0,
+      Str: 0,
+      Dex: 0,
+      Int: 0,
+      Ward: 0,
+      ReqStr: 0,
+      ReqDex: 0,
+      ReqInt: 0,
+      SpiritUnreserved: 100,
+    });
+    const none = { extra: 0, freeNodes: [] };
+    const pool = {
+      async loadBuild() {
+        return {
+          status: "ok",
+          value: {
+            className: who.className,
+            ascendancyName: who.ascendancyName,
+            level: 60,
+            nodes: [],
+            weaponSetNodes: {},
+            attributeChoices: {},
+            skillGroups: [{ index: 1, label: "Fireball", enabled: true, skills: ["Fireball"] }],
+            mainSkillGroup: 1,
+            stats: stats(1234567.4),
+            points: none,
+          },
+        };
+      },
+      async setTree(tree: { nodes: number[] }) {
+        return {
+          status: "ok",
+          value: { stats: stats(tree.nodes.length * 1000), unknownNodes: [], points: none },
+        };
+      },
+      async setMainSkill(index: number) {
+        return { status: "ok", value: stats(index * 4242) };
+      },
+      async uncounted() {
+        return { status: "ok", value: [] };
+      },
+    };
+    (window as unknown as Record<string, unknown>).__plannerEngine = async (
+      onProgress: (p: unknown) => void,
+    ) => {
+      onProgress("start");
+      return pool;
+    };
+  }, who);
+}
+
+/** Imports any code through the dialog and waits for the numbers. */
+export async function importAny(page: Page): Promise<void> {
+  const xml = '<PathOfBuilding2><Build className="Tester" level="60"/></PathOfBuilding2>';
+  const code = deflateSync(Buffer.from(xml, "utf8"))
+    .toString("base64")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_");
+  await page.getByTestId("import-open").click();
+  await page.getByTestId("import-code").fill(code);
+  await page.getByTestId("import-submit").click();
+  await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready");
+}
+
+/** On a phone Level, Reset and the game version are behind the More button: opens the sheet (nothing to do elsewhere). */
+export async function openMore(page: Page): Promise<void> {
+  const toggle = page.getByTestId("more-toggle");
+  if ((await toggle.count()) > 0 && (await page.getByTestId("more-sheet").count()) === 0)
+    await toggle.click();
+}
+
+export async function closeMore(page: Page): Promise<void> {
+  if ((await page.getByTestId("more-sheet").count()) > 0) {
+    await page.getByTestId("more-backdrop").dispatchEvent("click");
+    await expect(page.getByTestId("more-sheet")).toHaveCount(0);
+  }
+}
