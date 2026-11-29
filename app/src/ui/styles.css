@@ -1288,3 +1288,87 @@ footer > * {
     min-height: 44px;
   }
 }
+
+/* ---- about dialog and update notice ---- */
+.about-dialog {
+  width: min(36rem, calc(100vw - 1.5rem));
+  max-height: calc(100dvh - 1.5rem);
+  box-sizing: border-box;
+  padding: 1rem;
+  overflow-x: hidden;
+  overflow-wrap: anywhere;
+  background: var(--panel);
+  color: var(--fg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.about-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.6);
+}
+.about-dialog h2 {
+  margin: 0 0 0.6rem;
+  font-size: 1.05rem;
+}
+.about-dialog h2 span {
+  color: var(--muted);
+  font-weight: normal;
+}
+.about-dialog dl {
+  margin: 0 0 0.6rem;
+}
+.about-dialog dt {
+  margin-top: 0.5rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.about-dialog dd {
+  margin: 0.1rem 0 0;
+}
+.about-dialog ul {
+  margin: 0.2rem 0 0;
+  padding-left: 1.2rem;
+}
+.about-dialog a {
+  color: var(--accent);
+}
+.about-links {
+  display: flex;
+  gap: 1.2rem;
+}
+.about-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+button.about-close {
+  min-height: 44px;
+  min-width: 44px;
+}
+.update-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.75rem;
+  margin: 0;
+  padding: 0.2rem 0.75rem;
+  background: var(--panel-2);
+  border-top: 1px solid var(--line);
+  font-size: 0.8rem;
+}
+.update-notice a {
+  color: var(--accent);
+}
+.update-notice button {
+  margin-left: auto;
+}
+@media (pointer: coarse), (max-width: 640px) {
+  .update-notice a,
+  .update-notice button {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .update-notice a {
+    padding: 0 0.4rem;
+  }
+}
