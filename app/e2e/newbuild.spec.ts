@@ -871,6 +871,8 @@ test.describe("leaving out support gems", () => {
     await skill(page, "Zeta Bolt").click();
     await page.getByTestId("newbuild-create").click();
     await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready");
+    // the new build is fitted once first; the engine's answer changes after that
+    await expect(page.getByTestId("gear-tier-busy")).toHaveCount(0);
     await page.evaluate(() => {
       (window as unknown as { __fake: FakeHook }).__fake.supports = [];
     });
