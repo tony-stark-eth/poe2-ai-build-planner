@@ -59,6 +59,7 @@ describe("damageKind", () => {
       "evaluate_nodes",
       "optimise",
       "get_guide",
+      "rank_skills",
       "create_build",
       "apply_proposal",
       "update_build",

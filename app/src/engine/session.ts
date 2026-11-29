@@ -27,7 +27,7 @@ import { type ExtraPoints, extraPointsOf, NO_EXTRA_POINTS } from "../tree/rules"
 import { type SaveWays, saveGameFile } from "../ui/game-file";
 import { skillGroupName } from "../ui/skill-name";
 import { decodePobCode, encodePobCode } from "./pob-code";
-import type { NewBuildCode, Outcome } from "./pool";
+import type { NewBuildCode, Outcome, RankMeasure, RankMeasureRequest } from "./pool";
 import type {
   BuildInfo,
   ChosenCompanion,
@@ -59,6 +59,14 @@ export interface PoolLike {
   verifyTree?(tree: TreeSpec): Promise<Outcome<Stats>>;
   /** The ids of the skills that give a damage figure. */
   usableSkills?(): Promise<string[]>;
+  /** One build from nothing per skill, measured on the helpers; the build on screen is not changed. */
+  rankSkills?(
+    request: RankMeasureRequest,
+    options?: {
+      signal?: AbortSignal;
+      onMeasure?: (measure: RankMeasure, done: number, total: number) => void;
+    },
+  ): Promise<RankMeasure[]>;
   /** The rules PoB2 holds as the engine's JSON text; no change to the build. */
   rules?(): Promise<string>;
   /** The level and support rules of one skill as the engine's JSON text; no change to the build. */

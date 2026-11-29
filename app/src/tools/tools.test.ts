@@ -14,7 +14,7 @@ const INPUTS: Record<string, unknown> = {
   get_guide: {},
 };
 
-describe("the thirteen tools", () => {
+describe("the fourteen tools", () => {
   it("are listed with a description and a valid schema", () => {
     const list = createTools(fakeDeps()).listTools();
     expect(list.map((t) => t.name)).toEqual([
@@ -25,6 +25,7 @@ describe("the thirteen tools", () => {
       "get_rules",
       "get_skill_rules",
       "get_guide",
+      "rank_skills",
       "list_builds",
       "open_build",
       "create_build",

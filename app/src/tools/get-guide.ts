@@ -31,7 +31,7 @@ export function getGuideTool(deps: ToolDeps): Tool {
       "the model never calculates. " +
       KIND_SENTENCE +
       " A guide that was made for another build (the tree, main skill or gear changed since) is made again. Other answers: " +
-      '{ status: "busy" } while Optimise runs (try again after it ends), { status: "failed", message } and ' +
+      '{ status: "busy" } while Optimise or a skill ranking runs (try again after it ends), { status: "failed", message } and ' +
       '{ status: "superseded" } (the build changed during the run; the next call starts again). `restart: true` makes a new ' +
       "guide even when a fresh one exists. Does not change the build.",
     inputSchema: {
@@ -119,7 +119,8 @@ export function getGuideTool(deps: ToolDeps): Tool {
         if (s.kind === "ready" && !guide.stale.peek() && (!start || input.restart !== true))
           return readyAnswer();
         if (!start) return { status: "busy" };
-        if (deps.optimise.phase.peek() === "running") return { status: "busy" };
+        if (deps.optimise.phase.peek() === "running" || deps.rank.state.peek().kind === "running")
+          return { status: "busy" };
         void guide.make();
         return progress() ?? { status: "busy" };
       };

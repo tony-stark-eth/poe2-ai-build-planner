@@ -49,7 +49,7 @@ describe("the small methods", () => {
   it("a response from the client gets no answer", async () => {
     expect(await call({ jsonrpc: "2.0", id: 4, result: {} })).toBeNull();
   });
-  it("tools/list gives the thirteen tools", async () => {
+  it("tools/list gives the fourteen tools", async () => {
     const r = (await call(req("tools/list"))) as Rpc;
     expect(r.result.tools.map((t) => t.name)).toEqual([
       "get_build",
@@ -59,6 +59,7 @@ describe("the small methods", () => {
       "get_rules",
       "get_skill_rules",
       "get_guide",
+      "rank_skills",
       "list_builds",
       "open_build",
       "create_build",

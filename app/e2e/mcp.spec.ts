@@ -257,4 +257,58 @@ test.describe("tools on the real engine", () => {
     expect(pdf.length).toBeGreaterThan(10_000);
     if (out) await page.getByTestId("guide-dialog").screenshot({ path: join(out, "guide-live-desktop.png") });
   });
+
+  test("rank_skills ranks four skills by measurement and leaves the build on screen alone", {
+    tag: "@live",
+  }, async ({ page }) => {
+    test.setTimeout(12 * 60_000);
+    await importReference(page);
+    const allocatedBefore = await allocatedIds(page);
+    const dps = (await page.getByTestId("stat-TotalDPS-value").textContent()) ?? "";
+    const life = (await page.getByTestId("stat-Life-value").textContent()) ?? "";
+
+    // four skills that give a damage figure: the enabled ones of the New build list (found by usableSkills)
+    await page.getByTestId("newbuild-open").click();
+    await expect(page.getByTestId("newbuild-skill-list")).toBeVisible({ timeout: 300_000 });
+    const names = await page
+      .locator('[data-testid="newbuild-skill"]:not([disabled]) .newbuild-skill-name')
+      .evaluateAll((els) => els.slice(0, 4).map((e) => e.textContent ?? ""));
+    await page.getByTestId("newbuild-cancel").click();
+    expect(names).toHaveLength(4);
+
+    const t0 = Date.now();
+    let answer: Json = null;
+    for (let calls = 1; calls <= 4; calls++) {
+      const r = await callTool(page, "rank_skills", { className: "Witch", level: 60, skills: names });
+      expect(r.isError, r.content[0]?.text).toBeFalsy();
+      answer = r.structuredContent as Json;
+      if (answer.status === "ready") break;
+    }
+    console.log(
+      `rank_skills of 4 skills took ${((Date.now() - t0) / 1000).toFixed(1)} s; ${JSON.stringify(answer).length} characters`,
+    );
+    expect(answer.status, JSON.stringify(answer).slice(0, 400)).toBe("ready");
+    expect(answer.skills).toHaveLength(4);
+    for (const row of answer.skills) {
+      expect(names).toContain(row.skill);
+      expect(row.damage).toBeGreaterThan(0);
+      expect(["hit", "damage over time", "per minion"]).toContain(row.damageKind);
+    }
+    const figures = answer.skills.map(
+      (r: { allMinions?: number; damage: number }) => r.allMinions ?? r.damage,
+    );
+    expect(figures).toEqual([...figures].sort((a: number, b: number) => b - a));
+
+    // asked again the same ranking comes at once; the build on screen has the same numbers
+    const again = (await callTool(page, "rank_skills", { className: "Witch", level: 60, skills: names }))
+      .structuredContent as Json;
+    expect(again.skills).toEqual(answer.skills);
+    expect(await allocatedIds(page)).toEqual(allocatedBefore);
+    await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready", { timeout: 120_000 });
+    await expect(page.getByTestId("stat-TotalDPS-value")).toHaveText(dps);
+    await expect(page.getByTestId("stat-Life-value")).toHaveText(life);
+    // the build is still the one the helpers hold: Optimise can run on it
+    const check = await callTool(page, "get_build", {});
+    expect(check.isError).toBeFalsy();
+  });
 });

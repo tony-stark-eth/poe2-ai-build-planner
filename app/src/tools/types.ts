@@ -1,6 +1,7 @@
 import type { ReadonlySignal } from "@preact/signals";
 import type { GuideState } from "../engine/guide-session";
 import type { GearTier, Stats } from "../engine/protocol";
+import type { RankRequest, RankState } from "../engine/rank-session";
 import type { RulesPack, SkillRulesPack } from "../engine/rules-pack";
 import type { Candidate } from "../optimizer/types";
 import type { BuildState } from "../tree/build";
@@ -116,6 +117,16 @@ export interface GuideHandle {
   forgetOutcome(): void;
 }
 
+/** What the `rank_skills` tool needs of the app's skill ranking: it reads the state and starts or stops a run; it cannot change a build. */
+export interface RankHandle {
+  state: ReadonlySignal<RankState>;
+  /** "busy" while Optimise or the guide runs or a ranking for another request runs. */
+  start(request: RankRequest): Promise<"started" | "busy">;
+  cancel(): void;
+  /** After a failed answer was given: back to idle. */
+  forgetOutcome(): void;
+}
+
 /** What the engine is doing, as far as a tool must tell. */
 export type EngineKind = "idle" | "starting" | "ready" | "calculating" | "error";
 
@@ -167,6 +178,7 @@ export interface ToolDeps {
   optimiseAvailable(): boolean;
   optimise: OptimiseHandle;
   guide: GuideHandle;
+  rank: RankHandle;
   /** The writing tools' access to the library and the engine; absent: the tools that write answer with a sentence. */
   assistant?: AssistantDeps;
   /** The rules of the pinned PoB2 commit with their id (starts the engine when it is not running); an error sentence when it cannot. */

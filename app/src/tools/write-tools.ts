@@ -48,13 +48,13 @@ function openBuildId(a: AssistantDeps): string {
   return id;
 }
 
-const norm = (text: string): string => text.trim().toLowerCase();
+export const norm = (text: string): string => text.trim().toLowerCase();
 
 /** The entry of `names` that `typed` names, ignoring case; undefined when none does. */
-const matchName = (names: readonly string[], typed: string): string | undefined =>
+export const matchName = (names: readonly string[], typed: string): string | undefined =>
   names.find((n) => norm(n) === norm(typed));
 
-function unknownName(what: string, typed: string, names: readonly string[]): ToolError {
+export function unknownName(what: string, typed: string, names: readonly string[]): ToolError {
   const shown = names.slice(0, MAX_LISTED).join(", ");
   const more = names.length > MAX_LISTED ? `, and ${names.length - MAX_LISTED} more` : "";
   return new ToolError(`There is no ${what} called "${typed}". Valid names: ${shown}${more}.`);

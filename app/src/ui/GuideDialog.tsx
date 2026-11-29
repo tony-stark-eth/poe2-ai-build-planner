@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { guideSession, optimise } from "../engine/app-session";
+import { guideSession, optimise, rankSession } from "../engine/app-session";
 import type { GuideState } from "../engine/guide-session";
 import { guideBlocks } from "../guide/blocks";
 import { guidePdf } from "../guide/pdf";
@@ -122,7 +122,7 @@ function Ready(props: { state: Extract<GuideState, { kind: "ready" }>; stale: bo
 function Body() {
   const state = guideSession.guide.value;
   const stale = guideSession.guideStale.value;
-  const optimising = optimise.phase.value === "running";
+  const optimising = optimise.phase.value === "running" || rankSession.running.value;
   const again = () => {
     guideSession.forgetOutcome();
     void guideSession.makeGuideNow();
@@ -137,7 +137,8 @@ function Body() {
           </p>
           {optimising && (
             <p class="guide-note" role="status" data-testid="guide-blocked">
-              Optimise is running. Make the guide when it has finished.
+              A long calculation (Optimise or a skill ranking) is running. Make the guide when it has
+              finished.
             </p>
           )}
           <div class="dialog-buttons">
