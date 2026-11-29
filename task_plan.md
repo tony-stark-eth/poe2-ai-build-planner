@@ -116,7 +116,7 @@ Fertig, wenn: ein Freigabekandidat auf einem Windows-Rechner mit dem 1.0-Baum l�
 ### M6 Nach dem Start (bis etwa 24. Dezember)
 
 - [ ] Knoten ohne Verbindung (Juwelen mit Wirkung im Umkreis) bearbeitbar machen; bisher nur angezeigt und mitgerechnet (am 29. November aus M2 hierher verschoben: geringer Nutzen vor dem Start, die Regeln können sich mit 1.0 ändern)
-- [ ] „Skill Z spielbar machen": Rückwärtsplanung mit Support-Wahl und drei Ausrüstungsstufen
+- [ ] „Skill Z spielbar machen": Rückwärtsplanung mit Support-Wahl und drei Ausrüstungsstufen. Vorgezogen am 29. November (Pull Request 58): drei Ausrüstungsstufen (Starter, Typical, Strong) für Builds aus „New build“, wählbar im Dialog und später umschaltbar unter den Zahlen. Offen: Wahl der Klasse zum Skill, Supports ändern, Level-Zeitstrahl
 - [ ] Bestes Build je Klasse ganz ohne Vorgaben: Skills und Supports automatisch wählen und vergleichen (PoB2 hat die 1.0-Gems erst um den 17. Dezember); errechneter Level-Zeitstrahl
 - [ ] Gespräch in der App mit eigenem Schlüssel: OpenRouter und andere OpenAI-kompatible Dienste, auch lokale Modelle, auch auf Android; Vorschläge im Dialog anpassen
 - [ ] Natives LuaJIT als Beschleuniger am Desktop (im Spike viermal schneller als WebAssembly)
