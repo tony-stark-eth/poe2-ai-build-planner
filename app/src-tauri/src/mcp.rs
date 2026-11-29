@@ -8,9 +8,10 @@ use crate::mcp_server::{self, Forward, Reply, Running};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, State};
 
 type Pending = Arc<Mutex<HashMap<u64, Sender<Option<String>>>>>;
@@ -20,6 +21,8 @@ pub struct McpState {
     running: Mutex<Option<Running>>,
     pending: Pending,
     next_id: Arc<AtomicU64>,
+    /// Set when the page asked for the status for the first time: it listens for requests by then.
+    page_ready: Arc<AtomicBool>,
 }
 
 #[derive(Serialize, Clone)]
@@ -43,8 +46,16 @@ fn dir() -> Result<PathBuf, String> {
     mcp_config::config_dir().ok_or_else(|| "The app has no settings folder on this computer.".to_string())
 }
 
-fn forwarder(app: AppHandle, pending: Pending, next_id: Arc<AtomicU64>) -> Forward {
+fn forwarder(app: AppHandle, pending: Pending, next_id: Arc<AtomicU64>, ready: Arc<AtomicBool>) -> Forward {
     Arc::new(move |body: String| {
+        // a request that comes while the page still loads waits for it
+        let started = Instant::now();
+        while !ready.load(Ordering::SeqCst) {
+            if started.elapsed() > mcp_server::ANSWER_TIMEOUT {
+                return Reply::TimedOut;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
         let id = next_id.fetch_add(1, Ordering::SeqCst);
         let (tx, rx) = channel();
         pending.lock().unwrap().insert(id, tx);
@@ -72,7 +83,7 @@ fn start(app: &AppHandle, state: &McpState) -> Result<McpConfig, String> {
     let mut slot = state.running.lock().unwrap();
     // the old one first, so its port can be taken again
     *slot = None;
-    let forward = forwarder(app.clone(), state.pending.clone(), state.next_id.clone());
+    let forward = forwarder(app.clone(), state.pending.clone(), state.next_id.clone(), state.page_ready.clone());
     let running = mcp_server::start(&mcp_config::port_candidates(config.port), config.token.clone(), forward)?;
     config.enabled = true;
     config.port = running.port;
@@ -106,6 +117,7 @@ fn status(state: &McpState) -> Status {
 
 #[tauri::command]
 pub fn mcp_status(state: State<'_, McpState>) -> Status {
+    state.page_ready.store(true, Ordering::SeqCst);
     status(&state)
 }
 

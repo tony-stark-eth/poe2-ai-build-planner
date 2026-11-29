@@ -92,15 +92,19 @@ export function createMcpQueue(answer: (body: string) => Promise<string | null>,
   };
 }
 
-/** Starts answering requests when the app has the server; returns whether it did. */
+/**
+ * Starts answering requests when the app has the server; returns whether it did. The listener is in place before the
+ * status is asked: the shell holds requests back until the status was asked once, so none is lost while the page loads.
+ */
 export async function startMcpHost(tools: Tools): Promise<boolean> {
   const shell = await mcpShell();
   if (!shell) return false;
   try {
-    if (!(await shell.status()).available) return false;
     const queue = createMcpQueue((body) => answerBody(body, tools), shell.reply);
-    await shell.onRequest((request) => queue.push(request));
-    return true;
+    const stop = await shell.onRequest((request) => queue.push(request));
+    if ((await shell.status()).available) return true;
+    stop();
+    return false;
   } catch {
     return false;
   }
