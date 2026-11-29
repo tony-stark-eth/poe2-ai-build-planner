@@ -1552,7 +1552,7 @@ button.about-close {
 
 /* ---- the list of builds ---- */
 .builds-open {
-  max-width: 14rem;
+  max-width: 10rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1680,7 +1680,7 @@ button.about-close {
   }
   .build-actions {
     flex-basis: 100%;
-    gap: 0.5rem;
+    gap: 0.6rem;
   }
   .build-actions button {
     flex: 1 1 0;
