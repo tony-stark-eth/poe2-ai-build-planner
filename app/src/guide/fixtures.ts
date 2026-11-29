@@ -104,6 +104,7 @@ export const answer = (over: Partial<CheckpointInfo> = {}): CheckpointInfo => ({
   gemLevel: 1,
   unknownNodes: [],
   counted: { used: 0, ascendancyUsed: 0, weaponSet1: 0, weaponSet2: 0, extra: 0, max: 99 },
+  resistancePenalty: -60,
   ...over,
 });
 

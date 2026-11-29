@@ -302,6 +302,7 @@ class FakeWorker implements WorkerLike {
             extra: 0,
             max: 99,
           },
+          resistancePenalty: -60,
         };
         reply({ id: m.id, ok: true, type: "checkpoint", result: { ...measure, build } });
         break;

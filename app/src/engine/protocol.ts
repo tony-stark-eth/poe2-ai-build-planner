@@ -160,6 +160,8 @@ export interface CheckpointInfo extends NewBuildInfo {
   /** Node ids of the tree that PoB2's tree does not have. */
   unknownNodes: number[];
   counted: CountedPoints;
+  /** The elemental resistance penalty the calculation used (read from PoB2's state). */
+  resistancePenalty: number;
 }
 
 /** The request of `checkpoint`: the tree is what `setTree` takes; its own level is replaced by `level`. */
@@ -169,6 +171,8 @@ export interface CheckpointRequest {
   tier: GearTier;
   /** Support gem ids that are never chosen. */
   exclude: string[];
+  /** One of the penalties of PoB2's list (`rules`); left out: PoB2's default, the endgame penalty. The caller picks it from the act. */
+  resistancePenalty?: number;
 }
 
 /** The passive tree to put into the loaded build (items, skills and configuration stay). */

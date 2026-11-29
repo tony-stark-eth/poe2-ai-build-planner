@@ -1417,6 +1417,14 @@ function engine_api.setSupports(text)
   return reply
 end
 
+-- The values of PoB2's configuration list "Elemental Resistance penalty" (ConfigOptions.lua: var resistancePenalty).
+local function resistancePenaltyValues()
+  local control = build.configTab.varControls and build.configTab.varControls.resistancePenalty
+  local out = {}
+  for i, option in ipairs(control and control.list or {}) do out[i] = option.val end
+  return out
+end
+
 -- {level, tree, tier, exclude = [gem id, ...]} -> like createBuild: the build as it would be at the character level with the
 -- partial tree. `tree` is what setTree takes (its own `level` is overridden by `level`). The main skill's gem gets the gem
 -- level the character level allows (gemLevelFor), the gear of `tier` is made again for the level (as setGearTier does) and the
@@ -1426,7 +1434,10 @@ end
 -- a build createBuild did not make (ownGear), a bad level, an unknown tier or gem id and what setTree refuses, before anything
 -- changes. The held build is changed: the caller loads the build it wants afterwards. Replies like createBuild
 -- (madeReply), then "gemLevel", "unknownNodes" (the tree ids PoB2 does not have) and "counted": PoB2's own point count
--- (CountAllocNodes: used, ascendancyUsed, weaponSet1, weaponSet2, plus extra and max as countPoints says).
+-- (CountAllocNodes: used, ascendancyUsed, weaponSet1, weaponSet2, plus extra and max as countPoints says) and "resistancePenalty":
+-- the elemental resistance penalty the calculation used. The optional request field `resistancePenalty` must be one of the values
+-- of PoB2's list "Elemental Resistance penalty" (see rules); every call sets the option, to the request's value or to PoB2's
+-- default (the endgame penalty), so the answer depends on the request alone and not on an earlier call.
 function engine_api.checkpoint(text)
   collectorPause()
   checkHealthy()
@@ -1445,7 +1456,17 @@ function engine_api.checkpoint(text)
     if not effect.support then error("not a support gem: " .. tostring(id), 0) end
     excluded[id] = true
   end
+  local penalty = req.resistancePenalty
+  if penalty ~= nil then
+    local allowed = resistancePenaltyValues()
+    local found = false
+    for _, value in ipairs(allowed) do if value == penalty then found = true end end
+    if not found then error("resistancePenalty must be one of " .. table.concat(allowed, ", ") .. ": " .. tostring(penalty), 0) end
+  end
   local made, group, skillGem, skillEffect = ownGear()
+  -- CalcSetup reads env.configInput.resistancePenalty (= configTab.input, the active config set's input) on every calculation
+  local configTab = build.configTab
+  configTab.input.resistancePenalty = penalty ~= nil and penalty or configTab.defaultState.resistancePenalty
   local tree = req.tree
   tree.level = level
   local _, unknown = applyTree(tree)
@@ -1465,9 +1486,10 @@ function engine_api.checkpoint(text)
   local used, asc, _, _, w1, w2 = build.spec:CountAllocNodes()
   local extra = build.calcsTab.mainOutput.ExtraPoints or 0
   local reply = madeReply(items, untemplated, chosen, tierName)
+  local usedPenalty = build.calcsTab.mainEnv.configInput.resistancePenalty
   return reply:sub(1, -2) .. string.format(
-    ',"gemLevel":%d,"unknownNodes":%s,"counted":{"used":%d,"ascendancyUsed":%d,"weaponSet1":%d,"weaponSet2":%d,"extra":%s,"max":%s}}',
-    gemLevel, jlist(unknown), used, asc, w1, w2, string.format("%.17g", extra), string.format("%.17g", PASSIVE_POINTS_BASE + build.maxWeaponSets + extra))
+    ',"gemLevel":%d,"unknownNodes":%s,"counted":{"used":%d,"ascendancyUsed":%d,"weaponSet1":%d,"weaponSet2":%d,"extra":%s,"max":%s},"resistancePenalty":%d}',
+    gemLevel, jlist(unknown), used, asc, w1, w2, string.format("%.17g", extra), string.format("%.17g", PASSIVE_POINTS_BASE + build.maxWeaponSets + extra), usedPenalty)
 end
 
 -- ---- the rules: rules and skillRules ----
