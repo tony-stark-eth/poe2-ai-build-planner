@@ -41,8 +41,8 @@ export const pack = (over: Partial<GuidePack> = {}): GuidePack => ({
     },
     resistancePenalty: {
       entries: [
-        { index: 1, label: "Act 1", penalty: 0 },
-        { index: 2, label: "Act 2", penalty: -10 },
+        { index: 1, label: "Act 1 (0%)", penalty: 0 },
+        { index: 2, label: "Act 2 (-10%)", penalty: -10 },
       ],
     },
   },
@@ -114,8 +114,8 @@ export const order: GuideOrder = {
 };
 
 export const checkpoints: Checkpoint[] = [
-  { level: 5, label: "End of Act 1" },
-  { level: 12, label: "End of Act 2" },
+  { level: 5, label: "End of Act 1", act: 1 },
+  { level: 12, label: "End of Act 2", act: 2 },
   { level: 20, label: "Level 20" },
 ];
 

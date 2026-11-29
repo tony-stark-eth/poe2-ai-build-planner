@@ -38,6 +38,38 @@ describe("treeAtLevel", () => {
   });
 });
 
+describe("the last checkpoint is the full tree", () => {
+  const short = { passive: 2, ascendancy: 1, assumed: [] };
+  const tight = [short, { passive: 3, ascendancy: 1, assumed: [] }, short];
+
+  it("takes all nodes of both lists even when the points are fewer", () => {
+    const last = treeAtLevel(order, short, true);
+    expect(last.passiveCount).toBe(6);
+    expect(last.ascendancyCount).toBe(3);
+    expect(last.nodes).toEqual([1, 2, 3, 4, 5, 6, 101, 102, 103, 900, 901]);
+  });
+
+  it("asks for all node ids at the last checkpoint and keeps earlier ones capped", () => {
+    const reqs = guideRequests({ ...input(), points: tight });
+    expect(reqs[2]?.tree.nodes).toEqual([1, 2, 3, 4, 5, 6, 101, 102, 103, 900, 901]);
+    expect(reqs[1]?.tree.nodes).toEqual([1, 2, 3, 101]);
+  });
+
+  it("puts the rest in the last section and notes how many points more the build has", () => {
+    const guide = assembleGuide(
+      input({ points: tight, answers: null, build: { ...input().build, gearTier: null } }),
+    );
+    expect(guide.sections.map((s) => s.passiveNodes.map((n) => n.id))).toEqual([[1, 2], [3], [4, 5, 6]]);
+    expect(guide.sections.map((s) => s.ascendancyNodes.map((n) => n.id))).toEqual([[101], [], [102, 103]]);
+    expect(guide.sections[2]?.points).toEqual({ passive: 2, ascendancy: 1 });
+    expect(guide.sections[2]?.notes).toEqual([
+      "The build has 4 passive points more than the rules give at level 20.",
+      "The build has 2 ascendancy points more than the rules give at level 20.",
+    ]);
+    expect(guide.sections[1]?.notes).toEqual([]);
+  });
+});
+
 describe("guideRequests", () => {
   const base = input();
   it("gives one request per checkpoint with ascending ids, the tier and sorted excludes", () => {
@@ -143,8 +175,8 @@ describe("assembleGuide", () => {
   it("names the resistance penalty at an act end only", () => {
     const sections = assembleGuide(input()).sections;
     expect(sections.map((s) => s.resistancePenalty)).toEqual([
-      { label: "Act 1", penalty: 0 },
-      { label: "Act 2", penalty: -10 },
+      { label: "Act 1 (0%)", penalty: 0 },
+      { label: "Act 2 (-10%)", penalty: -10 },
       null,
     ]);
   });

@@ -143,12 +143,17 @@ export type TreeAtLevel = {
 };
 
 /**
- * The tree at a level: the first `min(points, length)` nodes of each list. The last checkpoint of a guide also holds the
- * nodes the order did not place, because it is the build's full tree.
+ * The tree at a level: the first `min(points, length)` nodes of each list. The last checkpoint of a guide is the build's
+ * full tree: all nodes of both lists and the nodes the order did not place.
  */
 export function treeAtLevel(order: GuideOrder, points: PointsAtLevel, isLast: boolean): TreeAtLevel {
-  const passiveCount = Math.min(Math.max(0, points.passive), order.passive.length);
-  const ascendancyCount = Math.min(Math.max(0, points.ascendancy), order.ascendancy.length);
+  // The last checkpoint is the build's full tree, whatever the rules give at its level.
+  const passiveCount = isLast
+    ? order.passive.length
+    : Math.min(Math.max(0, points.passive), order.passive.length);
+  const ascendancyCount = isLast
+    ? order.ascendancy.length
+    : Math.min(Math.max(0, points.ascendancy), order.ascendancy.length);
   const taken = [...order.passive.slice(0, passiveCount), ...order.ascendancy.slice(0, ascendancyCount)];
   if (isLast) taken.push(...order.notOrdered);
   const byId = [...taken].sort((a, b) => a.id - b.id);
@@ -253,11 +258,6 @@ function supportDifference(now: ChosenSupport[], before: ChosenSupport[]) {
   };
 }
 
-function actOf(label: string): number | null {
-  const m = /^End of Act (\d+)$/.exec(label);
-  return m ? Number(m[1]) : null;
-}
-
 /** The act the penalty entry names ("Act 3" at the start of its label), or null when the label names none. */
 function penaltyAct(label: string): number | null {
   const m = /^Act (\d+)/i.exec(label);
@@ -318,6 +318,18 @@ export function assembleGuide(input: GuideInput): Guide {
     const tree = treeAtLevel(order, pts, isLast);
     const answer = answers?.[i] ?? null;
     const notes: string[] = [];
+    if (isLast) {
+      const morePassive = tree.passiveCount - pts.passive;
+      const moreAscendancy = tree.ascendancyCount - pts.ascendancy;
+      if (morePassive > 0)
+        notes.push(
+          `The build has ${morePassive} passive points more than the rules give at level ${cp.level}.`,
+        );
+      if (moreAscendancy > 0)
+        notes.push(
+          `The build has ${moreAscendancy} ascendancy points more than the rules give at level ${cp.level}.`,
+        );
+    }
     let sectionAnswer: SectionAnswer | null = null;
     if (answer !== null) {
       // The last checkpoint is the full tree, which holds the nodes the order did not place.
@@ -348,7 +360,7 @@ export function assembleGuide(input: GuideInput): Guide {
         gear: answer.gear,
       };
     }
-    const act = actOf(cp.label);
+    const act = cp.act ?? null;
     const penalty =
       act === null
         ? undefined
