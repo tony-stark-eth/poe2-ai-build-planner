@@ -283,19 +283,13 @@ local function skillUseJson()
     jlist(use.reach), jlist(use.needs), use.description and jstr(use.description) or "null")
 end
 
--- The stats of the build on screen with the skill's use inside ("SkillUse"), so that everything that keeps the stats (the page's
--- signal, the tools) carries it too.
-local function statsWithUse(use)
-  return stats():sub(1, -2) .. ',"SkillUse":' .. use .. "}"
-end
-
 local function describe()
   local spec = build.spec
   local use = skillUseJson()
   return string.format(
     '{"className":%s,"ascendancyName":%s,"level":%d,"nodes":%s,"weaponSetNodes":%s,"attributeChoices":%s,"skillGroups":%s,"mainSkillGroup":%d,"stats":%s,"points":%s,"skillUse":%s}',
     jstr(spec.curClassName), jstr(ascendancyName(spec)), build.characterLevel, jlist(allocatedNodes(spec)),
-    (weaponSets(spec)), attributeChoices(spec), skillGroups(), build.mainSocketGroup or 1, statsWithUse(use), points(), use)
+    (weaponSets(spec)), attributeChoices(spec), skillGroups(), build.mainSocketGroup or 1, stats(), points(), use)
 end
 
 -- PoB2's own point count as "used,ascendancyUsed,weaponSet1,weaponSet2,extra,max" (for the tests and engine-ids):

@@ -38,8 +38,6 @@ export type DamageKind = "hit" | "damage over time" | "per minion";
 export interface Stats extends Record<StatKey, number | null> {
   DamageKind?: DamageKind | null;
   MinionLimit?: number | null;
-  /** The main skill's use, the same as `BuildInfo.skillUse`; only in the stats of a whole build (loadBuild, createBuild, ...). */
-  SkillUse?: SkillUse | null;
 }
 
 /**

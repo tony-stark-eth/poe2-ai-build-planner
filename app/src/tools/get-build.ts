@@ -45,7 +45,7 @@ export function buildSummary(deps: ToolDeps): JsonValue {
         }
       : null,
     mainSkill: deps.mainSkill(),
-    skillUse: skillUseOf(stats),
+    skillUse: skillUseOf(deps.skillUse?.() ?? null),
     gearTier: made?.gearTier ?? null,
     mainSkillGemLevel: made?.gemLevel ?? null,
     mainSkillSupports: made?.supports ?? null,

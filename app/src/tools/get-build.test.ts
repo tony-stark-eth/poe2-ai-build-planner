@@ -17,11 +17,8 @@ describe("get_build", () => {
   });
 
   it("carries the use of the main skill and leaves out what is empty", async () => {
-    const stats = {
-      ...statsOf({ TotalDPS: 1000 }),
-      SkillUse: { castTime: 0.5298, cooldown: null, reach: [], needs: ["corpse"], description: "Invented." },
-    };
-    const answer = await call(fakeDeps({ stats }));
+    const use = { castTime: 0.5298, cooldown: null, reach: [], needs: ["corpse"], description: "Invented." };
+    const answer = await call(fakeDeps({ skillUse: () => use }));
     expect(answer.ok).toBe(true);
     if (!answer.ok) return;
     expect((answer.result as { skillUse: unknown }).skillUse).toEqual({
@@ -29,7 +26,7 @@ describe("get_build", () => {
       needs: ["corpse"],
       description: "Invented.",
     });
-    const none = await call(fakeDeps({ stats: statsOf({ TotalDPS: 1000 }) }));
+    const none = await call(fakeDeps());
     if (none.ok) expect((none.result as { skillUse: unknown }).skillUse).toBeNull();
   });
 

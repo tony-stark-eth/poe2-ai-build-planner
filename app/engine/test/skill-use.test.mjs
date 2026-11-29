@@ -47,11 +47,10 @@ describe("the use of the main skill", { skip: !clone && "POB2_CLONE is not set" 
     assert.ok(use.castTime > 0);
   });
 
-  it("keeps the lists sorted and the stats and the build info in step", () => {
+  it("keeps the lists sorted and survives a reload", () => {
     const b = make("Detonate Dead");
     assert.deepEqual(b.skillUse.needs, [...b.skillUse.needs].sort());
     assert.deepEqual(b.skillUse.reach, [...b.skillUse.reach].sort());
-    assert.deepEqual(b.stats.SkillUse, b.skillUse);
     const loaded = JSON.parse(pob.engine.call("loadBuild", pob.engine.call("exportBuild")));
     assert.deepEqual(loaded.skillUse.needs, b.skillUse.needs);
   });

@@ -2,7 +2,7 @@
 import { signal } from "@preact/signals";
 import { makeTree } from "../../tests/helpers/make-tree";
 import type { GuideState } from "../engine/guide-session";
-import type { Stats } from "../engine/protocol";
+import type { SkillUse, Stats } from "../engine/protocol";
 import { type RankRequest, type RankState, rankKey } from "../engine/rank-session";
 import type { RulesPack } from "../engine/rules-pack";
 import { statsOf } from "../optimizer/fake";
@@ -80,6 +80,7 @@ export interface FakeSetup {
   rules?: ToolDeps["rules"];
   skillRules?: ToolDeps["skillRules"];
   made?: ToolDeps["made"] extends () => infer M ? M : never;
+  skillUse?: () => SkillUse | null;
   /** The writing tools' access; absent: none. Made by `fakeAssistant`, which also changes the build `fakeDeps` holds. */
   assistant?: ReturnType<typeof fakeAssistant>;
 }
@@ -127,6 +128,7 @@ export function fakeDeps(setup: FakeSetup = {}): ToolDeps {
     engineKind: () => setup.engineKind ?? "ready",
     mainSkill: () => "Test Skill",
     made: () => setup.made ?? null,
+    skillUse: setup.skillUse ?? (() => null),
     treeVersion: () => "9.9.9",
     pobCommit: "0123456789abcdef0123456789abcdef01234567",
     search: (query) => {
