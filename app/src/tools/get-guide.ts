@@ -2,9 +2,10 @@ import { checkpointData, guidePages, guideSummary } from "../guide/summary";
 import { KIND_SENTENCE } from "./common";
 import type { JsonValue } from "./schema";
 import { type Tool, type ToolDeps, ToolError } from "./types";
+import { onNudge, TOOL_WAIT_SECONDS } from "./waiting";
 
-/** The longest `get_guide` waits for the run: the desktop pipe gives up after 150 seconds. */
-export const GUIDE_WAIT_SECONDS = 100;
+/** The longest `get_guide` waits for the run (see `TOOL_WAIT_SECONDS`); the desktop pipe itself gives up after 150 seconds. */
+export const GUIDE_WAIT_SECONDS = TOOL_WAIT_SECONDS;
 
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -19,7 +20,7 @@ export function getGuideTool(deps: ToolDeps): Tool {
     description:
       "Gives the leveling guide of the build on screen: the order in which to take the passive points from level 1 to the " +
       "build's level, with checkpoints at the ends of the acts (or every tenth level). Making the guide takes about a minute: " +
-      "the call starts it and returns when the guide is ready or after 100 seconds, with the progress " +
+      "the call starts it and returns when the guide is ready or after 45 seconds, with the progress " +
       '{ status: "running", phase, done, total } if it is not ready yet (then call again; it keeps running). `wait: false` ' +
       'answers at once. A ready guide comes in three forms. (1) No input: { status: "ready", summary, parts }, the guide in ' +
       "short: per checkpoint the level, the points, the big nodes in order by name, the Support Gems, the helper skills that " +
@@ -130,16 +131,20 @@ export function getGuideTool(deps: ToolDeps): Tool {
       await new Promise<void>((resolve) => {
         let done = false;
         let stop: (() => void) | null = null;
+        let unhook: (() => void) | null = null;
         const finish = () => {
           if (done) return;
           done = true;
           stop?.();
+          unhook?.();
           resolve();
         };
         stop = guide.state.subscribe((s) => {
           if (s.kind !== "running") finish();
         });
         if (done) stop();
+        // another request ends the wait: the queue answers one request at a time
+        else unhook = onNudge(finish);
         void (deps.sleep ?? defaultSleep)(GUIDE_WAIT_SECONDS * 1000).then(finish);
       });
       return answer(false);

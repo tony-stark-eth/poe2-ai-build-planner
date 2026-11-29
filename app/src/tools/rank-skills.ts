@@ -2,10 +2,11 @@ import { type RankRequest, type RankRow, rankKey } from "../engine/rank-session"
 import { KIND_SENTENCE } from "./common";
 import { type JsonValue, READS } from "./schema";
 import { type Tool, type ToolDeps, ToolError } from "./types";
+import { onNudge, TOOL_WAIT_SECONDS } from "./waiting";
 import { matchName, norm, unknownName } from "./write-tools";
 
-/** The longest `rank_skills` waits for the run: the desktop pipe gives up after 150 seconds. */
-export const RANK_WAIT_SECONDS = 100;
+/** The longest `rank_skills` waits for the run (see `TOOL_WAIT_SECONDS`); the desktop pipe itself gives up after 150 seconds. */
+export const RANK_WAIT_SECONDS = TOOL_WAIT_SECONDS;
 export const RANK_TOP_DEFAULT = 30;
 export const RANK_TOP_MAX = 60;
 export const RANK_SKILLS_MAX = 20;
@@ -68,7 +69,7 @@ export function rankSkillsTool(deps: ToolDeps): Tool {
       "so read get_skill_rules for a candidate before you recommend it. " +
       "Input: className and level (required), gearTier (default typical), `kind` to show one kind only, `top` (default 30, at most 60), " +
       `\`skills\` (up to ${RANK_SKILLS_MAX} skill names: rank only these; then \`supports: true\` measures them with Support Gems, the full build). ` +
-      "A full ranking takes about a minute or two on a desktop (more on a phone): the call waits up to 100 seconds and then answers " +
+      "A full ranking takes about a minute or two on a desktop (more on a phone): the call waits up to 45 seconds and then answers " +
       '{ status: "running", done, total }; call again, it keeps running. `wait: false` answers at once. A finished ranking is kept per class, level and gear tier, ' +
       'so asking again answers at once. Answers { status: "ready", className, level, gearTier, total, shown, skills, assumptions }, sorted ' +
       'highest first; { status: "busy" } while Optimise or the leveling guide runs (try again after it ends), { status: "failed", message }. ' +
@@ -215,16 +216,20 @@ export function rankSkillsTool(deps: ToolDeps): Tool {
       await new Promise<void>((resolve) => {
         let done = false;
         let stop: (() => void) | null = null;
+        let unhook: (() => void) | null = null;
         const finish = () => {
           if (done) return;
           done = true;
           stop?.();
+          unhook?.();
           resolve();
         };
         stop = rank.state.subscribe((s) => {
           if (s.kind !== "running") finish();
         });
         if (done) stop();
+        // another request ends the wait: the queue answers one request at a time
+        else unhook = onNudge(finish);
         void (deps.sleep ?? defaultSleep)(RANK_WAIT_SECONDS * 1000).then(finish);
       });
       return answer();

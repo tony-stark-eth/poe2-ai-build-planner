@@ -7,6 +7,7 @@ import { GUIDE_WAIT_SECONDS } from "./get-guide";
 import { createTools } from "./index";
 import { expectValidSchema } from "./schema-expect";
 import type { ToolDeps } from "./types";
+import { nudgeWaiting } from "./waiting";
 
 const guideTool = (deps: ToolDeps, args: Record<string, unknown> = {}) =>
   createTools(deps).callTool("get_guide", { wait: false, ...args });
@@ -31,7 +32,7 @@ describe("get_guide", () => {
       "page",
     ]);
     expect(info?.description).toMatch(/about a minute/);
-    expect(info?.description).toMatch(/100 seconds/);
+    expect(info?.description).toMatch(/45 seconds/);
     expect(info?.description).not.toMatch(/some wait in between/);
     expect(info?.description).toMatch(/Path of Building/);
   });
@@ -177,7 +178,7 @@ describe("get_guide", () => {
       expect(slept).toBe(1);
     });
 
-    it("waits for 100 seconds at most and then answers the progress", async () => {
+    it("waits for 45 seconds at most and then answers the progress", async () => {
       const fake = fakeGuide({ kind: "running", phase: "checkpoints", done: 2, total: 9 });
       const waited: number[] = [];
       const deps = fakeDeps({
@@ -191,8 +192,24 @@ describe("get_guide", () => {
         result: { status: "running", phase: "checkpoints", done: 2, total: 9 },
       });
       expect(waited).toEqual([GUIDE_WAIT_SECONDS * 1000]);
-      expect(GUIDE_WAIT_SECONDS).toBe(100);
+      expect(GUIDE_WAIT_SECONDS).toBe(45);
       expect(fake.calls).toEqual([]);
+    });
+
+    it("answers the progress at once when another request arrives", async () => {
+      const fake = fakeGuide({ kind: "running", phase: "checkpoints", done: 2, total: 9 });
+      // the time never runs out here: only the nudge ends the wait
+      const deps = fakeDeps({ guide: fake.handle, sleep: () => new Promise<void>(() => undefined) });
+      const pending = waiting(deps);
+      const timer = setInterval(nudgeWaiting, 1);
+      try {
+        expect(await pending).toEqual({
+          ok: true,
+          result: { status: "running", phase: "checkpoints", done: 2, total: 9 },
+        });
+      } finally {
+        clearInterval(timer);
+      }
     });
 
     it("answers at once with wait: false, without sleeping", async () => {
