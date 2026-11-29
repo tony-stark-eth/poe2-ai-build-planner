@@ -117,6 +117,11 @@ export interface CreateBuildRequest {
    * an object chooses without the skills in `exclude` (gem ids; unknown ids are refused).
    */
   companions?: boolean | CompanionOptions;
+  /**
+   * Ask for `allMinions` in the answer: for a per-minion main skill with a limit, PoB2's own Full DPS with the group's count
+   * set to the limit (the engine sets the count, reads the figure and puts the count back); null for any other skill.
+   */
+  allMinions?: boolean;
 }
 
 /** Which helper skills may not be chosen. */
@@ -245,6 +250,8 @@ export interface NewBuildInfo extends BuildInfo {
   changed?: boolean;
   /** Base types of the gear that got no explicit modifiers because PoB2 has no template for them. */
   untemplated: string[];
+  /** Only in the answer of a request with `allMinions`: PoB2's Full DPS with all minions out, or null (not a minion skill with a limit). */
+  allMinions?: number | null;
 }
 
 /** PoB2's own point count of a build: what CountAllocNodes gives, plus the extra points and the most it may spend. */

@@ -1896,6 +1896,25 @@ local function madeReply(items, untemplated, chosen, tierName)
   return companionFields(reply)
 end
 
+-- PoB2's own Full DPS of the group with every minion out: for a per-minion main skill with a limit above 0 (report.minionLimit),
+-- the group is included in Full DPS with its count set to the limit, PoB2 calculates, the figure is read from mainOutput.FullDPS
+-- and the group is put back (included, count) and calculated again, so the build ends as it was. Nobody multiplies here: PoB2
+-- adds up the minion's and the skill's damage itself. nil for any other skill, or when PoB2 gives no figure.
+local function allMinionsFigure(group)
+  local limit = report.minionLimit(build.calcsTab.mainOutput)
+  if not limit then return nil end
+  local hadIncluded, hadCount = group.includeInFullDPS, group.groupCount
+  group.includeInFullDPS = true
+  group.groupCount = limit
+  local ok, err = pcall(recalculate)
+  local figure = ok and tonumber(build.calcsTab.mainOutput.FullDPS) or nil
+  group.includeInFullDPS, group.groupCount = hadIncluded, hadCount
+  recalculate()
+  if not ok then error(err, 0) end
+  if not figure or figure ~= figure or figure == math.huge or figure <= 0 then return nil end
+  return figure
+end
+
 local CHOICE_OPTIONS = { nodeAlloc = true, requirementsItems = true, requirementsGems = true, skipEHP = true }
 
 -- Makes a build from nothing: {className, ascendancyName?, level, skill, supports?, gear?}. A new build of the newest tree with
@@ -1975,8 +1994,14 @@ function engine_api.createBuild(text)
     if #chosen > 0 then recalculate() end
   end
   if wantCompanions then chooseCompanions(groups[1], level, wantCompanions) end
+  local allMinions = req.allMinions == true and allMinionsFigure(groups[1]) or nil
 
-  return madeReply(items, untemplated, chosen, tierName)
+  local reply = madeReply(items, untemplated, chosen, tierName)
+  -- with `allMinions` in the request the answer says PoB2's Full DPS with all minions out, or null (not a minion skill with a limit)
+  if req.allMinions == true then
+    reply = reply:sub(1, -2) .. ',"allMinions":' .. (allMinions and string.format("%.17g", allMinions) or "null") .. "}"
+  end
+  return reply
 end
 
 -- The gear createBuild made, for the commands that change a made build: the items of every equipped slot (each tagged with
