@@ -58,7 +58,7 @@ Every number comes from the calculation engine of [Path of Building 2](https://g
 - **Ready for a new game version.** When Path of Building does not know a new passive tree yet, the app is a tree planner without numbers and says so.
 - **Honest about gaps.** When Path of Building cannot calculate an effect of your build yet, the app says so and lists it.
 - **About and updates.** "About" shows the app version and where its data comes from; once a day the app looks for a newer version and shows a link.
-- **Ask an AI assistant (desktop).** Switch it on under "About", and an assistant on the same computer, such as Claude, can read your build, look up nodes, ask what a change is worth, start Optimise, read the rules of the game instead of guessing them and ask for a leveling guide of your build. It cannot change your build.
+- **Ask an AI assistant (desktop).** Switch it on under "About", and an assistant on the same computer, such as Claude, can read your build, look up nodes, ask what a change is worth, start Optimise, read the rules of the game instead of guessing them and ask for a leveling guide of your build. It can also make a new build and change one of yours: the app says what it changed, "Undo" takes it back, and it cannot delete a build.
 - **Numbers you can trust.** All of them come from the Path of Building 2 engine, equal to the last digit on three ladder builds.
 
 The details of each feature are under [Recent changes](#recent-changes).
@@ -72,7 +72,7 @@ The details of each feature are under [Recent changes](#recent-changes).
 For the first release on 11 December the leveling guide is the main work. The aim: a guide the planner calculates for your build that tells you what a good hand-written guide tells you.
 
 - Planned: gear in the guide. Which slot to improve first, which stats matter most on each slot, and how to get them.
-- Planned: let the assistant make a build for you or change one of yours. Every change it makes shows in the app and can be undone.
+- Planned: "make the best build for my class". The planner measures every skill the class can use, and the assistant compares the best ones and builds the winner with its guide.
 - The 1.0 passive tree as soon as Grinding Gear Games publishes it.
 - After the launch: plan backwards from a skill you want to play, a chat inside the app, a faster engine on the desktop.
 
@@ -85,7 +85,7 @@ The Windows installer is not signed yet, so Windows may show a blue "Windows pro
 ## Progress
 
 <!-- status:start -->
-**First release (M0 to M5): 51 of 65 tasks done** `███████░░░`
+**First release (M0 to M5): 52 of 66 tasks done** `███████░░░`
 
 | | Milestone | Target (2026) | Tasks | State |
 |---|---|---|---|---|
@@ -94,7 +94,7 @@ The Windows installer is not signed yet, so Windows may show a blue "Windows pro
 | M2 | Calculation engine | 5 Dec | `██████████` 11/11 | ✅ done |
 | M3 | Optimizer: best build for a class from a given level | 8 Dec | `██████████` 12/12 | ✅ done |
 | M4 | 1.0 data and packaging | 10 Dec | `██████░░░░` 5/8 | 🚧 in progress |
-| M4b | Leveling guide and AI assistant | 10 Dec | `██████░░░░` 11/18 | 🚧 in progress |
+| M4b | Leveling guide and AI assistant | 10 Dec | `██████░░░░` 12/19 | 🚧 in progress |
 | M5 | Launch day, version 0.1 | 11 Dec | `░░░░░░░░░░` 0/3 | ⏳ planned |
 | M6 | After launch: plan backwards from a skill, chat in the app, faster engine | about 24 Dec | `░░░░░░░░░░` 0/6 | ⏳ planned |
 | M7 | Android polish | open | `░░░░░░░░░░` 0/3 | ⏳ planned |
@@ -104,6 +104,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
+- **29 Nov** · The assistant can make and change builds. Ask your assistant for a build ("a Witch with Raging Spirits, level 90") and it appears in your list; ask it to apply a proposal of Optimise, to change the level, the gear or single nodes, and it does. The planner never changes anything silently: a bar says what the assistant did ("12 nodes added, 3 removed, level 90 to 100") with "Undo", the list marks the build as changed by the assistant and keeps the version from before, and the assistant has no way to delete a build. Every number still comes from Path of Building.
 - **29 Nov** · The leveling guide follows the campaign. Until now every step counted all quest rewards as if you already had them, so the guide showed 100 Spirit at the end of Act 1 and picked a buff you could not use yet. Now a reward counts from the level of its area: 30 Spirit after Act 1, 60 from Act 3, 100 later. The helper skills, the resistances and the damage of the early steps are lower and closer to what you will see in the game.
 - **29 Nov** · The leveling guide knows your helper skills and tells you how to play. Every step of the guide names the curses, marks and buffs to use at that level and says which one is new, and its numbers count them. At the end, "How to play" lists the skills in the order to use them: switch the buffs on, curse the enemies, mark the strongest one, then your main skill, each with what Path of Building says the skill does. The order follows from what each skill does; nobody calculates a rotation. An AI assistant can ask for a skill's role too. The guide now takes about twice as long to make.
 - **29 Nov** · Helper skills. A good build has more than its main skill. A new build now also gets the curses, marks and buffs that add most to its damage: the planner tries each one in Path of Building and keeps the best, within the game's curse and mark limits and your Spirit. An Arc build, for example, gets Archmage, Elemental Weakness and Voltaic Mark, and its calculated damage nearly doubles. The line "Helper skills" under the support gems shows what each one adds; tap one to leave it out. An AI assistant reads the same. The leveling guide does not count them yet.
@@ -111,7 +112,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **29 Nov** · The leveling guide reads like a guide. It tells the order of the tree through the big nodes ("Lasting Incantations. On the way: Intelligence (4 attribute nodes), Spell Damage (2 nodes)") instead of listing every node with a number, and the technical details moved to the end. On the phone an open Debug panel no longer squeezes the tree away, and the Apply bar of a proposal covers the list behind it.
 - **29 Nov** · The leveling guide in the app. "Leveling guide" (next to Optimise, on the phone under "More") makes a step-by-step plan for the build on screen: which passive nodes to take in which order, and after each act the support gems and how your character stands. It takes about a minute and you can stop it. Read it in the app, copy it as text or save it as a PDF to print. When you change the build afterwards, the guide says so and offers to make it again.
 - **29 Nov** · Several builds. The planner keeps a list of your builds. "New build" and an import add a build to the list instead of replacing the one you had. Tap a build to open it; rename it, copy it or delete it. A deleted build can be brought back until you close the app. The name of the open build is in the header on the desktop and at the top of "More" on the phone. A build proposes its own name, such as "Witch / Infernalist, Arc".
-- **29 Nov** · An AI assistant can ask for the leveling guide. Ask your assistant for a guide to the build on screen and the planner makes it: the order of the passive points from level 1, and at the end of each act the support gems and how the character stands there, with the act's resistance penalty. It takes about a minute, every number comes from Path of Building, and the build is not changed. The guide inside the app, with a PDF to save, comes next.
 
 ## For developers
 
@@ -143,7 +143,7 @@ flowchart LR
 - **Path of Building 2 runs unchanged.** Lua 5.2.4 is compiled to WebAssembly (383 KB) and runs PoB2 in Web Workers. PoB2 uses syntax that only its own LuaJIT accepts (`+=`, `?.`, `continue`, `|a| -> expr`); a token-based translator rewrites it at load time and is tested against all 1,082 Lua files of the pinned commit.
 - **Pinned and comparable.** The app pins one commit of the fork [`tony-stark-eth/PathOfBuilding-PoE2`](https://github.com/tony-stark-eth/PathOfBuilding-PoE2). CI compares the WebAssembly engine with PoB2 under LuaJIT on the reference builds, to the last digit.
 - **No game data in this repository.** The tree export and the PoB2 files are downloaded at run time, checked against their SHA-256 and cached.
-- **The language model never calculates.** It translates goals and explains results through a tool interface (`app/src/tools/`): seven tools that read the build on screen, search nodes, ask the engine what a change is worth, start the Optimise search, make the leveling guide and give the rules of the game (derived from Path of Building 2 at run time, plus a small hand-curated file of campaign facts per game version in `app/src/rules/campaign/`; every answer names the PoB2 commit and a checksum of each part, so the same input gives the same answer), each calling the same functions as the interface. A proposal is shown, never applied. On the desktop an MCP server puts them in front of an assistant on the same computer: off by default, bound to 127.0.0.1, with an access token and an Origin check; the protocol is TypeScript in the page (`app/src/tools/mcp.ts`), the Rust shell only carries the messages, and `poe2-planner --mcp-stdio` is a bridge for clients that start programs. Planned: a chat in the app with your own key.
+- **The language model never calculates.** It translates goals and explains results through a tool interface (`app/src/tools/`): thirteen tools that read the build on screen, search nodes, ask the engine what a change is worth, start the Optimise search, make the leveling guide, list, open, make, copy and change builds, and give the rules of the game (derived from Path of Building 2 at run time, plus a small hand-curated file of campaign facts per game version in `app/src/rules/campaign/`; every answer names the PoB2 commit and a checksum of each part, so the same input gives the same answer), each calling the same functions as the interface. Before a tool changes a build the library saves its version (the last ten are kept), the app shows a notice with "Undo", and no tool deletes. On the desktop an MCP server puts them in front of an assistant on the same computer: off by default, bound to 127.0.0.1, with an access token and an Origin check; the protocol is TypeScript in the page (`app/src/tools/mcp.ts`), the Rust shell only carries the messages, and `poe2-planner --mcp-stdio` is a bridge for clients that start programs. Planned: a chat in the app with your own key.
 
 ### Measured
 
