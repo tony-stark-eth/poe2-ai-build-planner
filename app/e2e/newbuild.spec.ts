@@ -22,6 +22,10 @@ interface FakeHook {
   usable: string[] | null;
   /** The support gems createBuild answers with. */
   supports: { name: string; tier: number }[];
+  /** The next setGearTier fails with this text. */
+  gearTierError: string | null;
+  /** The tiers setGearTier was asked for. */
+  tiers: string[];
 }
 
 /** A fake engine with invented skills; `createBuild` answers with a code whose XML says it was created. */
@@ -33,13 +37,19 @@ async function fakeEngine(page: Page): Promise<void> {
       figures: Record<string, number>;
       usable: string[] | null;
       supports: { name: string; tier: number }[];
+      gearTierError: string | null;
+      tiers: string[];
     } = {
       newBuildError: null,
       requests: [],
       figures: {},
       usable: null,
       supports: [],
+      gearTierError: null,
+      tiers: [],
     };
+    // the damage the fake engine finds for the gear of a tier
+    const DAMAGE: Record<string, number> = { starter: 100, typical: 1000, strong: 2000 };
     const stats = (dps: number) => ({
       TotalDPS: dps,
       CombinedDPS: dps * 10,
@@ -94,13 +104,13 @@ async function fakeEngine(page: Page): Promise<void> {
       skill("Test Totem", "Totem", ["Totem"]),
       skill("Test Minion", "Minion", ["Minion"]),
     ];
-    let current = { className: "Tester", level: 60 };
+    let current = { className: "Tester", level: 60, tier: "typical" };
 
     const pool = {
       size: 2,
       async loadBuild(xml: string) {
         // the created XML stands for what the request said; a reload keeps it in the session storage
-        if (!xml.includes('created="1"')) current = { className: "Tester", level: 60 };
+        if (!xml.includes('created="1"')) current = { className: "Tester", level: 60, tier: "typical" };
         else current = JSON.parse(sessionStorage.getItem("fakeCurrent") ?? JSON.stringify(current));
         return {
           status: "ok",
@@ -113,7 +123,7 @@ async function fakeEngine(page: Page): Promise<void> {
             attributeChoices: {},
             skillGroups: [{ index: 1, label: "Fireball", enabled: true, skills: ["Fireball"] }],
             mainSkillGroup: 1,
-            stats: stats(1000),
+            stats: stats(DAMAGE[current.tier] ?? 1000),
             points: { extra: 0, freeNodes: [] },
           },
         };
@@ -127,14 +137,26 @@ async function fakeEngine(page: Page): Promise<void> {
         if (!fake.usable) throw new Error("not available");
         return fake.usable;
       },
-      async createBuildCode(request: { className: string; level: number }) {
+      async createBuildCode(request: { className: string; level: number; gear?: boolean | string }) {
         fake.requests.push(request);
         if (fake.newBuildError) throw new Error(fake.newBuildError);
-        current = { className: request.className, level: request.level };
+        const tier = typeof request.gear === "string" ? request.gear : "typical";
+        current = { className: request.className, level: request.level, tier };
         sessionStorage.setItem("fakeCurrent", JSON.stringify(current));
         return {
           status: "ok",
-          value: { code: created, gear: [], supports: fake.supports, skillDisabled: null },
+          value: { code: created, gear: [], gearTier: tier, supports: fake.supports, skillDisabled: null },
+        };
+      },
+      async setGearTierCode(tier: string) {
+        fake.tiers.push(tier);
+        await new Promise((r) => setTimeout(r, 150));
+        if (fake.gearTierError) throw new Error(fake.gearTierError);
+        current = { ...current, tier };
+        sessionStorage.setItem("fakeCurrent", JSON.stringify(current));
+        return {
+          status: "ok",
+          value: { code: created, gear: [], gearTier: tier, supports: fake.supports, skillDisabled: null },
         };
       },
       async setTree() {
@@ -437,6 +459,141 @@ for (const size of [
     });
   });
 }
+
+for (const size of [
+  { name: "desktop", width: 1280, height: 800, touch: false },
+  { name: "phone", width: 448, height: 900, touch: true },
+]) {
+  test.describe(`gear tiers, ${size.name}`, () => {
+    test.use({
+      viewport: { width: size.width, height: size.height },
+      ...(size.touch ? { hasTouch: true, isMobile: true } : {}),
+    });
+
+    const makeBuild = async (page: Page, tier?: "starter" | "strong") => {
+      await openDialog(page);
+      await page.getByTestId("newbuild-level").fill("34");
+      await skill(page, "Zeta Bolt").click();
+      if (tier) await page.getByTestId(`newbuild-gear-${tier}`).check({ force: true });
+      await page.getByTestId("newbuild-create").click();
+      await expect(page.getByTestId("newbuild-dialog")).toBeHidden();
+      await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready");
+    };
+    const requests = (page: Page) =>
+      page.evaluate(() => (window as unknown as { __fake: FakeHook }).__fake.requests);
+    const damage = (page: Page) => page.getByTestId("stat-TotalDPS-value");
+
+    test("the dialog offers three gear tiers, Typical first chosen, and sends the choice", async ({
+      page,
+    }) => {
+      await open(page);
+      await openDialog(page);
+      const group = page.getByTestId("newbuild-gear");
+      await expect(group).toBeVisible();
+      for (const [tier, label, line] of [
+        ["starter", "Starter", "What you find while levelling"],
+        ["typical", "Typical", "Decent rares for your level"],
+        ["strong", "Strong", "Well-rolled rares, traded or crafted"],
+      ]) {
+        await expect(page.getByTestId(`newbuild-gear-${tier}`)).toHaveAttribute("value", tier ?? "");
+        await expect(group.locator("label").filter({ hasText: label ?? "" })).toContainText(line ?? "");
+      }
+      await expect(page.getByTestId("newbuild-gear-typical")).toBeChecked();
+      await shot(page, `gear-dialog-${size.width}.png`);
+      await page.getByTestId("newbuild-cancel").click();
+
+      await makeBuild(page, "strong");
+      expect((await requests(page))[0]).toMatchObject({ skill: "SkillZetaBolt", level: 34, gear: "strong" });
+      await expect(page.getByTestId("gear-note")).toContainText("strong, well-rolled rare gear for level 34");
+      await expect(damage(page)).toHaveText("2,000");
+      await expect(page.getByTestId("gear-tier-strong")).toBeChecked();
+    });
+
+    test("the dialog starts at Typical every time and sends it when nothing is chosen", async ({ page }) => {
+      await open(page);
+      await makeBuild(page, "starter");
+      await openDialog(page);
+      await expect(page.getByTestId("newbuild-gear-typical")).toBeChecked();
+      await page.getByTestId("newbuild-cancel").click();
+      await makeBuild(page);
+      expect((await requests(page))[1]).toMatchObject({ gear: "typical" });
+    });
+
+    test("the switch under the numbers changes the tier and the numbers, and survives a reload", async ({
+      page,
+    }) => {
+      await open(page);
+      await makeBuild(page);
+      await expect(page.getByTestId("gear-note")).toHaveText(
+        "Numbers assume typical rare gear for level 34.",
+      );
+      await expect(page.getByTestId("gear-tier-typical")).toBeChecked();
+      await expect(damage(page)).toHaveText("1,000");
+
+      await page.getByTestId("gear-tier-starter").check({ force: true });
+      await expect(damage(page)).toHaveText("100");
+      await expect(page.getByTestId("gear-note")).toHaveText("Numbers assume starter gear for level 34.");
+      await expect(page.getByTestId("gear-tier-starter")).toBeChecked();
+      await shot(page, `gear-switch-${size.width}.png`);
+
+      await page.getByTestId("gear-tier-strong").check({ force: true });
+      await expect(damage(page)).toHaveText("2,000");
+      expect(await page.evaluate(() => (window as unknown as { __fake: FakeHook }).__fake.tiers)).toEqual([
+        "starter",
+        "strong",
+      ]);
+      // the level of the build did not change with the gear
+      await openMore(page);
+      await expect(page.getByTestId("level-input")).toHaveValue("34");
+      await closeMore(page);
+
+      await page.reload();
+      await ready(page);
+      await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready");
+      await expect(page.getByTestId("gear-tier-strong")).toBeChecked();
+      await expect(page.getByTestId("gear-note")).toContainText("strong, well-rolled rare gear");
+
+      // a pasted build has no assumed gear, so no switch
+      await importPasted(page);
+      await expect(page.getByTestId("gear-tier")).toHaveCount(0);
+    });
+
+    test("an engine refusal shows its sentence and keeps the tier", async ({ page }) => {
+      await open(page);
+      await makeBuild(page);
+      await page.evaluate(() => {
+        (window as unknown as { __fake: FakeHook }).__fake.gearTierError =
+          "This build has its own items; only the gear that was assumed for a new build can be changed.";
+      });
+      await page.getByTestId("gear-tier-strong").check({ force: true });
+      await expect(page.getByTestId("gear-tier-error")).toContainText("has its own items");
+      await expect(page.getByTestId("gear-tier-typical")).toBeChecked();
+      await expect(damage(page)).toHaveText("1,000");
+    });
+  });
+}
+
+test.describe("gear choice on a 360 px phone", () => {
+  test.use({ viewport: { width: 360, height: 640 }, hasTouch: true, isMobile: true });
+
+  test("fits the dialog without sideways scrolling and keeps the Create button on screen", async ({
+    page,
+  }) => {
+    await open(page);
+    await openDialog(page);
+    const group = page.getByTestId("newbuild-gear");
+    const box = await group.boundingBox();
+    expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(360.5);
+    for (const tier of ["starter", "typical", "strong"]) {
+      const label = group.locator("label").filter({ has: page.getByTestId(`newbuild-gear-${tier}`) });
+      expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    }
+    const create = await page.getByTestId("newbuild-create").boundingBox();
+    expect((create?.y ?? 0) + (create?.height ?? 0)).toBeLessThanOrEqual(640.5);
+    await shot(page, "gear-dialog-360.png");
+  });
+});
 
 test.describe("requirement line and gear note together", () => {
   test.use({ viewport: { width: 448, height: 900 }, hasTouch: true, isMobile: true });
