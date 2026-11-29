@@ -3,7 +3,6 @@
 //
 // Every number comes from the engine (Path of Building 2); nothing is computed here.
 import { batch, computed, effect, type ReadonlySignal, type Signal, signal } from "@preact/signals";
-import type { KeyValueStore } from "../data/kv";
 import { finishApply, recordImport, recordNewBuild, recordProblem, recordUsable } from "../timings";
 import {
   type Attribute,
@@ -163,7 +162,8 @@ export interface SessionDeps {
   history: Signal<History<BuildState> | null>;
   /** Downloads PoB2 and starts the workers. */
   startPool: (onProgress: (p: StartProgress) => void) => Promise<PoolLike>;
-  store: () => KeyValueStore;
+  /** The engine part of the open build (what the last import or "New build" left): read on start, written after an import. */
+  engineKeep: () => EngineKeep;
   /** Called when a build made by "New build" has its numbers (not after a pasted import or a resume). */
   onBuildCreated?: () => void;
   /** Called after an import replaced the build (selection, targets, camera). */
@@ -185,7 +185,10 @@ export interface SessionDeps {
   debounceMs?: number;
 }
 
-export const LAST_IMPORT_KEY = "engine:last-import";
+export interface EngineKeep {
+  read(): Promise<unknown>;
+  write(value: unknown): Promise<void>;
+}
 const COPIED_MS = 2000;
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -426,8 +429,8 @@ export function createSession(deps: SessionDeps) {
       engine.value = { kind: "ready" };
       retry = null;
       await deps
-        .store()
-        .put(LAST_IMPORT_KEY, { version: 1, ...next })
+        .engineKeep()
+        .write({ version: 1, ...next })
         .catch(() => {});
       // A build restored from the last session may differ from the imported one: bring the engine to it.
       if (keep) schedule(0);
@@ -816,7 +819,7 @@ export function createSession(deps: SessionDeps) {
     if (imported || engine.peek().kind !== "idle") return;
     let last: unknown;
     try {
-      last = await deps.store().get(LAST_IMPORT_KEY);
+      last = await deps.engineKeep().read();
     } catch {
       return;
     }

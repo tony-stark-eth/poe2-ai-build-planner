@@ -1,5 +1,5 @@
 import { computed, effect, type Signal, signal } from "@preact/signals";
-import { appStore } from "../data/kv";
+import { appLibrary } from "../library/app-library";
 import { heldKeystones } from "../optimizer/anchors";
 import { type EvaluationPool, PoolEvaluator } from "../optimizer/pool-evaluator";
 import { createTools } from "../tools";
@@ -109,7 +109,16 @@ export const session = createSession({
   graph,
   history,
   startPool: startRealPool,
-  store: appStore,
+  engineKeep: () => ({
+    async read() {
+      const library = await appLibrary();
+      const id = library.activeId(source.peek().version);
+      return id === null ? undefined : library.readEngine(id);
+    },
+    async write(value) {
+      await (await appLibrary()).writeEngine(source.peek().version, value);
+    },
+  }),
   weaponSets: weaponSetIndices,
   detached: importedDetached,
   detachedActive,
