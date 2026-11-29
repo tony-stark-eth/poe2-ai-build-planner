@@ -50,6 +50,14 @@ die Vorschläge und wählte Essence Drain. Kein Werkzeug scheiterte, beide Build
   Zahl „alle Diener“ liefert; wenn ja, nennt die Antwort beide, sonst nur Zahl und Obergrenze. Die Beschreibungen sagen,
   dass Zahlen verschiedener Art nicht gleichgesetzt werden. Die App zeigt „per minion“ neben der Zahl.
 
+Stand: Teil A ist gebaut (Pull Request 83). `MAX_ANSWER_CHARS = 20000` in `callTool`; `get_guide` antwortet in Kurzform
+(`summary`, `parts`), mit `checkpoint: n` oder `page: n`, und wartet bis zu 100 Sekunden. Mit der echten Engine kam der
+Leitfaden eines Level-60-Builds in einem Aufruf nach 23,9 Sekunden, die Kurzform hatte 3.717 Zeichen. Die Engine nennt neben
+den Zahlen `DamageKind` und `MinionLimit` (`report.lua`); von 162 nutzbaren Skills auf Level 40 sind 147 Treffer, 4 Schaden
+über Zeit, 11 je Diener. Gemessen und nicht gebaut: PoB2s Full DPS mit der Anzahl der Gruppe auf der Obergrenze ergibt für
+Raging Spirits genau das Zehnfache der Zahl je Diener (89,14 und 891,21). PoB2 liefert die Summe also selbst; `rank_skills`
+nennt sie für Diener-Skills als „alle Diener“ aus PoB2s Full DPS, die App multipliziert nicht.
+
 ### B. `rank_skills`: alle Skills einer Klasse gemessen
 
 - Eingabe: `className`, `level`, wahlweise `ascendancy`, `gearTier`. Antwort: je nutzbarem Skill die Schadenszahl mit
