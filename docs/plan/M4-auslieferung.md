@@ -90,6 +90,8 @@ Optimise und Baum:
 - Der Level-Plan bleibt nach „Apply" sichtbar.
 - Eigener Test für die Zweige der Aszendenz.
 
+Stand 29. November: beide Teile sind eingespielt (Pull Requests 50 und 55). Der Hinweis auf gemiedene Knoten ist nicht umgesetzt: Die Suche behandelt sie als Wand und kann ohne zweiten Lauf nicht sagen, was sie gekostet haben; er wandert nach M6. Die Höhe der Liste war schon begrenzt.
+
 ### 9. KI-Schicht in kleinster Form
 
 Steht auf der Streichliste an erster Stelle. Reihenfolge, damit ein Teil auch allein nützt:
