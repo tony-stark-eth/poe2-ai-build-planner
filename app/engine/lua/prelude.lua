@@ -53,6 +53,9 @@ local function loadsrc(path)
   local text = f:read("*a")
   f:close()
   note(path)
+  -- dkjson blocks globals with `local _ENV = nil` (a no-op on LuaJIT) but encodes with `table.sort`, which has no local copy:
+  -- on Lua 5.2 encoding fails. The statement is dropped; the line count stays.
+  if path:find("dkjson%.lua$") then text = text:gsub("\nlocal _ENV = nil[^\n]*", "\n-- _ENV left alone", 1) end
   return dialect.compile(text, "@" .. path)
 end
 loadfile = function(p) return loadsrc(p) end
