@@ -11,8 +11,9 @@
  * Two engines per build: the first holds the full build and answers the order's candidates; the second (the pool's
  * "helper") calculates whole trees with `setTree`: for the candidates the first refuses (the fallback) and for the check
  * of every prefix. One JSON line per build (`what: "order"`), with the figures of the order run with the fallback and of the
- * run without it (`fast`), and of the alternative, the backward order (from the full tree, repeatedly remove the leaf
- * whose removal loses least; the reversed list is the order).
+ * run without it (`fast`), and of the alternative, the forward order (`orderPoints` from the class start, the ascendancy
+ * in the passive pass). The order of the product is the backward one for the passive points (from the full tree, repeatedly
+ * take back the leaf whose removal loses least; the reversed list is the order) and the forward one for the ascendancy.
  *
  * The check of a prefix: the tree of the first k steps (the passive pass with the full ascendancy; the ascendancy pass on
  * the full passive tree) goes through `setTree` on the second engine. PoB2's `countPoints` (used, ascendancy used) must
@@ -27,12 +28,12 @@ import { parseTreeExport } from "../data/tree-format";
 import type { PobEngine } from "../engine/host";
 import type { CreateBuildRequest, NodeChange, Stats, TreeSpec } from "../engine/protocol";
 import { mapBuildInfo, treeSpecOf } from "../engine/session";
-import { allocateNodes, type BuildState, deallocationPreview } from "../tree/build";
+import { allocateNodes, type BuildState } from "../tree/build";
 import { buildGraph, type TreeGraph } from "../tree/model";
 import { computeReach, pathTo, UNREACHED } from "../tree/path";
 import { nodeCost, pointsOf } from "../tree/rules";
 import { skillGranters } from "./anchors";
-import { createGoal, type GoalOptions } from "./goal";
+import type { GoalOptions } from "./goal";
 import {
   FallbackEvaluator,
   heldToDrop,
@@ -40,9 +41,9 @@ import {
   type WholeOrderResult,
   withHeldNodes,
 } from "./leveling-order";
+import { orderPoints } from "./order";
 import { type EvaluationPool, PoolEvaluator } from "./pool-evaluator";
 import { createOptimiserRun } from "./run";
-import type { Candidate, Evaluator } from "./types";
 
 const env = process.env;
 const enabled = Boolean(env.MEASURE_ORDER && env.TREE_EXPORT && env.POB2_CLONE && env.MEASURE_OUT);
@@ -326,75 +327,6 @@ describe.skipIf(!enabled)("the order of all points on the real engine", () => {
     return total === 0 ? 1 : sum / total;
   }
 
-  /** The alternative: from the full tree remove the leaf whose removal loses least; the reversed list is the order. */
-  async function backward(
-    s: Subject,
-    evaluator: Evaluator,
-    full: Stats,
-  ): Promise<{ passive: BackStep[]; ascendancy: BackStep[]; evaluations: number }> {
-    const goal = createGoal({ ...s.goal, constraints: false }, full);
-    const isAsc = (i: number): boolean => (graph.nodes[i]?.ascendancy ?? -1) >= 0;
-    let evaluations = 0;
-    const run = async (part: (i: number) => boolean): Promise<BackStep[]> => {
-      let state = s.state;
-      const removed: { node: number; after: Stats | null }[] = [];
-      for (;;) {
-        const leaves = [...state.allocated]
-          .filter((i) => part(i))
-          .sort((a, b) => a - b)
-          .filter((i) => deallocationPreview(graph, state, i).size === 1);
-        if (leaves.length === 0) break;
-        const candidates: Candidate[] = leaves.map((i) => ({
-          add: [],
-          remove: [...s.state.allocated]
-            .filter((j) => !state.allocated.has(j) || j === i)
-            .sort((a, b) => a - b),
-        }));
-        const answers = await evaluator.evaluate(candidates);
-        evaluations += leaves.length;
-        let best = -1;
-        let bestScore = Number.NEGATIVE_INFINITY;
-        answers.forEach((a, k) => {
-          const score = a ? (goal.score(a) ?? Number.NEGATIVE_INFINITY) : Number.NEGATIVE_INFINITY;
-          if (score > bestScore) {
-            bestScore = score;
-            best = k;
-          }
-        });
-        if (best < 0) best = 0;
-        const node = leaves[best] as number;
-        removed.push({ node, after: answers[best] ?? null });
-        const allocated = new Set(state.allocated);
-        allocated.delete(node);
-        state = {
-          ...state,
-          allocated,
-          attributes: new Map([...state.attributes].filter(([i]) => allocated.has(i))),
-        };
-      }
-      // forward step i takes the node removed at position N+1-i; its tree is the one after the removals before that
-      const n = removed.length;
-      const steps: BackStep[] = [];
-      let spent = 0;
-      for (let i = 1; i <= n; i++) {
-        const r = removed[n - i] as { node: number; after: Stats | null };
-        spent += nodeCost(graph, r.node);
-        // the tree after taking r.node is the tree before removing it: the answer of the removal before, or the full tree
-        const stats = n - i - 1 >= 0 ? (removed[n - i - 1] as { after: Stats | null }).after : full;
-        steps.push({ nodes: [r.node], pointsSpent: spent, stats });
-      }
-      return steps;
-    };
-    const passive = await run((i) => !isAsc(i));
-    const ascendancy = await run(isAsc);
-    return { passive, ascendancy, evaluations };
-  }
-  interface BackStep {
-    nodes: number[];
-    pointsSpent: number;
-    stats: Stats | null;
-  }
-
   for (const name of builds) {
     it(name, async () => {
       const s = name in MADE ? await madeSubject(name) : await referenceSubject(name);
@@ -540,32 +472,41 @@ describe.skipIf(!enabled)("the order of all points on the real engine", () => {
       const qualityForwardVerified = quality(passiveVerified, fullFigure, passiveTotal, startFigure);
       const qualityForwardAsc = quality(ascSteps, fullFigure, ascTotal, fullFigure);
 
-      // 4. the alternative
-      const tB = performance.now();
-      const back = await backward(
-        s,
-        withHeldNodes(
-          new FallbackEvaluator(
-            new PoolEvaluator(poolOver(s.pob).pool, graph),
-            s.state,
-            async (state, candidate) => {
-              await new Promise((done) => setTimeout(done));
-              return s.helper.setTree(specOf(s, state, candidate.remove)).stats;
-            },
-          ),
-          graph,
+      // 4. the alternative: the forward order (`orderPoints` from the class start, the ascendancy in the passive pass)
+      const tF = performance.now();
+      const forwardEvaluator = withHeldNodes(
+        new FallbackEvaluator(
+          new PoolEvaluator(poolOver(s.pob).pool, graph),
           s.state,
-          s.held,
+          async (state, candidate) => {
+            await new Promise((done) => setTimeout(done));
+            return s.helper.setTree(specOf(s, state, candidate.remove)).stats;
+          },
         ),
-        full,
+        graph,
+        s.state,
+        s.held,
       );
-      const backMs = performance.now() - tB;
-      const backFigures = (list: BackStep[]) =>
-        list.map((st) => ({ pointsSpent: st.pointsSpent, figure: st.stats ? figureOf(s, st.stats) : 0 }));
-      // the start of the backward passive order is the class start with the full ascendancy: its first removal's tree
-      const qualityBackward = quality(backFigures(back.passive), fullFigure, passiveTotal, startFigure);
-      const qualityBackwardAsc = quality(backFigures(back.ascendancy), fullFigure, ascTotal, fullFigure);
-      const sameSteps = back.passive.length === order.passive.length;
+      const forward = await orderPoints({
+        graph,
+        from: { ...s.state, allocated: new Set(), attributes: new Map() },
+        to: s.state,
+        engine: s.state,
+        passiveWithAscendancy: true,
+        goal: { ...s.goal, constraints: false },
+        evaluator: forwardEvaluator,
+      });
+      const forwardMs = performance.now() - tF;
+      const forwardFigures = forward.passive.map((st) => ({
+        pointsSpent: st.pointsSpent,
+        figure: figureOf(s, st.stats),
+      }));
+      const qualityAlt = quality(
+        forwardFigures,
+        fullFigure,
+        forward.passive.at(-1)?.pointsSpent ?? 0,
+        figureOf(s, forward.startStats as Stats),
+      );
 
       out({
         what: "order",
@@ -607,18 +548,17 @@ describe.skipIf(!enabled)("the order of all points on the real engine", () => {
             JSON.stringify(steps.map((x) => x.nodes)),
         },
         quality: {
-          forward: round(qualityForward),
-          forwardVerified: round(qualityForwardVerified),
-          backward: round(qualityBackward),
-          forwardAscendancy: round(qualityForwardAsc),
-          backwardAscendancy: round(qualityBackwardAsc),
+          product: round(qualityForward),
+          productVerified: round(qualityForwardVerified),
+          forward: round(qualityAlt),
+          ascendancy: round(qualityForwardAsc),
           startRelative: round(startFigure / fullFigure),
         },
-        backward: {
-          evaluations: back.evaluations,
-          ms: Math.round(backMs),
-          steps: back.passive.length,
-          sameSteps,
+        forward: {
+          evaluations: forward.evaluations,
+          ms: Math.round(forwardMs),
+          steps: forward.passive.length,
+          shortestPathSteps: forward.shortestPathSteps,
         },
       });
       expect(order.stopReason).toBe("finished");
