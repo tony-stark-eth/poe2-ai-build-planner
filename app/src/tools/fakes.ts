@@ -79,6 +79,9 @@ export const fakeRulesPack = (): { pack: RulesPack } => ({
     pob: { commit: FAKE_PIN.commit, baseCommit: FAKE_PIN.base },
     rules: { levels: { source: "Test.lua", maxLevel: 7 }, questRewards: { source: "Test.lua", entries: [] } },
     rulesId: "0011223344556677",
+    campaign: null,
+    campaignId: null,
+    campaignNote: "No campaign facts are stored for tree version unknown.",
   },
 });
 

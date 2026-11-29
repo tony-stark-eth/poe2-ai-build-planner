@@ -1,3 +1,4 @@
+import { type CampaignFile, campaignPack } from "../rules/campaign";
 import type { JsonValue } from "../tools/schema";
 import { sha256Hex } from "./files";
 import type { PobManifest } from "./manifest";
@@ -18,6 +19,15 @@ export type RulesPack = {
   rules: JsonValue;
   /** The first 16 hex characters of the SHA-256 of the exact text the engine wrote. The same data gives the same id. */
   rulesId: string;
+  /**
+   * The hand-curated campaign facts for the tree version of these rules (what PoB2 does not hold), or null when no file
+   * is stored for it. Never the facts of another version.
+   */
+  campaign: CampaignFile | null;
+  /** The first 16 hex characters of the SHA-256 of the fact file's exact text; null without a file. */
+  campaignId: string | null;
+  /** A sentence that says so when there are no campaign facts; null otherwise. */
+  campaignNote: string | null;
 };
 
 /** The rules of one skill with the pin they come from. */
@@ -33,9 +43,33 @@ export async function rulesIdOf(text: string): Promise<string> {
   return (await sha256Hex(new TextEncoder().encode(text))).slice(0, 16);
 }
 
-/** Puts the engine's `rules` text together with the pin and its id. The text is hashed as it is, never re-written. */
+/** The tree version the rules are for, as PoB2 names it (`gameVersion.latestTreeVersion`); null when the rules do not say. */
+function treeVersionOf(rules: JsonValue): string | null {
+  if (rules === null || typeof rules !== "object" || Array.isArray(rules)) return null;
+  const version = rules.gameVersion;
+  if (version === null || typeof version !== "object" || Array.isArray(version)) return null;
+  const latest = version.latestTreeVersion;
+  return typeof latest === "string" ? latest : null;
+}
+
+/**
+ * Puts the engine's `rules` text together with the pin, its id and the campaign facts stored for its tree version.
+ * The text is hashed as it is, never re-written.
+ */
 export async function rulesPack(text: string, pin: PobPin): Promise<RulesPack> {
-  return { pob: pobNames(pin), rules: JSON.parse(text) as JsonValue, rulesId: await rulesIdOf(text) };
+  const rules = JSON.parse(text) as JsonValue;
+  const treeVersion = treeVersionOf(rules);
+  const stored = await campaignPack(treeVersion);
+  return {
+    pob: pobNames(pin),
+    rules,
+    rulesId: await rulesIdOf(text),
+    campaign: stored?.campaign ?? null,
+    campaignId: stored?.campaignId ?? null,
+    campaignNote: stored
+      ? null
+      : `No campaign facts are stored for tree version ${treeVersion ?? "unknown"}. Only the rules derived from Path of Building 2 are given; do not fill the gap from memory.`,
+  };
 }
 
 /** Puts the engine's `skillRules` text together with the pin. */

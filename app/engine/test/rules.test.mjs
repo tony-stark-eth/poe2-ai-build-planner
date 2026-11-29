@@ -86,11 +86,24 @@ describe("the rules", { skip: !clone && "POB2_CLONE is not set" }, () => {
       const [, , , , extra, max] = count;
       assert.equal(max - rules.levels.passivePointsAtMaxLevel - extra, fromRules);
       assert.equal(rules.levels.maxWeaponSetPoints, fromRules);
+      assert.equal(rules.levels.maxPassivePoints, max - extra);
       assert.equal(rules.levels.maxLevel, 100);
       assert.equal(rules.levels.acts.at(-1).weaponSetPoints, fromRules);
       for (let i = 1; i < rules.levels.acts.length; i++) {
         assert.ok(rules.levels.acts[i].weaponSetPoints >= rules.levels.acts[i - 1].weaponSetPoints);
       }
+    });
+
+    it("has a campaign fact file for the tree version of the pinned PoB2", () => {
+      // A new pin with a new tree version needs its own file: docs/plan/M6-regelpaket.md, "Neue Spielversion oder Saison".
+      const dir = join(app, "src", "rules", "campaign");
+      const stored = readdirSync(dir)
+        .filter((f) => f.endsWith(".json"))
+        .map((f) => JSON.parse(readFileSync(join(dir, f), "utf8")).treeVersion);
+      assert.ok(
+        stored.includes(rules.gameVersion.latestTreeVersion),
+        `no file in src/rules/campaign for tree version ${rules.gameVersion.latestTreeVersion} (stored: ${stored.join(", ")})`,
+      );
     });
 
     it("lists the resistance penalties, the classes and the assumptions", () => {
