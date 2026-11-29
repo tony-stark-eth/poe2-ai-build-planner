@@ -7,7 +7,10 @@ export const GEAR_TIER_CHOICES: readonly { tier: GearTier; label: string; line: 
   { tier: "strong", label: "Strong", line: "Well-rolled rares, traded or crafted" },
 ];
 
-/** The label before the tier buttons: the buttons name the tier, the label says what they are for. */
-export function gearLabelText(level: number): string {
-  return `Assumed gear, level ${level}`;
+/** The label before the tier buttons: the buttons name the tier, the label says what they are. */
+export const GEAR_LABEL = "Assumed gear";
+
+/** What follows the tier buttons: the level the gear was made for. It may wrap alone on a narrow screen. */
+export function gearLevelText(level: number): string {
+  return `for level ${level}`;
 }

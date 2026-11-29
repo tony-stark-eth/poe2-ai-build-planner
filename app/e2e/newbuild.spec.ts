@@ -311,7 +311,7 @@ for (const size of [
       await openMore(page);
       await expect(page.getByTestId("level-input")).toHaveValue("34");
       await closeMore(page);
-      await expect(page.getByTestId("gear-note")).toContainText("Assumed gear, level 34");
+      await expect(page.getByTestId("gear-note")).toContainText("for level 34");
       await expect(page.getByTestId("gear-tier-typical")).toBeChecked();
       await expect(page.getByTestId("gear-supports")).toHaveCount(0);
       await expect(page.getByTestId("optimise-panel")).toBeVisible();
@@ -524,7 +524,7 @@ for (const size of [
     }) => {
       await open(page);
       await makeBuild(page);
-      await expect(page.getByTestId("gear-note")).toContainText("Assumed gear, level 34");
+      await expect(page.getByTestId("gear-note")).toContainText("for level 34");
       await expect(page.getByTestId("gear-tier-typical")).toBeChecked();
       await expect(damage(page)).toHaveText("1,000");
 
@@ -605,7 +605,8 @@ test.describe("gear row on a 360 px phone", () => {
     await expect(page.getByTestId("gear-note")).toBeVisible();
   };
 
-  /** Label and the three buttons on one line: the same vertical centre within 2 px, nothing cut off. */
+  /** Label and the three buttons on one line: the same vertical centre within 2 px, nothing cut off. The label is
+   * short so that this holds with a wide font too (CI's font is wider than the local image's). */
   const expectOneLine = async (page: Page) => {
     const row = page.getByTestId("gear-note");
     const label = await row.locator(".gear-tier-label").boundingBox();
@@ -620,6 +621,9 @@ test.describe("gear row on a 360 px phone", () => {
     const labelCentre = (label?.y ?? 0) + (label?.height ?? 0) / 2;
     for (const b of buttons) expect(Math.abs(b.centre - labelCentre)).toBeLessThanOrEqual(2);
     expect(buttons[2]?.right ?? 999).toBeLessThanOrEqual(360);
+    // "for level N" follows the buttons where it fits and wraps alone where the font is wider; it never sticks out.
+    const level = await row.getByTestId("gear-level").boundingBox();
+    expect((level?.x ?? 0) + (level?.width ?? 999)).toBeLessThanOrEqual(360);
     test.info().annotations.push({
       type: "gear-row-360",
       description: JSON.stringify({
@@ -757,7 +761,7 @@ for (const size of [
       await skill(page, "Test Minion").click();
       await page.getByTestId("newbuild-create").click();
       await expect(page.getByTestId("newbuild-dialog")).toBeHidden();
-      await expect(page.getByTestId("gear-note")).toContainText("Assumed gear, level 20");
+      await expect(page.getByTestId("gear-note")).toContainText("for level 20");
       await expect(page.getByTestId("gear-tier-typical")).toBeChecked();
       await expect(page.getByTestId("gear-supports")).toHaveText(
         "Support gems: Alpha Support, Beta Support and Gamma Support. They are picked by calculated damage. Some only pay off under conditions the calculation does not check.",
