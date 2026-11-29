@@ -32,6 +32,8 @@ export interface NewBuildCode {
   gear: GearItem[];
   /** The tier of the gear, or null for none. */
   gearTier?: GearTier | null;
+  /** The character level the engine reports for the build (for setGearTier: the level the gear was made for). */
+  level?: number;
   /** The support gems chosen by calculation. */
   supports?: ChosenSupport[];
   skillDisabled: string | null;
@@ -523,6 +525,7 @@ export class EnginePool {
           code: await encodePobCode(xml),
           gear: build.gear,
           gearTier: build.gearTier,
+          level: build.level,
           supports: build.supports,
           skillDisabled: build.skillDisabled,
         };

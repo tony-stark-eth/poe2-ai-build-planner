@@ -658,7 +658,11 @@ export function createSession(deps: SessionDeps) {
       return { error: message(e) };
     }
     await runImport(
-      { xml, code: made.value.code, assumed: { ...assumed, tier: made.value.gearTier ?? tier } },
+      {
+        xml,
+        code: made.value.code,
+        assumed: { ...assumed, tier: made.value.gearTier ?? tier, level: made.value.level ?? assumed.level },
+      },
       true,
       { t0, gearSwitch: true },
     );

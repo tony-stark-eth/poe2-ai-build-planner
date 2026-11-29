@@ -151,6 +151,7 @@ class FakePool implements PoolLike {
     };
   }
   tiers: GearTier[] = [];
+  gearLevel: number | undefined;
   gearTierError: string | null = null;
   async setGearTierCode(tier: GearTier): Promise<Outcome<NewBuildCode>> {
     this.tiers.push(tier);
@@ -161,6 +162,7 @@ class FakePool implements PoolLike {
         code: await encodePobCode(`<PathOfBuilding2><Build created="1" tier="${tier}"/></PathOfBuilding2>`),
         gear: [],
         gearTier: tier,
+        level: this.gearLevel,
         supports: this.supports,
         skillDisabled: this.skillDisabled,
       },
@@ -782,6 +784,15 @@ describe("new build", () => {
     // the tier it already has asks nothing
     await t.session.setGearTier("strong");
     expect(t.pool.tiers).toEqual(["strong"]);
+  });
+
+  it("takes the level of the gear from the engine's answer when the level changed after creation", async () => {
+    const t = setup();
+    await (await t.session.createBuild(request)).done;
+    t.pool.gearLevel = 77;
+    await t.session.setGearTier("strong");
+    expect(t.session.assumedGear.value).toEqual({ level: 77, tier: "strong", supports: [] });
+    expect(await t.store.get(LAST_IMPORT_KEY)).toMatchObject({ assumed: { level: 77 } });
   });
 
   it("says what the engine refused and keeps the tier", async () => {
