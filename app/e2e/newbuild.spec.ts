@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import { expect, type Page, test } from "@playwright/test";
-import { N, nodePoint, ready, serveFixture } from "./support";
+import { closeMore, N, nodePoint, openMore, ready, serveFixture } from "./support";
 
 // Screenshots go to this directory when it is set (outside the repository).
 const out = process.env.E2E_OUT;
@@ -286,7 +286,9 @@ for (const size of [
       await expect(page.getByTestId("stat-TotalDPS-value")).toHaveText("1,000");
       await expect(page.getByTestId("class-select")).toHaveValue(/\d+/);
       await expect(page.getByTestId("class-select").locator("option:checked")).toHaveText("Mocker");
+      await openMore(page);
       await expect(page.getByTestId("level-input")).toHaveValue("34");
+      await closeMore(page);
       await expect(page.getByTestId("gear-note")).toHaveText(
         "Numbers assume typical rare gear for level 34.",
       );
@@ -311,7 +313,9 @@ for (const size of [
       await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready");
       await expect(page.getByTestId("gear-note")).toContainText("level 34");
       await expect(page.getByTestId("optimise-panel")).toHaveCount(0);
+      await openMore(page);
       await expect(page.getByTestId("level-input")).toHaveValue("34");
+      await closeMore(page);
 
       // a pasted import afterwards removes the note
       await importPasted(page);

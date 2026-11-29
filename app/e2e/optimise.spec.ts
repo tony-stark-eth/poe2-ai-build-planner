@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import { expect, type Page, test } from "@playwright/test";
-import { allocatedIds, fixtureTree, N, ready, serveFixture } from "./support";
+import { allocatedIds, fixtureTree, N, openMore, ready, serveFixture } from "./support";
 
 // Screenshots go to this directory when it is set (outside the repository).
 const out = process.env.E2E_OUT;
@@ -272,6 +272,7 @@ for (const size of [
       await setHold(page, "hold", true);
       await page.getByTestId("optimise-start").click();
       await expect(page.getByTestId("optimise-tried")).toBeVisible();
+      await openMore(page);
       await page.getByTestId("reset").click();
       await expect(page.getByTestId("optimise-notice")).toHaveText(
         "The build changed, so the search stopped.",

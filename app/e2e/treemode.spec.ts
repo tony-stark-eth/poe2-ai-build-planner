@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import { expect, type Page, test } from "@playwright/test";
-import { allocatedIds, N, nodePoint, ready, serveFixture } from "./support";
+import { allocatedIds, closeMore, N, nodePoint, openMore, ready, serveFixture } from "./support";
 
 // Tree mode: a tree version Path of Building 2 does not know yet. The app shows the tree without numbers and starts
 // no engine. The invented source "9.9.0" stands for such a version; the real source 0.5.5 is known to the manifest.
@@ -175,9 +175,11 @@ test.describe("tree mode", () => {
     await open(page);
     // The newest is the default; PoB2 does not know it.
     const select = page.getByTestId("version-select");
+    await openMore(page);
     await expect(select).toHaveValue("9.9.0");
     await expect(page.getByTestId("tree-mode")).toBeVisible();
     expect((await select.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+    await closeMore(page);
     await clickNode(page, N.A1);
     await page.waitForTimeout(400);
     await shot(page, "treemode-version-setting-448.png");
@@ -187,7 +189,9 @@ test.describe("tree mode", () => {
     expect(await starts(page)).toBe(0);
 
     // The known version brings the numbers back and has its own, empty, build.
+    await openMore(page);
     await select.selectOption("0.5.5");
+    await closeMore(page);
     await ready(page);
     await expect(page.getByTestId("data-version")).toHaveText("0.5.5");
     await expect(page.getByTestId("tree-mode")).toHaveCount(0);
@@ -201,12 +205,15 @@ test.describe("tree mode", () => {
     await page.waitForTimeout(400);
 
     // Back: the first version has its build, and the choice stays over a reload.
+    await openMore(page);
     await page.getByTestId("version-select").selectOption("9.9.0");
+    await closeMore(page);
     await ready(page);
     await expect(page.getByTestId("tree-mode")).toBeVisible();
     expect(await allocatedIds(page)).toEqual([N.A1]);
     await page.reload();
     await ready(page);
+    await openMore(page);
     await expect(page.getByTestId("version-select")).toHaveValue("9.9.0");
   });
 
