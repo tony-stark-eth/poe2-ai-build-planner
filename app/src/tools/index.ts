@@ -6,6 +6,7 @@
 import { sentenceOf } from "./common";
 import { getBuildTool } from "./get-build";
 import { checkInput, type JsonValue, SCHEMA_DIALECT, type ToolInfo } from "./schema";
+import { searchNodesTool } from "./search-nodes";
 import { type Tool, type ToolAnswer, type ToolDeps, ToolError } from "./types";
 
 export type { JsonSchema, JsonValue, ToolInfo } from "./schema";
@@ -16,7 +17,7 @@ export interface Tools {
   callTool(name: string, input: unknown): Promise<ToolAnswer>;
 }
 
-const appTools = (deps: ToolDeps): Tool[] => [getBuildTool(deps)];
+const appTools = (deps: ToolDeps): Tool[] => [getBuildTool(deps), searchNodesTool(deps)];
 
 /** The tools over these dependencies. `make` is for tests of the frame; the app uses the four tools. */
 export function createTools(deps: ToolDeps, make: (deps: ToolDeps) => Tool[] = appTools): Tools {

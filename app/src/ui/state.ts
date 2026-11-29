@@ -360,7 +360,7 @@ export const preview = computed<Preview>(() => {
   return add.length === 0 ? NO_PREVIEW : { add, remove: [] };
 });
 
-const searchIndex = computed(() => {
+export const searchIndex = computed(() => {
   const g = graph.value;
   return g ? createSearchIndex(g) : null;
 });
@@ -377,16 +377,18 @@ export const searchResult = computed<SearchResult | null>(() => {
  * The hits in the order the player steps through them: nodes of another ascendancy than the chosen
  * one come last, because the build cannot take them.
  */
+export function orderHits(g: TreeGraph, ownAscendancy: number, hits: readonly number[]): readonly number[] {
+  const foreign = (i: number) => {
+    const a = g.nodes[i]?.ascendancy ?? -1;
+    return a >= 0 && a !== ownAscendancy;
+  };
+  return [...hits.filter((i) => !foreign(i)), ...hits.filter(foreign)];
+}
+
 export const searchHits = computed<readonly number[]>(() => {
   const g = graph.value;
   const hits = searchResult.value?.hits ?? [];
-  const own = build.value?.ascendancyIndex ?? -1;
-  if (!g) return hits;
-  const foreign = (i: number) => {
-    const a = g.nodes[i]?.ascendancy ?? -1;
-    return a >= 0 && a !== own;
-  };
-  return [...hits.filter((i) => !foreign(i)), ...hits.filter(foreign)];
+  return g ? orderHits(g, build.value?.ascendancyIndex ?? -1, hits) : hits;
 });
 /** The search field is open (narrow screens show it only on request). */
 export const searchOpen = signal(false);
