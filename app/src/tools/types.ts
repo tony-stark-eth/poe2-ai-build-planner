@@ -1,6 +1,6 @@
 import type { ReadonlySignal } from "@preact/signals";
 import type { GuideState } from "../engine/guide-session";
-import type { Stats } from "../engine/protocol";
+import type { GearTier, Stats } from "../engine/protocol";
 import type { RulesPack, SkillRulesPack } from "../engine/rules-pack";
 import type { Candidate } from "../optimizer/types";
 import type { BuildState } from "../tree/build";
@@ -13,11 +13,97 @@ import type { JsonSchema, JsonValue, ToolInfo } from "./schema";
 /** The answer of every tool: a JSON value, or one plain sentence. */
 export type ToolAnswer = { ok: true; result: JsonValue } | { ok: false; error: string };
 
-/** The part of the optimiser the `optimise` tool drives: the same one the Optimise button drives. */
+/** The part of the optimiser the tools drive: the same one the Optimise button drives. */
 export type OptimiseHandle = Pick<
   ReturnType<typeof createOptimise>,
-  "phase" | "goal" | "proposal" | "notice" | "open" | "start" | "cancel"
+  | "phase"
+  | "goal"
+  | "proposal"
+  | "notice"
+  | "open"
+  | "start"
+  | "cancel"
+  | "candidates"
+  | "chosenKind"
+  | "choosing"
+  | "chooseCandidate"
+  | "applyProposal"
 >;
+
+/** One build of the library as the tools tell it. */
+export interface AssistantEntry {
+  id: string;
+  name: string;
+  className: string;
+  ascendancy: string;
+  level: number;
+  skill: string | null;
+  gameVersion: string;
+  open: boolean;
+  /** True when an assistant changed it and the player can still restore the version before. */
+  changedByAssistant: boolean;
+}
+
+/** What `create_build` asks for; names are the ones the interface shows. */
+export interface MakeRequest {
+  className: string;
+  ascendancy: string | null;
+  level: number;
+  /** The id of the skill. */
+  skillId: string;
+  gearTier: GearTier;
+  helperSkills: boolean;
+}
+
+/** What the choices of "New build" are, for error sentences that list the valid names. */
+export interface MakeChoices {
+  classes: string[];
+  ascendancies: { className: string; name: string }[];
+}
+
+/** A change an assistant made, for the notice and the list; `parts` are plain words ("12 nodes added"). */
+export type AssistantChange =
+  | { kind: "made"; id: string; name: string; previousId: string | null; rev: number | null }
+  | { kind: "changed"; id: string; name: string; rev: number; parts: string[] };
+
+/** What the writing tools need of the app. The unit tests pass an in-memory fake. */
+export interface AssistantDeps {
+  entries(): AssistantEntry[];
+  /** The open build of the game version on screen. */
+  openId(): string | null;
+  /** True when the engine holds the open build and has numbers for it. */
+  ready(): boolean;
+  /** A sentence while a search or the leveling guide of the player runs; null otherwise. */
+  busy(): string | null;
+  choices(): Promise<MakeChoices | { error: string }>;
+  /** The skills the engine can make builds for (id and name). */
+  skills(): Promise<{ id: string; name: string }[] | { error: string }>;
+  /** Writes what the build holds to the library and saves it as a version; null when that is not possible. */
+  saveVersion(id: string): Promise<number | null>;
+  /** Opens a build and waits for its numbers; `numbers` is false for a build that has none. Error sentence on failure. */
+  open(id: string): Promise<{ error: string } | { numbers: boolean }>;
+  /** Makes a new build and opens it. `previousId` is the build that was open, `rev` the version of it saved when it was taken over. */
+  make(
+    request: MakeRequest,
+  ): Promise<{ error: string } | { id: string; name: string; previousId: string | null; rev: number | null }>;
+  copy(id: string, name: string | null): Promise<{ error: string } | { id: string; name: string }>;
+  rename(id: string, name: string): Promise<boolean>;
+  /** Puts a changed tree on screen as one step of the history. */
+  applyTree(state: BuildState): void;
+  /** The numbers the engine gives for a tree (setTree on a helper); null when it cannot say; rejects when it refuses. */
+  verify(state: BuildState): Promise<Stats | null>;
+  /** Resolves when the build on screen and the engine agree again (also after a re-pick of gems and helper skills). */
+  settle(): Promise<void>;
+  /** Level of the character; for a made build the engine makes gear and gems again for it. */
+  setLevel(level: number): Promise<{ error: string | null }>;
+  /** Main skill by id; only for a made build. */
+  setSkill(skillId: string): Promise<{ error: string | null }>;
+  setGearTier(tier: GearTier): Promise<{ error: string | null }>;
+  setSupports(exclude: string[]): Promise<{ error: string | null }>;
+  setCompanions(exclude: string[]): Promise<{ error: string | null }>;
+  /** Shows the notice and marks the list. */
+  announce(change: AssistantChange): Promise<void>;
+}
 
 /** What the `get_guide` tool needs of the app's guide: it reads the state and starts or stops a run; it cannot change the build. */
 export interface GuideHandle {
@@ -44,6 +130,10 @@ export interface MadeBuild {
   companions: { name: string; role: string; gemLevel: number; spirit: number; gain: number | null }[] | null;
   companionsRejected: { name: string; role: string; gain: number; reason: string }[];
   companionsExcluded: { name: string }[];
+  /** The support gems the planner chose or the player left out, with ids; empty when the engine did not say. */
+  supportChoices?: { id: string; name: string; leftOut: boolean }[];
+  /** The helper skills chosen, rejected or left out, with ids; null for a build made without helper skills. */
+  helperChoices?: { id: string; name: string; leftOut: boolean }[] | null;
 }
 
 /** Everything the tools read from the app; the unit tests pass fakes. */
@@ -77,6 +167,8 @@ export interface ToolDeps {
   optimiseAvailable(): boolean;
   optimise: OptimiseHandle;
   guide: GuideHandle;
+  /** The writing tools' access to the library and the engine; absent: the tools that write answer with a sentence. */
+  assistant?: AssistantDeps;
   /** The rules of the pinned PoB2 commit with their id (starts the engine when it is not running); an error sentence when it cannot. */
   rules(): Promise<{ pack: RulesPack } | { error: string }>;
   /** The level and support rules of one skill (a gem id or an exact name); an error sentence for an unknown skill. */

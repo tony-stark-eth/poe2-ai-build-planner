@@ -1,0 +1,279 @@
+import { appLibrary } from "../library/app-library";
+import { MAX_NAME } from "../library/library";
+import { libraryIndex, publishIndex } from "../library/library-state";
+import { PoolEvaluator } from "../optimizer/pool-evaluator";
+import { createTools } from "../tools";
+import type { AssistantDeps, AssistantEntry } from "../tools/types";
+import { defaultAttribute } from "../tree/build";
+import { record } from "../tree/history";
+import { searchNodes } from "../tree/search";
+import { showAssistantNotice } from "../ui/assistant-notice";
+import { openBuild, renameBuild } from "../ui/builds";
+import { newBuildClasses } from "../ui/newbuild-skills";
+import { skillGroupName } from "../ui/skill-name";
+import {
+  build,
+  changeLevel,
+  detachedIndices,
+  engineOn,
+  flushSave,
+  graph,
+  history,
+  nodeInfo,
+  orderHits,
+  points,
+  reach,
+  searchIndex,
+  source,
+} from "../ui/state";
+import {
+  guideSession,
+  heldEntryId,
+  openBuildIsUntouched,
+  optimise,
+  optimiseAvailable,
+  searchPool,
+  session,
+  whenRepicked,
+} from "./app-session";
+import { POB_MANIFEST } from "./manifest";
+import { rulesPack, skillRulesPack } from "./rules-pack";
+
+/**
+ * The tool interface for a language model (see `src/tools`): the same session, optimiser, tree and search the interface
+ * uses, so a tool's numbers are the ones the screen shows.
+ */
+const ENGINE_OFF_FOR_RULES =
+  "The calculation engine is off for this game version, so there are no rules from it.";
+
+const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** Polls until `done` holds; false when `ms` ran out. */
+async function until(done: () => boolean, ms: number): Promise<boolean> {
+  const end = Date.now() + ms;
+  while (!done()) {
+    if (Date.now() > end) return false;
+    await wait(20);
+  }
+  return true;
+}
+
+const versionNow = () => source.peek().version;
+
+/** The writing tools' access to the library and the session: the same functions the interface calls. */
+const assistant: AssistantDeps = {
+  entries() {
+    const index = libraryIndex.peek();
+    const g = graph.peek();
+    return (index?.entries ?? [])
+      .filter((e) => !e.deleted)
+      .map(
+        (e): AssistantEntry => ({
+          id: e.id,
+          name: e.name,
+          className: e.className,
+          ascendancy: g?.ascendancies.find((a) => a.id === e.ascendancy)?.name ?? e.ascendancy,
+          level: e.level,
+          skill: e.skillName,
+          gameVersion: e.gameVersion,
+          open: index?.active[e.gameVersion] === e.id,
+          changedByAssistant: e.assistant !== undefined && (e.revs ?? []).includes(e.assistant),
+        }),
+      );
+  },
+  openId: () => libraryIndex.peek()?.active[versionNow()] ?? null,
+  ready: () =>
+    engineOn.peek() &&
+    session.hasBuild.peek() &&
+    heldEntryId.peek() !== null &&
+    heldEntryId.peek() === (libraryIndex.peek()?.active[versionNow()] ?? null),
+  busy: () =>
+    optimise.phase.peek() === "running"
+      ? "A search of the player is running."
+      : guideSession.guide.peek().kind === "running"
+        ? "The leveling guide of the player is being made."
+        : null,
+  async choices() {
+    const g = graph.peek();
+    if (!g) return { error: "The passive tree is not loaded yet." };
+    return {
+      classes: newBuildClasses(g).map((c) => c.name),
+      ascendancies: g.ascendancies
+        .filter((a) => a.released)
+        .map((a) => ({ className: g.classes[a.classIndex]?.name ?? "", name: a.name ?? "" })),
+    };
+  },
+  async skills() {
+    if (!engineOn.peek())
+      return { error: ENGINE_OFF_FOR_RULES.replace("no rules from it", "no builds can be made") };
+    const r = await session.skills();
+    return "error" in r ? r : r.skills.map((s) => ({ id: s.id, name: s.name }));
+  },
+  async saveVersion(id) {
+    await flushSave();
+    const library = await appLibrary();
+    const n = await library.saveVersion(id);
+    publishIndex(library);
+    return n;
+  },
+  async open(id) {
+    await openBuild(id);
+    const library = await appLibrary();
+    if (library.activeId(versionNow()) !== id) return { error: "The build could not be opened. Try again." };
+    if (!engineOn.peek() || (await library.readEngine(id)) === undefined) return { numbers: false };
+    const ok = await until(
+      () => (session.hasBuild.peek() && heldEntryId.peek() === id) || session.engine.peek().kind === "error",
+      120_000,
+    );
+    const engine = session.engine.peek();
+    if (!ok || engine.kind === "error")
+      return {
+        error: engine.kind === "error" ? engine.message : "The engine took too long to load the build.",
+      };
+    return { numbers: true };
+  },
+  async make(request) {
+    const g = graph.peek();
+    if (!g) return { error: "The passive tree is not loaded yet." };
+    const library = await appLibrary();
+    const previousId = library.activeId(versionNow());
+    await flushSave();
+    // an untouched open build is taken over by the new one: save what it was first, so that Undo can bring it back
+    const rev =
+      previousId !== null && (await openBuildIsUntouched()) ? await library.saveVersion(previousId) : null;
+    const made = await session.createBuild({
+      className: request.className,
+      ...(request.ascendancy ? { ascendancyName: request.ascendancy } : {}),
+      level: request.level,
+      skill: request.skillId,
+      gear: request.gearTier,
+      ...(request.helperSkills && { companions: true }),
+    });
+    if (made.error) return { error: made.error };
+    await made.done;
+    const id = library.activeId(versionNow());
+    const engine = session.engine.peek();
+    if (id === null || heldEntryId.peek() !== id || engine.kind === "error")
+      return { error: engine.kind === "error" ? engine.message : "The build could not be made. Try again." };
+    publishIndex(library);
+    const name = library.index().entries.find((e) => e.id === id)?.name ?? "";
+    return { id, name, previousId, rev: id === previousId ? rev : null };
+  },
+  async copy(id, name) {
+    const library = await appLibrary();
+    const entry = library.index().entries.find((e) => e.id === id);
+    if (!entry || entry.deleted) return { error: "That build does not exist any more." };
+    await flushSave();
+    const suffix = " (copy)";
+    const copyName = name ?? `${entry.name.slice(0, MAX_NAME - suffix.length)}${suffix}`;
+    const copyId = await library.copy(id, copyName);
+    if (copyId === null) return { error: "The build could not be copied." };
+    publishIndex(library);
+    return { id: copyId, name: copyName };
+  },
+  rename: (id, name) => renameBuild(id, name),
+  applyTree(state) {
+    const h = history.peek();
+    if (h) history.value = record(h, state);
+  },
+  verify: (state) => session.verify(state),
+  async settle() {
+    await session.sync();
+    await whenRepicked();
+    await session.sync();
+    await until(() => session.engine.peek().kind !== "calculating", 120_000);
+  },
+  async setLevel(level) {
+    if (session.assumedGear.peek()) return session.remake({ level });
+    changeLevel(level);
+    return { error: null };
+  },
+  setSkill: (skillId) => session.remake({ skillId }),
+  setGearTier: (tier) => session.setGearTier(tier),
+  setSupports: (exclude) => session.setSupports(exclude),
+  setCompanions: (exclude) => session.setCompanions(exclude),
+  async announce(change) {
+    const library = await appLibrary();
+    if (change.kind === "changed") await library.markAssistant(change.id, change.rev);
+    publishIndex(library);
+    showAssistantNotice(change);
+  },
+};
+
+export const tools = createTools({
+  graph: () => graph.peek(),
+  build: () => build.peek(),
+  points: () => points.peek(),
+  stats: () => session.stats.peek(),
+  engineOn: () => engineOn.peek(),
+  engineKind: () => session.engine.peek().kind,
+  mainSkill: () => {
+    const main = session.skillGroups.peek().find((g) => g.index === session.mainSkill.peek());
+    return main ? skillGroupName(main) : null;
+  },
+  made: () => {
+    const a = session.assumedGear.peek();
+    if (!a) return null;
+    const main = session.skillGroups.peek().find((g) => g.index === session.mainSkill.peek());
+    return {
+      gearTier: a.tier,
+      gemLevel: main?.gemLevel ?? null,
+      supports: main?.supports?.map((s) => ({ name: s.name, tier: s.tier })) ?? null,
+      companions: a.companions ?? null,
+      companionsRejected: a.companionsRejected ?? [],
+      companionsExcluded: a.companionsExcluded ?? [],
+      supportChoices: [
+        ...a.supports.filter((x) => x.id !== "").map((x) => ({ id: x.id, name: x.name, leftOut: false })),
+        ...a.excluded.map((x) => ({ id: x.id, name: x.name, leftOut: true })),
+      ],
+      helperChoices:
+        a.companions === undefined
+          ? null
+          : [
+              ...a.companions.map((x) => ({ id: x.id, name: x.name, leftOut: false })),
+              ...(a.companionsExcluded ?? []).map((x) => ({ id: x.id, name: x.name, leftOut: true })),
+            ],
+    };
+  },
+  treeVersion: () => source.peek().version,
+  pobCommit: POB_MANIFEST.commit,
+  search: (query) => {
+    const g = graph.peek();
+    const index = searchIndex.peek();
+    if (!g || !index || query.trim() === "") return [];
+    return orderHits(g, build.peek()?.ascendancyIndex ?? -1, searchNodes(index, query).hits);
+  },
+  describe: (i) => {
+    const g = graph.peek();
+    const b = build.peek();
+    return g && b ? nodeInfo(g, b, reach.peek(), i, undefined, detachedIndices.peek()) : null;
+  },
+  evaluator: () => {
+    const pool = searchPool();
+    const g = graph.peek();
+    const b = build.peek();
+    if (!pool || !g || !b) return null;
+    const evaluate = new PoolEvaluator(pool, g, defaultAttribute(g, b.classIndex));
+    return async (candidate) => (await evaluate.evaluate([candidate]))[0] ?? null;
+  },
+  optimiseAvailable: () => optimiseAvailable.peek(),
+  optimise,
+  assistant,
+  guide: {
+    state: guideSession.guide,
+    stale: guideSession.guideStale,
+    make: guideSession.makeGuideNow,
+    cancel: guideSession.cancelGuide,
+    forgetOutcome: guideSession.forgetOutcome,
+  },
+  rules: async () => {
+    if (!engineOn.peek()) return { error: ENGINE_OFF_FOR_RULES };
+    const answer = await session.rulesText();
+    return "error" in answer ? answer : { pack: await rulesPack(answer.text, POB_MANIFEST) };
+  },
+  skillRules: async (skill) => {
+    if (!engineOn.peek()) return { error: ENGINE_OFF_FOR_RULES };
+    const answer = await session.skillRulesText(skill);
+    return "error" in answer ? answer : { pack: skillRulesPack(answer.text, POB_MANIFEST) };
+  },
+});

@@ -19,8 +19,9 @@ import {
   points as pointsOfBuild,
   setAscendancy,
   setAttribute,
+  setLevel,
 } from "../tree/build";
-import { createHistory, type History } from "../tree/history";
+import { createHistory, type History, record } from "../tree/history";
 import type { TreeGraph } from "../tree/model";
 import { type ExtraPoints, extraPointsOf, NO_EXTRA_POINTS } from "../tree/rules";
 import { type SaveWays, saveGameFile } from "../ui/game-file";
@@ -754,6 +755,52 @@ export function createSession(deps: SessionDeps) {
     }
   }
 
+  /** The engine's code for a build made from a request, and its XML; an error sentence when it cannot be made. */
+  async function makeCode(
+    request: CreateBuildRequest,
+  ): Promise<{ error: string } | { made: NewBuildCode; xml: string }> {
+    let made: Outcome<NewBuildCode>;
+    try {
+      const p = await ensurePool();
+      if (!p.createBuildCode) {
+        settle();
+        return { error: "This engine cannot create builds." };
+      }
+      made = await p.createBuildCode(request);
+    } catch (e) {
+      settle();
+      // the engine's errors carry a Lua stack trace; the first line is the reason
+      const first = message(e).split("\n")[0] ?? "";
+      if (!/\.lua:\d+:/.test(first)) return { error: first };
+      recordProblem("new build", message(e));
+      return { error: "The build could not be made. Try again." };
+    }
+    settle();
+    if (made.status !== "ok") return { error: "Another build was requested meanwhile." };
+    if (made.value.skillDisabled !== null)
+      return { error: `This skill cannot be used: ${made.value.skillDisabled}` };
+    try {
+      return { made: made.value, xml: await decodePobCode(made.value.code) };
+    } catch (e) {
+      return { error: message(e) };
+    }
+  }
+
+  /** What a build made from `request` assumes, from the engine's answer. */
+  const assumedOf = (request: CreateBuildRequest, made: NewBuildCode): AssumedGear => ({
+    level: request.level,
+    tier: made.gearTier ?? "typical",
+    supports: made.supports ?? [],
+    excluded: [],
+    // the line exists for a build made with the option when the engine answered, whatever it chose
+    ...(request.companions &&
+      made.companions !== undefined && {
+        companions: made.companions,
+        companionsRejected: made.companionsRejected ?? [],
+        companionsExcluded: made.companionsExcluded ?? [],
+      }),
+  });
+
   /** Makes a build from nothing in the engine and imports it like a pasted one. */
   async function createBuild(
     request: CreateBuildRequest,
@@ -761,53 +808,13 @@ export function createSession(deps: SessionDeps) {
     const t0 = performance.now();
     const failed = (error: string) => ({ error, done: Promise.resolve() });
     if (!deps.graph.peek()) return failed("The passive tree is not loaded yet.");
-    let made: Outcome<NewBuildCode>;
-    try {
-      const p = await ensurePool();
-      if (!p.createBuildCode) {
-        settle();
-        return failed("This engine cannot create builds.");
-      }
-      made = await p.createBuildCode(request);
-    } catch (e) {
-      settle();
-      // the engine's errors carry a Lua stack trace; the first line is the reason
-      const first = message(e).split("\n")[0] ?? "";
-      if (!/\.lua:\d+:/.test(first)) return failed(first);
-      recordProblem("new build", message(e));
-      return failed("The build could not be made. Try again.");
-    }
-    settle();
-    if (made.status !== "ok") return failed("Another build was requested meanwhile.");
-    if (made.value.skillDisabled !== null)
-      return failed(`This skill cannot be used: ${made.value.skillDisabled}`);
-    let xml: string;
-    try {
-      xml = await decodePobCode(made.value.code);
-    } catch (e) {
-      return failed(message(e));
-    }
+    const code = await makeCode(request);
+    if ("error" in code) return failed(code.error);
     newBuildOpen.value = false;
     return {
       error: null,
       done: runImport(
-        {
-          xml,
-          code: made.value.code,
-          assumed: {
-            level: request.level,
-            tier: made.value.gearTier ?? "typical",
-            supports: made.value.supports ?? [],
-            excluded: [],
-            // the line exists for a build made with the option when the engine answered, whatever it chose
-            ...(request.companions &&
-              made.value.companions !== undefined && {
-                companions: made.value.companions,
-                companionsRejected: made.value.companionsRejected ?? [],
-                companionsExcluded: made.value.companionsExcluded ?? [],
-              }),
-          },
-        },
+        { xml: code.xml, code: code.made.code, assumed: assumedOf(request, code.made) },
         false,
         {
           t0,
@@ -818,6 +825,65 @@ export function createSession(deps: SessionDeps) {
         if (assumedGear.peek() !== null && engine.peek().kind === "ready") deps.onBuildCreated?.();
       }),
     };
+  }
+
+  /**
+   * Makes the build on screen again for another character level and/or main skill (`skillId`), in place: the same library
+   * entry, the tree kept as far as the engine accepts it (the engine's answer to the tree decides, as for any change), the
+   * gear tier and the helper skills as they were, the support gems left out stay left out. Only builds made by "New build".
+   */
+  async function remake(change: { level?: number; skillId?: string }): Promise<{ error: string | null }> {
+    const assumed = assumedGear.peek();
+    const g = deps.graph.peek();
+    const h = deps.history.peek();
+    if (!assumed || !imported || !g || !h)
+      return { error: "Only a build made by the planner (New build) can change its level or main skill." };
+    const state = h.present;
+    let skillId = change.skillId;
+    if (skillId === undefined) {
+      const list = await skills();
+      if ("error" in list) return { error: list.error };
+      const main = skillGroups.peek().find((x) => x.index === mainSkill.peek());
+      const name = main ? skillGroupName(main) : "";
+      skillId = list.skills.find((s) => s.name === name)?.id;
+      if (skillId === undefined)
+        return { error: "The main skill of this build is not one the engine can make a build for." };
+    }
+    const level = change.level ?? assumed.level;
+    const ascendancyName = g.ascendancies[state.ascendancyIndex]?.name;
+    const request: CreateBuildRequest = {
+      className: g.classes[state.classIndex]?.name ?? "",
+      ...(ascendancyName ? { ascendancyName } : {}),
+      level,
+      skill: skillId,
+      gear: assumed.tier,
+      ...(assumed.companions !== undefined && {
+        companions: { exclude: (assumed.companionsExcluded ?? []).map((x) => x.id) },
+      }),
+    };
+    // a tree change waiting for its turn goes to the engine first
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      await send();
+    } else await flushing;
+    const t0 = performance.now();
+    const before = engine.peek();
+    engine.value = { kind: "calculating" };
+    const code = await makeCode(request);
+    if ("error" in code) {
+      engine.value = before;
+      return { error: code.error };
+    }
+    const leftOut = assumed.excluded.map((x) => x.id);
+    if (change.level !== undefined) deps.history.value = record(h, setLevel(state, level));
+    await runImport({ xml: code.xml, code: code.made.code, assumed: assumedOf(request, code.made) }, true, {
+      t0,
+      gearSwitch: true,
+    });
+    const now = engine.peek();
+    if (now.kind === "error") return { error: now.message };
+    if (leftOut.length > 0) return setSupports(leftOut);
+    return { error: null };
   }
 
   /**
@@ -1239,6 +1305,14 @@ export function createSession(deps: SessionDeps) {
     rulesText,
     skillRulesText,
     createBuild,
+    remake,
+    /** Resolves when the build on screen and the engine agree: a waiting tree change is sent and its answer is in. */
+    sync: async (): Promise<void> => {
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        await send();
+      } else await flushing;
+    },
     setGearTier,
     setSupports,
     repickSupports,

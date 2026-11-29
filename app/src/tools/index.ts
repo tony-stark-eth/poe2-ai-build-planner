@@ -10,9 +10,17 @@ import { getGuideTool } from "./get-guide";
 import { getRulesTool } from "./get-rules";
 import { getSkillRulesTool } from "./get-skill-rules";
 import { optimiseTool } from "./optimise-tool";
-import { checkInput, type JsonValue, SCHEMA_DIALECT, type ToolInfo } from "./schema";
+import { checkInput, type JsonValue, READS, SCHEMA_DIALECT, type ToolInfo } from "./schema";
 import { searchNodesTool } from "./search-nodes";
 import { type Tool, type ToolAnswer, type ToolDeps, ToolError } from "./types";
+import {
+  applyProposalTool,
+  copyBuildTool,
+  createBuildTool,
+  listBuildsTool,
+  openBuildTool,
+  updateBuildTool,
+} from "./write-tools";
 
 export type { JsonSchema, JsonValue, ToolInfo } from "./schema";
 export type { GuideHandle, OptimiseHandle, ToolAnswer, ToolDeps } from "./types";
@@ -30,9 +38,15 @@ const appTools = (deps: ToolDeps): Tool[] => [
   getRulesTool(deps),
   getSkillRulesTool(deps),
   getGuideTool(deps),
+  listBuildsTool(deps),
+  openBuildTool(deps),
+  createBuildTool(deps),
+  copyBuildTool(deps),
+  applyProposalTool(deps),
+  updateBuildTool(deps),
 ];
 
-/** The tools over these dependencies. `make` is for tests of the frame; the app uses the seven tools. */
+/** The tools over these dependencies. `make` is for tests of the frame; the app uses the thirteen tools. */
 export function createTools(deps: ToolDeps, make: (deps: ToolDeps) => Tool[] = appTools): Tools {
   const tools = make(deps);
   const byName = new Map(tools.map((t) => [t.name, t]));
@@ -42,6 +56,7 @@ export function createTools(deps: ToolDeps, make: (deps: ToolDeps) => Tool[] = a
         name: t.name,
         description: t.description,
         inputSchema: { $schema: SCHEMA_DIALECT, ...t.inputSchema },
+        annotations: t.annotations ?? READS,
       })),
     async callTool(name, input) {
       try {

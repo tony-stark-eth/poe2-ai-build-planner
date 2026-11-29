@@ -21,8 +21,34 @@ export interface JsonSchema {
   $schema?: string;
 }
 
+/** What an MCP client may assume about a tool (MCP tool annotations). */
+export interface ToolAnnotations {
+  readOnlyHint: boolean;
+  destructiveHint: boolean;
+  idempotentHint: boolean;
+  openWorldHint: boolean;
+}
+
+/** The annotations of a tool that only reads. */
+export const READS: ToolAnnotations = {
+  readOnlyHint: true,
+  destructiveHint: false,
+  idempotentHint: true,
+  openWorldHint: false,
+};
+
+/** The annotations of a tool that changes something and destroys nothing. */
+export const WRITES: ToolAnnotations = {
+  readOnlyHint: false,
+  destructiveHint: false,
+  idempotentHint: false,
+  openWorldHint: false,
+};
+
 /** What a model is told about one tool. */
 export interface ToolInfo {
+  /** Absent for a tool that only reads (the list then says read-only). */
+  annotations?: ToolAnnotations;
   name: string;
   /** One paragraph written for a model. */
   description: string;

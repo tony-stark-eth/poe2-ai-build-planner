@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { tools } from "../engine/app-session";
+import { tools } from "../engine/app-tools";
 
 describe("the tools wired to the app", () => {
-  it("list the seven tools", () => {
+  it("list the thirteen tools", () => {
     expect(tools.listTools().map((t) => t.name)).toEqual([
       "get_build",
       "search_nodes",
@@ -11,6 +11,12 @@ describe("the tools wired to the app", () => {
       "get_rules",
       "get_skill_rules",
       "get_guide",
+      "list_builds",
+      "open_build",
+      "create_build",
+      "copy_build",
+      "apply_proposal",
+      "update_build",
     ]);
   });
 
