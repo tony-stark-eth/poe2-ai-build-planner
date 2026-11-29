@@ -303,7 +303,9 @@ export function guidePdf(guide: Guide): { bytes: Uint8Array; replaced: string[] 
   for (const offset of offsets) file += `${String(offset).padStart(10, "0")} 00000 n \n`;
   const h = guide.header;
   const id = HEX16.test(h.inputId) && HEX16.test(h.rulesId) ? `${h.inputId}${h.rulesId}` : null;
-  file += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R /Info 5 0 R${id === null ? "" : ` /ID [<${id}> <${id}>]`} >>\n`;
+  // the first id names the guide's input and rules; the second adds the format, so another wording of the same guide differs
+  const version = `${id}${h.format.toString(16).padStart(2, "0")}`;
+  file += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R /Info 5 0 R${id === null ? "" : ` /ID [<${id}> <${version}>]`} >>\n`;
   file += `startxref\n${xrefAt}\n%%EOF\n`;
 
   const bytes = new Uint8Array(file.length);

@@ -79,14 +79,14 @@ describe("guidePdf", () => {
     for (const s of streams) expect(s[2]?.length).toBe(Number(s[1]));
   });
 
-  it("writes only the title and the producer as information, and an id from the input id and the rules id", () => {
+  it("writes only the title and the producer as information, and an id from the input id and the rules id, the second with the format", () => {
     const file = text(guidePdf(guide()).bytes);
     expect(file).toContain(
       "/Title (Leveling guide: Class X / Ascendancy Y, Skill Z) /Producer (PoE2 Build Planner)",
     );
     expect(file).not.toMatch(/CreationDate|ModDate/);
     const id = "0123456789abcdefaaaabbbbccccdddd";
-    expect(file).toContain(`/ID [<${id}> <${id}>]`);
+    expect(file).toContain(`/ID [<${id}> <${id}02>]`);
     const none = text(guidePdf(assembleGuide(input({ inputId: "short" }))).bytes);
     expect(none).not.toContain("/ID");
   });
