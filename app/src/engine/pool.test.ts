@@ -1109,7 +1109,7 @@ describe("EnginePool", () => {
       pool.dispose();
     });
 
-    it("keeps the text in the store per commit", async () => {
+    it("never keeps the text in the store: a second pool with the same store asks the engine again", async () => {
       const store = createMemoryStore();
       const first = setup({ size: 1, usableCache: { store, key: "c1" } });
       const pool = await first.start();
@@ -1120,15 +1120,10 @@ describe("EnginePool", () => {
       const again = await second.start();
       expect(await again.rules()).toBe(text);
       expect(await again.skillRules("g1")).toBe(skill);
-      expect(
-        second.workers.some((w) => w.types().includes("rules") || w.types().includes("skillRules")),
-      ).toBe(false);
+      const types = second.workers.flatMap((w) => w.types());
+      expect(types).toContain("rules");
+      expect(types).toContain("skillRules");
       again.dispose();
-      const third = setup({ size: 1, usableCache: { store, key: "c2" } });
-      const other = await third.start();
-      await other.rules();
-      expect(third.workers.some((w) => w.types().includes("rules"))).toBe(true);
-      other.dispose();
     });
   });
 
