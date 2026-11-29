@@ -69,7 +69,7 @@ Abnahme am 28. November: Kamerafahrt auf dem Telefon des Auftraggebers (Mali-G71
 - [x] Knotenstärke als Wärmebild (über PoB2s billigeren Rechenweg; Schritt 1 im Detailplan zu M3): Schalter „Node value“ mit Schaden oder Verteidigung, grüner Schein je Knoten, Gewinn in Prozent in den Knotendetails; rechnet in Teilen, nächste Knoten zuerst, je Gruppe gleicher Wirkung einmal
 - [x] Runic Ward in der Zahlenleiste (nach dem Energieschild, nur wenn über 0). Der Rechenkern liefert dazu die Anforderungen an Stärke, Geschick und Intelligenz und den freien Spirit; beides braucht der Optimierer
 - [x] Energieschild in der Zahlenleiste nur, wenn er über 0 liegt (Runic Ward rückt auf dem Telefon ins Bild); das Debug-Feld zeigt die Zeiten des eigenen Starts der App ohne zweiten Start
-- [ ] Hinweis, wenn eine Zahl auf nicht unterstützten Modifikatoren beruht
+- [x] Hinweis, wenn eine Zahl auf nicht unterstützten Modifikatoren beruht: Befehl `uncounted` im Rechenkern, Knopf „3 effects not counted“ unter der Zahlenleiste mit Liste (29. November)
 
 Fertig, wenn: drei Vergleichs-Builds dieselben Zahlen zeigen wie PoB2 selbst und der Durchsatz mit mehreren Workern am Desktop und auf dem Telefon gemessen ist.
 
