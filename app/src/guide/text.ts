@@ -29,7 +29,16 @@ const ROWS: ReadonlyArray<{ key: StatKey; label: string; unit?: string; onlyAbov
 
 const plural = (n: number, one: string, many: string) => `${formatGuideNumber(n)} ${n === 1 ? one : many}`;
 
-const nodeList = (nodes: OrderNode[]) => nodes.map((n, i) => `${i + 1}. ${n.name} (${n.id})`);
+const capital = (s: string) => `${s.charAt(0).toUpperCase()}${s.slice(1)}`;
+
+const nodeList = (nodes: OrderNode[]) =>
+  nodes.map(
+    (n, i) => `${i + 1}. ${n.name} (${n.id})${n.attribute === undefined ? "" : `: ${capital(n.attribute)}`}`,
+  );
+
+/** "18 passive" when the build spends what the level gives, "17 of 18 passive" when it spends less. */
+const pointsPart = (spent: number, given: number, word: string) =>
+  `${spent < given ? `${formatGuideNumber(spent)} of ` : ""}${formatGuideNumber(given)} ${word}`;
 
 function questLine(q: GuideQuestReward): string {
   let line = `- Act ${q.act}, area level ${q.areaLevel}: ${q.description ?? "Quest"}`;
@@ -42,7 +51,7 @@ function questLine(q: GuideQuestReward): string {
 function sectionLines(s: GuideSection): string[] {
   const out = [`## ${s.label} (level ${s.level})`, ""];
   out.push(
-    `Points: ${formatGuideNumber(s.points.passive)} passive, ${formatGuideNumber(s.points.ascendancy)} ascendancy.` +
+    `Points: ${pointsPart(s.spent.passive, s.points.passive, "passive")}, ${pointsPart(s.spent.ascendancy, s.points.ascendancy, "ascendancy")}.` +
       (s.answer ? ` Gem level: ${s.answer.gemLevel}.` : ""),
     "",
   );
