@@ -1,22 +1,36 @@
+import { checkpointData, guidePages, guideSummary } from "../guide/summary";
+import { KIND_SENTENCE } from "./common";
 import type { JsonValue } from "./schema";
 import { type Tool, type ToolDeps, ToolError } from "./types";
 
+/** The longest `get_guide` waits for the run: the desktop pipe gives up after 150 seconds. */
+export const GUIDE_WAIT_SECONDS = 100;
+
+const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 /**
  * The leveling guide of the build on screen. Read-only: it never changes the build. Making it takes about a minute, so a
- * call starts the run and answers its progress; a later call answers the guide.
+ * call starts the run and waits for it (up to `GUIDE_WAIT_SECONDS`); a ready guide is answered short, one checkpoint
+ * in full or one page of its text, never data and text together.
  */
 export function getGuideTool(deps: ToolDeps): Tool {
   return {
     name: "get_guide",
     description:
       "Gives the leveling guide of the build on screen: the order in which to take the passive points from level 1 to the " +
-      "build's level, checkpoints at the ends of the acts (or every tenth level), at each of them the points to spend, the nodes " +
-      "to take in order, the support gems, the numbers the build has there (damage, life, resistances with the penalty of the " +
-      "act) and the quest rewards. Every number comes from Path of Building 2; the model never calculates. Making the guide " +
-      'takes about a minute: the first call starts it and answers { status: "running", phase, done, total } (phase is ' +
-      '"order" or "checkpoints"); call again later, with some wait in between, for the progress or for { status: "ready", ' +
-      "guide, text } where `guide` is the data and `text` the same guide as Markdown, ready to show to the player. A " +
-      "guide that was made for another build (the tree, main skill or gear changed since) is made again. Other answers: " +
+      "build's level, with checkpoints at the ends of the acts (or every tenth level). Making the guide takes about a minute: " +
+      "the call starts it and returns when the guide is ready or after 100 seconds, with the progress " +
+      '{ status: "running", phase, done, total } if it is not ready yet (then call again; it keeps running). `wait: false` ' +
+      'answers at once. A ready guide comes in three forms. (1) No input: { status: "ready", summary, parts }, the guide in ' +
+      "short: per checkpoint the level, the points, the big nodes in order by name, the Support Gems, the helper skills that " +
+      "are new or gone and the numbers, then how to play and the assumptions; `parts` says how many checkpoints and pages " +
+      "there are. Tell the player the summary in your own words and offer the full guide in the app (Leveling guide, copy as " +
+      "text, save as PDF). (2) `checkpoint: n` (1 to the number of checkpoints): that checkpoint in full, as data (every " +
+      "node with its kind, gear, quest rewards). (3) `page: n`: the guide as Markdown text, in pages of at most 12,000 " +
+      "characters, with `page` and `pages`. Data and text never come together. Every number comes from Path of Building 2; " +
+      "the model never calculates. " +
+      KIND_SENTENCE +
+      " A guide that was made for another build (the tree, main skill or gear changed since) is made again. Other answers: " +
       '{ status: "busy" } while Optimise runs (try again after it ends), { status: "failed", message } and ' +
       '{ status: "superseded" } (the build changed during the run; the next call starts again). `restart: true` makes a new ' +
       "guide even when a fresh one exists. Does not change the build.",
@@ -26,6 +40,21 @@ export function getGuideTool(deps: ToolDeps): Tool {
         restart: {
           type: "boolean",
           description: "Make a new guide even when a fresh one exists.",
+        },
+        wait: {
+          type: "boolean",
+          description: "Wait for a running guide (default true). False answers at once with the progress.",
+        },
+        checkpoint: {
+          type: "integer",
+          minimum: 1,
+          description: "One checkpoint in full, counted from 1. Not together with `page`.",
+        },
+        page: {
+          type: "integer",
+          minimum: 1,
+          description:
+            "One page of the guide as Markdown text, counted from 1. Not together with `checkpoint`.",
         },
       },
       additionalProperties: false,
@@ -38,6 +67,12 @@ export function getGuideTool(deps: ToolDeps): Tool {
         throw new ToolError(
           "There is no build with numbers yet; the player has to import a build or make a new one first.",
         );
+      const checkpoint = input.checkpoint as number | undefined;
+      const page = input.page as number | undefined;
+      if (checkpoint !== undefined && page !== undefined)
+        throw new ToolError(
+          "Ask for either `checkpoint` or `page`, not both: data and text never come together.",
+        );
       const guide = deps.guide;
       const progress = (): JsonValue | null => {
         const s = guide.state.peek();
@@ -45,21 +80,68 @@ export function getGuideTool(deps: ToolDeps): Tool {
           ? { status: "running", phase: s.phase, done: s.done, total: s.total }
           : null;
       };
-      const s = guide.state.peek();
-      if (s.kind === "running") return progress();
-      if (s.kind === "superseded") {
-        guide.forgetOutcome();
-        return { status: "superseded" };
-      }
-      if (s.kind === "failed") {
-        guide.forgetOutcome();
-        return { status: "failed", message: s.message };
-      }
-      if (s.kind === "ready" && !guide.stale.peek() && input.restart !== true)
-        return { status: "ready", guide: s.guide as unknown as JsonValue, text: s.text };
-      if (deps.optimise.phase.peek() === "running") return { status: "busy" };
-      void guide.make();
-      return progress() ?? { status: "busy" };
+      /** The answer for a ready guide in the form asked for. */
+      const readyAnswer = (): JsonValue => {
+        const s = guide.state.peek();
+        if (s.kind !== "ready") return { status: "busy" };
+        const pages = guidePages(s.text);
+        const count = s.guide.sections.length;
+        if (checkpoint !== undefined) {
+          if (checkpoint > count)
+            throw new ToolError(`There are ${count} checkpoints; ask for a number from 1 to ${count}.`);
+          return { status: "ready", checkpoint: checkpointData(s.guide, checkpoint) as JsonValue };
+        }
+        if (page !== undefined) {
+          if (page > pages.length)
+            throw new ToolError(
+              `There are ${pages.length} pages; ask for a number from 1 to ${pages.length}.`,
+            );
+          return { status: "ready", page, pages: pages.length, text: pages[page - 1] ?? "" };
+        }
+        return {
+          status: "ready",
+          summary: guideSummary(s.guide) as JsonValue,
+          parts: { checkpoints: count, pages: pages.length },
+        };
+      };
+      /** What the state says now; `start` lets it begin a run when there is none. */
+      const answer = (start: boolean): JsonValue => {
+        const s = guide.state.peek();
+        if (s.kind === "running") return progress() as JsonValue;
+        if (s.kind === "superseded") {
+          guide.forgetOutcome();
+          return { status: "superseded" };
+        }
+        if (s.kind === "failed") {
+          guide.forgetOutcome();
+          return { status: "failed", message: s.message };
+        }
+        if (s.kind === "ready" && !guide.stale.peek() && (!start || input.restart !== true))
+          return readyAnswer();
+        if (!start) return { status: "busy" };
+        if (deps.optimise.phase.peek() === "running") return { status: "busy" };
+        void guide.make();
+        return progress() ?? { status: "busy" };
+      };
+      const first = answer(true);
+      if (input.wait === false || (first as { status?: string }).status !== "running") return first;
+      // The run is going: wait until it is no longer running, or until the time is up.
+      await new Promise<void>((resolve) => {
+        let done = false;
+        let stop: (() => void) | null = null;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          stop?.();
+          resolve();
+        };
+        stop = guide.state.subscribe((s) => {
+          if (s.kind !== "running") finish();
+        });
+        if (done) stop();
+        void (deps.sleep ?? defaultSleep)(GUIDE_WAIT_SECONDS * 1000).then(finish);
+      });
+      return answer(false);
     },
   };
 }

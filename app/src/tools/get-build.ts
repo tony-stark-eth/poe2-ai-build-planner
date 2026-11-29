@@ -1,4 +1,4 @@
-import { barNumbers, describeNodes, sourceLine } from "./common";
+import { barNumbers, damageFields, describeNodes, KIND_SENTENCE, sourceLine } from "./common";
 import type { JsonValue } from "./schema";
 import { type Tool, type ToolDeps, ToolError } from "./types";
 
@@ -52,6 +52,7 @@ export function buildSummary(deps: ToolDeps): JsonValue {
     helperSkillsRejected: made?.companionsRejected ?? [],
     helperSkillsLeftOut: made?.companionsExcluded.map((x) => x.name) ?? [],
     numbers: stats ? barNumbers(stats) : null,
+    ...damageFields(stats),
     numbersMissing: stats ? null : whyNoNumbers(deps),
     keystones: held.keystones,
     notables: held.notables,
@@ -74,7 +75,8 @@ export function getBuildTool(deps: ToolDeps): Tool {
       "as a fraction of the damage figure) and the ones it rejected with the reason; these are null or empty for any other build. " +
       "The numbers are null, with a sentence saying why, " +
       "when the engine is off or no build with numbers is loaded. Takes no input. Read this first; never estimate numbers yourself. " +
-      "For what a level gives (points, quest rewards, gem and support requirements) ask get_rules, not your memory.",
+      "For what a level gives (points, quest rewards, gem and support requirements) ask get_rules, not your memory. " +
+      KIND_SENTENCE,
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     async run() {
       return buildSummary(deps);

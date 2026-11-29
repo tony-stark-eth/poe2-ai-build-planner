@@ -175,6 +175,8 @@ export interface ToolDeps {
   skillRules(skill: string): Promise<{ pack: SkillRulesPack } | { error: string }>;
   /** Longest wait for a search to end, in ms. Default 120 000. */
   searchWaitMs?: number;
+  /** Resolves after the given time in ms; `get_guide` waits with it (default: a timer). Tests pass a fake clock. */
+  sleep?(ms: number): Promise<void>;
 }
 
 /** One tool: what a model is told, and what it does. `input` has passed the schema check when `run` gets it. */

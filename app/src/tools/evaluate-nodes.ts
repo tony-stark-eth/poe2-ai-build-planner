@@ -2,7 +2,7 @@ import { candidateOf } from "../optimizer/moves";
 import { allocate, type BuildState, deallocate, points } from "../tree/build";
 import type { TreeGraph } from "../tree/model";
 import { changedRows } from "../ui/stat-pairs";
-import { barNumbers, nodeRef, sentenceOf, sourceLine } from "./common";
+import { barNumbers, damageFields, KIND_SENTENCE, nodeRef, sentenceOf, sourceLine } from "./common";
 import type { JsonValue } from "./schema";
 import { type Tool, type ToolDeps, ToolError } from "./types";
 
@@ -64,6 +64,8 @@ export function evaluateNodesTool(deps: ToolDeps): Tool {
       "the rows that change with their change in per cent, the nodes the change really contains (path nodes included) and the " +
       "points it costs or frees. Give node ids from search_nodes; 1 to 40 ids together. The engine refuses some changes " +
       "(for example nodes that grant a skill); then the answer says so and has no numbers. Use this instead of guessing what a node is worth. " +
+      KIND_SENTENCE +
+      " " +
       "What the passive points of a level or a quest are worth in the rules of the game is in get_rules.",
     inputSchema: {
       type: "object",
@@ -125,6 +127,7 @@ export function evaluateNodesTool(deps: ToolDeps): Tool {
       const used = points(graph, build);
       const usedAfter = points(graph, state);
       const result: JsonValue = {
+        ...damageFields(before),
         before: barNumbers(before),
         after: barNumbers(after),
         changes: changedRows(before, after).map((r) => ({

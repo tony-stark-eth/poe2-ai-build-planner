@@ -16,7 +16,7 @@ import { STAT_KEYS } from "./protocol";
 // ---- fakes: workers that answer by script, without WebAssembly ----
 
 const statsOf = (life: number): Stats =>
-  Object.fromEntries(STAT_KEYS.map((k) => [k, k === "Life" ? life : 0])) as Stats;
+  Object.fromEntries(STAT_KEYS.map((k) => [k, k === "Life" ? life : 0])) as unknown as Stats;
 
 const tree = (n: number): TreeSpec => ({
   className: "Witch",

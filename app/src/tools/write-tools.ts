@@ -13,7 +13,7 @@ import {
 } from "../tree/build";
 import type { TreeGraph } from "../tree/model";
 import { pointsOf } from "../tree/rules";
-import { sentenceOf } from "./common";
+import { KIND_SENTENCE, sentenceOf } from "./common";
 import { buildSummary } from "./get-build";
 import { type JsonSchema, type JsonValue, READS, WRITES } from "./schema";
 import { type AssistantDeps, type Tool, type ToolDeps, ToolError } from "./types";
@@ -167,6 +167,8 @@ export function createBuildTool(deps: ToolDeps): Tool {
       '("starter", "typical" or "strong"; assumed gear, default typical) and helperSkills (curses, marks, buffs the planner ' +
       "chooses; default true). Nothing existing is changed or deleted. An unknown name is answered with the valid ones. " +
       "Answers what get_build answers for the new build; the planner shows a notice with an Undo. " +
+      KIND_SENTENCE +
+      " " +
       OPEN_FIRST +
       "A new build has no passive points spent: call optimise next.",
     annotations: WRITES,
@@ -282,7 +284,8 @@ export function applyProposalTool(deps: ToolDeps): Tool {
       "Applies a proposal of the last optimise run to the open build, the way the Apply button does, including choosing the " +
       "support gems and helper skills again for the new tree. The proposal is the one optimise answered (its proposalId), " +
       "or another of its proposals, named by id or by number. The previous state is saved first; the player sees a notice " +
-      "with an Undo. Answers what changed and the engine's new numbers. Fails with a sentence when there is no proposal or a search is running.",
+      "with an Undo. Answers what changed and the engine's new numbers. Fails with a sentence when there is no proposal or a search is running. " +
+      KIND_SENTENCE,
     annotations: WRITES,
     inputSchema: {
       type: "object",
@@ -371,7 +374,8 @@ export function updateBuildTool(deps: ToolDeps): Tool {
       "removeNodes (skill ids from search_nodes; an added node brings the cheapest connection like a click, a removed node takes " +
       "the nodes that hang on it) and attributes (the choice of strength, dexterity or intelligence for attribute nodes). " +
       "A part the engine or the rules refuse is not written, and the answer says why under refused; the other parts are " +
-      "still applied. Answers what changed and the engine's new numbers. Nothing is deleted.",
+      "still applied. Answers what changed and the engine's new numbers. Nothing is deleted. " +
+      KIND_SENTENCE,
     annotations: WRITES,
     inputSchema: {
       type: "object",

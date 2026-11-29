@@ -59,7 +59,7 @@ describe.skipIf(!file)("importing the reference builds into the real tree", () =
         skillGroups: [],
         mainSkillGroup: 1,
         points: { extra: 0, freeNodes: [] },
-        stats: Object.fromEntries(STAT_KEYS.map((k) => [k, 0])) as Stats,
+        stats: Object.fromEntries(STAT_KEYS.map((k) => [k, 0])) as unknown as Stats,
       };
       const m = mapBuildInfo(graph, info);
       if ("error" in m) throw new Error(m.error);

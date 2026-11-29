@@ -25,6 +25,23 @@ export function sentenceOf(e: unknown, fallback: string): string {
   return /[.!?]$/.test(text) ? text : `${text}.`;
 }
 
+/**
+ * What the damage figure of these numbers is, as the engine said it: `damageKind` is "hit", "damage over time" or "per
+ * minion" (null when the engine did not say), and `minionLimit` PoB2's limit of active minions, only for a minion skill
+ * that has one. Figures of different kinds must not be compared as if they were the same.
+ */
+export function damageFields(stats: Stats | null): { [key: string]: string | number | null } {
+  const out: { [key: string]: string | number | null } = { damageKind: stats?.DamageKind ?? null };
+  if (stats?.DamageKind === "per minion" && typeof stats.MinionLimit === "number")
+    out.minionLimit = stats.MinionLimit;
+  return out;
+}
+
+/** The sentence every tool description with damage numbers carries. */
+export const KIND_SENTENCE =
+  'The damage figure has a kind (`damageKind`: "hit", "damage over time" or "per minion", and for minions `minionLimit`, ' +
+  "the most minions out at once); never compare figures of different kinds as if they were the same.";
+
 export interface NodeRef {
   [key: string]: JsonValue;
   id: number;

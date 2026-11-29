@@ -6,7 +6,7 @@ import { makeArms } from "./fake";
 import { type EvaluationPool, PoolEvaluator } from "./pool-evaluator";
 
 const stats = (life: number): Stats =>
-  Object.fromEntries(STAT_KEYS.map((k) => [k, k === "Life" ? life : 0])) as Stats;
+  Object.fromEntries(STAT_KEYS.map((k) => [k, k === "Life" ? life : 0])) as unknown as Stats;
 
 class FakePool implements EvaluationPool {
   batches: NodeChange[][] = [];

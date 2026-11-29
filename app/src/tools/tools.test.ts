@@ -78,7 +78,7 @@ describe("the thirteen tools", () => {
   });
 
   it("answer wrong input with a sentence and never reach the engine", async () => {
-    const tools = createTools(fakeDeps({ evaluate: async () => null }));
+    const tools = createTools(fakeDeps({ evaluate: async () => null, sleep: async () => {} }));
     for (const name of Object.keys(INPUTS)) {
       for (const bad of [null as unknown, 42, "x", [1], { nonsense: true }]) {
         const answer = await tools.callTool(name, bad);
