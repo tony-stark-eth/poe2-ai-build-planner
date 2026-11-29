@@ -118,6 +118,19 @@ describe("a build from nothing", { skip: !clone && "POB2_CLONE is not set" }, ()
   const create = (request) =>
     JSON.parse(pob.engine.call("createBuild", JSON.stringify({ supports: 0, ...request })));
   const call = (name, request) => JSON.parse(pob.engine.call(name, JSON.stringify(request)));
+  // The answers of the builds that tests only read (the same request gives the same answer, as the tests below assert): a build
+  // with gear costs about two seconds, and the shield test and the test of every usable skill make the same ones at level 60.
+  // A test that reads the engine's state after the call (items, requirements, main skill) makes its build with `create`.
+  const answers = new Map();
+  const answerKey = (r) =>
+    JSON.stringify(
+      Object.entries({ supports: 0, ...r, gear: r.gear ?? true }).sort(([a], [b]) => (a < b ? -1 : 1)),
+    );
+  const remember = (r, answer) => {
+    answers.set(answerKey(r), answer);
+    return answer;
+  };
+  const createOnce = (r) => answers.get(answerKey(r)) ?? remember(r, create(r));
 
   before(async () => {
     const manifest = JSON.parse(readFileSync(join(app, "src", "engine", "pob-manifest.json"), "utf8"));
@@ -249,8 +262,8 @@ describe("a build from nothing", { skip: !clone && "POB2_CLONE is not set" }, ()
 
   describe("skills that need a shield", () => {
     const cls = () => classes[0];
-    const make = (skill, level, gear = true) =>
-      create({ className: cls().name, level, skill: skill.id, gear });
+    const request = (skill, level, gear = true) => ({ className: cls().name, level, skill: skill.id, gear });
+    const make = (skill, level, gear = true) => create(request(skill, level, gear));
 
     it("are enabled with a shield for every skill of the list", () => {
       // the skills the engine says are disabled without gear because of a shield
@@ -258,7 +271,10 @@ describe("a build from nothing", { skip: !clone && "POB2_CLONE is not set" }, ()
       assert.ok(shieldSkills.length > 0);
       for (const level of [10, 60]) {
         for (const skill of skills) {
-          const b = make(skill, level);
+          // only the shield skills need the engine's state after the call; the answer of the others is kept for later tests
+          const b = shieldSkills.includes(skill)
+            ? remember(request(skill, level), make(skill, level))
+            : createOnce(request(skill, level));
           assert.equal(b.skillDisabled, null, `${skill.name} at ${level}: ${b.skillDisabled}`);
           if (!shieldSkills.includes(skill)) continue;
           const shield = b.gear.find((g) => g.slot === "Weapon 2");
@@ -401,7 +417,7 @@ describe("a build from nothing", { skip: !clone && "POB2_CLONE is not set" }, ()
       const cls = classes[0];
       const missing = [];
       for (const skill of skills.filter((s) => usableIds.has(s.id))) {
-        const b = create({ className: cls.name, level: 60, skill: skill.id });
+        const b = createOnce({ className: cls.name, level: 60, skill: skill.id });
         if (!(damage(b) > 0)) missing.push(skill.name);
         if (skill.tags.includes("minion")) {
           assert.ok(b.stats.SpiritUnreserved >= 0, `${skill.name} reserves more spirit than the build has`);
