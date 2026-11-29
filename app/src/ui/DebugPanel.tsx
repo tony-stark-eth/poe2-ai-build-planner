@@ -1,9 +1,10 @@
 import { useRef, useState } from "preact/hooks";
 import { appEngineStart } from "../engine/app-session";
 import { EngineDebug } from "../engine/EngineDebug";
+import { POB_MANIFEST } from "../engine/manifest";
 import { formatTimings, timings } from "../timings";
 import { formatTour } from "../tree/render/tour";
-import { status } from "./state";
+import { engineOn, source, status } from "./state";
 import { sceneSignal } from "./TreeView";
 
 /** Text of the Timings section from the last measurements and what the browser says about the device. */
@@ -102,7 +103,13 @@ export function DebugPanel(props: { onClose: () => void }) {
         </button>
       </div>
       <textarea readOnly data-testid="tour-result" value={report || info.join("\n")} rows={9} />
-      <EngineDebug />
+      {engineOn.value ? (
+        <EngineDebug />
+      ) : (
+        <p data-testid="engine-off">
+          {`engine: off (tree ${source.value.version} not known to PoB2 ${POB_MANIFEST.commit.slice(0, 8)})`}
+        </p>
+      )}
     </section>
   );
 }

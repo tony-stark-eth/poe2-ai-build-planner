@@ -6,7 +6,7 @@ import { listNames } from "./list-names";
 import { startText, startTextWidth } from "./progress-text";
 import { missingAttributes, requirementText } from "./requirements";
 import { formatNumber, PAIRS } from "./stat-pairs";
-import { extraPoints } from "./state";
+import { engineOn, extraPoints } from "./state";
 import { uncountedOpen } from "./UncountedSheet";
 import { uncountedLabel } from "./uncounted";
 
@@ -58,7 +58,25 @@ function NewBuildButton(props: { secondary?: boolean }) {
   );
 }
 
+/** In tree mode (Path of Building does not know this tree yet) one sentence stands where the numbers would be. */
+function TreeModeBar() {
+  return (
+    <div class="stats-wrap" data-more="false">
+      <section class="stats-bar" data-testid="stats-bar" data-state="off" aria-label="Build numbers">
+        <p class="stats-note" data-testid="tree-mode">
+          Numbers arrive when Path of Building supports this version.
+        </p>
+      </section>
+    </div>
+  );
+}
+
 export function StatsBar() {
+  if (!engineOn.value) return <TreeModeBar />;
+  return <StatsBarWithNumbers />;
+}
+
+function StatsBarWithNumbers() {
   const state = session.engine.value;
   const stats = session.stats.value;
   const busy = state.kind === "calculating" || state.kind === "starting";
