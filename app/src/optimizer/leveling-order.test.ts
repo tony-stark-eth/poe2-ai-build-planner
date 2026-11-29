@@ -251,7 +251,7 @@ describe("withHeldNodes", () => {
         return c.map(() => statsOf({}));
       },
     };
-    const evaluator = withHeldNodes(inner, g, tree, [i(501), i(601)]);
+    const evaluator = withHeldNodes(inner, g, tree, [[i(501), i(601)]]);
     await evaluator.evaluate([
       { add: [], remove: [] },
       { add: [], remove: [i(402)] },

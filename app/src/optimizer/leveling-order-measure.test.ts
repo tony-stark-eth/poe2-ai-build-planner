@@ -85,7 +85,9 @@ interface Subject {
   /** PoB2 ids the build holds that the state does not. */
   extras: number[];
   /** The nodes of `extras` the tree knows (graph indices): weapon-set and detached nodes. */
-  held: number[];
+  held: number[][];
+  /** Nodes the build holds that are connected to nothing the tree knows (graph indices). */
+  detached: number[];
   weaponSetNodes: Record<string, number[]>;
   level: number;
   damageKey: "CombinedDPS" | "TotalDPS";
@@ -111,7 +113,13 @@ describe.skipIf(!enabled)("the order of all points on the real engine", () => {
 
   /** A pool-shaped object over one engine; counts candidates, refusals and their reasons. */
   function poolOver(pob: PobEngine) {
-    const counters = { evaluations: 0, refused: 0, reasons: {} as Record<string, number>, ms: 0 };
+    const counters = {
+      evaluations: 0,
+      refused: 0,
+      reasons: {} as Record<string, number>,
+      ms: 0,
+      samples: [] as unknown[],
+    };
     const pool: EvaluationPool & { size: number } = {
       size: 1,
       async evaluateMany(candidates: readonly NodeChange[]) {
@@ -120,6 +128,10 @@ describe.skipIf(!enabled)("the order of all points on the real engine", () => {
         counters.ms += performance.now() - t;
         counters.evaluations += candidates.length;
         counters.refused += answer.results.filter((r) => r === null).length;
+        for (const e of answer.errors.slice(0, 1)) {
+          if (!(counters.samples.length >= 3))
+            counters.samples.push({ message: e.message.slice(0, 600), remove: candidates[e.index]?.remove });
+        }
         for (const e of answer.errors) {
           const reason = e.message.replace(/\d+/g, "N").slice(0, 100);
           counters.reasons[reason] = (counters.reasons[reason] ?? 0) + 1;
@@ -184,7 +196,10 @@ describe.skipIf(!enabled)("the order of all points on the real engine", () => {
       helper,
       state: mapped.state,
       extras,
-      held: [...new Set([...mapped.detached, ...[...inSets].flatMap((id) => graph.indexById.get(id) ?? [])])],
+      held: Object.values(info.weaponSetNodes).map((ids) =>
+        ids.flatMap((id) => graph.indexById.get(id) ?? []),
+      ),
+      detached: [...mapped.detached],
       weaponSetNodes: info.weaponSetNodes,
       level: info.level,
       damageKey,
@@ -259,7 +274,8 @@ describe.skipIf(!enabled)("the order of all points on the real engine", () => {
       helper,
       state: { ...state, level: LEVEL },
       extras,
-      held: [...mapped.detached],
+      held: [],
+      detached: [...mapped.detached],
       weaponSetNodes: {},
       level: LEVEL,
       damageKey,
@@ -394,7 +410,7 @@ describe.skipIf(!enabled)("the order of all points on the real engine", () => {
         (ids) => new Set(ids.flatMap((id) => graph.indexById.get(id) ?? [])),
       );
       const allSet = new Set([...setIndices].flatMap((x) => [...x]));
-      const detached = s.held.filter((i) => !allSet.has(i));
+      const detached = s.detached.filter((i) => !allSet.has(i));
       // the app's count of a prefix, with the held nodes that are still connected
       const appCount = (state: BuildState, dropped: readonly number[]): { used: number; asc: number } => {
         const gone = new Set(dropped);
@@ -427,6 +443,18 @@ describe.skipIf(!enabled)("the order of all points on the real engine", () => {
       });
       const fastMs = performance.now() - t0;
 
+      if (env.ORDERM_ONLY_FAST === "1") {
+        out({
+          what: "fast",
+          build: name,
+          held: s.held.flat().map((i) => graph.nodes[i]?.id),
+          extras: s.extras,
+          refused: fast.counters.refused,
+          samples: fast.counters.samples,
+          stateIds: [...s.state.allocated].map((i) => graph.nodes[i]?.id),
+        });
+        return;
+      }
       // 2. with it: the calculation of the whole tree on the second engine for the refused ones
       const withFallback = poolOver(s.pob);
       let verifyMs = 0;
@@ -559,12 +587,13 @@ describe.skipIf(!enabled)("the order of all points on the real engine", () => {
         checkMs: Math.round(checkMs),
         fullCountMatches: fullApp.used === fullPob.used && fullApp.asc === fullPob.asc,
         fullCount: { pob: fullPob, app: fullApp },
-        heldNodes: s.held.length,
+        heldNodes: s.held.flat().length,
         lastPrefixEqualsFull: Object.is(lastFigure, fullFigure),
         fast: {
           evaluations: fastOrder.evaluations,
           refusedCandidates: fast.counters.refused,
           reasons: fast.counters.reasons,
+          samples: fast.counters.samples,
           shortestPathSteps: fastOrder.shortestPathSteps,
           ms: Math.round(fastMs),
           sameOrderAsFallback:

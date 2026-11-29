@@ -34,12 +34,12 @@ export interface WholeOrderInput {
   /** PoB2 ids of nodes the build holds that the state does not (weapon-set nodes, detached nodes); passed through. */
   notOrdered?: readonly number[];
   /**
-   * The nodes of `notOrdered` that the tree knows, as graph indices. The engine refuses to remove a node while another
+   * The nodes of `notOrdered` that the tree knows, as graph indices, in groups (one per weapon set; detached nodes need none). The engine refuses to remove a node while another
    * node hangs on it ("remove is incomplete"), and a weapon-set node hangs on the nodes of the tree. A held node that the
    * class start no longer reaches through the prefix is therefore removed along with it, for as long as the prefix lacks
    * what it hangs on; one that the full tree itself does not connect stays.
    */
-  held?: readonly number[];
+  held?: readonly (readonly number[])[];
   signal?: AbortSignal;
   onProgress?(done: number, total: number): void;
 }
@@ -59,7 +59,7 @@ export async function orderWholeTree(input: WholeOrderInput): Promise<WholeOrder
     engine: state,
     passiveWithAscendancy: true,
     goal: { ...input.goal, constraints: false },
-    evaluator: input.held?.length
+    evaluator: input.held?.some((g) => g.length > 0)
       ? withHeldNodes(input.evaluator, input.graph, state, input.held)
       : input.evaluator,
     ...(input.signal && { signal: input.signal }),
@@ -76,7 +76,7 @@ export function withHeldNodes(
   inner: Evaluator,
   graph: TreeGraph,
   state: BuildState,
-  held: readonly number[],
+  held: readonly (readonly number[])[],
 ): Evaluator {
   const dropped = heldToDrop(graph, state, held);
   return {
@@ -92,11 +92,15 @@ export function withHeldNodes(
   };
 }
 
-/** The held nodes (graph indices, sorted) that a prefix of `state`'s tree leaves without a connection to the class start. */
+/**
+ * The held nodes (graph indices, sorted) that a prefix of `state`'s tree leaves without a connection to the class start.
+ * `held` is a list of groups: the nodes of one weapon set are connected through the tree and through each other only (a
+ * node of the other set does not carry them, as in PoB2); a node in several groups lives when any group reaches it.
+ */
 export function heldToDrop(
   graph: TreeGraph,
   state: BuildState,
-  held: readonly number[],
+  held: readonly (readonly number[])[],
 ): (prefix: ReadonlySet<number>) => number[] {
   const roots = rootNodes(graph, state.classIndex, state.ascendancyIndex);
   const reached = (nodes: ReadonlySet<number>): Set<number> => {
@@ -114,12 +118,17 @@ export function heldToDrop(
     }
     return seen;
   };
-  const withHeld = (allocated: ReadonlySet<number>): Set<number> => new Set([...allocated, ...held]);
-  const connected = reached(withHeld(state.allocated));
-  const hanging = held.filter((h) => connected.has(h)).sort((a, b) => a - b);
+  /** Per group: the nodes of the group the class start reaches with `allocated`. */
+  const alive = (allocated: ReadonlySet<number>): Set<number> => {
+    const out = new Set<number>();
+    for (const group of held)
+      for (const i of reached(new Set([...allocated, ...group]))) if (group.includes(i)) out.add(i);
+    return out;
+  };
+  const hanging = [...alive(state.allocated)].sort((a, b) => a - b);
   return (prefix) => {
-    const alive = reached(withHeld(prefix));
-    return hanging.filter((h) => !alive.has(h));
+    const now = alive(prefix);
+    return hanging.filter((h) => !now.has(h));
   };
 }
 
