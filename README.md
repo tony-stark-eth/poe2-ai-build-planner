@@ -48,6 +48,7 @@ Every number comes from the calculation engine of [Path of Building 2](https://g
 - **Up to three proposals.** For more damage or more defence, Optimise offers a safe, a balanced and a bold tree to choose from.
 - **Levelling order.** A proposal tells you which points to take first.
 - **Node value.** Every node you do not have yet glows by how much it would add to your build.
+- **Several builds.** The planner keeps a list of your builds: open, rename, copy and delete them; a new build or an import never replaces another.
 - **Import and export.** Paste a Path of Building 2 code, see damage, life and defences, change the tree, copy the build back out.
 - **Into the game.** "Export for the game" saves your build as a file for the build planner inside Path of Exile 2 (not yet tested in the game).
 - **Warnings that matter in the game.** The app says when skill and gear need more Strength, Dexterity or Intelligence than you have.
@@ -67,7 +68,7 @@ The details of each feature are under [Recent changes](#recent-changes).
 ### What comes next
 
 - After the launch: "make this skill work".
-- Planned: keep several builds side by side, and let the assistant make a build for you or change one of yours. Every change it makes shows in the app and can be undone.
+- Planned: let the assistant make a build for you or change one of yours. Every change it makes shows in the app and can be undone.
 - Planned: a leveling guide for your build, from level 1 to 100, with the order of the points and what gear to look for first, to read in the app or save as a PDF.
 - The 1.0 passive tree as soon as Grinding Gear Games publishes it.
 
@@ -98,6 +99,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
+- **29 Nov** · Several builds. The planner keeps a list of your builds. "New build" and an import add a build to the list instead of replacing the one you had. Tap a build to open it; rename it, copy it or delete it. A deleted build can be brought back until you close the app. The name of the open build is in the header on the desktop and at the top of "More" on the phone. A build proposes its own name, such as "Witch / Infernalist, Arc".
 - **29 Nov** · An AI assistant can ask for the leveling guide. Ask your assistant for a guide to the build on screen and the planner makes it: the order of the passive points from level 1, and at the end of each act the support gems and how the character stands there, with the act's resistance penalty. It takes about a minute, every number comes from Path of Building, and the build is not changed. The guide inside the app, with a PDF to save, comes next.
 - **29 Nov** · An AI assistant can ask for the rules of the game. Until now an assistant had to guess at what level a skill can be used or what a quest gives. Now it can ask the app: points per level, quest rewards, the resistance penalty per act, and for every skill the level and attributes each gem level needs and the Support Gems that fit. These come from Path of Building. A short list of campaign facts it does not know (act levels, ascendancy trials, support sockets) is kept by hand, each with its source, and says openly what is not confirmed. This is the base for the planned leveling guide ([#64](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/64)).
 - **29 Nov** · Optimise uses its time on builds with an ascendancy. On such builds a run often stopped by itself after two to four seconds, with a tree up to 25 % weaker than one it finds later. The cause was a counting mistake in the search's restarts; it is fixed. In a measurement one build went from 27 099 to 31 129 damage in the same 20 seconds; builds without an ascendancy are unchanged ([#63](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/63)).
@@ -105,7 +107,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **29 Nov** · Leave out a support gem. The planner picks support gems for a new build by calculated damage. Some only pay off under conditions the calculation does not check, and some you may not own. Under the numbers a line now names the chosen gems. Open it and tap a gem to leave it out; the planner picks again without it. Left-out gems stay listed and can be taken back. The gear row above it is one block now, which gives a row back to the tree on a phone ([#60](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/60)).
 - **29 Nov** · Three gear tiers for a new build. "New build" asks how good your gear is: Starter (what you find while levelling), Typical (decent rares for your level) or Strong (well-rolled rares, traded or crafted). Under the numbers you can switch the tier later and see what better gear would do for your skill; the tree stays as it is. The tiers are assumptions of the planner, and the numbers still come from Path of Building ([#58](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/58)).
 - **29 Nov** · AI assistants on the desktop. "About" has a switch, off by default. When it is on, an assistant on the same computer (Claude Code, Claude Desktop or another MCP client) can read the build on screen, search nodes, ask Path of Building what adding or removing nodes is worth and start the Optimise search. Every number still comes from the engine; a proposal is shown and waits for your click. The server listens on this computer only and asks for an access token. Tested with Claude Code; Claude Desktop and Windows are not tested yet ([#57](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/57)).
-- **29 Nov** · Polish for Optimise and the tree. A proposal that turns out no better than your build when it is calculated in full is not shown. While the search runs with the goal "Both", the line names damage and defence apart. After "Apply" the levelling order stays one tap away. A Life of 1 or a Mana of 0 is explained by the keystones of the build, the nodes a proposal adds are easy to see with the whole tree on screen, and an engine error is one plain sentence ([#55](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/55)).
 
 ## For developers
 
