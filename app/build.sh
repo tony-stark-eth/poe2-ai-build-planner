@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: ./build.sh web | lint | test | e2e | linux | android | image
+# Usage: ./build.sh web | lint | test | e2e | assistant-bridge | linux | android | image
 # Everything runs in Docker; nothing is installed on the host.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -57,6 +57,20 @@ case "$MODE" in
       -v "$PWD":/app -v "$PWD/../spikes/pob2-headless":/reference-builds:ro -e REFERENCE_BUILD=/reference-builds/sample-build-realistic.xml \
       -w /app "$PLAYWRIGHT_IMAGE" bash -euo pipefail -c \
       'npm run e2e && npm run e2e:live' ;;
+  assistant-bridge)
+    # Acceptance test with a real assistant: the real app (real engine, real tree export from the network) in headless
+    # Chromium, its tools served over MCP on 127.0.0.1:47830 (published on the host's loopback only). Needs E2E_OUT: the
+    # directory gets client.json (with the access token; never print it), requests.log, ready, and at the end the
+    # screenshots. Stops when E2E_OUT/stop appears or after BRIDGE_MINUTES (default 30).
+    # Then: scripts/assistant-ask.sh $E2E_OUT <name> <model> <effort> <prompt>; scripts/assistant-digest.mjs <file.jsonl>.
+    : "${E2E_OUT:?set E2E_OUT to an empty directory for the results}"
+    build_image
+    run "$PREP && npm run build"
+    mkdir -p "$E2E_OUT"
+    docker run --rm --ipc=host --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=1 -e BRIDGE=1 -e BRIDGE_MINUTES="${BRIDGE_MINUTES:-30}" \
+      -p 127.0.0.1:47830:47830 -v "$(realpath "$E2E_OUT")":/e2e-out -e E2E_OUT=/e2e-out \
+      -v "$PWD":/app -w /app "$PLAYWRIGHT_IMAGE" bash -euo pipefail -c \
+      'npx playwright test e2e/bridge.spec.ts' ;;
   linux)
     build_image
     find out -maxdepth 1 -name 'poe2-planner' -delete
