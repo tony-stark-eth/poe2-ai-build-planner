@@ -650,7 +650,7 @@ export function createSession(deps: SessionDeps) {
     const assumed = assumedGear.peek();
     if (!assumed || !imported) return { error: "This build has no assumed gear to change." };
     const t0 = performance.now();
-    const before = engine.peek();
+    let before = engine.peek();
     let made: Outcome<NewBuildCode>;
     try {
       const p = await ensurePool();
@@ -664,6 +664,8 @@ export function createSession(deps: SessionDeps) {
         clearTimeout(timer);
         await send();
       } else await flushing;
+      // the state to return to is the one after that tree change, not the one before it
+      before = engine.peek();
       engine.value = { kind: "calculating" };
       made = await asking();
     } catch (e) {

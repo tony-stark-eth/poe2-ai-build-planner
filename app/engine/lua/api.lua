@@ -1363,8 +1363,12 @@ function engine_api.setSupports(text)
   local items, group = ownGear()
   local level = build.characterLevel
   -- the support gems the group holds now, as the very tables, to put them back when the new choice is not better
-  local before, figureBefore = {}, nil
-  for i = 2, #group.gemList do before[#before + 1] = group.gemList[i] end
+  local before, figureBefore, hadExcluded = {}, nil, false
+  for i = 2, #group.gemList do
+    before[#before + 1] = group.gemList[i]
+    -- a gem the player now leaves out is never put back, whatever the figures say
+    if excluded[group.gemList[i].gemId] then hadExcluded = true end
+  end
   if req.onlyIfBetter then
     local calcFunc = calculator()
     figureBefore = withCalcsView(function()
@@ -1382,7 +1386,7 @@ function engine_api.setSupports(text)
     local figureAfter = withCalcsView(function()
       return report.figure(calcFunc(nil, false, CHOICE_OPTIONS))
     end)
-    if not (figureAfter > figureBefore + 1e-9 * math.max(1, math.abs(figureBefore))) then
+    if not hadExcluded and not (figureAfter > figureBefore + 1e-9 * math.max(1, math.abs(figureBefore))) then
       -- not better: the gems it had, the same tables in the same order
       for i = #group.gemList, 2, -1 do group.gemList[i] = nil end
       for _, gem in ipairs(before) do group.gemList[#group.gemList + 1] = gem end
