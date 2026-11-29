@@ -39,7 +39,7 @@ function Row(props: { entry: LibraryEntry; open: boolean }) {
   if (entry.deleted) {
     return (
       <li class="build-row deleted" data-testid="build-row-deleted" data-id={entry.id}>
-        <span class="build-deleted-text">Deleted.</span>
+        <span class="build-deleted-text">Deleted: {entry.name}</span>
         <button
           type="button"
           class="secondary build-undo"
