@@ -64,6 +64,8 @@ export function rankSkillsTool(deps: ToolDeps): Tool {
       "depending on the skill). " +
       KIND_SENTENCE +
       " A warcry or buff with a figure shows the attack it empowers (the row's role says so). " +
+      "A figure can depend on something the skill needs in play (a corpse, a cursed enemy, charges); the row does not say so, " +
+      "so read get_skill_rules for a candidate before you recommend it. " +
       "Input: className and level (required), gearTier (default typical), `kind` to show one kind only, `top` (default 30, at most 60), " +
       `\`skills\` (up to ${RANK_SKILLS_MAX} skill names: rank only these; then \`supports: true\` measures them with Support Gems, the full build). ` +
       "A full ranking takes about a minute or two on a desktop (more on a phone): the call waits up to 100 seconds and then answers " +
