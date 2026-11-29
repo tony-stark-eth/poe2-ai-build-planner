@@ -599,6 +599,24 @@ describe("branches of a proposal", () => {
     expect(t.applied[0]?.allocated).toEqual(tree?.allocated);
   });
 
+  it("keeps the order of an applied proposal until the build changes again", async () => {
+    const t = await proposalWith();
+    t.optimise.showOrder();
+    await vi.waitFor(() => expect(t.optimise.order.value.phase).toBe("ready"), { timeout: 3000 });
+    t.optimise.applyProposal();
+    expect(t.optimise.phase.value).toBe("closed");
+    expect(t.optimise.keptOrder.value?.result).toBeDefined();
+    // a change of the build ends it
+    t.build.value = createBuild(0, 11);
+    expect(t.optimise.keptOrder.value).toBeNull();
+  });
+
+  it("keeps no order when none was asked for", async () => {
+    const t = await proposalWith();
+    t.optimise.applyProposal();
+    expect(t.optimise.keptOrder.value).toBeNull();
+  });
+
   it("forgets the switches when a new search starts", async () => {
     const t = await proposalWith();
     const first = t.optimise.branches.value[0];

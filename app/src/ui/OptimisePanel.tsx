@@ -1,6 +1,14 @@
+import { useState } from "preact/hooks";
 import { freePassivePoints, optimise } from "../engine/app-session";
 import { attributeGaps, type RunGoal, type RunState } from "../optimizer";
-import { GOAL_NOTE, MOVABLE_CHOICES, type Proposal, stepsOf, TIME_LIMIT_MS } from "./optimise";
+import {
+  GOAL_NOTE,
+  type KeptOrder,
+  MOVABLE_CHOICES,
+  type Proposal,
+  stepsOf,
+  TIME_LIMIT_MS,
+} from "./optimise";
 import {
   branchFigureText,
   CANDIDATE_LABEL,
@@ -244,48 +252,70 @@ function OrderSection(props: { proposal: Proposal }) {
       </>
     );
   }
-  const { result } = state;
-  const steps = stepsOf(result);
-  const damageKey = proposal.result.baseStats.CombinedDPS ? "CombinedDPS" : "TotalDPS";
-  const selected = optimise.selectedStep.value;
-  const takeback = takebackRow(
-    optimise.shown.value.removed.length,
-    proposal.goal,
-    proposal.result.baseStats,
-    result.startStats,
-    damageKey,
+  return (
+    <OrderList
+      order={{
+        result: state.result,
+        goal: proposal.goal,
+        baseStats: proposal.result.baseStats,
+        removed: optimise.shown.value.removed.length,
+      }}
+      selectable
+    />
   );
+}
+
+/** The steps of an order, with the takeback row. `selectable`: a step can be shown alone on the tree. */
+function OrderList(props: { order: KeptOrder; selectable: boolean }) {
+  const g = graph.value;
+  const { result, goal, baseStats, removed } = props.order;
+  if (!g) return null;
+  const steps = stepsOf(result);
+  const damageKey = baseStats.CombinedDPS ? "CombinedDPS" : "TotalDPS";
+  const selected = optimise.selectedStep.value;
+  const takeback = takebackRow(removed, goal, baseStats, result.startStats, damageKey);
   // the first step is measured against the tree after the takebacks
-  let previous = result.startStats ?? proposal.result.baseStats;
+  let previous = result.startStats ?? baseStats;
   const items = steps.map((step, index) => {
     const ascendancy = index >= result.passive.length;
-    const gain = stepGain(proposal.goal, previous, step.stats, damageKey);
+    const gain = stepGain(goal, previous, step.stats, damageKey);
     previous = step.stats;
     const title = stepTitle(g, step);
     return { step, index, ascendancy, gain, title };
   });
+  const cells = (item: (typeof items)[number]) => (
+    <>
+      <span class="optimise-step-points">
+        {pointsLabel(item.step, stepCost(g, item.step), item.ascendancy)}
+      </span>
+      <span class="optimise-step-name">
+        {item.title.name}
+        {item.title.onTheWay > 0 && (
+          <span class="optimise-step-way">{` + ${item.title.onTheWay} on the way`}</span>
+        )}
+      </span>
+      <span class={`optimise-change ${gainTone(item.gain)}`}>{gainText(item.gain)}</span>
+    </>
+  );
   const row = (item: (typeof items)[number]) => (
     <li key={item.index}>
-      <button
-        type="button"
-        class="optimise-step"
-        data-testid="optimise-order-step"
-        aria-pressed={selected === item.index}
-        onClick={() => {
-          optimise.selectedStep.value = selected === item.index ? null : item.index;
-        }}
-      >
-        <span class="optimise-step-points">
-          {pointsLabel(item.step, stepCost(g, item.step), item.ascendancy)}
-        </span>
-        <span class="optimise-step-name">
-          {item.title.name}
-          {item.title.onTheWay > 0 && (
-            <span class="optimise-step-way">{` + ${item.title.onTheWay} on the way`}</span>
-          )}
-        </span>
-        <span class={`optimise-change ${gainTone(item.gain)}`}>{gainText(item.gain)}</span>
-      </button>
+      {props.selectable ? (
+        <button
+          type="button"
+          class="optimise-step"
+          data-testid="optimise-order-step"
+          aria-pressed={selected === item.index}
+          onClick={() => {
+            optimise.selectedStep.value = selected === item.index ? null : item.index;
+          }}
+        >
+          {cells(item)}
+        </button>
+      ) : (
+        <div class="optimise-step" data-testid="optimise-order-step">
+          {cells(item)}
+        </div>
+      )}
     </li>
   );
   const passive = items.filter((i) => !i.ascendancy);
@@ -544,6 +574,28 @@ export function OptimisePanel() {
           </div>
         </>
       )}
+    </section>
+  );
+}
+
+/** After Apply: the levelling order stays reachable as a collapsed line until the build changes again. */
+export function KeptOrderCard() {
+  const kept = optimise.keptOrder.value;
+  const [open, setOpen] = useState(false);
+  if (!kept) return null;
+  return (
+    <section class="optimise-kept" data-testid="optimise-kept" aria-label="Levelling order">
+      <button
+        type="button"
+        class="secondary optimise-kept-toggle"
+        data-testid="optimise-kept-toggle"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        {"Levelling order "}
+        <span aria-hidden="true">{open ? "▴" : "▾"}</span>
+      </button>
+      {open && <OrderList order={kept} selectable={false} />}
     </section>
   );
 }

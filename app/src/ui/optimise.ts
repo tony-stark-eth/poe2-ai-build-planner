@@ -85,6 +85,15 @@ export type OrderState =
   | { phase: "ready"; result: OrderResult }
   | { phase: "failed"; message: string };
 
+/** The order of an applied proposal, kept to read until the build changes again. */
+export interface KeptOrder {
+  result: OrderResult;
+  goal: RunGoal;
+  baseStats: Stats;
+  /** How many nodes the proposal took back. */
+  removed: number;
+}
+
 /** The steps of an order as the list shows them: the passive steps, then the ascendancy steps. */
 export const stepsOf = (result: OrderResult) => [...result.passive, ...result.ascendancy];
 
@@ -204,6 +213,8 @@ export function createOptimise(deps: OptimiseDeps): {
   chooseCandidate(kind: CandidateKind): void;
   /** The levelling order of the proposal shown. */
   order: ReadonlySignal<OrderState>;
+  /** The order of the proposal that was applied, until the build changes again; null when none was asked for. */
+  keptOrder: ReadonlySignal<KeptOrder | null>;
   /** Index into the passive steps followed by the ascendancy steps; null for none. */
   selectedStep: Signal<number | null>;
   /** Graph indices of the selected step's nodes; null while no step is selected. */
@@ -242,6 +253,16 @@ export function createOptimise(deps: OptimiseDeps): {
   const proposal = signal<Proposal | null>(null);
   const notice = signal("");
   const order = signal<OrderState>({ phase: "idle" });
+  const keptOrder = signal<KeptOrder | null>(null);
+  /** The build as it stood right after Apply; the kept order belongs to it. */
+  let keptFor: BuildState | null = null;
+  const stopKeptWatch = effect(() => {
+    const now = deps.build.value;
+    if (keptFor !== null && now !== keptFor) {
+      keptFor = null;
+      keptOrder.value = null;
+    }
+  });
   const candidateStats = signal<ReadonlyMap<CandidateKind, { stats: Stats; checked: boolean }>>(new Map());
   const chosenKind = signal<CandidateKind | null>(null);
   const choosing = signal(false);
@@ -655,6 +676,7 @@ export function createOptimise(deps: OptimiseDeps): {
     notice,
     busy,
     order,
+    keptOrder,
     candidates,
     chosenKind,
     choosing,
@@ -733,11 +755,21 @@ export function createOptimise(deps: OptimiseDeps): {
       if (!p.empty && line && line.over > 0) return;
       const { added, removed } = shown.peek();
       const nothing = added.length === 0 && removed.length === 0;
+      const asked = order.peek();
       phase.value = "closed";
       proposal.value = null;
       if (!p.empty && tree && !nothing) {
         startApply();
         deps.apply(tree);
+        if (asked.phase === "ready") {
+          keptFor = deps.build.peek();
+          keptOrder.value = {
+            result: asked.result,
+            goal: p.goal,
+            baseStats: p.result.baseStats,
+            removed: removed.length,
+          };
+        }
       }
     },
     showOrder() {
@@ -782,6 +814,7 @@ export function createOptimise(deps: OptimiseDeps): {
     dispose() {
       stopWatching();
       stopOrderWatch();
+      stopKeptWatch();
       stopResetWatch();
       stopRejectedWatch();
       stopCompositionWatch();
