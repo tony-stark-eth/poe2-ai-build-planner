@@ -1,6 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { session } from "../engine/app-session";
 import { AboutDialog, aboutOpen } from "./AboutDialog";
+import { BuildsDialog } from "./BuildsDialog";
 import { DataLine, DataVersion, VersionSetting } from "./DataLine";
 import { DebugPanel } from "./DebugPanel";
 import { Header } from "./Header";
@@ -50,6 +51,7 @@ function Content() {
       <StatsBar />
       <TreeView />
       <ImportDialog />
+      <BuildsDialog />
       <UncountedSheet />
       <NewBuildDialog />
     </>

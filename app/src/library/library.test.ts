@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { createMemoryStore, type KeyValueStore } from "../data/kv";
-import { engineKey, INDEX_KEY, type LibraryIndex, openLibrary, treeKey } from "./library";
+import {
+  engineKey,
+  INDEX_KEY,
+  type LibraryEntry,
+  type LibraryIndex,
+  openLibrary,
+  proposeName,
+  treeKey,
+} from "./library";
 
 const tree = (level: number, className = "Witch", extra: object = {}) => ({
   version: 1,
@@ -332,5 +340,165 @@ describe("writing", () => {
     fail = false;
     await lib.writeTree("0.5.5", tree(2));
     expect(await lib.readTree(lib.activeId("0.5.5") ?? "")).toEqual(tree(2));
+  });
+});
+
+describe("the list of builds", () => {
+  const opened = async () => {
+    const s = createMemoryStore();
+    const lib = await openLibrary(s, deps());
+    await lib.writeTree("0.5.5", tree(10));
+    return { s, lib };
+  };
+
+  it("creates an entry that becomes the open build, with tree and engine part", async () => {
+    const { s, lib } = await opened();
+    const id = await lib.create("0.5.5", {
+      name: "  Fire Witch ",
+      origin: "import",
+      tree: tree(60, "Mercenary"),
+      engine: { ...engine, mainSkill: 2 },
+    });
+    expect(id).toBe("b2");
+    expect(lib.activeId("0.5.5")).toBe("b2");
+    expect(await lib.readTree("b2")).toEqual(tree(60, "Mercenary"));
+    expect(await lib.readEngine("b2")).toEqual({ ...engine, mainSkill: 2 });
+    const entry = (await indexOf(s)).entries.find((e) => e.id === "b2");
+    expect(entry).toMatchObject({ name: "Fire Witch", origin: "import", className: "Mercenary", level: 60 });
+    expect((await indexOf(s)).nextId).toBe(3);
+    // the next write of the open build goes to the new entry
+    await lib.writeTree("0.5.5", tree(61, "Mercenary"));
+    expect(await lib.readTree("b2")).toEqual(tree(61, "Mercenary"));
+    expect(await lib.readTree("b1")).toEqual(tree(10));
+  });
+
+  it("renames within 1 to 60 characters after trimming", async () => {
+    const { s, lib } = await opened();
+    expect(await lib.rename("b1", "  Lightning  ")).toBe(true);
+    expect((await indexOf(s)).entries[0]?.name).toBe("Lightning");
+    expect(await lib.rename("b1", "   ")).toBe(false);
+    expect(await lib.rename("b1", "x".repeat(61))).toBe(false);
+    expect(await lib.rename("b1", "x".repeat(60))).toBe(true);
+    expect(await lib.rename("nope", "x")).toBe(false);
+    expect((await indexOf(s)).entries[0]?.name).toBe("x".repeat(60));
+  });
+
+  it("copies tree and engine part without opening the copy", async () => {
+    const { s, lib } = await opened();
+    await lib.writeEngine("0.5.5", { ...engine, mainSkill: 3 });
+    await lib.setSkillName("b1", "Fireball");
+    const id = await lib.copy("b1", "My build (copy)");
+    expect(id).toBe("b2");
+    expect(lib.activeId("0.5.5")).toBe("b1");
+    expect(await lib.readTree("b2")).toEqual(tree(10));
+    expect(await lib.readEngine("b2")).toEqual({ ...engine, mainSkill: 3 });
+    const copy = (await indexOf(s)).entries.find((e) => e.id === "b2");
+    expect(copy).toMatchObject({ name: "My build (copy)", skillName: "Fireball", origin: "user", level: 10 });
+    // later changes of the original do not reach the copy
+    await lib.writeTree("0.5.5", tree(11));
+    expect(await lib.readTree("b2")).toEqual(tree(10));
+    expect(await lib.copy("b1", "")).toBeNull();
+  });
+
+  it("opens another build of the version and refuses other versions and unknown ids", async () => {
+    const { s, lib } = await opened();
+    const other = await lib.copy("b1", "Other");
+    expect(await lib.setOpen("0.5.5", other ?? "")).toBe(true);
+    expect(lib.activeId("0.5.5")).toBe(other);
+    expect((await indexOf(s)).active["0.5.5"]).toBe(other);
+    expect(await lib.setOpen("1.0.0", "b1")).toBe(false);
+    expect(await lib.setOpen("0.5.5", "b99")).toBe(false);
+    expect(lib.activeId("0.5.5")).toBe(other);
+  });
+
+  it("deletes in two steps: marked now, gone at the next start; the open build cannot be deleted", async () => {
+    const { s, lib } = await opened();
+    await lib.writeEngine("0.5.5", engine);
+    const second = (await lib.copy("b1", "Second")) ?? "";
+    expect(await lib.markDeleted("b1")).toBe(false); // the open one, and the only one of its kind otherwise
+    expect(await lib.markDeleted(second)).toBe(true);
+    expect((await indexOf(s)).entries.find((e) => e.id === second)?.deleted).toBe(true);
+    // still stored, and it can come back
+    expect(await lib.readTree(second)).toEqual(tree(10));
+    expect(await lib.restore(second)).toBe(true);
+    expect((await indexOf(s)).entries.find((e) => e.id === second)?.deleted).toBeUndefined();
+    expect(await lib.restore(second)).toBe(false);
+    expect(await lib.markDeleted(second)).toBe(true);
+    expect(await lib.rename(second, "Nope")).toBe(false);
+    expect(await lib.setOpen("0.5.5", second)).toBe(false);
+
+    const next = await openLibrary(s, deps());
+    expect(next.index().entries.map((e) => e.id)).toEqual(["b1"]);
+    expect(await s.get(treeKey(second))).toBeUndefined();
+    expect(await s.get(engineKey(second))).toBeUndefined();
+    expect(await s.get(treeKey("b1"))).toEqual(tree(10));
+    expect(next.activeId("0.5.5")).toBe("b1");
+    // ids are not used again
+    expect(await next.copy("b1", "Third")).toBe("b3");
+  });
+
+  it("cannot mark the last build of a game version, whichever way it is reached", async () => {
+    const s = createMemoryStore();
+    const lib = await openLibrary(s, deps());
+    await lib.writeTree("0.5.5", tree(10));
+    await lib.writeTree("1.0.0", tree(20));
+    expect(await lib.markDeleted("b1")).toBe(false);
+    expect(await lib.markDeleted("b2")).toBe(false);
+  });
+
+  it("keeps the main skill in the engine part and the skill name in the entry", async () => {
+    const { s, lib } = await opened();
+    await lib.writeEngine("0.5.5", { ...engine, mainSkill: 2 });
+    expect(await lib.readEngine("b1")).toMatchObject({ mainSkill: 2 });
+    await lib.setSkillName("b1", "Spark");
+    expect((await indexOf(s)).entries[0]?.skillName).toBe("Spark");
+    await lib.setSkillName("b1", null);
+    expect((await indexOf(s)).entries[0]?.skillName).toBeNull();
+  });
+
+  it("takes over an empty entry under a new name and origin", async () => {
+    const { s, lib } = await opened();
+    await lib.retake("b1", { name: "Witch, Fireball", origin: "new-build" });
+    expect((await indexOf(s)).entries).toHaveLength(1);
+    expect((await indexOf(s)).entries[0]).toMatchObject({ name: "Witch, Fireball", origin: "new-build" });
+  });
+});
+
+describe("the name proposal", () => {
+  const entry = (name: string, gameVersion = "0.5.5", deleted = false): LibraryEntry => ({
+    id: name,
+    name,
+    gameVersion,
+    className: "",
+    ascendancy: "",
+    level: 1,
+    skillName: null,
+    origin: "user",
+    changedAt: 0,
+    ...(deleted && { deleted: true as const }),
+  });
+
+  it("joins class, ascendancy and skill and leaves out what is empty", () => {
+    expect(proposeName([], "0.5.5", "Witch", "Infernalist", "Raging Spirits")).toBe(
+      "Witch / Infernalist, Raging Spirits",
+    );
+    expect(proposeName([], "0.5.5", "Witch", null, "Fireball")).toBe("Witch, Fireball");
+    expect(proposeName([], "0.5.5", "Witch", "", null)).toBe("Witch");
+    expect(proposeName([], "0.5.5", "", null, null)).toBe("My build");
+  });
+
+  it("counts up when the game version has the name already", () => {
+    const list = [entry("Witch"), entry("Witch (2)"), entry("Witch", "1.0.0")];
+    expect(proposeName(list, "0.5.5", "Witch", null, null)).toBe("Witch (3)");
+    expect(proposeName(list, "1.0.0", "Witch", null, null)).toBe("Witch (2)");
+    expect(proposeName(list, "2.0.0", "Witch", null, null)).toBe("Witch");
+    // a deleted build does not hold its name
+    expect(proposeName([entry("Witch", "0.5.5", true)], "0.5.5", "Witch", null, null)).toBe("Witch");
+  });
+
+  it("stays within 60 characters", () => {
+    const name = proposeName([entry("x".repeat(60))], "0.5.5", "x".repeat(70), null, null);
+    expect(name).toHaveLength(60);
+    expect(name.endsWith(" (2)")).toBe(true);
   });
 });

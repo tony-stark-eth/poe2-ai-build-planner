@@ -1,5 +1,7 @@
 import { computed, effect, type Signal, signal } from "@preact/signals";
 import { appLibrary } from "../library/app-library";
+import { DEFAULT_BUILD_NAME, proposeName } from "../library/library";
+import { publishIndex } from "../library/library-state";
 import { heldKeystones } from "../optimizer/anchors";
 import { type EvaluationPool, PoolEvaluator } from "../optimizer/pool-evaluator";
 import { createTools } from "../tools";
@@ -22,6 +24,7 @@ import {
   engineOn,
   enginePoints,
   extraPoints,
+  flushSave,
   forgetDetachedClear,
   graph,
   history,
@@ -50,7 +53,7 @@ import {
 } from "./pool";
 import type { PowerStat } from "./protocol";
 import { rulesPack, skillRulesPack } from "./rules-pack";
-import { createSession, type PoolLike, type StartProgress } from "./session";
+import { createSession, type NewEntry, type PoolLike, type StartProgress } from "./session";
 import { spawnEngineWorker } from "./spawn";
 
 declare global {
@@ -108,6 +111,41 @@ async function startRealPool(onProgress: (p: StartProgress) => void): Promise<Po
   return pool;
 }
 
+/**
+ * An import or a build made from nothing gets its own entry and becomes the open build. The tree of the build that was open
+ * is written first. An open build that is still untouched (nothing allocated, no engine part, the name it started with)
+ * is taken over instead, so that no empty "My build" stays in the list.
+ */
+async function openNewEntry(entry: NewEntry): Promise<void> {
+  const g = graph.peek();
+  if (!g) return;
+  await flushSave();
+  const library = await appLibrary();
+  const version = source.peek().version;
+  const className = g.classes[entry.state.classIndex]?.name ?? "";
+  const ascendancy = g.ascendancies[entry.state.ascendancyIndex]?.name ?? null;
+  const name = proposeName(library.index().entries, version, className, ascendancy, entry.skillName);
+  const tree = saveBuild(g, entry.state);
+  const openId = library.activeId(version);
+  const open = library.index().entries.find((e) => e.id === openId);
+  const untouched =
+    open !== undefined &&
+    open.name === DEFAULT_BUILD_NAME &&
+    (build.peek()?.allocated.size ?? 0) === 0 &&
+    (await library.readEngine(open.id)) === undefined;
+  let id: string;
+  if (untouched) {
+    id = open.id;
+    await library.retake(id, { name, origin: entry.origin });
+    await library.writeTree(version, tree);
+    await library.writeEngine(version, entry.engine);
+  } else {
+    id = await library.create(version, { name, origin: entry.origin, tree, engine: entry.engine });
+  }
+  await library.setSkillName(id, entry.skillName);
+  publishIndex(library);
+}
+
 export const session = createSession({
   graph,
   history,
@@ -118,10 +156,16 @@ export const session = createSession({
       const id = library.activeId(source.peek().version);
       return id === null ? undefined : library.readEngine(id);
     },
-    async write(value) {
-      await (await appLibrary()).writeEngine(source.peek().version, value);
+    async write(value, skillName) {
+      const library = await appLibrary();
+      const version = source.peek().version;
+      await library.writeEngine(version, value);
+      const id = library.activeId(version);
+      if (id !== null && skillName !== undefined) await library.setSkillName(id, skillName);
+      publishIndex(library);
     },
   }),
+  newEntry: openNewEntry,
   weaponSets: weaponSetIndices,
   detached: importedDetached,
   detachedActive,

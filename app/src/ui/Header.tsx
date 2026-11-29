@@ -1,6 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { type PointCount, QUEST_POINTS } from "../tree/rules";
 import { aboutOpen } from "./AboutDialog";
+import { openBuilds, openEntry } from "./builds";
 import { VersionSetting } from "./DataLine";
 import { isPhone } from "./phone";
 import { Search, SearchField } from "./Search";
@@ -70,6 +71,7 @@ function MoreSheet(props: { onClose: () => void }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [props.onClose]);
+  const entry = openEntry.value;
   if (!b) return null;
   return (
     <>
@@ -82,6 +84,20 @@ function MoreSheet(props: { onClose: () => void }) {
         onClick={props.onClose}
       />
       <section class="more-sheet" data-testid="more-sheet" aria-label="More settings">
+        <button
+          type="button"
+          class="secondary builds-row"
+          data-testid="builds-more"
+          onClick={() => {
+            props.onClose();
+            openBuilds();
+          }}
+        >
+          <span>Builds</span>
+          <span class="builds-row-name" data-testid="builds-more-name">
+            {entry?.name ?? ""}
+          </span>
+        </button>
         <label class="field level">
           <span>Level</span>
           <input
@@ -140,6 +156,18 @@ export function Header() {
   return (
     <>
       <header class="toolbar">
+        {!phone && (
+          <button
+            type="button"
+            class="secondary builds-open"
+            data-testid="builds-open"
+            title="Builds"
+            aria-haspopup="dialog"
+            onClick={openBuilds}
+          >
+            {openEntry.value?.name ?? "Builds"}
+          </button>
+        )}
         <label class="field">
           <span>Class</span>
           <select

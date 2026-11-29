@@ -7,6 +7,7 @@ import { engineKnowsTree, pickSource, VERSION_CHOICE_KEY } from "../data/tree-ve
 import { POB_MANIFEST } from "../engine/manifest";
 import type { PointsInfo } from "../engine/protocol";
 import { appLibrary, openAppLibrary } from "../library/app-library";
+import { publishIndex } from "../library/library-state";
 import {
   type Attribute,
   allocate,
@@ -44,7 +45,7 @@ import {
   pendingTargets,
   requestFor,
 } from "../tree/targets";
-import { applyPin, type PinAction, pinAction, pins, prune } from "./pins";
+import { applyPin, NO_PINS, type PinAction, pinAction, pins, prune } from "./pins";
 import { restoreBuild, restorePins, type SavedBuild, saveBuild } from "./saved-build";
 
 export type Status =
@@ -563,7 +564,9 @@ export async function flushSave(): Promise<void> {
 /** Stores the tree of the open build of a game version; waits for the library, which `load` opens. */
 async function writeBuild(version: string, saved: SavedBuild): Promise<void> {
   try {
-    await (await appLibrary()).writeTree(version, saved);
+    const library = await appLibrary();
+    await library.writeTree(version, saved);
+    publishIndex(library);
   } catch {
     // the build stays on screen; the next change tries again
   }
@@ -575,6 +578,23 @@ export async function chooseVersion(version: string): Promise<void> {
   await flushSave();
   await appStore().put(VERSION_CHOICE_KEY, version);
   location.reload();
+}
+
+/**
+ * Puts a stored tree on screen as the build: the build and its marks, a new history, nothing selected. Without a (usable)
+ * stored tree it is a new build at the level cap, so the point counter shows the full budget.
+ */
+export function showStoredBuild(g: TreeGraph, stored: unknown): void {
+  const saved = restoreBuild(g, stored);
+  pins.value = saved ? restorePins(g, stored) : NO_PINS;
+  const firstClass = Math.max(
+    0,
+    g.classes.findIndex((c) => c.startNode >= 0),
+  );
+  history.value = createHistory(saved ?? createBuild(firstClass, MAX_LEVEL));
+  hovered.value = -1;
+  selected.value = -1;
+  targets.value = [];
 }
 
 export async function load(): Promise<void> {
@@ -592,19 +612,9 @@ export async function load(): Promise<void> {
     const hiddenIds = new Set<number>();
     for (const [key, n] of Object.entries(data.nodes)) if (n.hideConnection) hiddenIds.add(Number(key));
     const library = await openAppLibrary(source.peek().version);
+    publishIndex(library);
     const openId = library.activeId(source.peek().version);
-    const stored = openId === null ? undefined : await library.readTree(openId);
-    const saved = restoreBuild(g, stored);
-    pins.value = saved ? restorePins(g, stored) : pins.peek();
-    const firstClass = Math.max(
-      0,
-      g.classes.findIndex((c) => c.startNode >= 0),
-    );
-    // A new build starts at the level cap so the point counter shows the full budget.
-    history.value = createHistory(saved ?? createBuild(firstClass, MAX_LEVEL));
-    hovered.value = -1;
-    selected.value = -1;
-    targets.value = [];
+    showStoredBuild(g, openId === null ? undefined : await library.readTree(openId));
     status.value = {
       kind: "ready",
       counts: countTree(data),

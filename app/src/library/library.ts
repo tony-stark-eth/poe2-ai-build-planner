@@ -66,6 +66,72 @@ export interface Library {
   writeEngine(gameVersion: string, value: unknown): Promise<void>;
   /** A copy of the index as the library holds it now. */
   index(): LibraryIndex;
+  /** A new entry, made the open build of its game version; answers its id. Tree and engine part are written first. */
+  create(gameVersion: string, options: CreateOptions): Promise<string>;
+  /** Takes over an entry that is still empty: new name and origin, nothing else changes. */
+  retake(id: string, options: { name: string; origin: BuildOrigin }): Promise<void>;
+  /** Renames a build (trimmed, 1 to 60 characters); false when refused. */
+  rename(id: string, name: string): Promise<boolean>;
+  /** Copies tree and engine part into a new entry that is not opened; answers its id, null when refused. */
+  copy(id: string, name: string): Promise<string | null>;
+  /** Makes the build the open one of its game version; false for an unknown or deleted build. */
+  setOpen(gameVersion: string, id: string): Promise<boolean>;
+  /** The name of the main skill the entry shows. */
+  setSkillName(id: string, name: string | null): Promise<void>;
+  /** First step of deleting: the entry stays until the next start. False for the open build and unknown ids. */
+  markDeleted(id: string): Promise<boolean>;
+  /** Takes `markDeleted` back. */
+  restore(id: string): Promise<boolean>;
+}
+
+export interface CreateOptions {
+  readonly name: string;
+  readonly origin: BuildOrigin;
+  /** A `SavedBuild`; the entry's class, ascendancy and level come from it. */
+  readonly tree?: unknown;
+  /** The engine part (see `EnginePart`). */
+  readonly engine?: unknown;
+}
+
+/** The engine part of a build as stored: what the session needs to load it again. `mainSkill` is the session's index. */
+export interface EnginePart {
+  readonly version: 1;
+  readonly xml: string;
+  readonly code: string;
+  readonly assumed?: unknown;
+  readonly mainSkill?: number;
+}
+
+export const MAX_NAME = 60;
+
+/** The name stored for a name the player typed: trimmed, 1 to 60 characters; null when that does not hold. */
+export function cleanName(name: string): string | null {
+  const t = name.trim();
+  return t.length >= 1 && t.length <= MAX_NAME ? t : null;
+}
+
+/**
+ * The name proposed for a new build of a game version: "Class / Ascendancy, Skill" (empty parts are left out), with
+ * " (2)", " (3)" when a build of that game version has the name already.
+ */
+export function proposeName(
+  entries: readonly LibraryEntry[],
+  gameVersion: string,
+  className: string,
+  ascendancy: string | null,
+  skillName: string | null,
+): string {
+  const who = [className, ascendancy ?? ""].filter((p) => p !== "").join(" / ");
+  const base = [who, skillName ?? ""].filter((p) => p !== "").join(", ") || DEFAULT_NAME;
+  const taken = new Set(
+    entries.filter((e) => e.gameVersion === gameVersion && !e.deleted).map((e) => e.name),
+  );
+  let name = base.slice(0, MAX_NAME);
+  for (let n = 2; taken.has(name); n++) {
+    const suffix = ` (${n})`;
+    name = `${base.slice(0, MAX_NAME - suffix.length)}${suffix}`;
+  }
+  return name;
 }
 
 const asText = (v: unknown): string => (typeof v === "string" ? v : "");
@@ -152,6 +218,8 @@ async function takeOver(store: KeyValueStore, deps: LibraryDeps): Promise<Librar
   return { version: 1, nextId: Math.max(n, (await highestId(store)) + 1), active, entries };
 }
 
+export const DEFAULT_BUILD_NAME = DEFAULT_NAME;
+
 export async function openLibrary(store: KeyValueStore, deps: LibraryDeps): Promise<Library> {
   const stored = await store.get(INDEX_KEY);
   let index: LibraryIndex;
@@ -159,6 +227,21 @@ export async function openLibrary(store: KeyValueStore, deps: LibraryDeps): Prom
     index = stored;
   } else {
     index = await takeOver(store, deps);
+    await store.put(INDEX_KEY, index);
+  }
+
+  // Builds marked as deleted in the last session are removed now: keys first, the index last.
+  if (index.entries.some((e) => e.deleted)) {
+    const gone = index.entries.filter((e) => e.deleted);
+    const kept = index.entries.filter((e) => !e.deleted);
+    const active = Object.fromEntries(
+      Object.entries(index.active).filter(([, id]) => kept.some((e) => e.id === id)),
+    );
+    for (const e of gone) {
+      await store.delete(treeKey(e.id));
+      await store.delete(engineKey(e.id));
+    }
+    index = { ...index, active, entries: kept };
     await store.put(INDEX_KEY, index);
   }
 
@@ -185,8 +268,100 @@ export async function openLibrary(store: KeyValueStore, deps: LibraryDeps): Prom
     return fresh;
   }
 
+  /** Replaces one entry in the index and writes the index. */
+  async function patch(id: string, change: Partial<LibraryEntry>): Promise<void> {
+    index = { ...index, entries: index.entries.map((e) => (e.id === id ? { ...e, ...change } : e)) };
+    await store.put(INDEX_KEY, index);
+  }
+  const find = (id: string) => index.entries.find((e) => e.id === id);
+
   return {
     activeId: (gameVersion) => index.active[gameVersion] ?? null,
+    create: (gameVersion, options) =>
+      queue(async () => {
+        const name = cleanName(options.name) ?? DEFAULT_NAME;
+        const id = `b${index.nextId}`;
+        if (options.tree !== undefined) await store.put(treeKey(id), options.tree);
+        if (options.engine !== undefined) await store.put(engineKey(id), options.engine);
+        const entry: LibraryEntry = {
+          ...newEntry(id, gameVersion, options.tree, deps.now()),
+          name,
+          origin: options.origin,
+        };
+        index = {
+          ...index,
+          nextId: index.nextId + 1,
+          active: { ...index.active, [gameVersion]: id },
+          entries: [...index.entries, entry],
+        };
+        await store.put(INDEX_KEY, index);
+        return id;
+      }),
+    retake: (id, options) =>
+      queue(async () => {
+        const name = cleanName(options.name);
+        if (name && find(id)) await patch(id, { name, origin: options.origin, changedAt: deps.now() });
+      }),
+    rename: (id, name) =>
+      queue(async () => {
+        const clean = cleanName(name);
+        const entry = find(id);
+        if (!clean || !entry || entry.deleted) return false;
+        await patch(id, { name: clean, changedAt: deps.now() });
+        return true;
+      }),
+    copy: (id, name) =>
+      queue(async () => {
+        const clean = cleanName(name);
+        const entry = find(id);
+        if (!clean || !entry || entry.deleted) return null;
+        const copyId = `b${index.nextId}`;
+        const tree = await store.get(treeKey(id));
+        const engine = await store.get(engineKey(id));
+        if (tree !== undefined) await store.put(treeKey(copyId), tree);
+        if (engine !== undefined) await store.put(engineKey(copyId), engine);
+        const { deleted: _no, ...rest } = entry;
+        index = {
+          ...index,
+          nextId: index.nextId + 1,
+          entries: [
+            ...index.entries,
+            { ...rest, id: copyId, name: clean, origin: "user", changedAt: deps.now() },
+          ],
+        };
+        await store.put(INDEX_KEY, index);
+        return copyId;
+      }),
+    setOpen: (gameVersion, id) =>
+      queue(async () => {
+        const entry = find(id);
+        if (!entry || entry.deleted || entry.gameVersion !== gameVersion) return false;
+        if (index.active[gameVersion] === id) return true;
+        index = { ...index, active: { ...index.active, [gameVersion]: id } };
+        await store.put(INDEX_KEY, index);
+        return true;
+      }),
+    setSkillName: (id, name) =>
+      queue(async () => {
+        const entry = find(id);
+        if (entry && entry.skillName !== name) await patch(id, { skillName: name });
+      }),
+    markDeleted: (id) =>
+      queue(async () => {
+        const entry = find(id);
+        if (!entry || entry.deleted || index.active[entry.gameVersion] === id) return false;
+        await patch(id, { deleted: true });
+        return true;
+      }),
+    restore: (id) =>
+      queue(async () => {
+        const entry = find(id);
+        if (!entry?.deleted) return false;
+        const { deleted: _no, ...rest } = entry;
+        index = { ...index, entries: index.entries.map((e) => (e.id === id ? rest : e)) };
+        await store.put(INDEX_KEY, index);
+        return true;
+      }),
     readTree: (id) => store.get(treeKey(id)),
     readEngine: (id) => store.get(engineKey(id)),
     index: () => index,

@@ -1549,3 +1549,143 @@ button.about-close {
 .about-mcp-problem {
   color: var(--accent);
 }
+
+/* ---- the list of builds ---- */
+.builds-open {
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.builds-dialog {
+  max-height: min(40rem, calc(100dvh - 2rem));
+  overflow-y: auto;
+}
+.build-list {
+  margin: 0 0 0.6rem;
+  padding: 0;
+  list-style: none;
+}
+.build-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0;
+  border-top: 1px solid var(--line);
+}
+.build-main {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.1rem;
+  padding: 0.2rem 0.4rem;
+  text-align: left;
+  background: none;
+  color: var(--fg);
+  border: 0;
+}
+.build-main:hover,
+.build-main:focus-visible {
+  background: var(--panel-2);
+}
+.build-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 100%;
+}
+.build-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.build-row.open .build-name {
+  color: var(--accent);
+}
+.build-badge {
+  flex: none;
+  padding: 0 0.4rem;
+  font-size: 0.7rem;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+.build-meta {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.build-actions {
+  display: flex;
+  flex: none;
+  gap: 0.5rem;
+}
+.build-actions button,
+.build-undo {
+  min-height: 36px;
+  padding: 0.2rem 0.6rem;
+  font-size: 0.85rem;
+}
+.build-row.deleted {
+  justify-content: space-between;
+  min-height: 44px;
+  color: var(--muted);
+}
+.build-name-field {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 44px;
+}
+.builds-other {
+  margin: 0 0 0.6rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.builds-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+.builds-row-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+@media (pointer: coarse), (max-width: 640px) {
+  .build-actions button,
+  .build-undo,
+  .builds-buttons button {
+    min-height: 44px;
+  }
+}
+@media (max-width: 640px) {
+  .builds-dialog {
+    width: calc(100vw - 1rem);
+    box-sizing: border-box;
+  }
+  .build-row {
+    flex-wrap: wrap;
+  }
+  .build-main {
+    flex-basis: 100%;
+  }
+  .build-actions {
+    flex-basis: 100%;
+    gap: 0.5rem;
+  }
+  .build-actions button {
+    flex: 1 1 0;
+  }
+  .builds-buttons {
+    flex-wrap: wrap;
+  }
+}

@@ -3,7 +3,14 @@
 //
 // Every number comes from the engine (Path of Building 2); nothing is computed here.
 import { batch, computed, effect, type ReadonlySignal, type Signal, signal } from "@preact/signals";
-import { finishApply, recordImport, recordNewBuild, recordProblem, recordUsable } from "../timings";
+import {
+  finishApply,
+  recordImport,
+  recordNewBuild,
+  recordOpen,
+  recordProblem,
+  recordUsable,
+} from "../timings";
 import {
   type Attribute,
   allocateNodes,
@@ -17,6 +24,7 @@ import { createHistory, type History } from "../tree/history";
 import type { TreeGraph } from "../tree/model";
 import { type ExtraPoints, extraPointsOf, NO_EXTRA_POINTS } from "../tree/rules";
 import { type SaveWays, saveGameFile } from "../ui/game-file";
+import { skillGroupName } from "../ui/skill-name";
 import { decodePobCode, encodePobCode } from "./pob-code";
 import type { NewBuildCode, Outcome } from "./pool";
 import type {
@@ -164,6 +172,12 @@ export interface SessionDeps {
   startPool: (onProgress: (p: StartProgress) => void) => Promise<PoolLike>;
   /** The engine part of the open build (what the last import or "New build" left): read on start, written after an import. */
   engineKeep: () => EngineKeep;
+  /**
+   * Called when an import or a build made from nothing is ready to replace the build on screen, before it does: the
+   * library saves the open build, makes the entry for the new one and opens it. Not called for a resume, a gear change or
+   * opening a build of the library. An import that fails never gets here, so it leaves no entry.
+   */
+  newEntry?: (entry: NewEntry) => Promise<void>;
   /** Called when a build made by "New build" has its numbers (not after a pasted import or a resume). */
   onBuildCreated?: () => void;
   /** Called after an import replaced the build (selection, targets, camera). */
@@ -187,7 +201,19 @@ export interface SessionDeps {
 
 export interface EngineKeep {
   read(): Promise<unknown>;
-  write(value: unknown): Promise<void>;
+  /** Stores the engine part of the open build; `skillName` is the name of its main skill, for the list of builds. */
+  write(value: unknown, skillName?: string | null): Promise<void>;
+}
+
+/** A build that is about to become the open one of the library (an import or a build made from nothing). */
+export interface NewEntry {
+  origin: "import" | "new-build";
+  /** The build as the engine holds it, mapped onto the tree. */
+  state: BuildState;
+  /** The engine part to store with it. */
+  engine: unknown;
+  /** The name of its main skill; null when it has none. */
+  skillName: string | null;
 }
 const COPIED_MS = 2000;
 
@@ -223,6 +249,8 @@ interface Imported {
   code: string;
   /** Set when the build was made by "New build": its numbers assume gear of a tier for this level. */
   assumed?: AssumedGear;
+  /** The main skill (the engine's index) the player had chosen; applied after loading when the build still has it. */
+  mainSkill?: number;
 }
 
 const GEAR_TIERS: readonly GearTier[] = ["starter", "typical", "strong"];
@@ -366,12 +394,24 @@ export function createSession(deps: SessionDeps) {
     return poolStart;
   }
 
+  /** Stores the engine part of the build on screen: what was imported, the gear it assumes and the main skill chosen. */
+  async function keepEngine(): Promise<void> {
+    if (!imported) return;
+    const main = skillGroups.peek().find((x) => x.index === mainSkill.peek());
+    await deps
+      .engineKeep()
+      .write({ version: 1, ...imported, mainSkill: mainSkill.peek() }, main ? skillGroupName(main) : null)
+      .catch(() => {});
+  }
+
   /** Loads the XML into the engine and puts the build on the tree. `resume`: keep a build the user already has. */
   async function runImport(
     next: Imported,
     resume: boolean,
     /** When the player started it (`performance.now()`), and the level for a build made from nothing; for the Debug panel. */
-    measure?: { t0: number; newBuildLevel?: number; gearSwitch?: boolean },
+    measure?: { t0: number; newBuildLevel?: number; gearSwitch?: boolean; open?: boolean },
+    /** Set for an import or a new build: it gets an entry of its own in the library. */
+    origin?: NewEntry["origin"],
   ): Promise<void> {
     const g = deps.graph.value;
     if (!g) return;
@@ -386,6 +426,17 @@ export function createSession(deps: SessionDeps) {
       const info = outcome.value;
       const mapped = mapBuildInfo(g, info);
       if ("error" in mapped) throw new Error(mapped.error);
+
+      if (origin) {
+        const main = info.skillGroups.find((x) => x.index === info.mainSkillGroup);
+        await deps.newEntry?.({
+          origin,
+          state: mapped.state,
+          engine: { version: 1, ...next },
+          skillName: main ? skillGroupName(main) : null,
+        });
+        if (mine !== seq) return;
+      }
 
       const detachedIds = mapped.detached.map((i) => g.nodes[i]?.id ?? -1);
       const keep = resume && (deps.history.peek()?.present.allocated.size ?? 0) > 0;
@@ -423,19 +474,25 @@ export function createSession(deps: SessionDeps) {
       refreshUncounted();
       if (!keep) deps.onImported?.();
       if (measure && !measure.gearSwitch) {
-        if (measure.newBuildLevel === undefined) recordImport(measure.t0);
+        if (measure.open) recordOpen(measure.t0);
+        else if (measure.newBuildLevel === undefined) recordImport(measure.t0);
         else recordNewBuild(measure.t0, measure.newBuildLevel);
       }
       engine.value = { kind: "ready" };
       retry = null;
-      await deps
-        .engineKeep()
-        .write({ version: 1, ...next })
-        .catch(() => {});
+      // The player's choice of main skill comes back when the build still has that skill.
+      const wanted = next.mainSkill;
+      if (
+        wanted !== undefined &&
+        wanted !== info.mainSkillGroup &&
+        info.skillGroups.some((x) => x.index === wanted)
+      )
+        await chooseMainSkill(wanted);
+      await keepEngine();
       // A build restored from the last session may differ from the imported one: bring the engine to it.
       if (keep) schedule(0);
     } catch (e) {
-      if (mine === seq) fail(e, () => void runImport(next, resume));
+      if (mine === seq) fail(e, () => void runImport(next, resume, undefined, origin));
     }
   }
 
@@ -543,7 +600,7 @@ export function createSession(deps: SessionDeps) {
     }
     if (!deps.graph.peek()) return { error: "The passive tree is not loaded yet.", done: Promise.resolve() };
     importOpen.value = false;
-    return { error: null, done: runImport({ xml, code: trimmed }, false, { t0 }) };
+    return { error: null, done: runImport({ xml, code: trimmed }, false, { t0 }, "import") };
   }
 
   /** Brings the engine state back from "starting" after work that did not end in an import. */
@@ -664,6 +721,7 @@ export function createSession(deps: SessionDeps) {
           t0,
           newBuildLevel: request.level,
         },
+        "new-build",
       ).then(() => {
         if (assumedGear.peek() !== null && engine.peek().kind === "ready") deps.onBuildCreated?.();
       }),
@@ -817,6 +875,55 @@ export function createSession(deps: SessionDeps) {
   /** On app start: start the engine in the background and reload the last imported build. */
   async function resume(): Promise<void> {
     if (imported || engine.peek().kind !== "idle") return;
+    await loadStored();
+  }
+
+  /**
+   * Leaves the state of a session that has not imported anything: no build, no numbers, nothing assumed. The pool keeps
+   * what it holds, but nothing reads it while there are no numbers and the next import replaces it.
+   */
+  function forgetBuild(): void {
+    ++seq;
+    clearTimeout(timer);
+    timer = undefined;
+    retry = null;
+    imported = null;
+    importedKey.value = "";
+    importedMain.value = 0;
+    syncedKey = "";
+    flushing = Promise.resolve();
+    batch(() => {
+      stats.value = null;
+      skillGroups.value = [];
+      uncounted.value = [];
+      mainSkill.value = 0;
+      detachedNodes.value = [];
+      hiddenNodes.value = [];
+      detachedSet.value = new Set();
+      weaponSets.value = [];
+      weaponSetNodes.value = {};
+      unknownNodes.value = 0;
+      warnings.value = [];
+      pointsInfo.value = null;
+      extraPoints.value = NO_EXTRA_POINTS;
+      assumedGear.value = null;
+      repickError.value = "";
+      gameFileState.value = "idle";
+      engine.value = { kind: "idle" };
+    });
+  }
+
+  /**
+   * Opens another build of the library in place: the tree on screen is already the build's own, and the engine now loads its
+   * engine part the way it does on start; a build without one ends in the state of a start without a stored import.
+   * `t0` is when the player asked, for the Debug panel.
+   */
+  async function reopen(t0: number): Promise<void> {
+    forgetBuild();
+    await loadStored(t0);
+  }
+
+  async function loadStored(t0?: number): Promise<void> {
     let last: unknown;
     try {
       last = await deps.engineKeep().read();
@@ -828,6 +935,7 @@ export function createSession(deps: SessionDeps) {
           xml?: unknown;
           code?: unknown;
           assumed?: { level?: unknown; tier?: unknown; supports?: unknown; excluded?: unknown };
+          mainSkill?: unknown;
         }
       | undefined;
     if (!v || typeof v.xml !== "string" || typeof v.code !== "string") return;
@@ -849,8 +957,10 @@ export function createSession(deps: SessionDeps) {
         ...(typeof level === "number" && {
           assumed: { level, tier: tierOf(v.assumed?.tier), supports, excluded },
         }),
+        ...(typeof v.mainSkill === "number" && { mainSkill: v.mainSkill }),
       },
       true,
+      t0 === undefined ? undefined : { t0, open: true },
     );
   }
 
@@ -868,6 +978,7 @@ export function createSession(deps: SessionDeps) {
       stats.value = outcome.value;
       engine.value = { kind: "ready" };
       retry = null;
+      await keepEngine();
     } catch (e) {
       if (mine !== seq) return;
       mainSkill.value = before;
@@ -978,6 +1089,7 @@ export function createSession(deps: SessionDeps) {
     repickSupports,
     repickError,
     resume,
+    reopen,
     chooseMainSkill,
     copyCode,
     closeFallback,

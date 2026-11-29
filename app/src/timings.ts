@@ -28,6 +28,8 @@ export interface HeatTiming {
 export interface Timings {
   /** Seconds from pasting a code to the numbers on screen. */
   importSeconds: number | null;
+  /** Seconds from opening another build of the library to its numbers on screen. */
+  openSeconds: number | null;
   newBuild: { seconds: number; level: number } | null;
   search: SearchTiming | null;
   /** The last runs, newest first. */
@@ -44,6 +46,7 @@ export const HISTORY_LENGTH = 5;
 
 export const timings = signal<Timings>({
   importSeconds: null,
+  openSeconds: null,
   newBuild: null,
   search: null,
   history: [],
@@ -60,6 +63,7 @@ const set = (part: Partial<Timings>): void => {
 const since = (t0: number): number => (performance.now() - t0) / 1000;
 
 export const recordImport = (t0: number): void => set({ importSeconds: since(t0) });
+export const recordOpen = (t0: number): void => set({ openSeconds: since(t0) });
 export const recordNewBuild = (t0: number, level: number): void =>
   set({ newBuild: { seconds: since(t0), level } });
 /** An answer that comes back at once was kept from an earlier run. */
@@ -156,6 +160,7 @@ export function formatTimings(t: Timings, c: TimingsContext): string {
     `usable skills: ${t.usable ? `${sec(t.usable.seconds)}, ${t.usable.count} of ${t.usable.total}, ${t.usable.fromCache ? "from cache" : "calculated"}` : NONE}`,
     `last problem: ${t.problem ? `${t.problem.what}: ${t.problem.text.replace(/\s*\n\s*/g, " | ").slice(0, 1500)}` : NONE}`,
     `import: ${orNone(t.importSeconds, sec)}`,
+    `open build: ${orNone(t.openSeconds, sec)}`,
     `new build: ${t.newBuild ? `${sec(t.newBuild.seconds)}, level ${t.newBuild.level}` : NONE}`,
     `search: ${
       t.search
