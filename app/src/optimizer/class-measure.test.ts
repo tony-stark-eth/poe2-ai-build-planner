@@ -43,7 +43,7 @@ const enabled = Boolean(
     env.TREE_EXPORT &&
     env.POB2_CLONE &&
     env.MEASURE_OUT &&
-    (env.CLASSM_SKILL || env.CLASSM_DISCOVER),
+    (env.CLASSM_SKILL || env.CLASSM_DISCOVER || env.CLASSM_E),
 );
 const LEVEL = 60;
 const list = (value: string | undefined, fallback: string): string[] =>
@@ -87,13 +87,17 @@ describe.skipIf(!enabled)("class comparison for one skill", () => {
 
   /** A pool-shaped object over one engine (as search-measure.test.ts builds it); counts the candidates. */
   function poolOver(pob: PobEngine) {
-    const counters = { evaluations: 0, refused: 0 };
+    const counters = { evaluations: 0, refused: 0, reasons: {} as Record<string, number> };
     const pool: EvaluationPool & { size: number } = {
       size: 1,
       async evaluateMany(candidates: readonly NodeChange[]) {
         const answer = pob.evaluateMany(candidates);
         counters.evaluations += candidates.length;
         counters.refused += answer.results.filter((r) => r === null).length;
+        for (const e of answer.errors) {
+          const reason = e.message.replace(/\d+/g, "N").slice(0, 120);
+          counters.reasons[reason] = (counters.reasons[reason] ?? 0) + 1;
+        }
         return { status: "ok", value: answer.results };
       },
       async nodePower(stat, nodeIds, options) {
@@ -220,6 +224,7 @@ describe.skipIf(!enabled)("class comparison for one skill", () => {
         };
       }),
       refused: counters.refused,
+      refusedReasons: counters.reasons,
     };
     // the proposals' calculations replaced the engine's tree; put the chosen one back for the caller
     if (keepBuild) full(result.state);
@@ -257,6 +262,69 @@ describe.skipIf(!enabled)("class comparison for one skill", () => {
         attribute: s.attribute,
       });
     out({ what: "classes", classes: graph.classes.map((c) => c.name) });
+  });
+
+  /**
+   * Part E (CLASSM_E=1, CLASSM_TAG=<label>): the cases where the search stopped early or differed between seeds, one fresh
+   * engine each. Rows carry `part: "E"` and `tag`.
+   */
+  describe.skipIf(!env.CLASSM_E)("E: early finish cases", () => {
+    const cases: {
+      skill: string;
+      className: string;
+      ascendancyName: string;
+      limit: number;
+      seeds: number[];
+    }[] = [
+      { skill: "Boneshatter", className: "Monk", ascendancyName: "", limit: 20000, seeds: [1] },
+      { skill: "Boneshatter", className: "Monk", ascendancyName: "Martial Artist", limit: 20000, seeds: [1] },
+      { skill: "Boneshatter", className: "Monk", ascendancyName: "Invoker", limit: 20000, seeds: [1] },
+      {
+        skill: "Boneshatter",
+        className: "Monk",
+        ascendancyName: "Acolyte of Chayula",
+        limit: 20000,
+        seeds: [1],
+      },
+      {
+        skill: "Lightning Arrow",
+        className: "Huntress",
+        ascendancyName: "Spirit Walker",
+        limit: 20000,
+        seeds: [1],
+      },
+      { skill: "Fireball", className: "Warrior", ascendancyName: "", limit: 10000, seeds: [1, 2, 3] },
+      { skill: "Fireball", className: "Mercenary", ascendancyName: "", limit: 10000, seeds: [1, 2, 3] },
+    ];
+    const only = env.CLASSM_E_ONLY ? list(env.CLASSM_E_ONLY, "") : null;
+    it("E: run the cases", async () => {
+      for (const c of cases) {
+        if (only && !only.includes(`${c.className}${c.ascendancyName ? `:${c.ascendancyName}` : ""}`))
+          continue;
+        const pob = await engine();
+        const found = pob.listSkills().find((x) => x.name === c.skill);
+        if (!found) throw new Error(`no skill named ${c.skill}`);
+        for (const seed of c.seeds) {
+          await measure(
+            pob,
+            {
+              part: "E",
+              tag: env.CLASSM_TAG ?? "",
+              skill: c.skill,
+              className: c.className,
+              ascendancyName: c.ascendancyName,
+            },
+            {
+              className: c.className,
+              ...(c.ascendancyName ? { ascendancyName: c.ascendancyName } : {}),
+              skill: found.id,
+            },
+            c.limit,
+            seed,
+          );
+        }
+      }
+    });
   });
 
   describe.skipIf(!env.CLASSM_SKILL)(skillName, () => {

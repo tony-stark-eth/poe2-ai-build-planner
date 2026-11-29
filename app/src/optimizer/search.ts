@@ -106,6 +106,8 @@ interface Scored {
 }
 
 const NEGLIGIBLE = 1e-12;
+/** Restart tries in a row that were not searched (no move, refused start) after which the search ends. */
+const MAX_FAILED_STARTS = 40;
 
 export async function optimise(
   graph: TreeGraph,
@@ -140,6 +142,10 @@ export async function optimise(
   let best: Scored | null = null;
   let halted: StopReason | null = null;
   const cache = new Map<string, Scored>();
+  /** States the evaluator refused (answered null although it was asked), by key. */
+  const refusedKeys = new Set<string>();
+  /** Nodes whose single take the evaluator refused: a restart does not take them again. */
+  const refusedTakes = new Set<number>();
   /** Last observed gain per point of taking a key node, from any state. */
   const rates = new Map<number, number>();
 
@@ -182,7 +188,10 @@ export async function optimise(
       evaluations += chunk.length;
       chunk.forEach((f, k) => {
         const stats = answers[k] ?? null;
-        if (stats === null) return;
+        if (stats === null) {
+          if (!options.signal?.aborted) refusedKeys.add(f.key);
+          return;
+        }
         const g = goal ?? createGoal(options.goal, stats, options.start?.stats);
         if (!goal) goalBase = stats;
         goal = g;
@@ -280,6 +289,7 @@ export async function optimise(
   const recordRates = (from: Scored, entries: readonly Entry[], answers: readonly (Scored | null)[]) => {
     entries.forEach((entry, k) => {
       const answer = answers[k];
+      if (entry.take && !answer && refusedKeys.has(keyOf(entry.move.state))) refusedTakes.add(entry.take.key);
       if (!entry.take || !answer) return;
       rates.set(
         entry.take.key,
@@ -393,14 +403,26 @@ export async function optimise(
 
   phase = "local";
   let top = await improve(greedy);
+  // A restart that cannot be made, or whose start the evaluator refuses or the goal's constraint rejects, was not searched:
+  // it does not count against `patience`. A run that still has time keeps trying; `MAX_FAILED_STARTS` in a row end it.
   let idle = 0;
-  while (idle < patience && stopReason() === null) {
+  let failedStarts = 0;
+  while (idle < patience && failedStarts < MAX_FAILED_STARTS && stopReason() === null) {
     phase = "restart";
-    const move = perturb(space, (best as Scored).state, rng, restartFraction);
-    idle++;
-    if (move === null) continue;
+    const restartSpace =
+      refusedTakes.size === 0 ? space : { ...space, locked: new Set([...space.locked, ...refusedTakes]) };
+    const move = perturb(restartSpace, (best as Scored).state, rng, restartFraction);
+    if (move === null) {
+      failedStarts++;
+      continue;
+    }
     const [start] = await score([move.state]);
-    if (!start || start.score === null) continue;
+    if (!start || start.score === null) {
+      failedStarts++;
+      continue;
+    }
+    failedStarts = 0;
+    idle++;
     phase = "local";
     const end = await improve(start);
     if (end.score !== null && end.score > (top.score ?? -Infinity) + NEGLIGIBLE) {
