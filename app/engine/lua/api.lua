@@ -894,13 +894,18 @@ end
 
 -- The three assumptions about how good a character's gear is. `modLevel` scales the highest modifier level an item of the
 -- character's level can have (level / 0.8); `range` is the roll within each modifier's range ({range:x} of PoB2's item text,
--- kept as text so that "typical" stays the text it always was); at most `prefixes` prefixes and `suffixes` suffixes.
+-- kept as text); at most `prefixes` prefixes and `suffixes` suffixes; `resists` is the number of elemental resistance suffixes on each
+-- armour and jewellery piece (they come first and count towards `suffixes`; see RESISTANCE_GROUPS). The text of "typical"
+-- changed on purpose when the resistances came in: its gear now carries them.
 -- starter: what is found while levelling; typical: decent rares for the level; strong: well-rolled rares, traded or crafted.
 local GEAR_TIERS = {
-  starter = { modLevel = 0.6, range = "0.25", prefixes = 2, suffixes = 2 },
-  typical = { modLevel = 1, range = "0.5", prefixes = 3, suffixes = 3 },
-  strong = { modLevel = 1, range = "0.9", prefixes = 3, suffixes = 3 },
+  starter = { modLevel = 0.6, range = "0.25", prefixes = 2, suffixes = 2, resists = 1 },
+  typical = { modLevel = 1, range = "0.5", prefixes = 3, suffixes = 3, resists = 1 },
+  strong = { modLevel = 1, range = "0.9", prefixes = 3, suffixes = 3, resists = 2 },
 }
+
+-- The mod groups of the fire, cold and lightning resistance suffixes (PoB2's item mod data), in the order the pieces take them.
+local RESISTANCE_GROUPS = { "FireResistance", "ColdResistance", "LightningResistance" }
 
 -- The highest modifier level an item of a character level can have is level / MOD_LEVEL_DIVISOR (before the tier scales it).
 local MOD_LEVEL_DIVISOR = 0.8
@@ -993,7 +998,7 @@ end
 -- item of this level can have (mod level up to level / 0.8, scaled by the tier) and the base can spawn, rolled and limited as
 -- the tier says; the base's implicit as the loader of PoB2's own rare list adds it. Returns the item and, when
 -- no template matched, the base type.
-local function makeRare(slotName, baseName, level, skillTags, tier)
+local function makeRare(slotName, baseName, level, skillTags, tier, resistGroups)
   local base = data.itemBases[baseName]
   local head = "Gear " .. slotName .. "\n" .. baseName .. "\nCrafted: true\n"
   local probe = new("Item"):Item(head, "RARE", true)
@@ -1001,17 +1006,32 @@ local function makeRare(slotName, baseName, level, skillTags, tier)
   local lines, counts = {}, { Prefix = 0, Suffix = 0 }
   local maxModLevel = math.floor(level / MOD_LEVEL_DIVISOR * tier.modLevel)
   local limits = { Prefix = tier.prefixes, Suffix = tier.suffixes }
+  -- of a group, the highest tier of the mod type that the level allows and the base can spawn (ties: the lowest id)
+  local function pickOf(group, modType)
+    local pick
+    for _, candidate in ipairs(modsByGroup(probe.affixes)[group] or {}) do
+      local m = candidate.mod
+      if m.type == modType and m.level <= maxModLevel and probe:GetModSpawnWeight(m) > 0
+        and (not pick or m.level > pick.mod.level or (m.level == pick.mod.level and candidate.id < pick.id)) then
+        pick = candidate
+      end
+    end
+    return pick
+  end
+  local used = {}
+  -- the resistance suffixes first; an element the base cannot spawn is skipped
+  for _, group in ipairs(resistGroups or {}) do
+    local pick = counts.Suffix < limits.Suffix and pickOf(group, "Suffix")
+    if pick then
+      counts.Suffix = counts.Suffix + 1
+      used[group] = true
+      lines[#lines + 1] = "Suffix: {range:" .. tier.range .. "}" .. pick.id
+    end
+  end
   for _, affix in ipairs(template and template.affixes or {}) do
     local mod = probe.affixes[affix.id]
-    if mod and counts[mod.type] < limits[mod.type] then
-      local pick
-      for _, candidate in ipairs(modsByGroup(probe.affixes)[mod.group] or {}) do
-        local m = candidate.mod
-        if m.type == mod.type and m.level <= maxModLevel and probe:GetModSpawnWeight(m) > 0
-          and (not pick or m.level > pick.mod.level or (m.level == pick.mod.level and candidate.id < pick.id)) then
-          pick = candidate
-        end
-      end
+    if mod and counts[mod.type] < limits[mod.type] and not used[mod.group] then
+      local pick = pickOf(mod.group, mod.type)
       if pick then
         counts[mod.type] = counts[mod.type] + 1
         lines[#lines + 1] = mod.type .. ": {range:" .. tier.range .. "}" .. pick.id
@@ -1065,8 +1085,18 @@ end
 local function equipGear(level, effect, skillTags, attribute, handsOnly, tier)
   tier = tier or GEAR_TIERS.typical
   local items, untemplated = {}, {}
-  local function equip(slotName, baseName)
-    local item, missing = makeRare(slotName, baseName, level, skillTags, tier)
+  -- the elements go round (fire, cold, lightning) over the armour and jewellery pieces in the order they are equipped
+  local round = 0
+  local function nextResists()
+    local groups = {}
+    for _ = 1, tier.resists or 0 do
+      groups[#groups + 1] = RESISTANCE_GROUPS[round % #RESISTANCE_GROUPS + 1]
+      round = round + 1
+    end
+    return groups
+  end
+  local function equip(slotName, baseName, resistGroups)
+    local item, missing = makeRare(slotName, baseName, level, skillTags, tier, resistGroups)
     build.itemsTab:AddItem(item, true)
     build.itemsTab.slots[slotName]:SetSelItemId(item.id)
     item.plannerSlot = slotName
@@ -1097,11 +1127,11 @@ local function equipGear(level, effect, skillTags, attribute, handsOnly, tier)
   if handsOnly then return items, untemplated end
   for _, slot in ipairs(ARMOUR_SLOTS) do
     local baseName = bestBase(slot[2], level, armourType)
-    if baseName then equip(slot[1], baseName) end
+    if baseName then equip(slot[1], baseName, nextResists()) end
   end
   for _, slot in ipairs(JEWELLERY_SLOTS) do
     local baseName = bestBase(slot[2], level)
-    if baseName then equip(slot[1], baseName) end
+    if baseName then equip(slot[1], baseName, nextResists()) end
   end
   return items, untemplated
 end
@@ -1225,8 +1255,8 @@ local function madeReply(items, untemplated, chosen, tierName)
   local assumed = {}
   for i, support in ipairs(chosen) do assumed[i] = string.format('{"id":%s,"name":%s,"tier":%d}', jstr(support.id), jstr(support.name), support.tier) end
   local reply = describe()
-  return reply:sub(1, -2) .. string.format(',"gear":[%s],"gearTier":%s,"supports":[%s],"skillDisabled":%s,"untemplated":%s}',
-    table.concat(gear, ","), tierName and jstr(tierName) or "null", table.concat(assumed, ","), disabled and jstr(disabled) or "null",
+  return reply:sub(1, -2) .. string.format(',"gear":[%s],"gearTier":%s,"gearResists":%d,"supports":[%s],"skillDisabled":%s,"untemplated":%s}',
+    table.concat(gear, ","), tierName and jstr(tierName) or "null", tierName and GEAR_TIERS[tierName].resists or 0, table.concat(assumed, ","), disabled and jstr(disabled) or "null",
     jlist(untemplated))
 end
 
@@ -1598,7 +1628,7 @@ local function gearTierList()
   local out = {}
   for i, name in ipairs(GEAR_TIER_ORDER) do
     local tier = GEAR_TIERS[name]
-    out[i] = O("name", name, "modLevel", tier.modLevel, "range", tonumber(tier.range), "prefixes", tier.prefixes, "suffixes", tier.suffixes)
+    out[i] = O("name", name, "modLevel", tier.modLevel, "range", tonumber(tier.range), "prefixes", tier.prefixes, "suffixes", tier.suffixes, "resists", tier.resists)
   end
   return out
 end

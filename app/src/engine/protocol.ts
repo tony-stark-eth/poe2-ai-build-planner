@@ -81,7 +81,7 @@ export interface SkillInfo {
   attribute: "str" | "dex" | "int" | null;
 }
 
-/** How good the gear assumed for a build made from nothing is: found while levelling, decent for the level, well-rolled. */
+/** How good the gear assumed for a build made from nothing is: found while levelling, decent for the level, well-rolled. All three carry elemental resistances. */
 export type GearTier = "starter" | "typical" | "strong";
 
 /** A build to make from nothing (createBuild). `gear` defaults to true, the "typical" tier; false puts on no gear. */
@@ -133,6 +133,8 @@ export interface NewBuildInfo extends BuildInfo {
   gear: GearItem[];
   /** The tier of the gear, or null when the build has none. */
   gearTier: GearTier | null;
+  /** How many elemental resistance suffixes each armour and jewellery piece of the assumed gear carries; 0 without gear. */
+  gearResists?: number;
   /** The support gems chosen by calculation, in the order chosen; empty when none were asked for or none raised the damage. */
   supports: ChosenSupport[];
   /** PoB2's reason when the main skill cannot be used (for example no fitting weapon), else null. */

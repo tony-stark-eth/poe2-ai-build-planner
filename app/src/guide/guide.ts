@@ -293,7 +293,7 @@ const afterCampaignSentence = (label: string) =>
   `Levels after the campaign are calculated with the last resistance penalty of the list: ${label}.`;
 
 function gearSentence(tier: GearTier): string {
-  return `The gear is assumed, not yours: the planner makes ${tier}-tier gear for each level and chooses the Support Gems by calculation.`;
+  return `The gear is assumed, not yours: the planner makes ${tier}-tier gear with elemental resistances for each level and chooses the Support Gems by calculation.`;
 }
 
 const IMPORTED_SENTENCE =
