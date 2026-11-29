@@ -156,6 +156,21 @@ export function resultOfCandidate(found: SearchResult, c: ResultCandidate, stats
   };
 }
 
+/**
+ * True when `setTree`'s numbers for a proposal differ from the search's own and are no better than the build for the goal.
+ * A missing figure cannot say the proposal is worse.
+ */
+function worseThan(
+  found: SearchResult,
+  goal: RunGoal,
+  checked: { stats: Stats; differed: string[] },
+): boolean {
+  if (checked.differed.length === 0) return false;
+  const damageKey = found.baseStats.CombinedDPS ? "CombinedDPS" : "TotalDPS";
+  const gain = stepGain(goal, found.baseStats, checked.stats, damageKey);
+  return gain !== null && gain <= 0;
+}
+
 /** True when two states hold the same nodes. */
 const sameTree = (a: BuildState, b: BuildState): boolean =>
   a.allocated.size === b.allocated.size && [...a.allocated].every((i) => b.allocated.has(i));
@@ -474,30 +489,61 @@ export function createOptimise(deps: OptimiseDeps): {
    * The timings say whether they differed from the search's own, and the console names the stats that did. With several
    * proposals the balanced one (or the nearest stricter) is shown first.
    */
-  const conclude = async (found: SearchResult): Promise<void> => {
+  const conclude = async (searched: SearchResult): Promise<void> => {
+    let found = searched;
     const base = startBase;
     if (!base) return;
     const searchSeconds = (performance.now() - runInfo.t0) / 1000;
     const first = proposalFor(found, base);
     let result = found;
     let check: SearchTiming["verify"] = null;
+    let list = found.candidates ?? [];
+    const held = new Map<CandidateKind, { stats: Stats; checked: boolean }>();
     if (!first.empty) {
-      const checked = await checkTree(found.state, found.stats);
-      if (checked) {
-        check = { seconds: checked.seconds, differed: checked.differed };
-        result = { ...found, stats: checked.stats };
+      // The shown tree first, then the other proposals in their order, until one holds up when calculated with `setTree`.
+      const shownFirst = list.find((c) => sameTree(c.state, found.state));
+      const queue: { state: BuildState; stats: Stats; kind?: CandidateKind }[] = [
+        shownFirst
+          ? { state: shownFirst.state, stats: shownFirst.stats, kind: shownFirst.kind }
+          : { state: found.state, stats: found.stats },
+        ...list
+          .filter((c) => c !== shownFirst)
+          .map((c) => ({ state: c.state, stats: c.stats, kind: c.kind })),
+      ];
+      const dropped = new Set<CandidateKind>();
+      let kept: (typeof queue)[number] | null = null;
+      for (const item of queue) {
+        const checked = await checkTree(item.state, item.stats);
+        // cancelled, or the build changed, while the check ran
+        if (phase.peek() !== "running" || startBase !== base) return;
+        if (checked && worseThan(found, startGoal, checked)) {
+          if (item.kind) dropped.add(item.kind);
+          continue;
+        }
+        if (item.kind)
+          held.set(item.kind, { stats: checked?.stats ?? item.stats, checked: checked !== null });
+        kept = { ...item, stats: checked?.stats ?? item.stats };
+        if (checked) check = { seconds: checked.seconds, differed: checked.differed };
+        break;
       }
-      // cancelled, or the build changed, while the check ran
-      if (phase.peek() !== "running" || startBase !== base) return;
+      list = list.filter((c) => !dropped.has(c.kind));
+      if (kept) {
+        result = { ...found, state: kept.state, stats: kept.stats };
+        if (kept.kind) {
+          const c = found.candidates?.find((x) => x.kind === kept?.kind);
+          if (c) result = resultOfCandidate(found, c, kept.stats);
+        }
+      } else {
+        // every proposal came out worse than the build: the panel says nothing better was found
+        result = { ...found, state: base, stats: found.baseStats, score: 1 };
+        list = [];
+      }
     }
-    const list = found.candidates ?? [];
-    const shown = list.find((c) => sameTree(c.state, found.state));
+    const shown = list.find((c) => sameTree(c.state, result.state));
     candidateStats.value = new Map(
-      list.map((c) => [
-        c.kind,
-        { stats: c === shown ? result.stats : c.stats, checked: c === shown && check !== null },
-      ]),
+      list.map((c) => [c.kind, held.get(c.kind) ?? { stats: c.stats, checked: false }]),
     );
+    found = { ...found, candidates: list };
     foundResult.value = list.length > 1 ? found : null;
     chosenKind.value = list.length > 1 ? (shown?.kind ?? null) : null;
     choosing.value = false;
@@ -529,6 +575,16 @@ export function createOptimise(deps: OptimiseDeps): {
       let checked = candidateStats.peek().get(kind)?.checked ?? false;
       if (!checked) {
         const calculated = await checkTree(c.state, stats);
+        if (calculated && worseThan(found, startGoal, calculated)) {
+          // the check shows it is no better than the build: it is not offered any more
+          if (phase.peek() === "proposal" && startBase === base && foundResult.peek() === found) {
+            const rest = (found.candidates ?? []).filter((x) => x.kind !== kind);
+            candidateStats.value = new Map([...candidateStats.peek()].filter(([k]) => k !== kind));
+            foundResult.value = { ...found, candidates: rest };
+          }
+          choosing.value = false;
+          return;
+        }
         if (calculated) {
           stats = calculated.stats;
           checked = true;

@@ -689,6 +689,20 @@ describe("branches of a proposal", () => {
       expect(optimise.proposal.value).toBeNull();
     });
 
+    it("does not show a proposal whose checked numbers are no better than the build", async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const verify = vi.fn(async (_state: BuildState) =>
+        statsOf({ CombinedDPS: 90, TotalDPS: 90, TotalEHP: 100 }),
+      );
+      const { optimise } = setup({ verify });
+      optimise.open();
+      optimise.start();
+      await reaches(optimise, "proposal");
+      expect(verify).toHaveBeenCalled();
+      expect(optimise.proposal.value?.empty).toBe(true);
+      warn.mockRestore();
+    });
+
     it("shows the proposal with the search's numbers when the engine cannot check", async () => {
       const { optimise } = setup({ verify: async () => null });
       optimise.open();
