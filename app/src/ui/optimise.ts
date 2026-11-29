@@ -144,6 +144,8 @@ export interface OptimiseDeps {
   verify?: (state: BuildState) => Promise<Stats | null>;
   /** Takes the proposal over as one step of the history. */
   apply(state: BuildState): void;
+  /** Called once after a proposal is applied; it is not waited for. */
+  afterApply?: () => void;
   clock?: () => number;
 }
 
@@ -761,6 +763,7 @@ export function createOptimise(deps: OptimiseDeps): {
       if (!p.empty && tree && !nothing) {
         startApply();
         deps.apply(tree);
+        deps.afterApply?.();
         if (asked.phase === "ready") {
           keptFor = deps.build.peek();
           keptOrder.value = {

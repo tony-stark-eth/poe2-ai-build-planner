@@ -56,7 +56,7 @@ export interface PoolLike {
   /** The build on screen with the gear of another tier, as a PoB code. */
   setGearTierCode?(tier: GearTier): Promise<Outcome<NewBuildCode>>;
   /** The build on screen with its support gems chosen again without the gems (ids) left out, as a PoB code. */
-  setSupportsCode?(exclude: string[]): Promise<Outcome<NewBuildCode>>;
+  setSupportsCode?(exclude: string[], options?: { onlyIfBetter?: boolean }): Promise<Outcome<NewBuildCode>>;
 }
 
 /** Progress while the engine starts: files downloaded, or "start" once they are all there. */
@@ -236,6 +236,8 @@ export interface AssumedGear {
   supports: ChosenSupport[];
   /** Support gems the player left out; the planner chose without them. */
   excluded: ExcludedSupport[];
+  /** True after the planner picked the gems again for an optimised tree and they changed; gone with the next change. */
+  repicked?: boolean;
 }
 
 export function createSession(deps: SessionDeps) {
@@ -503,10 +505,20 @@ export function createSession(deps: SessionDeps) {
     timer = setTimeout(() => void send(), ms);
   }
 
+  /** What went wrong the last time the planner picked the support gems again by itself; empty otherwise. */
+  const repickError = signal("");
+
   // Every change of the build after an import goes to the engine; the newest one counts.
   const stopSync = effect(() => {
     const key = specKey.value;
     if (!pool || !imported || key === "" || key === syncedKey) return;
+    // The marker "picked again" belongs to the tree it was picked for.
+    const now = assumedGear.peek();
+    if (now?.repicked) {
+      const { repicked: _gone, ...rest } = now;
+      assumedGear.value = rest;
+    }
+    repickError.value = "";
     // What was said about the game file belongs to the build as it was.
     if (gameFileState.peek() !== "working") gameFileState.value = "idle";
     schedule(debounceMs);
@@ -632,6 +644,8 @@ export function createSession(deps: SessionDeps) {
     what: { problem: string; unsupported: string; failed: string; disabled: string },
     ask: (p: PoolLike) => (() => Promise<Outcome<NewBuildCode>>) | undefined,
     next: (made: NewBuildCode, assumed: AssumedGear) => AssumedGear,
+    /** True when the answer changes nothing: it is not imported and the numbers stay as they are. */
+    unchanged?: (made: NewBuildCode) => boolean,
   ): Promise<{ error: string | null }> {
     const assumed = assumedGear.peek();
     if (!assumed || !imported) return { error: "This build has no assumed gear to change." };
@@ -666,6 +680,10 @@ export function createSession(deps: SessionDeps) {
       engine.value = before;
       return { error: `${what.disabled}: ${made.value.skillDisabled}` };
     }
+    if (unchanged?.(made.value)) {
+      engine.value = before;
+      return { error: null };
+    }
     let xml: string;
     try {
       xml = await decodePobCode(made.value.code);
@@ -673,7 +691,10 @@ export function createSession(deps: SessionDeps) {
       engine.value = before;
       return { error: message(e) };
     }
-    await runImport({ xml, code: made.value.code, assumed: next(made.value, assumed) }, true, {
+    // the marker "picked again" is set by the re-pick alone and gone with every other change
+    const { repicked: _old, ...base } = assumed;
+    const after = next(made.value, base);
+    await runImport({ xml, code: made.value.code, assumed: after }, true, {
       t0,
       gearSwitch: true,
     });
@@ -691,7 +712,11 @@ export function createSession(deps: SessionDeps) {
         disabled: "This skill cannot be used with that gear",
       },
       (p) => p.setGearTierCode && (() => p.setGearTierCode?.(tier) as Promise<Outcome<NewBuildCode>>),
-      (made, assumed) => ({ ...assumed, tier: made.gearTier ?? tier, level: made.level ?? assumed.level }),
+      (made, assumed) => ({
+        ...assumed,
+        tier: made.gearTier ?? tier,
+        level: made.level ?? assumed.level,
+      }),
     );
   }
 
@@ -718,6 +743,38 @@ export function createSession(deps: SessionDeps) {
         };
       },
     );
+  }
+
+  /**
+   * After an Optimise proposal was applied to a build made by "New build": chooses the support gems again for the tree now in
+   * place, without the gems the player left out, and keeps the new choice only if the engine says it raises the damage
+   * figure. Nothing happens for a build without assumed gear or whose gems have no ids. An error is kept in `repickError`;
+   * the tree stays as applied. The undo history does not hold the gems: Undo brings the tree back and leaves them.
+   */
+  async function repickSupports(): Promise<void> {
+    const assumed = assumedGear.peek();
+    if (!assumed || !imported || assumed.supports.some((s) => s.id === "")) return;
+    repickError.value = "";
+    const exclude = assumed.excluded.map((x) => x.id);
+    const result = await changeAssumed(
+      {
+        problem: "supports",
+        unsupported: "This engine cannot choose support gems.",
+        failed: "The support gems could not be chosen again. Try again.",
+        disabled: "This skill cannot be used with those support gems",
+      },
+      (p) =>
+        p.setSupportsCode &&
+        (() => p.setSupportsCode?.(exclude, { onlyIfBetter: true }) as Promise<Outcome<NewBuildCode>>),
+      (made, current) => ({
+        ...current,
+        level: made.level ?? current.level,
+        supports: made.supports ?? current.supports,
+        repicked: true,
+      }),
+      (made) => made.changed !== true,
+    );
+    if (result.error) repickError.value = result.error;
   }
 
   /** On app start: start the engine in the background and reload the last imported build. */
@@ -879,6 +936,8 @@ export function createSession(deps: SessionDeps) {
     createBuild,
     setGearTier,
     setSupports,
+    repickSupports,
+    repickError,
     resume,
     chooseMainSkill,
     copyCode,

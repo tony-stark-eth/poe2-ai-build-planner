@@ -88,8 +88,8 @@ export class EngineClient {
     return this.request("setGearTier", { tier });
   }
 
-  setSupports(exclude: string[]) {
-    return this.request("setSupports", { exclude });
+  setSupports(exclude: string[], onlyIfBetter?: boolean) {
+    return this.request("setSupports", { exclude, ...(onlyIfBetter && { onlyIfBetter }) });
   }
 
   setTree(tree: TreeSpec) {
