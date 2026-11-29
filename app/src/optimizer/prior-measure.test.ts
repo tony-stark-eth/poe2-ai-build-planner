@@ -29,13 +29,13 @@ const THROTTLE = Number(env.MEASURE_THROTTLE_MS ?? 0);
 const SECONDS = Number(env.MEASURE_SECONDS ?? 45);
 /** Allocated points the search may move (the build has no free point). */
 const MOVE = Number(env.MEASURE_MOVE ?? 15);
+const GOAL = (env.MEASURE_GOAL ?? "damage") as "damage" | "defence" | "balanced";
 const out = (row: Record<string, unknown>): void => {
   const line = JSON.stringify(row);
   appendFileSync(env.MEASURE_OUT as string, `${line}\n`);
   process.stdout.write(`${line.slice(0, 400)}\n`);
 };
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-const percent = (value: number, base: number): number => Math.round((value / base - 1) * 10000) / 100;
 
 describe.skipIf(!enabled)("node values in the background, on the real engine", () => {
   let graph: TreeGraph;
@@ -120,7 +120,7 @@ describe.skipIf(!enabled)("node values in the background, on the real engine", (
     });
     const started = performance.now();
     await run.start(state, {
-      goal: "damage",
+      goal: GOAL,
       timeLimitMs: SECONDS * 1000,
       redistributable: MOVE,
       locked,
@@ -138,10 +138,9 @@ describe.skipIf(!enabled)("node values in the background, on the real engine", (
       evaluations: r.evaluations,
       powerNodesAsked: counters.powerNodes,
       priorUse: r.priorUse,
-      gainPercent: percent(
-        r.stats.CombinedDPS ? (r.stats.CombinedDPS as number) : (r.stats.TotalDPS as number),
-        r.baseStats.CombinedDPS ? (r.baseStats.CombinedDPS as number) : (r.baseStats.TotalDPS as number),
-      ),
+      goal: GOAL,
+      move: MOVE,
+      gainPercent: Math.round((r.score - 1) * 10000) / 100,
       stop: r.stopReason,
     });
     return r;
@@ -176,15 +175,7 @@ describe.skipIf(!enabled)("node values in the background, on the real engine", (
     // reload the build as it was: the job did not change it
     const full = await search(cache, "full cache");
     const empty = await search(new PriorCache(), "empty cache");
-    out({
-      what: "comparison",
-      fullVsEmptyGainPoints:
-        Math.round(
-          (percent(full.stats.CombinedDPS as number, full.baseStats.CombinedDPS as number) -
-            percent(empty.stats.CombinedDPS as number, empty.baseStats.CombinedDPS as number)) *
-            100,
-        ) / 100,
-    });
+    out({ what: "comparison", fullVsEmptyGainPoints: Math.round((full.score - empty.score) * 10000) / 100 });
     expect(true).toBe(true);
   });
 });
