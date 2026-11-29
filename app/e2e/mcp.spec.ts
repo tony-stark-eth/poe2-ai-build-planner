@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
 import { expect, type Page, test } from "@playwright/test";
@@ -49,7 +49,8 @@ const callTool = async (page: Page, name: string, args: unknown) => {
   return answer.result as NonNullable<Answer["result"]>;
 };
 
-async function importReference(page: Page) {
+/** Opens the page with a stand-in for the desktop shell that records the replies. */
+async function openWithShell(page: Page) {
   await page.addInitScript(() => {
     const replies: [number, string | null][] = [];
     let fire: (r: { id: number; body: string }) => void = () => undefined;
@@ -70,6 +71,10 @@ async function importReference(page: Page) {
   });
   await page.goto("/");
   await ready(page);
+}
+
+async function importReference(page: Page) {
+  await openWithShell(page);
   await page.getByTestId("import-open").click();
   await page.getByTestId("import-code").fill(code);
   await page.getByTestId("import-submit").click();
@@ -161,5 +166,66 @@ test.describe("tools on the real engine", () => {
     expect(await allocatedIds(page)).toEqual(allocatedBefore);
     expect(await used(page)).toBe(usedBefore);
     await expect(page.getByTestId("stat-TotalDPS-value")).toHaveText(dps);
+  });
+
+  test("get_guide makes the guide of a new build with an optimised tree and leaves the build alone", {
+    tag: "@live",
+  }, async ({ page }) => {
+    test.setTimeout(12 * 60_000);
+    await openWithShell(page);
+    // a new build at level 60 with the first skill the list allows, then one Optimise proposal applied
+    await page.getByTestId("newbuild-open").click();
+    await expect(page.getByTestId("newbuild-skill-list")).toBeVisible({ timeout: 300_000 });
+    await page.getByTestId("newbuild-level").fill("60");
+    await page.locator('[data-testid="newbuild-skill"]:not([disabled])').first().click();
+    await page.getByTestId("newbuild-create").click();
+    await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready", { timeout: 300_000 });
+    const optimised = await callTool(page, "optimise", { goal: "damage" });
+    expect(optimised.isError, optimised.content[0]?.text).toBeFalsy();
+    await page.getByTestId("optimise-apply").click();
+    await expect(page.getByTestId("optimise-panel")).toHaveCount(0);
+    await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready", { timeout: 120_000 });
+    await page.waitForTimeout(3000); // the support gems are chosen again after Apply; the guide is for the build after that
+    await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready", { timeout: 120_000 });
+    const allocatedBefore = await allocatedIds(page);
+    expect(allocatedBefore.length).toBeGreaterThan(10);
+    const dps = (await page.getByTestId("stat-TotalDPS-value").textContent()) ?? "";
+
+    const t0 = Date.now();
+    let answer: Json = null;
+    let checkpointsFrom = 0;
+    const seen: string[] = [];
+    for (;;) {
+      const r = await callTool(page, "get_guide", {});
+      expect(r.isError, r.content[0]?.text).toBeFalsy();
+      answer = r.structuredContent as Json;
+      if (!seen.includes(answer.status)) seen.push(answer.status);
+      if (answer.status === "running" && answer.phase === "checkpoints" && checkpointsFrom === 0)
+        checkpointsFrom = Date.now();
+      // superseded once is allowed: the support gems may still settle after Apply
+      if (answer.status !== "running" && answer.status !== "superseded") break;
+      expect(Date.now() - t0, "the guide within five minutes").toBeLessThan(5 * 60_000);
+      await page.waitForTimeout(500);
+    }
+    const end = Date.now();
+    console.log(
+      `get_guide took ${((end - t0) / 1000).toFixed(1)} s, checkpoints about ${((end - checkpointsFrom) / 1000).toFixed(1)} s; answers: ${seen.join(", ")}`,
+    );
+    expect(answer.status, JSON.stringify(answer).slice(0, 400)).toBe("ready");
+    expect(answer.text).toMatch(/^# Leveling guide/);
+    expect(answer.guide.sections.length).toBeGreaterThan(2);
+    const last = answer.guide.sections.at(-1);
+    expect(last.level).toBe(60);
+    expect(last.answer).not.toBeNull();
+    expect(answer.guide.sections.every((x: Json) => x.answer !== null)).toBe(true);
+
+    // asked again, the same guide comes at once; the build is as it was
+    const again = (await callTool(page, "get_guide", {})).structuredContent as Json;
+    expect(again.status).toBe("ready");
+    expect(again.text).toBe(answer.text);
+    expect(await allocatedIds(page)).toEqual(allocatedBefore);
+    await expect(page.getByTestId("stat-TotalDPS-value")).toHaveText(dps);
+    const out = process.env.E2E_OUT;
+    if (out) writeFileSync(join(out, "guide-live.md"), answer.text);
   });
 });
