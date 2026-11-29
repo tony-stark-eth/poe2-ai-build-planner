@@ -20,8 +20,17 @@ const start = (workers: number, withInfo: boolean): AppEngineStart => ({
   totalMs: 4321,
   workers,
   status: () => [
-    { index: 0, alive: true, version: 0, calcs: 0, memoryBytes: 0, ...(withInfo ? { startInfo: info } : {}) },
+    {
+      index: 0,
+      alive: true,
+      version: 0,
+      calcs: 0,
+      memoryBytes: 0,
+      peakMemoryBytes: 0,
+      ...(withInfo ? { startInfo: info } : {}),
+    },
   ],
+  memory: () => ({ limitBytes: 0, peakBytes: 0, restarts: { count: 0, memory: 0 } }),
 });
 
 describe("appStartLines", () => {

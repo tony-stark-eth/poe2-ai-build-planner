@@ -2,7 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryStore } from "../data/kv";
 import { EngineError, EngineWorkerError, type WorkerLike } from "./client";
 import { decodePobCode } from "./pob-code";
-import { EnginePool, EngineTimeoutError, type Outcome, type PoolOptions, poolSize } from "./pool";
+import {
+  EnginePool,
+  EngineTimeoutError,
+  memoryLimitFor,
+  type Outcome,
+  type PoolOptions,
+  poolSize,
+} from "./pool";
 import type { BuildInfo, Reply, Request, Stats, TreeSpec } from "./protocol";
 import { STAT_KEYS } from "./protocol";
 
@@ -290,6 +297,28 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
+});
+
+describe("memoryLimitFor", () => {
+  const MiB = 1024 * 1024;
+  it("is half of the device's memory shared between the workers, from 960 MiB to 1 GiB", () => {
+    expect(memoryLimitFor(8, 3)).toBe(1024 * MiB); // 1,365 MiB each, capped
+    expect(memoryLimitFor(8, 4)).toBe(1024 * MiB);
+    expect(memoryLimitFor(4, 1)).toBe(1024 * MiB);
+    expect(memoryLimitFor(4, 3)).toBe(960 * MiB); // 683 MiB each, raised to what a loaded build needs
+    expect(memoryLimitFor(0.5, 1)).toBe(960 * MiB);
+  });
+
+  it("treats an unknown device memory as 2 GB, and never leaves the range", () => {
+    expect(memoryLimitFor(undefined, 1)).toBe(1024 * MiB);
+    expect(memoryLimitFor(undefined, 2)).toBe(960 * MiB);
+    for (const gb of [undefined, 0, 1, 2, 4, 8, 64])
+      for (const workers of [0, 1, 2, 3, 4, 16]) {
+        const limit = memoryLimitFor(gb, workers);
+        expect(limit).toBeGreaterThanOrEqual(960 * MiB);
+        expect(limit).toBeLessThanOrEqual(1024 * MiB);
+      }
+  });
 });
 
 describe("poolSize", () => {
@@ -608,6 +637,57 @@ describe("EnginePool", () => {
       await vi.advanceTimersByTimeAsync(0);
       expect(workers.length).toBeGreaterThanOrEqual(2);
       expect((workers[0] as FakeWorker).terminated).toBe(true);
+      expect(pool.memoryReport().restarts).toEqual({ count: 0, memory: 1 });
+      pool.dispose();
+    });
+
+    it("does not replace a worker again for its memory when the replacement is over the limit at once", async () => {
+      // every worker reports 9,000 bytes against a limit of 500: a replacement is no smaller than what it replaces
+      const { workers, start } = setup({ memoryLimitBytes: 500 }, (w) => {
+        w.memory = 9000;
+      });
+      const pool = await start();
+      await pool.loadBuild("<x/>");
+      await settle();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(workers).toHaveLength(2);
+      for (let k = 1; k <= 5; k++) {
+        await pool.setTree(tree(k));
+        await settle();
+        await vi.advanceTimersByTimeAsync(0);
+      }
+      expect(workers).toHaveLength(2);
+      expect(pool.memoryReport().restarts).toEqual({ count: 0, memory: 1 });
+      expect(pool.memoryReport().peakBytes).toBe(9000);
+      pool.dispose();
+    });
+
+    it("replaces a worker that started over the limit once it grows well beyond where it started", async () => {
+      const { workers, start } = setup({ memoryLimitBytes: 500 }, (w) => {
+        w.memory = 9000;
+      });
+      const pool = await start();
+      await pool.loadBuild("<x/>");
+      await settle();
+      await vi.advanceTimersByTimeAsync(0);
+      await pool.setTree(tree(1)); // the replacement answers for the first time: 9,000 is its starting point
+      (workers[1] as FakeWorker).memory = 9000 + 300 * 1024 * 1024;
+      await pool.setTree(tree(2));
+      await settle();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(workers).toHaveLength(3);
+      expect(pool.memoryReport().restarts.memory).toBe(2);
+      pool.dispose();
+    });
+
+    it("counts a replacement after many calculations apart from one for memory", async () => {
+      const { start } = setup({ recycleAfter: 2 });
+      const pool = await start();
+      await pool.loadBuild("<x/>");
+      await pool.setTree(tree(1));
+      await settle();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(pool.memoryReport().restarts).toEqual({ count: 1, memory: 0 });
       pool.dispose();
     });
   });

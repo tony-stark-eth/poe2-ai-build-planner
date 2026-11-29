@@ -103,7 +103,13 @@ export interface TimingsContext {
     pixelRatio: number;
   };
   /** Null until the engine has started. */
-  engine: { seconds: number; fromCache: boolean; workers: number } | null;
+  engine: {
+    seconds: number;
+    fromCache: boolean;
+    workers: number;
+    /** The memory limit per worker, the peak of any worker and the replacements by reason (bytes, counts). */
+    memory?: { limitBytes: number; peakBytes: number; restarts: { count: number; memory: number } };
+  } | null;
 }
 
 const NONE = "-";
@@ -111,6 +117,13 @@ const sec = (s: number): string => `${s.toFixed(2)} s`;
 const orNone = (n: number | null, f: (n: number) => string): string => (n === null ? NONE : f(n));
 const percent = (p: number | null): string =>
   p === null ? NONE : `${p >= 0 ? "+" : "-"}${Math.abs(p).toFixed(1)} %`;
+
+const mb = (bytes: number): string => `${Math.round(bytes / 1048576)} MB`;
+
+function memoryLine(m: NonNullable<TimingsContext["engine"]>["memory"]): string {
+  if (!m) return NONE;
+  return `limit ${mb(m.limitBytes)}, peak ${mb(m.peakBytes)}, restarts ${m.restarts.count} by count and ${m.restarts.memory} by memory`;
+}
 
 function runLine(r: SearchTiming): string {
   const rate = r.seconds > 0 ? `${Math.round(r.evaluations / r.seconds)}/s` : NONE;
@@ -134,6 +147,7 @@ export function formatTimings(t: Timings, c: TimingsContext): string {
     `viewport: ${c.device.viewport}`,
     `devicePixelRatio: ${c.device.pixelRatio}`,
     `engine: ${c.engine ? `${sec(c.engine.seconds)} from start to ready (${c.engine.fromCache ? "from cache" : "first load"}), ${c.engine.workers} workers` : NONE}`,
+    `worker memory: ${memoryLine(c.engine?.memory)}`,
     `usable skills: ${t.usable ? `${sec(t.usable.seconds)}, ${t.usable.count} of ${t.usable.total}, ${t.usable.fromCache ? "from cache" : "calculated"}` : NONE}`,
     `import: ${orNone(t.importSeconds, sec)}`,
     `new build: ${t.newBuild ? `${sec(t.newBuild.seconds)}, level ${t.newBuild.level}` : NONE}`,

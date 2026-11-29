@@ -28,7 +28,14 @@ import {
 } from "../ui/state";
 import { createEngineFileStore, loadPobFiles, type PobFilesProgress } from "./files";
 import { POB_MANIFEST } from "./manifest";
-import { detectPoolSize, EnginePool, type NodePowerResult, type Outcome, type SlotStatus } from "./pool";
+import {
+  detectPoolSize,
+  EnginePool,
+  type MemoryReport,
+  type NodePowerResult,
+  type Outcome,
+  type SlotStatus,
+} from "./pool";
 import type { PowerStat } from "./protocol";
 import { createSession, type PoolLike, type StartProgress } from "./session";
 import { spawnEngineWorker } from "./spawn";
@@ -50,6 +57,8 @@ export interface AppEngineStart {
   workers: number;
   /** Reads the pool's status when called, so the first load shows up once there was one. */
   status: () => SlotStatus[];
+  /** Reads the memory limit, the peak and the restarts of the pool when called. */
+  memory: () => MemoryReport;
 }
 
 /** Set once the app's real engine has started; stays undefined with the test hook. */
@@ -81,6 +90,7 @@ async function startRealPool(onProgress: (p: StartProgress) => void): Promise<Po
     totalMs: performance.now() - startedAt,
     workers: pool.size,
     status: () => pool.status(),
+    memory: () => pool.memoryReport(),
   };
   return pool;
 }

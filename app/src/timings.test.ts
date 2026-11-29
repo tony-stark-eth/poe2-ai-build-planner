@@ -4,7 +4,12 @@ import { formatTimings, type Timings, type TimingsContext } from "./timings";
 const context: TimingsContext = {
   treeData: { version: "1.2.3", commit: "abcdef0123456" },
   device: { userAgent: "TestAgent/1.0", cores: 8, memoryGb: 4, viewport: "448x900", pixelRatio: 2 },
-  engine: { seconds: 3.456, fromCache: true, workers: 4 },
+  engine: {
+    seconds: 3.456,
+    fromCache: true,
+    workers: 4,
+    memory: { limitBytes: 1024 * 1048576, peakBytes: 859 * 1048576, restarts: { count: 2, memory: 1 } },
+  },
 };
 
 const run = (over = {}) => ({
@@ -41,6 +46,7 @@ describe("timings text", () => {
       "viewport: 448x900",
       "devicePixelRatio: 2",
       "engine: 3.46 s from start to ready (from cache), 4 workers",
+      "worker memory: limit 1024 MB, peak 859 MB, restarts 2 by count and 1 by memory",
       "usable skills: 13.20 s, 120 of 150, calculated",
       "import: 1.23 s",
       "new build: 0.75 s, level 60",
@@ -74,6 +80,7 @@ describe("timings text", () => {
       "cores",
       "deviceMemory",
       "engine",
+      "worker memory",
       "usable skills",
       "import",
       "new build",
