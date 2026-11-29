@@ -469,6 +469,8 @@ export function createSession(deps: SessionDeps) {
   const stopSync = effect(() => {
     const key = specKey.value;
     if (!pool || !imported || key === "" || key === syncedKey) return;
+    // What was said about the game file belongs to the build as it was.
+    if (gameFileState.peek() !== "working") gameFileState.value = "idle";
     schedule(debounceMs);
   });
 
