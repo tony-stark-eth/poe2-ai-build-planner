@@ -16,6 +16,15 @@ tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
 tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# The MCP server for AI assistants on this computer (desktop only; the program then also serves `--mcp-stdio`).
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+# Blocking HTTP server on its own threads: no async runtime, a handful of small crates.
+tiny_http = "0.12"
+# The operating system's random bytes for the access token.
+getrandom = "0.3"
 
 # Small, fast debug builds (CI and local Docker builds are debug builds).
 [profile.dev]
