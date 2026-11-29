@@ -191,38 +191,50 @@ test.describe("tools on the real engine", () => {
     expect(allocatedBefore.length).toBeGreaterThan(10);
     const dps = (await page.getByTestId("stat-TotalDPS-value").textContent()) ?? "";
 
+    // get_guide waits for the run: ready in one call, or in two when the support gems were still settling
     const t0 = Date.now();
     let answer: Json = null;
-    let checkpointsFrom = 0;
     const seen: string[] = [];
-    for (;;) {
+    for (let calls = 1; calls <= 2; calls++) {
       const r = await callTool(page, "get_guide", {});
       expect(r.isError, r.content[0]?.text).toBeFalsy();
       answer = r.structuredContent as Json;
-      if (!seen.includes(answer.status)) seen.push(answer.status);
-      if (answer.status === "running" && answer.phase === "checkpoints" && checkpointsFrom === 0)
-        checkpointsFrom = Date.now();
-      // superseded once is allowed: the support gems may still settle after Apply
-      if (answer.status !== "running" && answer.status !== "superseded") break;
-      expect(Date.now() - t0, "the guide within five minutes").toBeLessThan(5 * 60_000);
-      await page.waitForTimeout(500);
+      seen.push(answer.status);
+      if (answer.status === "ready") break;
     }
-    const end = Date.now();
     console.log(
-      `get_guide took ${((end - t0) / 1000).toFixed(1)} s, checkpoints about ${((end - checkpointsFrom) / 1000).toFixed(1)} s; answers: ${seen.join(", ")}`,
+      `get_guide took ${((Date.now() - t0) / 1000).toFixed(1)} s; answers: ${seen.join(", ")}; short answer ${JSON.stringify(answer).length} characters`,
     );
-    expect(answer.status, JSON.stringify(answer).slice(0, 400)).toBe("ready");
-    expect(answer.text).toMatch(/^# Leveling guide/);
-    expect(answer.guide.sections.length).toBeGreaterThan(2);
-    const last = answer.guide.sections.at(-1);
-    expect(last.level).toBe(60);
-    expect(last.answer).not.toBeNull();
-    expect(answer.guide.sections.every((x: Json) => x.answer !== null)).toBe(true);
+    expect(answer.status, `${seen.join(", ")}: ${JSON.stringify(answer).slice(0, 400)}`).toBe("ready");
+    expect(seen.length, `answers: ${seen.join(", ")}`).toBeLessThanOrEqual(2);
+    expect(JSON.stringify(answer).length, "the short answer is under the limit").toBeLessThan(20_000);
+    expect(answer.text).toBeUndefined();
+    expect(answer.guide).toBeUndefined();
+    expect(answer.summary.checkpoints.length).toBe(answer.parts.checkpoints);
+    expect(answer.parts.checkpoints).toBeGreaterThan(2);
+    expect(["hit", "damage over time", "per minion", null]).toContain(answer.summary.damageKind);
+    const last = (await callTool(page, "get_guide", { checkpoint: answer.parts.checkpoints }))
+      .structuredContent as Json;
+    expect(last.checkpoint.level).toBe(60);
+    expect(last.checkpoint.answer).not.toBeNull();
+    let text = "";
+    for (let n = 1; n <= answer.parts.pages; n++) {
+      const part = (await callTool(page, "get_guide", { page: n })).structuredContent as Json;
+      expect(part.pages).toBe(answer.parts.pages);
+      expect(part.text.length).toBeLessThanOrEqual(12_000);
+      text += part.text;
+    }
+    expect(text).toMatch(/^# Leveling guide/);
+    answer = {
+      ...answer,
+      text,
+      guide: { sections: answer.summary.checkpoints, howToPlay: answer.summary.howToPlay },
+    };
 
     // asked again, the same guide comes at once; the build is as it was
     const again = (await callTool(page, "get_guide", {})).structuredContent as Json;
     expect(again.status).toBe("ready");
-    expect(again.text).toBe(answer.text);
+    expect(again.summary).toEqual(answer.summary);
     expect(await allocatedIds(page)).toEqual(allocatedBefore);
     await expect(page.getByTestId("stat-TotalDPS-value")).toHaveText(dps);
     const out = process.env.E2E_OUT;

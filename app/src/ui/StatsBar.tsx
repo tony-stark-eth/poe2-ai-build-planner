@@ -18,9 +18,17 @@ import { uncountedLabel } from "./uncounted";
 
 function Pair(props: { stat: (typeof PAIRS)[number]; stats: Stats }) {
   const v = props.stats[props.stat.key];
+  // The damage figure of a minion skill is one minion's: the label says so, in the same line.
+  const perMinion = props.stat.key === "TotalDPS" && props.stats.DamageKind === "per minion";
   return (
-    <div class="counter stat" data-testid={`stat-${props.stat.key}`}>
-      <span class="counter-label">{props.stat.label}</span>
+    <div
+      class="counter stat"
+      data-testid={`stat-${props.stat.key}`}
+      data-kind={perMinion ? "per minion" : undefined}
+    >
+      <span class="counter-label" data-testid={`stat-${props.stat.key}-label`}>
+        {perMinion ? `${props.stat.label} per minion` : props.stat.label}
+      </span>
       <span class="counter-value" data-testid={`stat-${props.stat.key}-value`}>
         {formatNumber(v)}
         {v === null ? "" : (props.stat.unit ?? "")}
