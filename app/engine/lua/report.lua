@@ -46,10 +46,10 @@ function M.kind(o)
   return nil
 end
 
--- PoB2's limit of active minions (output.ActiveMinionLimit) for a minion skill that has one; nil otherwise.
+-- PoB2's limit of active minions (output.ActiveMinionLimit) for a minion skill that has one above nothing; nil otherwise.
 function M.minionLimit(o)
   local n = o.ActiveMinionLimit
-  if M.kind(o) == "per minion" and usable(n) then return n end
+  if M.kind(o) == "per minion" and usable(n) and n > 0 then return n end
   return nil
 end
 

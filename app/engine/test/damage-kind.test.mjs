@@ -51,7 +51,7 @@ describe("the kind of the damage figure", { skip: !clone && "POB2_CLONE is not s
       if (kind === "per minion") {
         limits.push(b.stats.MinionLimit);
         assert.ok(
-          b.stats.MinionLimit === null || (Number.isInteger(b.stats.MinionLimit) && b.stats.MinionLimit >= 0),
+          b.stats.MinionLimit === null || (Number.isInteger(b.stats.MinionLimit) && b.stats.MinionLimit > 0),
           `${skill.name}: limit ${b.stats.MinionLimit}`,
         );
       } else {
