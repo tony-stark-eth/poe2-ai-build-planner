@@ -5,6 +5,7 @@ import type {
   BuildInfo,
   CreateBuildRequest,
   EvaluationError,
+  GameFile,
   NewBuildInfo,
   NodeChange,
   PowerStat,
@@ -193,6 +194,8 @@ export interface PobEngine {
   exportBuild(): string;
   /** The lines of the build PoB2 did not (fully) understand (api.lua `uncounted`); no calculation. */
   uncounted(): { lines: UncountedLine[] };
+  /** The .build file for the game's build planner, made by PoB2's exporter (api.lua `exportGameFile`); no calculation. */
+  exportGameFile(name?: string): GameFile;
   /** The numbers of the build with these nodes added and removed; the build stays as it is (api.lua `evaluate`). */
   evaluate(change: NodeChange): Stats;
   /** `evaluate` for a list in one call; null for a candidate that cannot be evaluated (see `errors`). */
@@ -243,6 +246,7 @@ export function startPob(engine: LuaEngine): PobEngine {
       (JSON.parse(engine.call("setMainSkill", String(index))) as { stats: Stats }).stats,
     exportBuild: () => engine.call("exportBuild"),
     uncounted: () => JSON.parse(engine.call("uncounted")) as { lines: UncountedLine[] },
+    exportGameFile: (name) => JSON.parse(engine.call("exportGameFile", name ?? "")) as GameFile,
     evaluate: (change) =>
       (JSON.parse(engine.call("evaluate", JSON.stringify(change))) as { stats: Stats }).stats,
     evaluateMany: (candidates) =>

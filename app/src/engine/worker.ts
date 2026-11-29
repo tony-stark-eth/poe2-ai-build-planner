@@ -153,6 +153,13 @@ async function handle(req: Request): Promise<Reply> {
       };
     case "uncounted":
       return { id: req.id, ok: true, type: "uncounted", result: measured((p) => p.uncounted()) };
+    case "exportGameFile":
+      return {
+        id: req.id,
+        ok: true,
+        type: "exportGameFile",
+        result: measured((p) => p.exportGameFile(req.name)),
+      };
     case "powerGroups":
       return { id: req.id, ok: true, type: "powerGroups", result: measured((p) => p.powerGroups()) };
     case "nodePower":

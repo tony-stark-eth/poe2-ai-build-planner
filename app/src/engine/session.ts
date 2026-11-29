@@ -17,12 +17,14 @@ import {
 import { createHistory, type History } from "../tree/history";
 import type { TreeGraph } from "../tree/model";
 import { type ExtraPoints, extraPointsOf, NO_EXTRA_POINTS } from "../tree/rules";
+import { type SaveWays, saveGameFile } from "../ui/game-file";
 import { decodePobCode, encodePobCode } from "./pob-code";
 import type { NewBuildCode, Outcome } from "./pool";
 import type {
   BuildInfo,
   ChosenSupport,
   CreateBuildRequest,
+  GameFile,
   PointsInfo,
   SkillGroup,
   SkillInfo,
@@ -38,6 +40,8 @@ export interface PoolLike {
   setTree(tree: TreeSpec): Promise<Outcome<TreeResult>>;
   setMainSkill(index: number): Promise<Outcome<Stats>>;
   exportBuild(): Promise<string>;
+  /** The .build file for the game's build planner, for the build on screen. */
+  exportGameFile?(): Promise<GameFile>;
   /** The skills to choose from for a new build (engines of older tests lack it). */
   listSkills?(): Promise<SkillInfo[]>;
   /** The numbers `setTree` gives for a tree, calculated beside the display (a helper); the display tree stays. */
@@ -166,6 +170,8 @@ export interface SessionDeps {
   /** What PoB2's own point count needs, from the engine's latest answer. */
   points?: Signal<PointsInfo | null>;
   clipboard?: { writeText(text: string): Promise<void> } | undefined;
+  /** The ways to hand the build file for the game to the player (see ui/game-file.ts). */
+  saveWays?: SaveWays;
   /** Pause after the last change of the build before it is sent, ms. Default 60. */
   debounceMs?: number;
 }
@@ -230,6 +236,8 @@ export function createSession(deps: SessionDeps) {
   /** "copied" for two seconds after a copy; "fallback" when the clipboard refused and the code is shown. */
   const copyState = signal<"idle" | "copied" | "fallback">("idle");
   const fallbackCode = signal("");
+  /** The game file: "saved" and "copied" say where it went; "failed" that it went nowhere. */
+  const gameFileState = signal<"idle" | "working" | "saved" | "copied" | "failed">("idle");
 
   // What the engine holds as the build on screen.
   let pool: PoolLike | null = null;
@@ -646,6 +654,25 @@ export function createSession(deps: SessionDeps) {
     }
   }
 
+  /** Makes the .build file for the game's build planner from the build on screen and hands it to the player. */
+  async function exportForGame(): Promise<void> {
+    if (!pool?.exportGameFile || !imported || gameFileState.peek() === "working") return;
+    gameFileState.value = "working";
+    try {
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        await send();
+      } else await flushing;
+      const file = await pool.exportGameFile();
+      const clipboard = deps.clipboard;
+      const ways: SaveWays = deps.saveWays ?? (clipboard ? { copy: (t) => clipboard.writeText(t) } : {});
+      const outcome = await saveGameFile(file, ways);
+      gameFileState.value = outcome === "cancelled" ? "idle" : outcome;
+    } catch {
+      gameFileState.value = "failed";
+    }
+  }
+
   function closeFallback(): void {
     fallbackCode.value = "";
     copyState.value = "idle";
@@ -678,6 +705,8 @@ export function createSession(deps: SessionDeps) {
     assumedGear,
     copyState,
     fallbackCode,
+    gameFileState,
+    exportForGame,
     hasBuild,
     edited,
     notice,

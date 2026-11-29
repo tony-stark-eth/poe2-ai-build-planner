@@ -4,6 +4,7 @@ import { IDS, ix, makeWorld } from "../../tests/helpers/world";
 import { createMemoryStore } from "../data/kv";
 import { allocate, type BuildState, createBuild } from "../tree/build";
 import { createHistory, type History, undo } from "../tree/history";
+import type { SaveWays } from "../ui/game-file";
 import { decodePobCode, encodePobCode } from "./pob-code";
 import type { NewBuildCode, Outcome } from "./pool";
 import {
@@ -86,6 +87,11 @@ class FakePool implements PoolLike {
     await this.gate();
     return { status: "ok", value: statsOf(index * 7) };
   }
+  gameFiles = 0;
+  async exportGameFile() {
+    this.gameFiles++;
+    return { json: '{"name":"x"}', fileName: "x [0.5].build" };
+  }
   async exportBuild(): Promise<string> {
     this.exports++;
     return `<PathOfBuilding2 exported="${this.exports}"/>`;
@@ -138,7 +144,9 @@ class FakePool implements PoolLike {
 
 const XML = "<PathOfBuilding2><Build/></PathOfBuilding2>";
 
-function setup(options: { clipboard?: { writeText(t: string): Promise<void> } | undefined } = {}) {
+function setup(
+  options: { clipboard?: { writeText(t: string): Promise<void> } | undefined; saveWays?: SaveWays } = {},
+) {
   const pool = new FakePool();
   const history = signal<History<BuildState> | null>(createHistory(createBuild(0, 100)));
   const weaponSets = signal<readonly ReadonlySet<number>[]>([]);
@@ -165,6 +173,7 @@ function setup(options: { clipboard?: { writeText(t: string): Promise<void> } | 
     detachedActive,
     points,
     clipboard: options.clipboard,
+    ...(options.saveWays && { saveWays: options.saveWays }),
     debounceMs: 60,
   });
   return {
@@ -555,6 +564,31 @@ describe("copy code", () => {
     expect(t.pool.trees).toHaveLength(1);
     expect(t.pool.exports).toBe(1);
     expect(await decodePobCode(c.written[0] as string)).toBe('<PathOfBuilding2 exported="1"/>');
+  });
+
+  it("hands the game file to the way the app gives, sending a pending change first", async () => {
+    const download = vi.fn();
+    const t = setup({ saveWays: { download } });
+    await (await t.session.importCode(await code())).done;
+    edit(t.history, IDS.keystone);
+    await t.session.exportForGame();
+    expect(t.pool.trees).toHaveLength(1);
+    expect(t.pool.gameFiles).toBe(1);
+    expect(download).toHaveBeenCalledWith("x [0.5].build", '{"name":"x"}');
+    expect(t.session.gameFileState.value).toBe("saved");
+  });
+
+  it("puts the game file on the clipboard when no way to save is left, and says when nothing worked", async () => {
+    const c = clip();
+    const t = setup({ clipboard: c });
+    await (await t.session.importCode(await code())).done;
+    await t.session.exportForGame();
+    expect(c.written).toEqual(['{"name":"x"}']);
+    expect(t.session.gameFileState.value).toBe("copied");
+    const none = setup();
+    await (await none.session.importCode(await code())).done;
+    await none.session.exportForGame();
+    expect(none.session.gameFileState.value).toBe("failed");
   });
 
   it("treats an edit that was undone as unedited", async () => {

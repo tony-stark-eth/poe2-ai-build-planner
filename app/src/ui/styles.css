@@ -459,6 +459,9 @@ footer > * {
 .stats-skill select {
   max-width: 16rem;
 }
+.stats-buttons [data-testid="export-game"] {
+  min-height: 44px;
+}
 .stats-buttons {
   display: flex;
   gap: 0.4rem;
