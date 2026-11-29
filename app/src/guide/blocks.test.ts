@@ -86,7 +86,7 @@ New: Support B
 
 Act 2 (-10%)
 
-## Level 20 (level 20)
+## Level 20
 
 Points: 8 of 20 passive, 3 ascendancy. Gem level: 5.
 

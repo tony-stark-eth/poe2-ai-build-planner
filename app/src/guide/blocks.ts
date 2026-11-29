@@ -98,7 +98,8 @@ function questText(q: GuideQuestReward): string {
 }
 
 function sectionBlocks(s: GuideSection): GuideBlock[] {
-  const out: GuideBlock[] = [h2(`${s.label} (level ${s.level})`)];
+  // "Level 60" already names its level; an act's end gets it in brackets
+  const out: GuideBlock[] = [h2(s.label === `Level ${s.level}` ? s.label : `${s.label} (level ${s.level})`)];
   out.push(
     paragraph(
       `Points: ${pointsPart(s.spent.passive, s.points.passive, "passive")}, ${pointsPart(s.spent.ascendancy, s.points.ascendancy, "ascendancy")}.` +
