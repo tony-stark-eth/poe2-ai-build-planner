@@ -18,6 +18,7 @@ import type {
   Stats,
   TreeResult,
   TreeSpec,
+  UncountedLine,
 } from "./protocol";
 
 /** Answer of `nodePower`: see ResultMap["nodePower"]. */
@@ -174,6 +175,7 @@ export class EnginePool {
   private skillList: Promise<SkillInfo[]> | null = null;
   private newBuildSeq = 0;
   private usable: Promise<string[]> | null = null;
+  private uncountedAnswer: { version: number; lines: Promise<Outcome<UncountedLine[]>> } | null = null;
   private readonly usableCache: PoolOptions["usableCache"];
 
   private constructor(options: PoolOptions) {
@@ -277,6 +279,36 @@ export class EnginePool {
       await this.ensureWorker(slot);
       return (await this.call(slot, "exportBuild", {}, this.opts.calcTimeoutMs)).xml;
     });
+  }
+
+  /**
+   * The lines of the build on screen that PoB2 did not (fully) understand (api.lua `uncounted`). Nothing is calculated, so
+   * worker 0 answers once it has caught up; the answer is kept for the build state it was taken at.
+   */
+  uncounted(): Promise<Outcome<UncountedLine[]>> {
+    this.assertOpen();
+    if (this.desired.loadToken === null) return Promise.reject(new EngineError("No build is loaded"));
+    const version = this.desired.version;
+    if (this.uncountedAnswer?.version === version) return this.uncountedAnswer.lines;
+    const slot = this.slots[0] as Slot;
+    const lines = this.exclusive(slot, async () => {
+      await this.catchUp(slot, true);
+      await this.ensureWorker(slot);
+      return (await this.call(slot, "uncounted", {}, this.opts.calcTimeoutMs)).lines;
+    }).then(
+      (value): Outcome<UncountedLine[]> =>
+        version === this.desired.version ? { status: "ok", value } : SUPERSEDED,
+    );
+    this.uncountedAnswer = { version, lines };
+    lines.then(
+      (outcome) => {
+        if (outcome.status !== "ok" && this.uncountedAnswer?.lines === lines) this.uncountedAnswer = null;
+      },
+      () => {
+        if (this.uncountedAnswer?.lines === lines) this.uncountedAnswer = null;
+      },
+    );
+    return lines;
   }
 
   /**

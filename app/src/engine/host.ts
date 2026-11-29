@@ -12,6 +12,7 @@ import type {
   Stats,
   TreeResult,
   TreeSpec,
+  UncountedLine,
 } from "./protocol";
 
 /** The part of the Emscripten file system that is used here. */
@@ -190,6 +191,8 @@ export interface PobEngine {
   setMainSkill(index: number): Stats;
   /** The build as PoB2 saves it. */
   exportBuild(): string;
+  /** The lines of the build PoB2 did not (fully) understand (api.lua `uncounted`); no calculation. */
+  uncounted(): { lines: UncountedLine[] };
   /** The numbers of the build with these nodes added and removed; the build stays as it is (api.lua `evaluate`). */
   evaluate(change: NodeChange): Stats;
   /** `evaluate` for a list in one call; null for a candidate that cannot be evaluated (see `errors`). */
@@ -239,6 +242,7 @@ export function startPob(engine: LuaEngine): PobEngine {
     setMainSkill: (index) =>
       (JSON.parse(engine.call("setMainSkill", String(index))) as { stats: Stats }).stats,
     exportBuild: () => engine.call("exportBuild"),
+    uncounted: () => JSON.parse(engine.call("uncounted")) as { lines: UncountedLine[] },
     evaluate: (change) =>
       (JSON.parse(engine.call("evaluate", JSON.stringify(change))) as { stats: Stats }).stats,
     evaluateMany: (candidates) =>

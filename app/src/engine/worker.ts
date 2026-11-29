@@ -151,6 +151,8 @@ async function handle(req: Request): Promise<Reply> {
         type: "evaluateMany",
         result: measured((p) => p.evaluateMany(req.candidates)),
       };
+    case "uncounted":
+      return { id: req.id, ok: true, type: "uncounted", result: measured((p) => p.uncounted()) };
     case "powerGroups":
       return { id: req.id, ok: true, type: "powerGroups", result: measured((p) => p.powerGroups()) };
     case "nodePower":

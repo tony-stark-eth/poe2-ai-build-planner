@@ -29,6 +29,7 @@ import type {
   Stats,
   TreeResult,
   TreeSpec,
+  UncountedLine,
 } from "./protocol";
 
 /** The part of EnginePool the session uses (a fake in tests). */
@@ -43,6 +44,8 @@ export interface PoolLike {
   verifyTree?(tree: TreeSpec): Promise<Outcome<Stats>>;
   /** The ids of the skills that give a damage figure. */
   usableSkills?(): Promise<string[]>;
+  /** The lines of the build on screen that PoB2 did not (fully) understand. */
+  uncounted?(): Promise<Outcome<UncountedLine[]>>;
   /** A build made from nothing, as a PoB code. */
   createBuildCode?(request: CreateBuildRequest): Promise<Outcome<NewBuildCode>>;
 }
@@ -204,6 +207,8 @@ export function createSession(deps: SessionDeps) {
   /** The numbers of the engine for the build on screen; null until a build is calculated. */
   const stats = signal<Stats | null>(null);
   const skillGroups = signal<readonly SkillGroup[]>([]);
+  /** The lines of the build on screen that PoB2 did not count; empty until known, and when the engine cannot say. */
+  const uncounted = signal<readonly UncountedLine[]>([]);
   const mainSkill = signal(0);
   /** PoB2 ids of the nodes held without a connection (shown, read-only) and of those that cannot be shown. */
   const detachedNodes = signal<readonly number[]>([]);
@@ -350,6 +355,7 @@ export function createSession(deps: SessionDeps) {
         weaponSetNodes.value = info.weaponSetNodes;
         weaponSets.value = mapped.weaponSets;
         skillGroups.value = info.skillGroups;
+        if (!keep) uncounted.value = [];
         mainSkill.value = info.mainSkillGroup;
         importedMain.value = info.mainSkillGroup;
         stats.value = info.stats;
@@ -359,6 +365,7 @@ export function createSession(deps: SessionDeps) {
         assumedGear.value = next.assumed ?? null;
         if (!keep) deps.history.value = createHistory(mapped.state);
       });
+      refreshUncounted();
       if (!keep) deps.onImported?.();
       if (measure) {
         if (measure.newBuildLevel === undefined) recordImport(measure.t0);
@@ -390,6 +397,18 @@ export function createSession(deps: SessionDeps) {
     };
   }
 
+  /** Asks the engine for the lines it did not count, for the build as it is now; a failure leaves the list empty. */
+  function refreshUncounted(): void {
+    const p = pool;
+    if (!p?.uncounted) return;
+    p.uncounted().then(
+      (outcome) => {
+        if (outcome.status === "ok" && pool === p) uncounted.value = outcome.value;
+      },
+      () => {},
+    );
+  }
+
   /** The numbers the engine gives for a state of the build on screen, calculated beside the display; null without a pool. */
   async function verify(state: BuildState): Promise<Stats | null> {
     const g = deps.graph.peek();
@@ -419,6 +438,7 @@ export function createSession(deps: SessionDeps) {
         pointsInfo.value = outcome.value.points;
         if (mine !== seq) return;
         stats.value = outcome.value.stats;
+        refreshUncounted();
         finishApply();
         engine.value = { kind: "ready" };
         retry = null;
@@ -646,6 +666,7 @@ export function createSession(deps: SessionDeps) {
     engine,
     stats,
     skillGroups,
+    uncounted,
     mainSkill,
     extraNodes,
     detachedNodes,
