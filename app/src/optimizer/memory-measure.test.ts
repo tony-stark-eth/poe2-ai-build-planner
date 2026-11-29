@@ -54,14 +54,25 @@ describe.skipIf(!enabled)("memory of one engine under work", () => {
       const row = (step: string, n: number) =>
         out({
           build: name,
+          variant: env.MEASURE_VARIANT ?? "A",
           step,
           n,
           wasmMB: mb(pob.engine.memoryBytes()),
           luaMB: mb(pob.engine.luaKb() * 1024),
         });
       row("start", 0);
+      // collector variants: A today, B pause 100 from the start, C as B plus a full collection after each setTree and
+      // loadBuild, D as B with step multiplier 400
+      const variant = env.MEASURE_VARIANT ?? "A";
+      const pause = { A: 0, E: 200, F: 150 }[variant] ?? 100;
+      if (pause > 0) pob.engine.run(`collectgarbage("setpause", ${pause})`, "variant");
+      if (variant === "D") pob.engine.run('collectgarbage("setstepmul", 400)', "variant");
+      const fullGc = (): void => {
+        if (variant === "C") pob.engine.run("collectgarbage()", "variant");
+      };
       const xml = readFileSync(join(dir, `${name}.xml`), "utf8");
       const info = pob.loadBuild(xml);
+      fullGc();
       row("load", 1);
 
       const inSets = new Set(Object.values(info.weaponSetNodes).flat());
@@ -113,12 +124,17 @@ describe.skipIf(!enabled)("memory of one engine under work", () => {
       });
       const idsOf = (group: readonly number[]): number[] => group.map((i) => graph.nodes[i]?.id as number);
 
+      let setTreeMs = 0;
       const setTrees = Number(env.MEASURE_SETTREES ?? 200);
       for (let k = 1; k <= setTrees; k++) {
+        const t0 = performance.now();
         const result = pob.setTree(specOf(without(groups[k % groups.length] as number[])));
+        fullGc();
+        setTreeMs += performance.now() - t0;
         expect(result.unknownNodes).toEqual([]);
         if (k % 100 === 0 || (k < 100 && k % 10 === 0)) row("setTree", k);
       }
+      out({ build: name, variant, step: "setTreeMs", mean: Math.round((setTreeMs / setTrees) * 10) / 10 });
       // evaluations against the full build, and against a reduced one (adds)
       pob.setTree(specOf(base));
       row("setTree-base", 201);
@@ -128,6 +144,7 @@ describe.skipIf(!enabled)("memory of one engine under work", () => {
           remove: idsOf(groups[k % groups.length] as number[]),
         }));
       let done = 0;
+      const evalStart = performance.now();
       let refused = 0;
       while (done < 1000) {
         const answer = pob.evaluateMany(removeAll(50));
@@ -148,11 +165,15 @@ describe.skipIf(!enabled)("memory of one engine under work", () => {
         done += 50;
         if (done % 100 === 0) row("evaluateMany-add", done);
       }
+      out({
+        build: name,
+        variant,
+        step: "candidateMs",
+        mean: Math.round(((performance.now() - evalStart) / 2000) * 1000) / 1000,
+      });
       out({ build: name, step: "refused", n: refused });
       for (let k = 1; k <= 5; k++) pob.nodePower("TotalDPS");
       row("nodePower", 5);
-      for (let k = 1; k <= 20; k++) pob.loadBuild(xml);
-      row("loadBuild", 20);
     });
   }
 });

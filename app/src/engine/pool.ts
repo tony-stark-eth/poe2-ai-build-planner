@@ -59,13 +59,12 @@ export function poolSize(device: {
 
 const MiB = 1024 * 1024;
 /**
- * What a worker's WebAssembly memory reaches while it works, measured on the three reference builds under Node: 397 MB
- * after the start, 476 to 571 MB after loading a build, then steps of 96 MB while `setTree` leaves garbage behind
- * (763 to 859 MB after 20 to 60 calls), and then nothing: 600 `setTree` calls, 2,000 candidates, 5 `nodePower` calls and
- * 20 more loads stay on the same figure, because the Lua garbage collector reuses the pages (WebAssembly memory never
- * shrinks). A limit below the plateau would restart the worker for ever, so the floor is the largest plateau plus one step.
+ * What a worker's WebAssembly memory reaches while it works, measured on the reference builds under Node with the
+ * collector pause of 150 that api.lua sets: 397 MB after the start, then 476 MB after 200 `setTree` calls and 2,000
+ * candidates, and no more (with PoB2's own pause of 400 it was 763 to 859 MB). WebAssembly memory never shrinks, and a limit
+ * below the plateau would restart the worker for ever, so the floor is the plateau plus one growth step of 96 MB.
  */
-const MEMORY_FLOOR = 960 * MiB;
+const MEMORY_FLOOR = 572 * MiB;
 /** The most a worker may hold before it is replaced. */
 const MEMORY_CEILING = 1024 * MiB;
 /** The share of the device's memory the engine workers together may take. The rest is for the page, the tree and the system. */
@@ -77,8 +76,8 @@ const MEMORY_GROWTH_ALLOWED = 256 * MiB;
 
 /**
  * The WebAssembly memory above which a worker is replaced: half of the device's memory shared between the workers, from
- * the measured plateau up to 1 GiB. Unknown device memory counts as 2 GB. The result is the ceiling on every device
- * that can start three workers; on a small one it keeps to the plateau, since a worker has to be able to hold one build.
+ * the measured plateau up to 1 GiB. Unknown device memory counts as 2 GB. A worker
+ * is never given less than the plateau, since it has to be able to hold one build.
  */
 export function memoryLimitFor(deviceMemoryGb: number | undefined, workers: number): number {
   const gb = deviceMemoryGb && deviceMemoryGb > 0 ? deviceMemoryGb : MEMORY_UNKNOWN_GB;
