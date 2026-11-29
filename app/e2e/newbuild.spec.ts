@@ -21,9 +21,11 @@ interface FakeHook {
   /** Ids the engine says give a figure; null: the engine cannot say. */
   usable: string[] | null;
   /** The support gems createBuild answers with. */
-  supports: { name: string; tier: number }[];
-  /** The next setGearTier fails with this text. */
+  supports: { id: string; name: string; tier: number }[];
+  /** The next setGearTier and setSupports fail with this text. */
   gearTierError: string | null;
+  /** The ids setSupports was asked to leave out, one list per call. */
+  excludes: string[][];
   /** The tiers setGearTier was asked for. */
   tiers: string[];
 }
@@ -36,9 +38,10 @@ async function fakeEngine(page: Page): Promise<void> {
       requests: unknown[];
       figures: Record<string, number>;
       usable: string[] | null;
-      supports: { name: string; tier: number }[];
+      supports: { id: string; name: string; tier: number }[];
       gearTierError: string | null;
       tiers: string[];
+      excludes: string[][];
     } = {
       newBuildError: null,
       requests: [],
@@ -47,6 +50,7 @@ async function fakeEngine(page: Page): Promise<void> {
       supports: [],
       gearTierError: null,
       tiers: [],
+      excludes: [],
     };
     // the damage the fake engine finds for the gear of a tier
     const DAMAGE: Record<string, number> = { starter: 100, typical: 1000, strong: 2000 };
@@ -146,6 +150,18 @@ async function fakeEngine(page: Page): Promise<void> {
         return {
           status: "ok",
           value: { code: created, gear: [], gearTier: tier, supports: fake.supports, skillDisabled: null },
+        };
+      },
+      async setSupportsCode(exclude: string[]) {
+        fake.excludes.push(exclude);
+        await new Promise((r) => setTimeout(r, 150));
+        if (fake.gearTierError) throw new Error(fake.gearTierError);
+        // the engine picks as many as before from the chosen ones and one more gem it had not picked
+        const all = [...fake.supports, { id: "SupportDelta", name: "Delta Support", tier: 1 }];
+        const supports = all.filter((x) => !exclude.includes(x.id)).slice(0, fake.supports.length);
+        return {
+          status: "ok",
+          value: { code: created, gear: [], gearTier: null, supports, skillDisabled: null },
         };
       },
       async setGearTierCode(tier: string) {
@@ -646,14 +662,14 @@ test.describe("gear row on a 360 px phone", () => {
     await open(page);
     await setFake(page, {
       supports: [
-        { name: "Alpha Support", tier: 1 },
-        { name: "Beta Support", tier: 2 },
+        { id: "SupportAlpha", name: "Alpha Support", tier: 1 },
+        { id: "SupportBeta", name: "Beta Support", tier: 2 },
       ],
     });
     await makeBuild(page, "Zeta Bolt");
-    await expect(page.getByTestId("gear-supports")).toContainText(
-      "Support gems: Alpha Support and Beta Support.",
-    );
+    await expect(page.getByTestId("gear-supports")).toContainText("Support gems");
+    await expect(page.getByTestId("support-SupportAlpha")).toHaveText("Alpha Support");
+    await expect(page.getByTestId("support-SupportBeta")).toHaveText("Beta Support");
     await expectOneLine(page);
     const row = await page.getByTestId("gear-note").boundingBox();
     const supports = await page.getByTestId("gear-supports").boundingBox();
@@ -662,6 +678,111 @@ test.describe("gear row on a 360 px phone", () => {
       (row?.y ?? 0) + (row?.height ?? 0),
     );
     await shot(page, "gear-row-supports-360.png");
+  });
+});
+
+test.describe("leaving out support gems", () => {
+  test.use({ viewport: { width: 360, height: 800 }, hasTouch: true, isMobile: true });
+
+  const three = [
+    { id: "SupportAlpha", name: "Alpha Support", tier: 1 },
+    { id: "SupportBeta", name: "Beta Support", tier: 2 },
+    { id: "SupportGamma", name: "Gamma Support", tier: 1 },
+  ];
+  const makeBuild = async (page: Page) => {
+    await open(page);
+    await setFake(page, { supports: three });
+    await openDialog(page);
+    await page.getByTestId("newbuild-level").fill("34");
+    await skill(page, "Zeta Bolt").click();
+    await page.getByTestId("newbuild-create").click();
+    await expect(page.getByTestId("newbuild-dialog")).toBeHidden();
+    await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready");
+  };
+  const excludes = (page: Page) =>
+    page.evaluate(() => (window as unknown as { __fake: FakeHook }).__fake.excludes);
+  const noSidewaysScroll = async (page: Page) => {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    expect(await page.getByTestId("gear-note").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  };
+
+  test("a tap leaves a gem out, the engine chooses again, and a tap takes it back", async ({ page }) => {
+    await makeBuild(page);
+    const buttons = page.getByTestId("gear-supports").locator("button");
+    await expect(buttons).toHaveText(["Alpha Support", "Beta Support", "Gamma Support"]);
+    await expect(page.getByTestId("support-SupportAlpha")).toHaveAttribute(
+      "aria-label",
+      "Leave out Alpha Support",
+    );
+    await expect(page.getByTestId("gear-left-out")).toHaveCount(0);
+    const height = (await page.getByTestId("support-SupportAlpha").boundingBox())?.height ?? 0;
+    expect(height).toBeGreaterThanOrEqual(29.5);
+
+    await page.getByTestId("support-SupportAlpha").click();
+    // while the engine works the buttons wait
+    await expect(page.getByTestId("support-SupportBeta")).toBeDisabled();
+    await expect(buttons).toHaveText(["Beta Support", "Gamma Support", "Delta Support"]);
+    await expect(page.getByTestId("support-SupportBeta")).toBeEnabled();
+    expect(await excludes(page)).toEqual([["SupportAlpha"]]);
+    await expect(page.getByTestId("gear-left-out")).toContainText("Left out:");
+    await expect(page.getByTestId("support-back-SupportAlpha")).toHaveAttribute(
+      "aria-label",
+      "Use Alpha Support again",
+    );
+    await expect(page.getByTestId("gear-tier-typical")).toBeChecked();
+    await noSidewaysScroll(page);
+    await shot(page, "supports-360.png");
+
+    // a second gem out: both stay listed
+    await page.getByTestId("support-SupportBeta").click();
+    await expect(page.getByTestId("support-back-SupportBeta")).toBeVisible();
+    expect((await excludes(page)).at(-1)).toEqual(["SupportAlpha", "SupportBeta"]);
+
+    // a reload keeps the line
+    await page.reload();
+    await ready(page);
+    await expect(page.getByTestId("support-back-SupportAlpha")).toBeVisible();
+    await expect(page.getByTestId("support-back-SupportBeta")).toBeVisible();
+
+    await page.getByTestId("support-back-SupportAlpha").click();
+    await expect(page.getByTestId("support-back-SupportAlpha")).toHaveCount(0);
+    await expect(page.getByTestId("support-back-SupportBeta")).toBeVisible();
+    expect((await excludes(page)).at(-1)).toEqual(["SupportBeta"]);
+    await noSidewaysScroll(page);
+  });
+
+  test("an engine error shows as text and keeps the list", async ({ page }) => {
+    await makeBuild(page);
+    await page.evaluate(() => {
+      (window as unknown as { __fake: FakeHook }).__fake.gearTierError =
+        "The support gems could not be chosen.";
+    });
+    await page.getByTestId("support-SupportAlpha").click();
+    const error = page.getByTestId("supports-error");
+    await expect(error).toHaveText("The support gems could not be chosen.");
+    await expect(error).toHaveAttribute("role", "alert");
+    await expect(page.getByTestId("gear-supports").locator("button")).toHaveText([
+      "Alpha Support",
+      "Beta Support",
+      "Gamma Support",
+    ]);
+    await expect(page.getByTestId("support-SupportAlpha")).toBeEnabled();
+    await noSidewaysScroll(page);
+  });
+
+  test("a build whose gems were all left out shows only the left-out line", async ({ page }) => {
+    await open(page);
+    await setFake(page, { supports: [three[0] as (typeof three)[number]] });
+    await openDialog(page);
+    await skill(page, "Zeta Bolt").click();
+    await page.getByTestId("newbuild-create").click();
+    await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready");
+    await page.evaluate(() => {
+      (window as unknown as { __fake: FakeHook }).__fake.supports = [];
+    });
+    await page.getByTestId("support-SupportAlpha").click();
+    await expect(page.getByTestId("gear-supports")).toHaveCount(0);
+    await expect(page.getByTestId("support-back-SupportAlpha")).toBeVisible();
   });
 });
 
@@ -694,7 +815,7 @@ test.describe("requirement line and gear note together", () => {
 
 const setFake = (
   page: Page,
-  patch: { usable?: string[] | null; supports?: { name: string; tier: number }[] },
+  patch: { usable?: string[] | null; supports?: { id: string; name: string; tier: number }[] },
 ) =>
   page.evaluate((p) => {
     Object.assign((window as unknown as { __fake: FakeHook }).__fake, p);
@@ -728,9 +849,9 @@ for (const size of [
           "SkillTestMinion",
         ],
         supports: [
-          { name: "Alpha Support", tier: 1 },
-          { name: "Beta Support", tier: 2 },
-          { name: "Gamma Support", tier: 1 },
+          { id: "SupportAlpha", name: "Alpha Support", tier: 1 },
+          { id: "SupportBeta", name: "Beta Support", tier: 2 },
+          { id: "SupportGamma", name: "Gamma Support", tier: 1 },
         ],
       });
       await page.getByTestId("newbuild-open").click();
@@ -763,9 +884,14 @@ for (const size of [
       await expect(page.getByTestId("newbuild-dialog")).toBeHidden();
       await expect(page.getByTestId("gear-note")).toContainText("for level 20");
       await expect(page.getByTestId("gear-tier-typical")).toBeChecked();
-      await expect(page.getByTestId("gear-supports")).toHaveText(
-        "Support gems: Alpha Support, Beta Support and Gamma Support. They are picked by calculated damage. Some only pay off under conditions the calculation does not check.",
+      await expect(page.getByTestId("gear-supports")).toContainText(
+        "Picked by calculated damage. Some only pay off under conditions the calculation does not check. Tap one to leave it out.",
       );
+      await expect(page.getByTestId("gear-supports").locator("button")).toHaveText([
+        "Alpha Support",
+        "Beta Support",
+        "Gamma Support",
+      ]);
       const request = await page.evaluate(
         () => (window as unknown as { __fake: FakeHook }).__fake.requests[0],
       );
@@ -776,9 +902,11 @@ for (const size of [
       await expect(page.getByTestId("optimise-panel")).toBeVisible();
       await page.reload();
       await ready(page);
-      await expect(page.getByTestId("gear-supports")).toContainText(
-        "Support gems: Alpha Support, Beta Support and Gamma Support.",
-      );
+      await expect(page.getByTestId("gear-supports").locator("button")).toHaveText([
+        "Alpha Support",
+        "Beta Support",
+        "Gamma Support",
+      ]);
     });
 
     test("when the engine cannot say, the old rule stays and the line goes", async ({ page }) => {

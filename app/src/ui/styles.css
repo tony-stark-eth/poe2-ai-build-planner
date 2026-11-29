@@ -890,6 +890,21 @@ button[data-testid="export-game"] {
 }
 .gear-supports {
   flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.4rem;
+  min-width: 0;
+}
+.gear-supports-text {
+  flex-basis: 100%;
+}
+.support-button {
+  min-height: 30px;
+  padding: 0.2rem 0.6rem;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: left;
 }
 .gear-tier-error {
   flex-basis: 100%;

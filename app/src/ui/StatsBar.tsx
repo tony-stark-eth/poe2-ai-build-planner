@@ -4,10 +4,10 @@ import type { GearTier, Stats } from "../engine/protocol";
 import { extraPointsNote } from "../tree/rules";
 import { GearTierChoice } from "./GearTierChoice";
 import { GEAR_LABEL, gearLevelText } from "./gear-tiers";
-import { listNames } from "./list-names";
 import { keystoneNames, oddValueNotes } from "./odd-values";
 import { startText, startTextWidth } from "./progress-text";
 import { missingAttributes, requirementText } from "./requirements";
+import { SupportGems } from "./SupportGems";
 import { skillGroupName } from "./skill-name";
 import { formatNumber, PAIRS } from "./stat-pairs";
 import { build, chooseVersion, engineOn, extraPoints, graph, numbersSource } from "./state";
@@ -59,7 +59,7 @@ function NewBuildButton(props: { secondary?: boolean }) {
 }
 
 /** The gear the numbers of a made build assume, with the switch to another tier; the numbers follow the answer. */
-function GearTierRow(props: { tier: GearTier; level: number; supports: string[] }) {
+function GearTierRow(props: { tier: GearTier; level: number }) {
   const [error, setError] = useState("");
   const [asked, setAsked] = useState<GearTier | null>(null);
   const ready = session.engine.value.kind === "ready";
@@ -83,11 +83,7 @@ function GearTierRow(props: { tier: GearTier; level: number; supports: string[] 
       <span class="gear-tier-level" data-testid="gear-level">
         {gearLevelText(props.level)}
       </span>
-      {props.supports.length > 0 && (
-        <span class="gear-supports" data-testid="gear-supports">
-          {`Support gems: ${listNames(props.supports)}. They are picked by calculated damage. Some only pay off under conditions the calculation does not check.`}
-        </span>
-      )}
+      <SupportGems />
       {error !== "" && (
         <span class="gear-tier-error" role="alert" data-testid="gear-tier-error">
           {error}
@@ -329,13 +325,7 @@ function StatsBarWithNumbers() {
         </p>
       )}
       <GameFileNotices />
-      {assumed && (
-        <GearTierRow
-          tier={assumed.tier}
-          level={assumed.level}
-          supports={assumed.supports.map((x) => x.name)}
-        />
-      )}
+      {assumed && <GearTierRow tier={assumed.tier} level={assumed.level} />}
       {extraNote && (
         <p class="stats-notice" role="status" data-testid="extra-points-note">
           {extraNote}
