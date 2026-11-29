@@ -458,6 +458,25 @@ Offen, bei der Umsetzung zu messen: Kosten je `createBuild` und je Stützpunkt (
 Durchgang über die Teile die Wahl ändert (wenn ja: bei einem Durchgang bleiben und es sagen); Zusammenspiel mit den
 Attribut-Anforderungen der Support Gems.
 
+Stand: Der Engine-Teil ist gebaut (Pull Request 82). Ergebnis der Umsetzung und Festlegungen:
+
+- Die Regel allein füllte alle freien Plätze nach Messung. Das ergab nahezu perfekte Ausrüstung: Arc auf Level 100 mit „typical“
+  52.031 statt 1.694 Schaden, und „strong“ lag unter „typical“. Deshalb begrenzt jede Stufe die gemessenen Plätze je Teil
+  (`picks`: Starter 1, Typical 2, Strong 4); die übrigen Plätze füllt die Vorlage. `strong.resists` ist 1.
+- Gemessen wird am Hauptskill ohne Support Gems (`withoutSupports`), damit die Wahl der Ausrüstung nicht von der späteren Wahl
+  der Support Gems abhängt.
+- Jedes Teil antwortet zusätzlich mit `ranking`: die einzeln gemessenen Gruppen ab 1 Prozent Gewinn, nach Schaden, dann EHP,
+  höchstens acht, unabhängig von `picks`. Das ist die Grundlage für „welche Werte suchen“ im Leitfaden.
+- Zahlen auf Level 100 (Schaden / EHP, Starter, Typical, Strong; vorher Typical): Arc 4.102 / 5.836, 6.856 / 13.556,
+  26.920 / 15.624 (vorher 1.694 / 7.938); Raging Spirits 1.178 / 7.082, 1.553 / 13.139, 1.860 / 16.012 (vorher 430 / 7.938);
+  Mercenary 13.143 / 3.781, 20.412 / 8.932, 24.605 / 12.812 (vorher 19.843 / 5.609). Auf Level 30 mit Starter liegt EHP bis
+  5 Prozent unter vorher (Arc 740 statt 778), weil ein Schadens-Wert einen Platz der Vorlage nimmt.
+- Kosten: rund 2 Sekunden je `createBuild` und je Stützpunkt (Arc Level 100: 3,2 auf 5,3 Sekunden unter Node). Ein Leitfaden
+  mit neun Stützpunkten dauert damit rund 18 Sekunden länger. Offen: Stützpunkt-Antworten zwischenspeichern.
+- Ein zweiter Durchgang über die Teile würde vier bis sieben Teile ändern, mit gemischtem Ergebnis; es bleibt bei einem.
+- Beispiel `ranking`, Arc Level 100, Waffe: Lightning Damage +112 Prozent, Spell Damage +112, +5 Lightning Spell Skills +89,
+  +4 Spell Skills +67, Cast Speed +34. Helm: Crit Chance +2,6 Prozent Schaden; Chaos Resistance +8,2 Prozent EHP, Life +5,1.
+
 ### Antwort der Engine
 
 Je Platz: Basis, die gewählten Werte in der Reihenfolge der Wahl (Text des Werts aus PoB2 mit der Zahl dieser Stufe, Art,
