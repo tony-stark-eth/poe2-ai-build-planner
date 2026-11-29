@@ -6,6 +6,8 @@
 import { sentenceOf } from "./common";
 import { evaluateNodesTool } from "./evaluate-nodes";
 import { getBuildTool } from "./get-build";
+import { getRulesTool } from "./get-rules";
+import { getSkillRulesTool } from "./get-skill-rules";
 import { optimiseTool } from "./optimise-tool";
 import { checkInput, type JsonValue, SCHEMA_DIALECT, type ToolInfo } from "./schema";
 import { searchNodesTool } from "./search-nodes";
@@ -24,9 +26,11 @@ const appTools = (deps: ToolDeps): Tool[] => [
   searchNodesTool(deps),
   evaluateNodesTool(deps),
   optimiseTool(deps),
+  getRulesTool(deps),
+  getSkillRulesTool(deps),
 ];
 
-/** The tools over these dependencies. `make` is for tests of the frame; the app uses the four tools. */
+/** The tools over these dependencies. `make` is for tests of the frame; the app uses the six tools. */
 export function createTools(deps: ToolDeps, make: (deps: ToolDeps) => Tool[] = appTools): Tools {
   const tools = make(deps);
   const byName = new Map(tools.map((t) => [t.name, t]));

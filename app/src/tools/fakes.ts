@@ -2,6 +2,7 @@
 import { signal } from "@preact/signals";
 import { makeTree } from "../../tests/helpers/make-tree";
 import type { Stats } from "../engine/protocol";
+import type { RulesPack } from "../engine/rules-pack";
 import { statsOf } from "../optimizer/fake";
 import { allocateNodes, type BuildState, createBuild } from "../tree/build";
 import { buildGraph, type TreeGraph } from "../tree/model";
@@ -63,7 +64,34 @@ export interface FakeSetup {
   optimise?: OptimiseHandle;
   optimiseAvailable?: boolean;
   searchWaitMs?: number;
+  rules?: ToolDeps["rules"];
+  skillRules?: ToolDeps["skillRules"];
 }
+
+const FAKE_PIN = {
+  commit: "0123456789abcdef0123456789abcdef01234567",
+  base: "89abcdef0123456789abcdef0123456789abcdef",
+};
+
+/** Invented rules; the real ones come from the engine. */
+export const fakeRulesPack = (): { pack: RulesPack } => ({
+  pack: {
+    pob: { commit: FAKE_PIN.commit, baseCommit: FAKE_PIN.base },
+    rules: { levels: { source: "Test.lua", maxLevel: 7 }, questRewards: { source: "Test.lua", entries: [] } },
+    rulesId: "0011223344556677",
+  },
+});
+
+/** Invented rules of a skill: the one named "Known" (or its id "known") exists. */
+export const fakeSkillRules: ToolDeps["skillRules"] = async (skill) =>
+  skill === "known" || skill === "Known"
+    ? {
+        pack: {
+          pob: { commit: FAKE_PIN.commit, baseCommit: FAKE_PIN.base },
+          skillRules: { skill: "known", levels: [{ gemLevel: 1, characterLevel: 1 }], supports: [] },
+        },
+      }
+    : { error: `unknown skill gem: ${skill}.` };
 
 /** Dependencies over the invented tree: the build holds 101 and 102. */
 export function fakeDeps(setup: FakeSetup = {}): ToolDeps {
@@ -97,6 +125,8 @@ export function fakeDeps(setup: FakeSetup = {}): ToolDeps {
           : null),
     optimiseAvailable: () => setup.optimiseAvailable ?? true,
     optimise: setup.optimise ?? fakeOptimise().handle,
+    rules: setup.rules ?? (async () => fakeRulesPack()),
+    skillRules: setup.skillRules ?? fakeSkillRules,
     ...(setup.searchWaitMs !== undefined && { searchWaitMs: setup.searchWaitMs }),
   };
 }
