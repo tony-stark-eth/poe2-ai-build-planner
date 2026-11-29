@@ -1412,7 +1412,9 @@ end
 -- ---- the rules: rules and skillRules ----
 -- What PoB2 holds about the game, as one JSON text that is the same every time for the same data: lists in PoB2's own order or
 -- sorted, objects with their keys in the order written here, numbers without a decimal point when whole. Nothing here changes
--- the build. Every part names its `source`.
+-- the build, and the text does not depend on the build the worker holds: the tree is the newest one (main:LoadTree), not the
+-- held build's; `build.acts`, `build.maxWeaponSets` and the resistance list are set when PoB2 starts a build from its own data
+-- tables (data.questRewards, the literal list of ConfigOptions.lua) and are the same for every build. Every part names its `source`.
 
 local NULL = {}
 -- An object whose keys keep the order they are written in: O("key", value, "key", value, ...); nil is written as null.
@@ -1486,8 +1488,7 @@ local function resistancePenaltyList()
   return out
 end
 
-local function classList()
-  local tree = build.spec.tree
+local function classList(tree)
   local ids = {}
   for id in pairs(tree.classes) do ids[#ids + 1] = id end
   table.sort(ids)
@@ -1522,17 +1523,16 @@ end
 -- -> the rules as JSON text. No input.
 function engine_api.rules()
   checkHealthy()
-  local tree = build.spec.tree
+  local tree = main:LoadTree(latestTreeVersion)
   local reply = O(
-    "gameVersion", O("source", "GameVersions.lua, Launch.lua", "treeVersion", tree.treeVersion or NULL,
-      "latestTreeVersion", latestTreeVersion or NULL, "treeVersions", treeVersionList or {}, "liveTargetVersion", liveTargetVersion or NULL,
+    "gameVersion", O("source", "GameVersions.lua, Launch.lua", "latestTreeVersion", latestTreeVersion or NULL, "treeVersions", treeVersionList or {}, "liveTargetVersion", liveTargetVersion or NULL,
       "pobVersion", launch and launch.versionNumber or NULL),
     "levels", O("source", "Modules/Build.lua (EstimatePlayerProgress, acts)", "maxLevel", MAX_LEVEL,
       "passivePointsAtMaxLevel", PASSIVE_POINTS_BASE, "passivePointsPerLevel", PASSIVE_POINTS_BASE / (MAX_LEVEL - 1),
       "maxWeaponSetPoints", build.maxWeaponSets, "acts", actList()),
     "questRewards", O("source", "Data/QuestRewards.lua", "entries", questRewardList()),
     "resistancePenalty", O("source", "Modules/ConfigOptions.lua (resistancePenalty)", "entries", resistancePenaltyList()),
-    "classes", O("source", "TreeData (the passive tree of the loaded build)", "ascendancyPoints", NULL, "entries", classList()),
+    "classes", O("source", "TreeData (the newest passive tree)", "ascendancyPoints", NULL, "entries", classList(tree)),
     "assumptions", O("source", "planner assumption", "supportSockets", stepRanges(SUPPORT_SOCKET_STEPS),
       "supportTier", stepRanges(SUPPORT_TIER_STEPS), "gearTiers", gearTierList(), "modLevelDivisor", MOD_LEVEL_DIVISOR))
   return jsonText(reply)
