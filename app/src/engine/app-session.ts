@@ -368,7 +368,7 @@ export const optimise = createOptimise({
     if (h) history.value = record(h, state);
   },
   afterApply() {
-    repicking = session.fit().then((r) => {
+    repicking = session.applyFit().then((r) => {
       if (r.error) session.repickError.value = r.error;
     });
   },
@@ -414,6 +414,11 @@ const guideFingerprint = computed(() => {
 
 /** The leveling guide of the build on screen: made on request, kept in memory, stale once the build changes. */
 export const guideSession = createGuideSession({
+  beforeMake: async () => {
+    if (!session.notFitted.peek()) return;
+    const result = await session.fit();
+    if (result.error) throw new Error(result.error);
+  },
   prepare: () =>
     window.__plannerGuide
       ? Promise.resolve({ deps: {} as GuideDeps })

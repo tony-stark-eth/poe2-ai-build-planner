@@ -949,6 +949,16 @@ button[data-testid="export-game"] {
   overflow-wrap: anywhere;
   text-align: left;
 }
+.gear-tier-stale {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+.gear-tier-stale button {
+  min-height: 30px;
+  padding: 0.2rem 0.6rem;
+}
 .gear-tier-error {
   flex-basis: 100%;
   color: var(--error);

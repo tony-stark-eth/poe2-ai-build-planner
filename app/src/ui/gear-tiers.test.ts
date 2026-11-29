@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GEAR_BUSY_TEXT, GEAR_LABEL, GEAR_TIER_CHOICES, gearLevelText } from "./gear-tiers";
+import { GEAR_BUSY_TEXT, GEAR_LABEL, GEAR_TIER_CHOICES, gearLevelText, NOT_FITTED_TEXT } from "./gear-tiers";
 
 describe("gear tiers", () => {
   it("offers starter, typical and strong in that order, each with a line", () => {
@@ -15,5 +15,9 @@ describe("gear tiers", () => {
 
   it("says in plain words that the gear is being chosen", () => {
     expect(GEAR_BUSY_TEXT).toBe("Choosing gear and gems…");
+  });
+
+  it("says in plain words that gear and gems belong to an earlier tree", () => {
+    expect(NOT_FITTED_TEXT.trim()).toBe("Gear and gems were chosen for an earlier tree.");
   });
 });

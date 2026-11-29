@@ -183,6 +183,15 @@ class FakePool implements PoolLike {
   async rules(): Promise<string> {
     return this.rulesAnswer;
   }
+  /** The fits calculated beside the display, for proposals. */
+  helperFits: CheckpointRequest[] = [];
+  async fitOnHelper(request: CheckpointRequest): Promise<Outcome<NewBuildCode>> {
+    this.helperFits.push(request);
+    const made = await this.fitCode(request);
+    this.fitRequests.pop();
+    if (made.status === "ok") made.value.stats = statsOf(1234);
+    return made;
+  }
   /** The fit requests (the engine's `checkpoint`) in the order asked. */
   fitRequests: CheckpointRequest[] = [];
   async fitCode(request: CheckpointRequest): Promise<Outcome<NewBuildCode>> {
@@ -980,6 +989,40 @@ describe("new build", () => {
       expect(t.session.notFitted.value).toBe(true);
       await t.session.fit();
       expect(t.session.notFitted.value).toBe(false);
+    });
+
+    it("shows a proposal's numbers from a fit beside the display and puts that fit on screen without fitting again", async () => {
+      const t = setup();
+      await (await t.session.createBuild(request)).done;
+      t.pool.fitRequests.length = 0;
+      const was = present(t.history);
+      for (const id of Object.values(IDS)) if (present(t.history) === was) edit(t.history, id);
+      const proposal = present(t.history);
+      t.history.value = { past: [], present: was, future: [] };
+      // the proposal's tree is calculated beside the display: the fit, not setTree
+      const stats = await t.session.verify(proposal);
+      expect(stats?.TotalDPS).toBe(1234);
+      expect(t.pool.helperFits).toHaveLength(1);
+      expect(t.pool.fitRequests).toHaveLength(0);
+      // applying takes the fit over: the engine is not asked to fit again
+      t.history.value = { past: [was], present: proposal, future: [] };
+      expect(await t.session.applyFit()).toEqual({ error: null });
+      expect(t.pool.fitRequests).toHaveLength(0);
+      expect(t.pool.loads.at(-1)).toContain('tier="typical"');
+      expect(t.session.notFitted.value).toBe(false);
+      // a tree nobody calculated is fitted when applied
+      edit(t.history, IDS.b);
+      await t.session.applyFit();
+      expect(t.pool.fitRequests.length + t.pool.helperFits.length).toBeGreaterThan(1);
+    });
+
+    it("leaves a build with its own items to setTree, and applies nothing for it", async () => {
+      const t = setup();
+      await (await t.session.importCode(await code())).done;
+      await t.session.verify(present(t.history));
+      expect(t.pool.helperFits).toHaveLength(0);
+      expect(await t.session.applyFit()).toEqual({ error: null });
+      expect(t.pool.fitRequests).toHaveLength(0);
     });
 
     it("counts a build saved before fits existed as not fitted, and a pasted build as nothing to fit", async () => {
