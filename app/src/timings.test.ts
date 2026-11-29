@@ -33,6 +33,7 @@ const full: Timings = {
   heat: { value: "damage", nodes: 900, groups: 300, seconds: 5.5, finished: false },
   applySeconds: 0.18,
   usable: { seconds: 13.2, count: 120, total: 150, fromCache: false },
+  problem: { what: "skills", text: "bad\nstack traceback:\n\t[C]: in ?" },
 };
 
 describe("timings text", () => {
@@ -48,6 +49,7 @@ describe("timings text", () => {
       "engine: 3.46 s from start to ready (from cache), 4 workers",
       "worker memory: limit 1024 MB, peak 859 MB, restarts 2 by count and 1 by memory",
       "usable skills: 13.20 s, 120 of 150, calculated",
+      "last problem: skills: bad | stack traceback: | [C]: in ?",
       "import: 1.23 s",
       "new build: 0.75 s, level 60",
       "search: goal damage, 12.50 s, 2500 evaluations (200/s), finished, gain +12.3 %, move 10, free 24, helpers 3",
@@ -69,6 +71,7 @@ describe("timings text", () => {
       heat: null,
       applySeconds: null,
       usable: null,
+      problem: null,
     };
     const text = formatTimings(empty, {
       treeData: null,

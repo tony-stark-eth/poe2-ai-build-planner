@@ -4,7 +4,7 @@
 // Every number comes from the engine (Path of Building 2); nothing is computed here.
 import { batch, computed, effect, type ReadonlySignal, type Signal, signal } from "@preact/signals";
 import type { KeyValueStore } from "../data/kv";
-import { finishApply, recordImport, recordNewBuild, recordUsable } from "../timings";
+import { finishApply, recordImport, recordNewBuild, recordProblem, recordUsable } from "../timings";
 import {
   type Attribute,
   allocateNodes,
@@ -180,6 +180,20 @@ export const LAST_IMPORT_KEY = "engine:last-import";
 const COPIED_MS = 2000;
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** Text the engine's Lua code raised: it names a Lua file and line or carries a stack trace. */
+const isLuaText = (text: string): boolean => text.includes("stack traceback") || /\.lua:\d+:/.test(text);
+
+/**
+ * What the screen shows for an error: the error's own text, unless that is Lua's; then `sentence` shows and the raw text
+ * goes to the Debug panel.
+ */
+function shownText(what: string, e: unknown, sentence: string): string {
+  const text = message(e);
+  if (!isLuaText(text)) return text;
+  recordProblem(what, text);
+  return sentence;
+}
 /** What the build as imported holds beyond the maximum of each pool (by PoB2's own count where the engine gave it). */
 function extraOfImport(graph: TreeGraph, mapped: ImportMapping, info: PointsInfo): ExtraPoints {
   const free = new Set(info.freeNodes.flatMap((id) => graph.indexById.get(id) ?? []));
@@ -292,7 +306,10 @@ export function createSession(deps: SessionDeps) {
 
   function fail(e: unknown, again: () => void): void {
     retry = again;
-    engine.value = { kind: "error", message: message(e) };
+    engine.value = {
+      kind: "error",
+      message: shownText("engine", e, "The engine could not do that. Try again."),
+    };
   }
 
   function ensurePool(): Promise<PoolLike> {
@@ -504,7 +521,9 @@ export function createSession(deps: SessionDeps) {
       return { skills: await p.listSkills() };
     } catch (e) {
       settle();
-      return { error: message(e) };
+      return {
+        error: shownText("skills", e, "The skills of this build could not be read. Try importing it again."),
+      };
     }
   }
 
@@ -521,7 +540,7 @@ export function createSession(deps: SessionDeps) {
       return { ids: new Set(ids) };
     } catch (e) {
       settle();
-      return { error: message(e) };
+      return { error: shownText("usable skills", e, "Could not check which skills give a damage figure.") };
     }
   }
 
@@ -543,7 +562,10 @@ export function createSession(deps: SessionDeps) {
     } catch (e) {
       settle();
       // the engine's errors carry a Lua stack trace; the first line is the reason
-      return failed(message(e).split("\n")[0] ?? "");
+      const first = message(e).split("\n")[0] ?? "";
+      if (!/\.lua:\d+:/.test(first)) return failed(first);
+      recordProblem("new build", message(e));
+      return failed("The build could not be made. Try again.");
     }
     settle();
     if (made.status !== "ok") return failed("Another build was requested meanwhile.");

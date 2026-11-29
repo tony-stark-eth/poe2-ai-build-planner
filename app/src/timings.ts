@@ -36,6 +36,8 @@ export interface Timings {
   applySeconds: number | null;
   /** The check which skills can be a main skill. */
   usable: { seconds: number; count: number; total: number; fromCache: boolean } | null;
+  /** The engine's own text of the last error that the screen shows as a plain sentence (with its Lua trace). */
+  problem: { what: string; text: string } | null;
 }
 
 export const HISTORY_LENGTH = 5;
@@ -48,6 +50,7 @@ export const timings = signal<Timings>({
   heat: null,
   applySeconds: null,
   usable: null,
+  problem: null,
 });
 
 const set = (part: Partial<Timings>): void => {
@@ -63,6 +66,8 @@ export const recordNewBuild = (t0: number, level: number): void =>
 const CACHE_ANSWER_SECONDS = 0.3;
 export const recordUsable = (seconds: number, count: number, total: number): void =>
   set({ usable: { seconds, count, total, fromCache: seconds < CACHE_ANSWER_SECONDS } });
+/** Keeps the engine's raw error text for the Debug panel while the screen shows a sentence. */
+export const recordProblem = (what: string, text: string): void => set({ problem: { what, text } });
 export const recordHeat = (heat: HeatTiming): void => set({ heat });
 export function recordSearch(run: SearchTiming): void {
   set({ search: run, history: [run, ...timings.value.history].slice(0, HISTORY_LENGTH) });
@@ -149,6 +154,7 @@ export function formatTimings(t: Timings, c: TimingsContext): string {
     `engine: ${c.engine ? `${sec(c.engine.seconds)} from start to ready (${c.engine.fromCache ? "from cache" : "first load"}), ${c.engine.workers} workers` : NONE}`,
     `worker memory: ${memoryLine(c.engine?.memory)}`,
     `usable skills: ${t.usable ? `${sec(t.usable.seconds)}, ${t.usable.count} of ${t.usable.total}, ${t.usable.fromCache ? "from cache" : "calculated"}` : NONE}`,
+    `last problem: ${t.problem ? `${t.problem.what}: ${t.problem.text.replace(/\s*\n\s*/g, " | ").slice(0, 1500)}` : NONE}`,
     `import: ${orNone(t.importSeconds, sec)}`,
     `new build: ${t.newBuild ? `${sec(t.newBuild.seconds)}, level ${t.newBuild.level}` : NONE}`,
     `search: ${

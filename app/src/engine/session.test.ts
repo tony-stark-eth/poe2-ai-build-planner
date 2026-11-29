@@ -2,6 +2,7 @@ import { signal } from "@preact/signals";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IDS, ix, makeWorld } from "../../tests/helpers/world";
 import { createMemoryStore } from "../data/kv";
+import { formatTimings, timings } from "../timings";
 import { allocate, type BuildState, createBuild } from "../tree/build";
 import { createHistory, type History, undo } from "../tree/history";
 import type { SaveWays } from "../ui/game-file";
@@ -111,7 +112,9 @@ class FakePool implements PoolLike {
   newCode: Promise<string> = encodePobCode(`<PathOfBuilding2><Build created="1"/></PathOfBuilding2>`);
   newBuildError: string | null = null;
   skillDisabled: string | null = null;
+  skillsError: string | null = null;
   async listSkills(): Promise<SkillInfo[]> {
+    if (this.skillsError) throw new Error(this.skillsError);
     return this.skillList;
   }
   usable: string[] = ["a"];
@@ -769,6 +772,23 @@ describe("usable skills", () => {
     expect("ids" in r && [...r.ids]).toEqual(["a", "b"]);
     expect(t.started()).toBe(1);
     expect(t.session.engine.value.kind).toBe("idle");
+  });
+
+  it("shows a sentence for a Lua error of the skills and keeps the raw text for the Debug panel", async () => {
+    const t = setup();
+    const raw = '[string "api.lua"]:41: attempt to index nil\nstack traceback:\n\t[C]: in ?';
+    t.pool.skillsError = raw;
+    expect(await t.session.skills()).toEqual({
+      error: "The skills of this build could not be read. Try importing it again.",
+    });
+    expect(timings.value.problem).toEqual({ what: "skills", text: raw });
+    expect(
+      formatTimings(timings.value, {
+        treeData: null,
+        device: { userAgent: "", cores: null, memoryGb: null, viewport: "", pixelRatio: 1 },
+        engine: null,
+      }),
+    ).toContain("last problem: skills: ");
   });
 
   it("gives an error text when the engine fails or cannot say", async () => {
