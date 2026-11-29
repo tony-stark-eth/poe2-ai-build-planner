@@ -11,6 +11,7 @@ import {
   setAttribute,
 } from "../tree/build";
 import type { TreeGraph } from "../tree/model";
+import { NO_PINS, type Pins } from "./pins";
 
 export interface SavedBuild {
   readonly version: 1;
@@ -20,9 +21,12 @@ export interface SavedBuild {
   readonly level: number;
   readonly nodes: readonly number[];
   readonly attributes: readonly (readonly [number, Attribute])[];
+  /** Skill ids of the nodes the search must keep and must not take (absent when there are none). */
+  readonly kept?: readonly number[];
+  readonly avoided?: readonly number[];
 }
 
-export function saveBuild(graph: TreeGraph, state: BuildState): SavedBuild {
+export function saveBuild(graph: TreeGraph, state: BuildState, pins: Pins = NO_PINS): SavedBuild {
   const id = (i: number) => graph.nodes[i]?.id ?? -1;
   return {
     version: 1,
@@ -31,7 +35,22 @@ export function saveBuild(graph: TreeGraph, state: BuildState): SavedBuild {
     level: state.level,
     nodes: [...state.allocated].map(id).sort((a, b) => a - b),
     attributes: [...state.attributes].map(([i, a]) => [id(i), a] as const),
+    ...(pins.kept.size > 0 && { kept: [...pins.kept].sort((a, b) => a - b) }),
+    ...(pins.avoided.size > 0 && { avoided: [...pins.avoided].sort((a, b) => a - b) }),
   };
+}
+
+/** The marks stored with a build; only ids this tree has count. */
+export function restorePins(graph: TreeGraph, raw: unknown): Pins {
+  if (typeof raw !== "object" || raw === null) return NO_PINS;
+  const s = raw as { kept?: unknown; avoided?: unknown };
+  const ids = (v: unknown): Set<number> =>
+    new Set(
+      Array.isArray(v) ? v.filter((n): n is number => typeof n === "number" && graph.indexById.has(n)) : [],
+    );
+  const kept = ids(s.kept);
+  const avoided = new Set([...ids(s.avoided)].filter((id) => !kept.has(id)));
+  return kept.size === 0 && avoided.size === 0 ? NO_PINS : { kept, avoided };
 }
 
 const ATTRIBUTES: readonly string[] = ["strength", "dexterity", "intelligence"];

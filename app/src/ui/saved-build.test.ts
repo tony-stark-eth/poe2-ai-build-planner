@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { IDS, ix, makeWorld } from "../../tests/helpers/world";
 import { allocate, createBuild, setAscendancy, setAttribute } from "../tree/build";
-import { restoreBuild, saveBuild } from "./saved-build";
+import { restoreBuild, restorePins, saveBuild } from "./saved-build";
 
 const graph = makeWorld();
 
@@ -49,5 +49,23 @@ describe("saved build", () => {
         attributes: [],
       }),
     ).toBeNull();
+  });
+});
+
+describe("marks stored with the build", () => {
+  it("are saved by skill id only when there are some, and restored for nodes the tree has", () => {
+    const state = createBuild(0, 30);
+    const ids = [IDS.attribute, IDS.ascFree];
+    expect(saveBuild(graph, state)).not.toHaveProperty("kept");
+    const saved = saveBuild(graph, state, {
+      kept: new Set([ids[0] as number]),
+      avoided: new Set([ids[1] as number, 999999]),
+    });
+    expect(saved.kept).toEqual([ids[0]]);
+    const back = restorePins(graph, JSON.parse(JSON.stringify(saved)));
+    expect([...back.kept]).toEqual([ids[0]]);
+    expect([...back.avoided]).toEqual([ids[1]]);
+    expect(restorePins(graph, { version: 1 }).kept.size).toBe(0);
+    expect(restorePins(graph, null).avoided.size).toBe(0);
   });
 });
