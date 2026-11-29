@@ -5,6 +5,7 @@
 import type { Stats } from "../engine/protocol";
 import type { Attribute, BuildState } from "../tree/build";
 import type { TreeGraph } from "../tree/model";
+import type { ResultCandidate } from "./archive";
 import { createGoal, type Goal, type GoalOptions } from "./goal";
 import {
   applyTake,
@@ -93,6 +94,8 @@ export interface SearchResult {
   stopReason: StopReason;
   /** Set by the run when it ran the requirement phase. */
   requirements?: RequirementsReport;
+  /** Set by the run when it handed out several proposals: the distinct trees, each named by the strictest class it wins. */
+  candidates?: ResultCandidate[];
 }
 
 interface Scored {

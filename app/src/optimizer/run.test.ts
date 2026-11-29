@@ -6,7 +6,7 @@ import { allocateNodes, createBuild, points } from "../tree/build";
 import { buildGraph } from "../tree/model";
 import { indexOf, statsOf } from "./fake";
 import type { EvaluationPool } from "./pool-evaluator";
-import { createOptimiserRun, type RunState } from "./run";
+import { createOptimiserRun, type RunOptions, type RunState } from "./run";
 
 // Class start 1. Arm 1: attribute node 101, notable 102. Arm 2: attribute node 201, notable 202. A long chain 301..315
 // ends in the notable 316, 16 points away: beyond what the prior is asked for.
@@ -610,5 +610,62 @@ describe("optimiser run", () => {
       await b.run.start(base, { ...options, meetRequirements: true });
       expect([...finished(a.seen).state.attributes]).toEqual([...finished(b.seen).state.attributes]);
     });
+  });
+});
+
+describe("several proposals from one search", () => {
+  /** More nodes pay more damage and cost defence, so the floors give different trees. */
+  function trading(): FakePool {
+    const pool = new FakePool();
+    pool.evaluateMany = async (candidates) => ({
+      status: "ok",
+      value: candidates.map((c) => {
+        const gain = c.add.reduce((a, b) => a + b, 0) / 10 - c.remove.reduce((a, b) => a + b, 0) / 10;
+        return statsOf({
+          CombinedDPS: 100 + gain,
+          TotalDPS: 100 + gain,
+          TotalEHP: 100 - 4 * (c.add.length - c.remove.length),
+        });
+      }),
+    });
+    return pool;
+  }
+
+  async function runWith(pool: FakePool, over: Partial<RunOptions> = {}) {
+    const { run, seen } = setup(pool);
+    await run.start(base, { ...options, goal: "damage", candidates: true, ...over });
+    const end = seen[seen.length - 1];
+    if (end?.kind !== "done") throw new Error(`ended as ${end?.kind}`);
+    return end.result;
+  }
+
+  it("hands out distinct trees named by the strictest class, and result.state is the balanced one", async () => {
+    const result = await runWith(trading(), { maxEvaluations: 400 });
+    const list = result.candidates ?? [];
+    expect(list.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(list.map((c) => c.kind)).size).toBe(list.length);
+    expect(new Set(list.map((c) => [...c.state.allocated].sort().join(","))).size).toBe(list.length);
+    const balanced =
+      list.find((c) => c.kind === "balanced") ?? list.find((c) => c.kind === "safe") ?? list[0];
+    expect(result.state.allocated).toEqual(balanced?.state.allocated);
+    // a stricter class never has more damage than a looser one
+    const damage = list.map((c) => c.stats.TotalDPS as number);
+    expect([...damage].sort((a, b) => a - b)).toEqual(damage);
+    // every candidate keeps its floor of defence
+    for (const c of list) expect((c.stats.TotalEHP as number) / 100).toBeGreaterThanOrEqual(c.floor - 1e-9);
+  });
+
+  it("gives one candidate when the trees do not differ, and none for the balanced goal", async () => {
+    const same = await runWith(new FakePool(), { maxEvaluations: 200 });
+    expect(same.candidates).toHaveLength(1);
+    expect(same.candidates?.[0]?.kind).toBe("safe");
+    expect(same.state.allocated).toEqual(same.candidates?.[0]?.state.allocated);
+    const both = await runWith(new FakePool(), { goal: "balanced", maxEvaluations: 200 });
+    expect(both.candidates).toBeUndefined();
+  });
+
+  it("is today's single search when candidates are not asked for", async () => {
+    const result = await runWith(new FakePool(), { candidates: false, maxEvaluations: 200 });
+    expect(result.candidates).toBeUndefined();
   });
 });

@@ -7,6 +7,7 @@ import type { TreeGraph } from "../tree/model";
 import { computeReach, rootNodes, UNREACHED } from "../tree/path";
 import { nodeCost, poolOf } from "../tree/rules";
 import { anchorsOf, jewelAnchors, looseAllocators, skillGranters } from "./anchors";
+import { CandidateArchive, FLOORS, type ResultCandidate, stateOfCandidate } from "./archive";
 import { createGoal, type GoalKind, type GoalOptions } from "./goal";
 import { DEFAULT_MAX_TAKE_COST, freePoints, keyNodesOf, type SearchSpace, stateKey } from "./moves";
 import { BuildChangedError, type EvaluationPool, PoolEvaluator } from "./pool-evaluator";
@@ -57,6 +58,12 @@ export interface RunOptions {
   meetRequirements?: boolean;
   /** Share of the other side the result must keep (see `GoalOptions.keep`); none by default. */
   keep?: number;
+  /**
+   * Hand out up to three proposals (safe, balanced, bold) from this one search, for the goals damage and defence: the
+   * search runs with the loosest floor and an archive keeps the best tree per floor. `result.state` is the balanced one.
+   * Replaces `keep`. Default false.
+   */
+  candidates?: boolean;
   /** Default 1. */
   seed?: number;
 }
@@ -298,11 +305,14 @@ export function createOptimiserRun(deps: RunDeps): {
       }
 
       const helpers = Math.max(1, (pool.size ?? 1) - 1);
+      const several = options.candidates === true && options.goal !== "balanced";
+      const keep = several ? FLOORS.bold : options.keep;
       const goalOptions: GoalOptions = {
         kind: options.goal,
         damageKey,
-        ...(options.keep !== undefined && { keep: options.keep }),
+        ...(keep !== undefined && { keep }),
       };
+      const archive = several ? new CandidateArchive(options.goal as "damage" | "defence", damageKey) : null;
       let evaluations = 0;
 
       /** One search from the build on screen, or from the tree of the fallback phase. */
@@ -323,7 +333,10 @@ export function createOptimiserRun(deps: RunDeps): {
         };
         showProgress({ evaluations: 0, bestScore: null, phase: "baseline" });
         const found = await optimise(graph, base, {
-          evaluator: new PoolEvaluator(pool, graph, attribute),
+          evaluator:
+            archive && !phase
+              ? archive.watch(new PoolEvaluator(pool, graph, attribute))
+              : new PoolEvaluator(pool, graph, attribute),
           goal: goalOptions,
           seed: options.seed ?? 1,
           clock,
@@ -394,8 +407,50 @@ export function createOptimiserRun(deps: RunDeps): {
       attempt = options.meetRequirements ? await relabelled(first, null) : { result: first };
       if (!live()) return;
 
+      // Several proposals: each class winner gets the end treatment of a single result (the relabelling pass).
+      let candidates: ResultCandidate[] | null = null;
+      if (archive) {
+        const goal = createGoal(goalOptions, first.baseStats, first.baselineStats);
+        candidates = [];
+        for (const w of archive.winners()) {
+          if (!live()) return;
+          const treated = options.meetRequirements
+            ? (
+                await relabelled(
+                  { ...first, state: stateOfCandidate(base, w.candidate), stats: w.stats },
+                  null,
+                )
+              ).result
+            : { ...first, state: stateOfCandidate(base, w.candidate), stats: w.stats, score: first.score };
+          candidates.push({
+            kind: w.kind,
+            floor: FLOORS[w.kind],
+            state: treated.state,
+            stats: treated.stats,
+            score: goal.score(treated.stats) ?? treated.score,
+            ...(treated.requirements && { requirements: treated.requirements }),
+          });
+        }
+        // callers that know nothing of candidates get the balanced tree, or the nearest stricter, else the first
+        const chosen =
+          candidates.find((c) => c.kind === "balanced") ??
+          candidates.find((c) => c.kind === "safe") ??
+          candidates[0];
+        if (chosen) {
+          attempt = {
+            result: {
+              ...first,
+              state: chosen.state,
+              stats: chosen.stats,
+              score: chosen.score,
+              ...(chosen.requirements && { requirements: chosen.requirements }),
+            },
+          };
+        }
+      }
+
       // Fallback: the attribute nodes of the proposal were not enough, so free points go into attribute nodes first.
-      const missing = attempt.result.requirements?.missing;
+      const missing = candidates ? undefined : attempt.result.requirements?.missing;
       // It runs only when the limit leaves it the time; a search that used the limit leaves none.
       const left = deadline - clock() - AFTER_SEARCH_MS;
       if (
@@ -431,6 +486,9 @@ export function createOptimiserRun(deps: RunDeps): {
           ...final,
           state: withNodes(final.state, given, walls),
           baselineState: withNodes(final.baselineState, given, walls),
+          ...(candidates && {
+            candidates: candidates.map((c) => ({ ...c, state: withNodes(c.state, given, walls) })),
+          }),
           evaluations,
         },
       };
