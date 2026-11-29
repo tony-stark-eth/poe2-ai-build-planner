@@ -1,4 +1,5 @@
 import { computed, effect, type Signal, signal } from "@preact/signals";
+import { type GuideDeps, type GuideOptions, type GuideOutcome, makeGuide } from "../guide/make";
 import { appLibrary } from "../library/app-library";
 import { DEFAULT_BUILD_NAME, proposeName } from "../library/library";
 import { publishIndex } from "../library/library-state";
@@ -60,6 +61,8 @@ declare global {
   interface Window {
     /** Test hook: replaces the engine start (Playwright fakes the engine without the network). */
     __plannerEngine?: (onProgress: (p: StartProgress) => void) => Promise<PoolLike>;
+    /** Test hook: makes the leveling guide instead of `makeGuide` (the fake engine of Playwright cannot calculate one). */
+    __plannerGuide?: (options: GuideOptions) => Promise<GuideOutcome>;
   }
 }
 
@@ -352,6 +355,10 @@ export const optimise = createOptimise({
   afterApply() {
     void session.repickSupports();
   },
+  blocked: () =>
+    guideSession.guide.peek().kind === "running"
+      ? "The leveling guide is being made. Optimise is free again when it has finished."
+      : null,
 });
 
 /** The proposal (or the selected step of its order) shows on the tree like a path to allocate and a removal. */
@@ -382,13 +389,17 @@ const guideFingerprint = computed(() => {
 /** The leveling guide of the build on screen: made on request, kept in memory, stale once the build changes. */
 export const guideSession = createGuideSession({
   prepare: () =>
-    buildGuideDeps(session, {
-      graph: () => graph.peek(),
-      build: () => build.peek(),
-      searchPool,
-      weaponSets: () => weaponSetIndices.peek(),
-      detached: () => detachedIndices.peek(),
-    }),
+    window.__plannerGuide
+      ? Promise.resolve({ deps: {} as GuideDeps })
+      : buildGuideDeps(session, {
+          graph: () => graph.peek(),
+          build: () => build.peek(),
+          searchPool,
+          weaponSets: () => weaponSetIndices.peek(),
+          detached: () => detachedIndices.peek(),
+        }),
+  make: (deps, options) =>
+    window.__plannerGuide ? window.__plannerGuide(options ?? {}) : makeGuide(deps, options),
   fingerprint: guideFingerprint,
   optimiseRunning: () => optimise.phase.peek() === "running",
 });

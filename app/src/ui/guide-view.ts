@@ -1,0 +1,92 @@
+// The leveling guide on screen: whether its dialog is open, how the blocks of the guide are laid out in it and what the
+// PDF is called. The words come from `guideBlocks`; nothing here formats a number.
+import { signal } from "@preact/signals";
+import { ASSUMPTIONS_HEADING, type GuideBlock } from "../guide/blocks";
+
+/** Whether the dialog of the leveling guide is open. */
+export const guideOpen = signal(false);
+
+export function openGuide(): void {
+  guideOpen.value = true;
+}
+
+export function closeGuide(): void {
+  guideOpen.value = false;
+}
+
+export interface GuideListItem {
+  text: string;
+  marker: string;
+  depth: 0 | 1;
+}
+
+/** What a section shows: sub-headings, paragraphs and runs of items (one list per run). */
+export type GuidePart =
+  | { kind: "h3"; text: string }
+  | { kind: "paragraph"; text: string }
+  | { kind: "list"; items: GuideListItem[] };
+
+export interface GuideSectionView {
+  heading: string;
+  parts: GuidePart[];
+}
+
+export interface GuideLayout {
+  title: string;
+  /** The sections of the guide in order; the first one is shown open. */
+  sections: GuideSectionView[];
+  /** The technical list and the assumptions, shown collapsed at the end; empty when there are none. */
+  about: GuidePart[];
+}
+
+/** Collects the blocks into parts; an h2 or title inside becomes a sub-heading, so no text is lost. */
+function partsOf(blocks: readonly GuideBlock[]): GuidePart[] {
+  const parts: GuidePart[] = [];
+  for (const block of blocks) {
+    if (block.kind === "item") {
+      const item: GuideListItem = { text: block.text, marker: block.marker, depth: block.depth };
+      const last = parts[parts.length - 1];
+      if (last?.kind === "list") last.items.push(item);
+      else parts.push({ kind: "list", items: [item] });
+    } else parts.push({ kind: block.kind === "paragraph" ? "paragraph" : "h3", text: block.text });
+  }
+  return parts;
+}
+
+/**
+ * Lays the blocks out for the dialog: the title line, one section for every h2, and "About this guide" at the end with the
+ * blocks before the first h2 and the section of assumptions.
+ */
+export function layoutGuide(blocks: readonly GuideBlock[]): GuideLayout {
+  let title = "";
+  const intro: GuideBlock[] = [];
+  const sections: { heading: string; blocks: GuideBlock[] }[] = [];
+  for (const block of blocks) {
+    if (block.kind === "title") title = block.text;
+    else if (block.kind === "h2") sections.push({ heading: block.text, blocks: [] });
+    else (sections[sections.length - 1]?.blocks ?? intro).push(block);
+  }
+  const shown = sections.filter((s) => s.heading !== ASSUMPTIONS_HEADING);
+  const assumptions = sections.filter((s) => s.heading === ASSUMPTIONS_HEADING);
+  const about = [
+    ...partsOf(intro),
+    ...assumptions.flatMap((s) => [{ kind: "h3" as const, text: s.heading }, ...partsOf(s.blocks)]),
+  ];
+  return {
+    title,
+    sections: shown.map((s) => ({ heading: s.heading, parts: partsOf(s.blocks) })),
+    about,
+  };
+}
+
+const slug = (text: string): string =>
+  text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+
+/** `leveling-guide-<class>-<skill>.pdf`: lower case, only a-z, 0-9 and dashes. */
+export function guideFileName(className: string, skillName: string | null): string {
+  const parts = ["leveling-guide", slug(className), slug(skillName ?? "")].filter((p) => p !== "");
+  return `${parts.join("-")}.pdf`;
+}

@@ -147,6 +147,8 @@ export interface OptimiseDeps {
   /** Called once after a proposal is applied; it is not waited for. */
   afterApply?: () => void;
   clock?: () => number;
+  /** A sentence while Optimise must not search (the leveling guide is being made); null otherwise. */
+  blocked?: () => string | null;
 }
 
 /** The first line of an engine message, without the traceback Lua appends. */
@@ -711,6 +713,11 @@ export function createOptimise(deps: OptimiseDeps): {
       phase.value = "closed";
     },
     start() {
+      const reason = deps.blocked?.() ?? null;
+      if (reason !== null) {
+        showNotice(reason);
+        return;
+      }
       const g = deps.graph.peek();
       const b = deps.build.peek();
       const pool = deps.pool();

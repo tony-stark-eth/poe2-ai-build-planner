@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { saveGameFile } from "./game-file";
+import { type BytesFile, saveBytesFile, saveGameFile } from "./game-file";
 
 const file = { json: '{"name":"x"}', fileName: "x [0.5].build" };
 
@@ -46,5 +46,42 @@ describe("saveGameFile", () => {
     const copy = vi.fn(async () => {});
     expect(await saveGameFile(file, { download, copy })).toBe("copied");
     await expect(saveGameFile(file, { download })).rejects.toThrow();
+  });
+});
+
+describe("saveBytesFile", () => {
+  const pdf: BytesFile = {
+    bytes: new Uint8Array([37, 80, 68, 70]),
+    fileName: "g.pdf",
+    mime: "application/pdf",
+    filterName: "PDF",
+    extension: "pdf",
+  };
+
+  it("writes the bytes to the place the player picked", async () => {
+    const write = vi.fn(async () => {});
+    expect(await saveBytesFile(pdf, { pick: async () => "/home/me/g.pdf", write })).toBe("saved");
+    expect(write).toHaveBeenCalledWith("/home/me/g.pdf", pdf.bytes);
+  });
+
+  it("writes nothing when the player cancels", async () => {
+    const write = vi.fn();
+    expect(await saveBytesFile(pdf, { pick: async () => null, write })).toBe("cancelled");
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it("downloads in a browser", async () => {
+    const download = vi.fn();
+    expect(await saveBytesFile(pdf, { download })).toBe("saved");
+    expect(download).toHaveBeenCalledWith(pdf);
+  });
+
+  it("fails when the dialog or the write fails, or when there is no way", async () => {
+    const boom = async () => {
+      throw new Error("denied");
+    };
+    expect(await saveBytesFile(pdf, { pick: boom, write: vi.fn() })).toBe("failed");
+    expect(await saveBytesFile(pdf, { pick: async () => "p", write: boom })).toBe("failed");
+    expect(await saveBytesFile(pdf, {})).toBe("failed");
   });
 });

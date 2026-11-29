@@ -95,6 +95,7 @@ function setup(
     pool?: FakePool | null;
     build?: BuildState;
     verify?: (state: BuildState) => Promise<Stats | null>;
+    blocked?: () => string | null;
   } = {},
 ) {
   const pool = options.pool === undefined ? new FakePool() : options.pool;
@@ -112,6 +113,7 @@ function setup(
     fixed: signal(options.fixed ?? new Set<number>()),
     ...(options.verify && { verify: options.verify }),
     avoided: signal(options.avoided ?? new Set<number>()),
+    ...(options.blocked && { blocked: options.blocked }),
     apply: (state) => {
       applied.push(state);
       build.value = state;
@@ -148,6 +150,23 @@ describe("optimise controller", () => {
     without.free.value = 3;
     without.optimise.open();
     expect(without.optimise.movable.value).toBe(0);
+  });
+
+  it("does not search while it is blocked and says why where it shows its errors", () => {
+    let reason: string | null = "The leveling guide is being made.";
+    const { optimise, pool } = setup({ blocked: () => reason });
+    optimise.open();
+    optimise.start();
+    expect(optimise.phase.value).toBe("notice");
+    expect(optimise.notice.value).toBe("The leveling guide is being made.");
+    expect(optimise.busy.value).toBe(false);
+    expect(pool?.asked).toEqual([]);
+    reason = null;
+    optimise.close();
+    optimise.open();
+    optimise.start();
+    expect(optimise.phase.value).toBe("running");
+    optimise.cancel();
   });
 
   it("runs to a proposal with the difference to the build on screen", async () => {

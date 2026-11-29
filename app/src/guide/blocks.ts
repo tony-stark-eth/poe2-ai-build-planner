@@ -32,6 +32,9 @@ const ROWS: ReadonlyArray<{ key: StatKey; label: string; unit?: string; onlyAbov
   { key: "ChaosResist", label: "Chaos", unit: "%" },
 ];
 
+/** The heading of the list of assumptions; the interface files that section under "About this guide". */
+export const ASSUMPTIONS_HEADING = "Assumptions";
+
 const plural = (n: number, one: string, many: string) => `${formatGuideNumber(n)} ${n === 1 ? one : many}`;
 
 const capital = (s: string) => `${s.charAt(0).toUpperCase()}${s.slice(1)}`;
@@ -123,7 +126,7 @@ export function guideBlocks(guide: Guide): GuideBlock[] {
       `Goal: ${h.goal}`,
     ]),
   ];
-  if (guide.assumptions.length > 0) out.push(h2("Assumptions"), ...bullets(guide.assumptions));
+  if (guide.assumptions.length > 0) out.push(h2(ASSUMPTIONS_HEADING), ...bullets(guide.assumptions));
   for (const s of guide.sections) out.push(...sectionBlocks(s));
   if (guide.notOrdered.length > 0) {
     out.push(
