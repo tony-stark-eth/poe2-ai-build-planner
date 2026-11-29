@@ -1,3 +1,4 @@
+import type { NodeKind } from "../data/tree-format";
 import { sha256Hex } from "../engine/files";
 import type {
   Attribute,
@@ -12,8 +13,11 @@ import type { RulesData } from "../engine/rules-pack";
 import type { CampaignFile } from "../rules/campaign";
 import type { Checkpoint, PointsAtLevel } from "./checkpoints";
 
-/** A node of the order: PoB2's node id, the name from the tree, and the attribute choice if the node has one. */
-export type OrderNode = { id: number; name: string; attribute?: Attribute };
+/** The format of the guide's text and data; one constant, shown in the technical list. */
+export const GUIDE_FORMAT = 2;
+
+/** A node of the order: PoB2's node id, the name and kind from the tree, and the attribute choice if the node has one. */
+export type OrderNode = { id: number; name: string; kind: NodeKind; attribute?: Attribute };
 
 /** The order of the points as three lists of nodes in click order (all steps of the order laid one after another). */
 export type GuideOrder = {
@@ -77,7 +81,7 @@ export type GuideInput = {
 };
 
 export type GuideHeader = {
-  format: 1;
+  format: typeof GUIDE_FORMAT;
   gameVersion: string | null;
   pobCommit: string;
   upstreamCommit: string;
@@ -431,7 +435,7 @@ export function assembleGuide(input: GuideInput): Guide {
 
   return {
     header: {
-      format: 1,
+      format: GUIDE_FORMAT,
       gameVersion: pack.gameVersion,
       pobCommit: pack.pobCommit,
       upstreamCommit: pack.upstreamCommit,

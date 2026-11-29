@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ASSUMPTIONS_HEADING, type GuideBlock, guideBlocks } from "../guide/blocks";
+import { ABOUT_HEADING, ASSUMPTIONS_HEADING, type GuideBlock, guideBlocks } from "../guide/blocks";
 import { input } from "../guide/fixtures";
 import { assembleGuide } from "../guide/guide";
 import { guideFileName, layoutGuide } from "./guide-view";
@@ -14,19 +14,20 @@ const item = (text: string, marker = "-", depth: 0 | 1 = 0): GuideBlock => ({
 describe("layoutGuide", () => {
   const blocks: GuideBlock[] = [
     { kind: "title", text: "Leveling guide: X" },
-    item("Format: 1"),
-    item("Goal: Damage"),
-    { kind: "h2", text: ASSUMPTIONS_HEADING },
-    item("Assumption P"),
     { kind: "h2", text: "End of Act 1 (level 5)" },
     { kind: "paragraph", text: "Points: 3 passive." },
     { kind: "h3", text: "Take these nodes in this order" },
-    item("Alpha (1)", "1."),
-    item("Beta (2)", "2.", 1),
+    item("Alpha", "1."),
+    item("Beta", "2.", 1),
     { kind: "paragraph", text: "Ascendancy:" },
     { kind: "h2", text: "End of Act 2 (level 9)" },
     { kind: "h3", text: "Notes" },
     item("A note"),
+    { kind: "h2", text: ABOUT_HEADING },
+    item("Format: 2"),
+    item("Goal: Damage"),
+    { kind: "h2", text: ASSUMPTIONS_HEADING },
+    item("Assumption P"),
   ];
 
   it("takes the title as the heading and makes one section for every h2 except the assumptions", () => {
@@ -46,21 +47,21 @@ describe("layoutGuide", () => {
       {
         kind: "list",
         items: [
-          { text: "Alpha (1)", marker: "1.", depth: 0 },
-          { text: "Beta (2)", marker: "2.", depth: 1 },
+          { text: "Alpha", marker: "1.", depth: 0 },
+          { text: "Beta", marker: "2.", depth: 1 },
         ],
       },
       { kind: "paragraph", text: "Ascendancy:" },
     ]);
   });
 
-  it("puts the blocks before the first h2 and the assumptions together at the end", () => {
+  it("puts the technical list and the assumptions together at the end", () => {
     const { about } = layoutGuide(blocks);
     expect(about).toEqual([
       {
         kind: "list",
         items: [
-          { text: "Format: 1", marker: "-", depth: 0 },
+          { text: "Format: 2", marker: "-", depth: 0 },
           { text: "Goal: Damage", marker: "-", depth: 0 },
         ],
       },
@@ -86,8 +87,9 @@ describe("layoutGuide", () => {
     const count = (parts: ReturnType<typeof layoutGuide>["about"]) =>
       parts.reduce((n, p) => n + (p.kind === "list" ? p.items.length : 1), 0);
     const total = 1 + count(layout.about) + layout.sections.reduce((n, s) => n + 1 + count(s.parts), 0);
-    // the title, one heading per section and the assumptions heading (shown as a sub-heading) are all there
-    expect(total).toBe(real.length);
+    // the title, one heading per section and the assumptions heading (a sub-heading) are all there; the "About this guide"
+    // heading is the summary of the collapsed part
+    expect(total).toBe(real.length - 1);
   });
 });
 

@@ -121,6 +121,7 @@ export async function makeGuide(deps: GuideDeps, options: GuideOptions = {}): Pr
       return {
         id: n?.id ?? -1,
         name: n?.name ?? "Unknown node",
+        kind: n?.kind ?? "small",
         ...(attribute !== undefined && { attribute }),
       };
     };
@@ -132,6 +133,7 @@ export async function makeGuide(deps: GuideDeps, options: GuideOptions = {}): Pr
         return {
           id,
           name: index === undefined ? "Unknown node" : (graph.nodes[index]?.name ?? "Unknown node"),
+          kind: index === undefined ? "small" : (graph.nodes[index]?.kind ?? "small"),
         };
       }),
     };

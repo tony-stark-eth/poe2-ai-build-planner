@@ -1,12 +1,19 @@
+import type { NodeKind } from "../data/tree-format";
 import type { CheckpointInfo, Stats } from "../engine/protocol";
 import type { CampaignFile } from "../rules/campaign";
 import type { Checkpoint, PointsAtLevel } from "./checkpoints";
 import type { GuideInput, GuideOrder, GuidePack } from "./guide";
 
 // Invented data for the guide tests; nothing here is the game's.
-export const node = (id: number, attribute?: "strength" | "dexterity" | "intelligence") => ({
+export const node = (
+  id: number,
+  attribute?: "strength" | "dexterity" | "intelligence",
+  kind: NodeKind = "small",
+  name = `Node ${id}`,
+) => ({
   id,
-  name: `Node ${id}`,
+  name,
+  kind,
   ...(attribute ? { attribute } : {}),
 });
 
@@ -110,9 +117,16 @@ export const answer = (over: Partial<CheckpointInfo> = {}): CheckpointInfo => ({
 });
 
 export const order: GuideOrder = {
-  passive: [node(1), node(2, "strength"), node(3), node(4, "dexterity"), node(5), node(6)],
-  ascendancy: [node(101), node(102, "intelligence"), node(103)],
-  notOrdered: [node(900), node(901)],
+  passive: [
+    node(1),
+    node(2, "strength"),
+    node(3, undefined, "notable"),
+    node(4, "dexterity"),
+    node(5),
+    node(6, undefined, "notable"),
+  ],
+  ascendancy: [node(101, undefined, "notable"), node(102, "intelligence"), node(103)],
+  notOrdered: [node(900, undefined, "keystone"), node(901)],
 };
 
 export const checkpoints: Checkpoint[] = [

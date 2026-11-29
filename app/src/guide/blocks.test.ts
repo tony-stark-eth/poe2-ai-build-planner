@@ -1,30 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { guideBlocks } from "./blocks";
-import { input } from "./fixtures";
+import { input, node } from "./fixtures";
 import { assembleGuide } from "./guide";
 import { guideText } from "./text";
 
 // The Markdown of the fixture guide as it was written before `guideText` was rewritten over the blocks.
 const PINNED = `# Leveling guide: Class X / Ascendancy Y, Skill Z
-
-- Format: 1
-- Game version: 9.9.9
-- Path of Building 2 commit: pob0000
-- Upstream commit: up00000
-- Rules id: aaaabbbbccccdddd
-- Campaign facts id: 1111222233334444
-- Input id: 0123456789abcdef
-- Build level: 20
-- Gear tier: typical
-- Excluded Support Gems: sup.p, sup.q
-- Goal: Damage
-
-## Assumptions
-
-- The gear is assumed, not yours: the planner makes typical-tier gear for each level and chooses the Support Gems by calculation.
-- Assumption P.
-- Assumption Q.
-- Levels after the campaign are calculated with the last resistance penalty of the list: Endgame (-60%).
 
 ## End of Act 1 (level 5)
 
@@ -32,8 +13,7 @@ Points: 2 passive, 0 ascendancy. Gem level: 1.
 
 ### Take these nodes in this order
 
-1. Node 1 (1)
-2. Node 2 (2): Strength
+1. Then: Node 1, Strength (attribute node)
 
 ### Support Gems
 
@@ -69,13 +49,13 @@ Points: 4 passive, 2 ascendancy. Gem level: 3.
 
 ### Take these nodes in this order
 
-1. Node 3 (3)
-2. Node 4 (4): Dexterity
+1. Node 3
+2. Then: Dexterity (attribute node)
 
 Ascendancy:
 
-1. Node 101 (101)
-2. Node 102 (102): Intelligence
+1. Node 101
+2. Then: Intelligence (attribute node)
 
 ### Support Gems
 
@@ -112,12 +92,11 @@ Points: 8 of 20 passive, 3 ascendancy. Gem level: 5.
 
 ### Take these nodes in this order
 
-1. Node 5 (5)
-2. Node 6 (6)
+1. Node 6. On the way: Node 5
 
 Ascendancy:
 
-1. Node 103 (103)
+1. Then: Node 103
 
 ### Support Gems
 
@@ -158,8 +137,29 @@ Endgame (-60%)
 
 Take these with the last checkpoint, in any order that stays connected.
 
-1. Node 900 (900)
-2. Node 901 (901)
+1. Node 900
+2. Then: Node 901
+
+## About this guide
+
+- Format: 2
+- Game version: 9.9.9
+- Path of Building 2 commit: pob0000
+- Upstream commit: up00000
+- Rules id: aaaabbbbccccdddd
+- Campaign facts id: 1111222233334444
+- Input id: 0123456789abcdef
+- Build level: 20
+- Gear tier: typical
+- Excluded Support Gems: sup.p, sup.q
+- Goal: Damage
+
+## Assumptions
+
+- The gear is assumed, not yours: the planner makes typical-tier gear for each level and chooses the Support Gems by calculation.
+- Assumption P.
+- Assumption Q.
+- Levels after the campaign are calculated with the last resistance penalty of the list: Endgame (-60%).
 `;
 
 describe("guideBlocks", () => {
@@ -172,7 +172,12 @@ describe("guideBlocks", () => {
     const blocks = guideBlocks(guide);
     expect(guideBlocks(guide)).toEqual(blocks);
     expect(blocks[0]).toEqual({ kind: "title", text: "Leveling guide: Class X / Ascendancy Y, Skill Z" });
-    expect(blocks[1]).toEqual({ kind: "item", text: "Format: 1", marker: "-", depth: 0 });
+    expect(blocks.find((b) => b.kind === "item" && b.text.startsWith("Format:"))).toEqual({
+      kind: "item",
+      text: "Format: 2",
+      marker: "-",
+      depth: 0,
+    });
   });
 
   it("numbers the nodes of a list from 1", () => {
@@ -180,6 +185,73 @@ describe("guideBlocks", () => {
       (b) => b.kind === "item" && /^\d+\.$/.test(b.marker),
     );
     expect(items.length).toBeGreaterThan(5);
-    expect(items[0]).toMatchObject({ marker: "1.", text: "Node 1 (1)" });
+    expect(items[0]).toMatchObject({ marker: "1.", text: "Then: Node 1, Strength (attribute node)" });
+  });
+});
+
+describe("node lists", () => {
+  type Attr = "strength" | "dexterity" | "intelligence";
+  const small = (name: string, attribute?: Attr) => node(1, attribute, "small", name);
+  const big = (name: string, kind: "notable" | "keystone" | "jewelSocket" = "notable") =>
+    node(2, undefined, kind, name);
+  const listFor = (passive: ReturnType<typeof node>[]) => {
+    const guide = assembleGuide(
+      input({
+        order: { passive, ascendancy: [], notOrdered: [] },
+        checkpoints: [{ level: 5, label: "Level 5" }],
+        points: [{ passive: passive.length, ascendancy: 0, assumed: [] }],
+        answers: null,
+        build: { ...input().build, level: 5, gearTier: null },
+      }),
+    );
+    return guideBlocks(guide)
+      .filter((b) => b.kind === "item" && /^\d+\.$/.test(b.marker))
+      .map((b) => (b.kind === "item" ? `${b.marker} ${b.text}` : ""));
+  };
+
+  it("writes a notable alone and with the small nodes before it", () => {
+    expect(listFor([big("Alpha"), small("Life"), big("Beta", "keystone")])).toEqual([
+      "1. Alpha",
+      "2. Beta. On the way: Life",
+    ]);
+  });
+
+  it("merges neighbours with the same name and not the ones apart", () => {
+    expect(
+      listFor([
+        small("Spell Damage"),
+        small("Spell Damage"),
+        small("Spell Damage"),
+        small("Life"),
+        small("Spell Damage"),
+        big("Alpha"),
+      ]),
+    ).toEqual(["1. Alpha. On the way: Spell Damage (3 nodes), Life, Spell Damage"]);
+  });
+
+  it("writes attribute nodes single and merged and never merges them with plain nodes", () => {
+    expect(
+      listFor([
+        small("Attribute", "intelligence"),
+        small("Intelligence"),
+        small("Attribute", "intelligence"),
+        small("Attribute", "intelligence"),
+        big("Alpha", "jewelSocket"),
+      ]),
+    ).toEqual([
+      "1. Alpha. On the way: Intelligence (attribute node), Intelligence, Intelligence (2 attribute nodes)",
+    ]);
+  });
+
+  it("ends with a Then item for small nodes after the last notable", () => {
+    expect(listFor([big("Alpha"), small("Life"), small("Life")])).toEqual([
+      "1. Alpha",
+      "2. Then: Life (2 nodes)",
+    ]);
+  });
+
+  it("handles a list of small nodes only and has no ids", () => {
+    const lines = listFor([small("Life"), small("Mana", "dexterity")]);
+    expect(lines).toEqual(["1. Then: Life, Dexterity (attribute node)"]);
   });
 });

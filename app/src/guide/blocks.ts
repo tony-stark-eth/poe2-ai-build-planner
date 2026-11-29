@@ -32,6 +32,9 @@ const ROWS: ReadonlyArray<{ key: StatKey; label: string; unit?: string; onlyAbov
   { key: "ChaosResist", label: "Chaos", unit: "%" },
 ];
 
+/** The heading of the technical list at the end; the interface shows it as the collapsed part. */
+export const ABOUT_HEADING = "About this guide";
+
 /** The heading of the list of assumptions; the interface files that section under "About this guide". */
 export const ASSUMPTIONS_HEADING = "Assumptions";
 
@@ -46,13 +49,41 @@ const paragraph = (text: string): GuideBlock => ({ kind: "paragraph", text });
 const bullets = (texts: string[]): GuideBlock[] =>
   texts.map((text) => ({ kind: "item", text, marker: "-", depth: 0 }));
 
-const nodeList = (nodes: OrderNode[]): GuideBlock[] =>
-  nodes.map((n, i) => ({
-    kind: "item",
-    text: `${n.name} (${n.id})${n.attribute === undefined ? "" : `: ${capital(n.attribute)}`}`,
-    marker: `${i + 1}.`,
-    depth: 0,
-  }));
+/** One run of small nodes with the same text, as "Spell Damage (3 nodes)" or "Intelligence (3 attribute nodes)". */
+function smallNodeTexts(nodes: readonly OrderNode[]): string[] {
+  const runs: { text: string; attribute: boolean; count: number }[] = [];
+  for (const n of nodes) {
+    const attribute = n.attribute !== undefined;
+    const text = attribute ? capital(n.attribute as string) : n.name;
+    const last = runs[runs.length - 1];
+    if (last && last.text === text && last.attribute === attribute) last.count += 1;
+    else runs.push({ text, attribute, count: 1 });
+  }
+  return runs.map((r) => {
+    if (r.attribute)
+      return r.count === 1 ? `${r.text} (attribute node)` : `${r.text} (${r.count} attribute nodes)`;
+    return r.count === 1 ? r.text : `${r.text} (${r.count} nodes)`;
+  });
+}
+
+/**
+ * The order told through the notable nodes: one numbered item per node that is not small, with the small nodes taken since
+ * the previous item after it ("On the way: ..."); small nodes after the last big one end as "Then: ...". No ids.
+ */
+const nodeList = (nodes: OrderNode[]): GuideBlock[] => {
+  const texts: string[] = [];
+  let small: OrderNode[] = [];
+  for (const n of nodes) {
+    if (n.kind === "small") {
+      small.push(n);
+      continue;
+    }
+    texts.push(small.length > 0 ? `${n.name}. On the way: ${smallNodeTexts(small).join(", ")}` : n.name);
+    small = [];
+  }
+  if (small.length > 0) texts.push(`Then: ${smallNodeTexts(small).join(", ")}`);
+  return texts.map((text, i) => ({ kind: "item", text, marker: `${i + 1}.`, depth: 0 }));
+};
 
 /** "18 passive" when the build spends what the level gives, "17 of 18 passive" when it spends less. */
 const pointsPart = (spent: number, given: number, word: string) =>
@@ -112,6 +143,17 @@ export function guideBlocks(guide: Guide): GuideBlock[] {
     title(
       `Leveling guide: ${h.className}${h.ascendancyName === "" ? "" : ` / ${h.ascendancyName}`}, ${h.skill?.name ?? "no skill"}`,
     ),
+  ];
+  for (const s of guide.sections) out.push(...sectionBlocks(s));
+  if (guide.notOrdered.length > 0) {
+    out.push(
+      h2("Not placed in the order"),
+      paragraph("Take these with the last checkpoint, in any order that stays connected."),
+      ...nodeList(guide.notOrdered),
+    );
+  }
+  out.push(
+    h2(ABOUT_HEADING),
     ...bullets([
       `Format: ${h.format}`,
       `Game version: ${h.gameVersion ?? "unknown"}`,
@@ -125,15 +167,7 @@ export function guideBlocks(guide: Guide): GuideBlock[] {
       `Excluded Support Gems: ${h.excludedSupports.length === 0 ? "none" : h.excludedSupports.join(", ")}`,
       `Goal: ${h.goal}`,
     ]),
-  ];
+  );
   if (guide.assumptions.length > 0) out.push(h2(ASSUMPTIONS_HEADING), ...bullets(guide.assumptions));
-  for (const s of guide.sections) out.push(...sectionBlocks(s));
-  if (guide.notOrdered.length > 0) {
-    out.push(
-      h2("Not placed in the order"),
-      paragraph("Take these with the last checkpoint, in any order that stays connected."),
-      ...nodeList(guide.notOrdered),
-    );
-  }
   return out;
 }

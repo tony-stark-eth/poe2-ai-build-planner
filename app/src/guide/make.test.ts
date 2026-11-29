@@ -143,7 +143,7 @@ describe("makeGuide", () => {
   it("names nodes the order does not place in the last section's tree and in the list", async () => {
     const { deps } = makeDeps({ notOrdered: [777] });
     const r = okOf(await makeGuide(deps));
-    expect(r.guide.notOrdered).toEqual([{ id: 777, name: "Unknown node" }]);
+    expect(r.guide.notOrdered).toEqual([{ id: 777, name: "Unknown node", kind: "small" }]);
   });
 
   it("makes an order-only guide for a build without gear tier and never asks for checkpoints", async () => {

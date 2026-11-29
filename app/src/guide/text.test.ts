@@ -25,7 +25,7 @@ describe("guideText", () => {
         order: {
           passive: [node(1), node(2, "strength")],
           ascendancy: [],
-          notOrdered: [node(900)],
+          notOrdered: [node(900, undefined, "keystone")],
         },
         checkpoints: [{ level: 5, label: "End of Act 1", act: 1 }],
         points: [{ passive: 2, ascendancy: 0, assumed: ["Assumption P."] }],
@@ -54,31 +54,13 @@ describe("guideText", () => {
 
   const expected = `# Leveling guide: Class X / Ascendancy Y, Skill Z
 
-- Format: 1
-- Game version: 9.9.9
-- Path of Building 2 commit: pob0000
-- Upstream commit: up00000
-- Rules id: aaaabbbbccccdddd
-- Campaign facts id: 1111222233334444
-- Input id: 0123456789abcdef
-- Build level: 5
-- Gear tier: typical
-- Excluded Support Gems: sup.q
-- Goal: Damage
-
-## Assumptions
-
-- The gear is assumed, not yours: the planner makes typical-tier gear for each level and chooses the Support Gems by calculation.
-- Assumption P.
-
 ## End of Act 1 (level 5)
 
 Points: 2 passive, 0 ascendancy. Gem level: 2.
 
 ### Take these nodes in this order
 
-1. Node 1 (1)
-2. Node 2 (2): Strength
+1. Then: Node 1, Strength (attribute node)
 
 ### Support Gems
 
@@ -108,7 +90,26 @@ New: Support A
 
 Take these with the last checkpoint, in any order that stays connected.
 
-1. Node 900 (900)
+1. Node 900
+
+## About this guide
+
+- Format: 2
+- Game version: 9.9.9
+- Path of Building 2 commit: pob0000
+- Upstream commit: up00000
+- Rules id: aaaabbbbccccdddd
+- Campaign facts id: 1111222233334444
+- Input id: 0123456789abcdef
+- Build level: 5
+- Gear tier: typical
+- Excluded Support Gems: sup.q
+- Goal: Damage
+
+## Assumptions
+
+- The gear is assumed, not yours: the planner makes typical-tier gear for each level and chooses the Support Gems by calculation.
+- Assumption P.
 `;
 
   it("gives the same string twice and matches the fixed text", () => {
@@ -117,6 +118,13 @@ Take these with the last checkpoint, in any order that stays connected.
     expect(first.endsWith("\n")).toBe(true);
     expect(first.endsWith("\n\n")).toBe(false);
     expect(first).toBe(expected);
+  });
+
+  it("puts the technical list after the last section", () => {
+    const text = guideText(small());
+    expect(text.indexOf("## About this guide")).toBeGreaterThan(text.indexOf("## Not placed in the order"));
+    expect(text.indexOf("- Format: 2")).toBeGreaterThan(text.indexOf("## End of Act 1"));
+    expect(text.indexOf("## Assumptions")).toBeGreaterThan(text.indexOf("## About this guide"));
   });
 
   it("leaves the damage out when the skill cannot be used and says from when", () => {
@@ -176,8 +184,8 @@ describe("guideText points and attributes", () => {
 
   it("prints the chosen attribute after an attribute node", () => {
     const text = make({ passive: 2, ascendancy: 0 });
-    expect(text).toContain("2. Node 2 (2): Intelligence");
-    expect(text).toContain("1. Node 1 (1)\n");
+    expect(text).toContain("1. Then: Node 1, Intelligence (attribute node)");
+    expect(text).not.toContain("(1)");
   });
 });
 
