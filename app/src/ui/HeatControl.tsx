@@ -1,5 +1,7 @@
 import { heat, heatAvailable, optimise, optimiseAvailable } from "../engine/app-session";
+import { openGuide } from "./guide-view";
 import type { HeatMode } from "./heat";
+import { isPhone } from "./phone";
 
 const CHOICES: readonly { mode: HeatMode; label: string }[] = [
   { mode: "off", label: "Off" },
@@ -55,6 +57,17 @@ export function HeatControl() {
           onClick={() => (optimise.phase.value === "closed" ? optimise.open() : optimise.close())}
         >
           Optimise
+        </button>
+      )}
+      {canOptimise && !isPhone.value && (
+        <button
+          type="button"
+          class="secondary guide-open"
+          data-testid="guide-open"
+          aria-haspopup="dialog"
+          onClick={openGuide}
+        >
+          Leveling guide
         </button>
       )}
       {heatOn && mode !== "off" && heat.running.value && (

@@ -1,0 +1,413 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import { N, nodePoint, openMore, ready, serveFixture } from "./support";
+
+// The leveling guide dialog, with a scripted engine and a scripted guide: the fake engine cannot calculate a real guide, so
+// the page's test hook `__plannerGuide` stands in for `makeGuide` (its progress, its wait and its answer are the test's).
+// Screenshots go to this directory when it is set (outside the repository). Every name here is invented.
+const out = process.env.E2E_OUT;
+
+async function fakeEngine(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const stats = (dps: number) => ({
+      TotalDPS: dps,
+      CombinedDPS: 0,
+      AverageDamage: 0,
+      Life: 4321,
+      Mana: 812,
+      EnergyShield: 150,
+      Spirit: 100,
+      TotalEHP: 123456,
+      Armour: 2500,
+      Evasion: 900,
+      FireResist: 75,
+      ColdResist: 75,
+      LightningResist: -10,
+      ChaosResist: 0,
+      Str: 0,
+      Dex: 0,
+      Int: 0,
+      Ward: 0,
+      ReqStr: 0,
+      ReqDex: 0,
+      ReqInt: 0,
+      SpiritUnreserved: 100,
+    });
+    const toCode = async (xml: string): Promise<string> => {
+      const zip = new CompressionStream("deflate");
+      const writer = zip.writable.getWriter();
+      void writer.write(new TextEncoder().encode(xml));
+      void writer.close();
+      const bytes = new Uint8Array(await new Response(zip.readable).arrayBuffer());
+      return btoa(String.fromCharCode(...bytes))
+        .replace(/\+/g, "-")
+        .replace(/\//g, "_");
+    };
+    const skill = (name: string) => ({
+      id: `Skill${name.replace(/\W/g, "")}`,
+      name,
+      gemType: "Attack",
+      tags: ["Melee"],
+      weaponTypes: [],
+      minLevel: 1,
+      attribute: "str",
+    });
+    const skills = [skill("Alpha Slash")];
+    const none = { extra: 0, freeNodes: [] };
+    const pool = {
+      size: 2,
+      async loadBuild() {
+        return {
+          status: "ok",
+          value: {
+            className: "Tester",
+            ascendancyName: "",
+            level: 40,
+            nodes: [],
+            weaponSetNodes: {},
+            attributeChoices: {},
+            skillGroups: [{ index: 1, label: "Alpha Slash", enabled: true, skills: ["Alpha Slash"] }],
+            mainSkillGroup: 1,
+            stats: stats(1000),
+            points: none,
+          },
+        };
+      },
+      async listSkills() {
+        return skills;
+      },
+      async usableSkills() {
+        return skills.map((s) => s.id);
+      },
+      async createBuildCode(request: { className: string; level: number }) {
+        const xml = `<PathOfBuilding2><Build className="${request.className}" level="${request.level}" main="1"/></PathOfBuilding2>`;
+        return {
+          status: "ok",
+          value: {
+            code: await toCode(xml),
+            gear: [],
+            gearTier: "typical",
+            supports: [],
+            skillDisabled: null,
+          },
+        };
+      },
+      async setTree(tree: { nodes: number[] }) {
+        return {
+          status: "ok",
+          value: { stats: stats(1000 + tree.nodes.length), unknownNodes: [], points: none },
+        };
+      },
+      async setMainSkill(index: number) {
+        return { status: "ok", value: stats(index * 500) };
+      },
+      async uncounted() {
+        return { status: "ok", value: [] };
+      },
+      async exportBuild() {
+        return "<PathOfBuilding2/>";
+      },
+      // what makes Optimise available
+      async evaluateMany(candidates: unknown[]) {
+        return { status: "ok", value: candidates.map(() => stats(1000)) };
+      },
+      async nodePower() {
+        return {
+          status: "ok",
+          value: { base: stats(1000), power: {}, attributes: { strength: 0, dexterity: 0, intelligence: 0 } },
+        };
+      },
+      async powerGroups() {
+        return { status: "ok", value: [] };
+      },
+    };
+    (window as unknown as Record<string, unknown>).__plannerEngine = async (
+      onProgress: (p: unknown) => void,
+    ) => {
+      onProgress("start");
+      return pool;
+    };
+
+    // The scripted guide: it waits for the test to release it (or for Cancel), then answers with a small invented guide.
+    const node = (id: number, name: string) => ({ id, name });
+    const section = (
+      label: string,
+      level: number,
+      passive: number,
+      nodes: { id: number; name: string }[],
+    ) => ({
+      label,
+      level,
+      points: { passive, ascendancy: 0 },
+      spent: { passive, ascendancy: 0 },
+      passiveNodes: nodes,
+      ascendancyNodes: [],
+      answer: {
+        gemLevel: Math.ceil(level / 6),
+        skillUsable: true,
+        supports: [{ id: "SupportOne", name: "Support One", tier: 1 }],
+        supportsAdded: [],
+        supportsRemoved: [],
+        stats: stats(1000 * level),
+        gear: [],
+      },
+      questRewards: [],
+      resistancePenalty: null,
+      notes: [],
+    });
+    const guide = {
+      header: {
+        format: 1,
+        gameVersion: "0.0.1",
+        pobCommit: "pob0000",
+        upstreamCommit: "up00000",
+        rulesId: "aaaabbbbccccdddd",
+        campaignId: null,
+        inputId: "0123456789abcdef",
+        className: "Tester",
+        ascendancyName: "",
+        skill: { id: "SkillAlphaSlash", name: "Alpha Slash" },
+        level: 40,
+        gearTier: "typical",
+        excludedSupports: [],
+        goal: "Damage",
+      },
+      assumptions: ["The gear is assumed, not yours.", "Invented assumption."],
+      sections: [
+        section("End of Act 1", 12, 6, [node(101, "Left One"), node(102, "Left Two")]),
+        section("End of Act 2", 24, 12, [
+          node(103, "Right One"),
+          node(104, "A node with a very long name that must wrap"),
+        ]),
+        section("End of Act 3", 40, 20, [node(106, "Target Notable")]),
+      ],
+      notOrdered: [node(107, "Odd Keystone")],
+    };
+    const w = window as unknown as Record<string, unknown>;
+    w.__guideRuns = 0;
+    w.__plannerGuide = async (options: {
+      signal?: AbortSignal;
+      onProgress?: (p: { phase: string; done: number; total: number }) => void;
+    }) => {
+      w.__guideRuns = (w.__guideRuns as number) + 1;
+      options.onProgress?.({ phase: "order", done: 0, total: 0 });
+      options.onProgress?.({ phase: "checkpoints", done: 1, total: 3 });
+      if (w.__guideHold) {
+        await new Promise<void>((release) => {
+          w.__guideRelease = release;
+          options.signal?.addEventListener("abort", () => release());
+        });
+      }
+      if (options.signal?.aborted) return { status: "aborted" };
+      return { status: "ok", guide, order: { evaluations: 0, refused: 0, fallbacks: 0 } };
+    };
+  });
+}
+
+async function holdGuide(page: Page, hold: boolean) {
+  await page.evaluate((hold) => {
+    (window as unknown as Record<string, unknown>).__guideHold = hold;
+  }, hold);
+}
+
+async function releaseGuide(page: Page) {
+  await page.evaluate(() => (window as unknown as { __guideRelease?: () => void }).__guideRelease?.());
+}
+
+async function openPage(page: Page) {
+  await fakeEngine(page);
+  await serveFixture(page);
+  await page.goto("/");
+  await ready(page);
+  await page.getByTestId("newbuild-open").click();
+  await expect(page.getByTestId("newbuild-skill-list")).toBeVisible();
+  await page.getByTestId("newbuild-class").selectOption({ label: "Tester" });
+  await page.getByTestId("newbuild-level").fill("40");
+  await page.getByTestId("newbuild-skill").filter({ hasText: "Alpha Slash" }).click();
+  await page.getByTestId("newbuild-create").click();
+  await expect(page.getByTestId("newbuild-dialog")).toBeHidden();
+  await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready");
+}
+
+const phoneFormat = (page: Page) => (page.viewportSize()?.width ?? 1280) <= 640;
+
+async function showGuide(page: Page) {
+  if (phoneFormat(page)) {
+    await openMore(page);
+    await page.getByTestId("guide-more").click();
+  } else await page.getByTestId("guide-open").click();
+  await expect(page.getByTestId("guide-dialog")).toBeVisible();
+}
+
+async function clickNode(page: Page, id: number) {
+  await page.evaluate(
+    () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+  );
+  const p = await nodePoint(page, id);
+  await page.mouse.click(p.x, p.y);
+}
+
+async function shot(target: Page | Locator, name: string) {
+  if (!out) return;
+  mkdirSync(out, { recursive: true });
+  await target.screenshot({ path: join(out, name) });
+}
+
+const dialog = (page: Page) => page.getByTestId("guide-dialog");
+
+test.describe("leveling guide, desktop", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test("says what it does, makes nothing by itself and shows the progress of a run", async ({ page }) => {
+    await openPage(page);
+    await expect(page.getByTestId("guide-more")).toHaveCount(0);
+    await showGuide(page);
+    await expect(page.getByRole("heading", { name: "Leveling guide" })).toBeVisible();
+    await expect(page.getByTestId("guide-intro")).toContainText("A step-by-step plan from level 1");
+    await expect(page.getByTestId("guide-make")).toBeEnabled();
+    expect(await page.evaluate(() => (window as unknown as { __guideRuns: number }).__guideRuns)).toBe(0);
+    await shot(dialog(page), "guide-empty-desktop.png");
+
+    await holdGuide(page, true);
+    await page.getByTestId("guide-make").click();
+    await expect(page.getByTestId("guide-progress")).toBeVisible();
+    await expect(page.getByTestId("guide-progress-text")).toHaveText("Calculating step 2 of 3");
+    await shot(dialog(page), "guide-running-desktop.png");
+    await releaseGuide(page);
+    await expect(page.getByTestId("guide-section").first()).toBeVisible();
+    await expect(page.getByTestId("guide-progress")).toHaveCount(0);
+  });
+
+  test("shows the sections, the first open, and the technical part collapsed at the end", async ({
+    page,
+  }) => {
+    await openPage(page);
+    await showGuide(page);
+    await page.getByTestId("guide-make").click();
+    const sections = page.getByTestId("guide-section");
+    // three acts and the nodes that are not placed
+    await expect(sections).toHaveCount(4);
+    await expect(page.getByTestId("guide-title")).toHaveText("Leveling guide: Tester, Alpha Slash");
+    await expect(sections.nth(0)).toHaveAttribute("open", "");
+    await expect(sections.nth(1)).not.toHaveAttribute("open", "");
+    await expect(sections.nth(0)).toContainText("Left One");
+    await sections.nth(1).locator("summary").click();
+    await expect(sections.nth(1)).toHaveAttribute("open", "");
+    await expect(sections.nth(1)).toContainText("A node with a very long name that must wrap");
+    const about = page.getByTestId("guide-about");
+    await expect(about).not.toHaveAttribute("open", "");
+    await expect(about.locator("summary")).toHaveText("About this guide");
+    await about.locator("summary").click();
+    await expect(about).toContainText("Rules id: aaaabbbbccccdddd");
+    await expect(about).toContainText("Invented assumption.");
+    // the technical part is last
+    await expect(page.getByTestId("guide-body").locator("details").last()).toHaveAttribute(
+      "data-testid",
+      "guide-about",
+    );
+    await about.locator("summary").click();
+    await shot(dialog(page), "guide-ready-desktop.png");
+  });
+
+  test("copies the text and saves a PDF", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await openPage(page);
+    await showGuide(page);
+    await page.getByTestId("guide-make").click();
+    await expect(page.getByTestId("guide-copy")).toBeVisible();
+    await page.getByTestId("guide-copy").click();
+    await expect(page.getByTestId("guide-copy")).toHaveText("Copied");
+    const text = await page.evaluate(() => navigator.clipboard.readText());
+    expect(text.startsWith("# Leveling guide")).toBe(true);
+    await expect(page.getByTestId("guide-copy")).toHaveText("Copy as text", { timeout: 5000 });
+
+    const download = page.waitForEvent("download");
+    await page.getByTestId("guide-pdf").click();
+    const file = await download;
+    expect(file.suggestedFilename()).toBe("leveling-guide-tester-alpha-slash.pdf");
+    const stream = await file.createReadStream();
+    const chunks: Buffer[] = [];
+    for await (const chunk of stream) chunks.push(chunk as Buffer);
+    expect(Buffer.concat(chunks).subarray(0, 8).toString("latin1")).toBe("%PDF-1.4");
+    await expect(page.getByTestId("guide-pdf-note")).toHaveText("Saved");
+  });
+
+  test("Cancel stops a run and goes back to the start", async ({ page }) => {
+    await openPage(page);
+    await showGuide(page);
+    await holdGuide(page, true);
+    await page.getByTestId("guide-make").click();
+    await expect(page.getByTestId("guide-progress")).toBeVisible();
+    await page.getByTestId("guide-cancel").click();
+    await expect(page.getByTestId("guide-make")).toBeVisible();
+    await expect(page.getByTestId("guide-progress")).toHaveCount(0);
+  });
+
+  test("says when the build changed, keeps the old guide readable and makes it again", async ({ page }) => {
+    await openPage(page);
+    await showGuide(page);
+    await page.getByTestId("guide-make").click();
+    await expect(page.getByTestId("guide-section").first()).toBeVisible();
+    await expect(page.getByTestId("guide-stale")).toHaveCount(0);
+    await page.getByTestId("guide-close").click();
+    await expect(dialog(page)).toBeHidden();
+    await clickNode(page, N.A1);
+    await page.getByTestId("guide-open").click();
+    await expect(page.getByTestId("guide-stale")).toContainText(
+      "The build changed since this guide was made.",
+    );
+    await expect(page.getByTestId("guide-section").first()).toContainText("Left One");
+    await page.getByTestId("guide-again").click();
+    await expect(page.getByTestId("guide-stale")).toHaveCount(0);
+    await expect(page.getByTestId("guide-section").first()).toBeVisible();
+  });
+
+  test("Optimise does not search while the guide is made, and the guide waits for a running search", async ({
+    page,
+  }) => {
+    await openPage(page);
+    await showGuide(page);
+    await holdGuide(page, true);
+    await page.getByTestId("guide-make").click();
+    await expect(page.getByTestId("guide-progress")).toBeVisible();
+    await page.getByTestId("guide-close").click();
+    await page.getByTestId("optimise-open").click();
+    await page.getByTestId("optimise-start").click();
+    await expect(page.getByTestId("optimise-notice")).toContainText("The leveling guide is being made.");
+    await page.getByTestId("optimise-notice-close").click();
+    await page.getByTestId("guide-open").click();
+    await page.getByTestId("guide-cancel").click();
+    await expect(page.getByTestId("guide-make")).toBeEnabled();
+  });
+});
+
+test.describe("leveling guide, phone", () => {
+  test.use({ viewport: { width: 448, height: 900 }, hasTouch: true, isMobile: true });
+
+  test("opens from the More sheet and reads on a narrow screen", async ({ page }) => {
+    await openPage(page);
+    await expect(page.getByTestId("guide-open")).toHaveCount(0);
+    await openMore(page);
+    await expect(page.getByTestId("guide-more")).toBeVisible();
+    await shot(page, "guide-more-phone.png");
+    await page.getByTestId("guide-more").click();
+    await expect(dialog(page)).toBeVisible();
+    await page.getByTestId("guide-make").click();
+    await expect(page.getByTestId("guide-section").first()).toBeVisible();
+    await expect(page.getByTestId("guide-copy")).toBeVisible();
+    await expect(page.getByTestId("guide-pdf")).toBeVisible();
+    // nothing runs outside the screen
+    const box = await dialog(page).boundingBox();
+    expect(box?.x).toBeGreaterThanOrEqual(0);
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(448);
+    const scrollWidth = await page
+      .getByTestId("guide-body")
+      .evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(scrollWidth).toBeLessThanOrEqual(0);
+    await page.getByTestId("guide-section").nth(1).locator("summary").click();
+    await shot(page, "guide-ready-phone.png");
+    await page.getByTestId("guide-close").click();
+    await expect(dialog(page)).toBeHidden();
+  });
+});

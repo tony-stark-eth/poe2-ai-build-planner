@@ -1,8 +1,10 @@
 import { useEffect, useState } from "preact/hooks";
+import { optimiseAvailable } from "../engine/app-session";
 import { type PointCount, QUEST_POINTS } from "../tree/rules";
 import { aboutOpen } from "./AboutDialog";
 import { openBuilds, openEntry } from "./builds";
 import { VersionSetting } from "./DataLine";
+import { openGuide } from "./guide-view";
 import { isPhone } from "./phone";
 import { Search, SearchField } from "./Search";
 import {
@@ -98,6 +100,19 @@ function MoreSheet(props: { onClose: () => void }) {
             {entry?.name ?? ""}
           </span>
         </button>
+        {optimiseAvailable.value && (
+          <button
+            type="button"
+            class="secondary builds-row"
+            data-testid="guide-more"
+            onClick={() => {
+              props.onClose();
+              openGuide();
+            }}
+          >
+            <span>Leveling guide</span>
+          </button>
+        )}
         <label class="field level">
           <span>Level</span>
           <input

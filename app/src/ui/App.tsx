@@ -4,6 +4,7 @@ import { AboutDialog, aboutOpen } from "./AboutDialog";
 import { BuildsDialog } from "./BuildsDialog";
 import { DataLine, DataVersion, VersionSetting } from "./DataLine";
 import { DebugPanel } from "./DebugPanel";
+import { GuideDialog } from "./GuideDialog";
 import { Header } from "./Header";
 import { ImportDialog } from "./ImportDialog";
 import { NewBuildDialog } from "./NewBuildDialog";
@@ -52,6 +53,7 @@ function Content() {
       <TreeView />
       <ImportDialog />
       <BuildsDialog />
+      <GuideDialog />
       <UncountedSheet />
       <NewBuildDialog />
     </>
