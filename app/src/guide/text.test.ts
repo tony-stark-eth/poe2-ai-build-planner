@@ -77,7 +77,7 @@ Points: 2 passive, 0 ascendancy. Gem level: 2.
 ### Take these nodes in this order
 
 1. Node 1 (1)
-2. Node 2 (2)
+2. Node 2 (2): Strength
 
 ### Support Gems
 
@@ -149,12 +149,43 @@ Take these with the last checkpoint, in any order that stays connected.
   });
 });
 
+describe("guideText points and attributes", () => {
+  const make = (p: { passive: number; ascendancy: number }) =>
+    guideText(
+      assembleGuide(
+        input({
+          order: { passive: [node(1), node(2, "intelligence")], ascendancy: [], notOrdered: [] },
+          checkpoints: [{ level: 5, label: "Level 5" }],
+          points: [{ ...p, assumed: [] }],
+          answers: null,
+          build: { ...input().build, level: 5, gearTier: null },
+        }),
+      ),
+    );
+
+  it("prints the old form when the build spends what the level gives", () => {
+    expect(make({ passive: 2, ascendancy: 0 })).toContain("Points: 2 passive, 0 ascendancy.");
+  });
+
+  it("prints spent of given when the build spends less", () => {
+    const text = make({ passive: 5, ascendancy: 0 });
+    expect(text).toContain("Points: 2 of 5 passive, 0 ascendancy.");
+    expect(text).toContain("The build spends 2 of the 5 passive points the rules give at level 5.");
+  });
+
+  it("prints the chosen attribute after an attribute node", () => {
+    const text = make({ passive: 2, ascendancy: 0 });
+    expect(text).toContain("2. Node 2 (2): Intelligence");
+    expect(text).toContain("1. Node 1 (1)\n");
+  });
+});
+
 describe("source files of the guide", () => {
   it("use no clock, no randomness and no locale", () => {
     const dir = new URL(".", import.meta.url);
     const sources = readdirSync(dir).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"));
     expect(sources.length).toBeGreaterThan(2);
-    const banned = /\bDate\b|Math\.random|toLocale|\bIntl\b/;
+    const banned = /\bDate\b|Math\.random|toLocale|\bIntl\b|\bperformance\b/;
     for (const file of sources) expect(readFileSync(new URL(file, dir), "utf8"), file).not.toMatch(banned);
   });
 });

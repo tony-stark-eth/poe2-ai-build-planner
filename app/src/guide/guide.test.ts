@@ -70,6 +70,41 @@ describe("the last checkpoint is the full tree", () => {
   });
 });
 
+describe("points spent against points given", () => {
+  const imported = (p: typeof points) =>
+    assembleGuide(input({ points: p, answers: null, build: { ...input().build, gearTier: null } }));
+
+  it("carries what the build spends next to what the level gives, and notes a shortfall in the last section", () => {
+    const long = [
+      { passive: 3, ascendancy: 1, assumed: [] },
+      { passive: 5, ascendancy: 2, assumed: [] },
+      { passive: 20, ascendancy: 8, assumed: [] },
+    ];
+    const guide = imported(long);
+    expect(guide.sections.map((s) => s.spent)).toEqual([
+      { passive: 3, ascendancy: 1 },
+      { passive: 5, ascendancy: 2 },
+      // six ordered nodes plus the two the order did not place
+      { passive: 8, ascendancy: 3 },
+    ]);
+    expect(guide.sections[2]?.notes).toEqual([
+      "The build spends 8 of the 20 passive points and 3 of the 8 ascendancy points the rules give at level 20.",
+    ]);
+    expect(guide.sections[1]?.notes).toEqual([]);
+  });
+
+  it("names only the part that falls short", () => {
+    const guide = imported([
+      { passive: 3, ascendancy: 1, assumed: [] },
+      { passive: 5, ascendancy: 2, assumed: [] },
+      { passive: 20, ascendancy: 3, assumed: [] },
+    ]);
+    expect(guide.sections[2]?.notes).toEqual([
+      "The build spends 8 of the 20 passive points the rules give at level 20.",
+    ]);
+  });
+});
+
 describe("guideRequests", () => {
   const base = input();
   it("gives one request per checkpoint with ascending ids, the tier and sorted excludes", () => {
@@ -196,7 +231,8 @@ describe("assembleGuide", () => {
 
   it("gives an imported build the order only, with the reason", () => {
     const guide = assembleGuide(input({ answers: null, build: { ...input().build, gearTier: null } }));
-    expect(guide.sections.every((s) => s.answer === null && s.notes.length === 0)).toBe(true);
+    expect(guide.sections.every((s) => s.answer === null)).toBe(true);
+    expect(guide.sections.slice(0, 2).every((s) => s.notes.length === 0)).toBe(true);
     expect(guide.assumptions[0]).toContain("own items");
     expect(guide.sections[1]?.passiveNodes.map((n) => n.id)).toEqual([3, 4]);
   });
@@ -214,13 +250,17 @@ describe("assembleGuide", () => {
       "The engine counted 1 ascendancy points, but this guide's tree has 0.",
       "The engine does not know these nodes: 7, 9.",
     ]);
-    expect(assembleGuide(input()).sections.flatMap((s) => s.notes)).toEqual([]);
+    expect(assembleGuide(input()).sections.flatMap((s) => s.notes)).toEqual([
+      // the fixture's last level gives more passive points than the order holds
+      "The build spends 8 of the 20 passive points the rules give at level 20.",
+    ]);
   });
 
   it("expects the nodes the order did not place in the last checkpoint's count", () => {
     const answers = exactAnswers();
     answers[2] = answer({ ...answers[2], counted: counted(6, 3) });
-    expect(assembleGuide(input({ answers })).sections[2]?.notes).toHaveLength(1);
+    // only the shortfall note: the engine's count of 6 passive and 3 ascendancy points is not expected
+    expect(assembleGuide(input({ answers })).sections[2]?.notes).toHaveLength(2);
   });
 
   it("says when the skill can be used and leaves the damage out when it is disabled or 0", () => {

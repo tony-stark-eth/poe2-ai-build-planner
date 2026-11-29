@@ -117,7 +117,10 @@ export type SectionAnswer = {
 export type GuideSection = {
   label: string;
   level: number;
+  /** What the rules give at this level. */
   points: { passive: number; ascendancy: number };
+  /** What the build spends by this section (its tree); less than `points` when the build is short of them. */
+  spent: { passive: number; ascendancy: number };
   /** Nodes since the previous checkpoint, in click order. */
   passiveNodes: OrderNode[];
   ascendancyNodes: OrderNode[];
@@ -318,7 +321,17 @@ export function assembleGuide(input: GuideInput): Guide {
     const tree = treeAtLevel(order, pts, isLast);
     const answer = answers?.[i] ?? null;
     const notes: string[] = [];
+    const spent = {
+      passive: tree.passiveCount + (isLast ? order.notOrdered.length : 0),
+      ascendancy: tree.ascendancyCount,
+    };
     if (isLast) {
+      const fewer: string[] = [];
+      if (spent.passive < pts.passive) fewer.push(`${spent.passive} of the ${pts.passive} passive points`);
+      if (spent.ascendancy < pts.ascendancy)
+        fewer.push(`${spent.ascendancy} of the ${pts.ascendancy} ascendancy points`);
+      if (fewer.length > 0)
+        notes.push(`The build spends ${fewer.join(" and ")} the rules give at level ${cp.level}.`);
       const morePassive = tree.passiveCount - pts.passive;
       const moreAscendancy = tree.ascendancyCount - pts.ascendancy;
       if (morePassive > 0)
@@ -369,6 +382,7 @@ export function assembleGuide(input: GuideInput): Guide {
       label: cp.label,
       level: cp.level,
       points: { passive: pts.passive, ascendancy: pts.ascendancy },
+      spent,
       passiveNodes: order.passive.slice(previous.passive, tree.passiveCount),
       ascendancyNodes: order.ascendancy.slice(previous.ascendancy, tree.ascendancyCount),
       answer: sectionAnswer,

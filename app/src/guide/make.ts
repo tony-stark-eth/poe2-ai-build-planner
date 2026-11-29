@@ -1,0 +1,178 @@
+import type { Outcome } from "../engine/pool";
+import type { CheckpointInfo, CheckpointRequest, Stats } from "../engine/protocol";
+import { type PobPin, rulesPack } from "../engine/rules-pack";
+import type { GoalOptions } from "../optimizer/goal";
+import { FallbackEvaluator, orderWholeTree } from "../optimizer/leveling-order";
+import { BuildChangedError } from "../optimizer/pool-evaluator";
+import type { Candidate, Evaluator } from "../optimizer/types";
+import type { BuildState } from "../tree/build";
+import type { TreeGraph } from "../tree/model";
+import { checkpointLevels, pointsAtLevel } from "./checkpoints";
+import {
+  assembleGuide,
+  type Guide,
+  type GuideBuild,
+  type GuideOrder,
+  type GuidePack,
+  type GuideRules,
+  guideRequests,
+  inputIdOf,
+  inputRequestOf,
+  type OrderNode,
+} from "./guide";
+
+/** Everything `makeGuide` calls, so that it runs with the pool in the app, with a bare engine in a measurement and with fakes. */
+export interface GuideDeps {
+  graph: TreeGraph;
+  /** The build's full tree, as the engine holds it. */
+  state: BuildState;
+  build: GuideBuild;
+  goal: GoalOptions;
+  pin: PobPin;
+  /** PoB2 ids of nodes the build holds that the state does not (weapon-set nodes, detached nodes). */
+  notOrdered?: readonly number[];
+  /** The nodes of `notOrdered` the graph knows, as graph indices, in groups (see `WholeOrderInput.held`). */
+  held?: readonly (readonly number[])[];
+  /** Candidates as differences to `state`. */
+  evaluator: Evaluator;
+  /** A whole-tree calculation for a candidate the evaluator refuses (the pool's `verifyTree`). */
+  verify(state: BuildState, candidate: Candidate): Promise<Stats | null>;
+  rules(): Promise<string>;
+  skillRules(skill: string): Promise<string>;
+  /** The pool's `checkpoints`; only called for a build with assumed gear. */
+  checkpoints(
+    list: readonly CheckpointRequest[],
+    options: { signal?: AbortSignal; onProgress?: (done: number, total: number) => void },
+  ): Promise<Outcome<CheckpointInfo[]>>;
+}
+
+export interface GuideOptions {
+  signal?: AbortSignal;
+  onProgress?(p: { phase: "order" | "checkpoints"; done: number; total: number }): void;
+}
+
+export interface GuideOrderFigures {
+  evaluations: number;
+  refused: number;
+  fallbacks: number;
+}
+
+/** Like the pool's `Outcome`, with the two ways a run can end without a guide. Never a partial guide. */
+export type GuideOutcome =
+  | { status: "ok"; guide: Guide; order: GuideOrderFigures }
+  | { status: "aborted" }
+  | { status: "superseded" }
+  | { status: "failed"; message: string };
+
+/** The level the skill's first gem level asks for (`skillRules` text), or null when the text does not say. */
+function usableFromOf(text: string): number | null {
+  const parsed = JSON.parse(text) as { levels?: Array<{ characterLevel?: unknown }> };
+  const first = parsed.levels?.[0]?.characterLevel;
+  return typeof first === "number" ? first : null;
+}
+
+/** The game version of the header: the campaign file's, else the live target version the rules name. */
+function gameVersionOf(campaignVersion: string | null, rules: unknown): string | null {
+  if (campaignVersion !== null) return campaignVersion;
+  const live = (rules as { gameVersion?: { liveTargetVersion?: unknown } } | null)?.gameVersion
+    ?.liveTargetVersion;
+  return typeof live === "string" ? live : null;
+}
+
+/**
+ * The whole run that makes a leveling guide: rules, checkpoint levels, the order of the points, the engine's answer per
+ * checkpoint (for a build with assumed gear), assembly. No clock here: the caller measures time through `onProgress`.
+ */
+export async function makeGuide(deps: GuideDeps, options: GuideOptions = {}): Promise<GuideOutcome> {
+  const { graph, state, build, signal } = { ...deps, ...options };
+  const progress = options.onProgress;
+  try {
+    const pack = await rulesPack(await deps.rules(), deps.pin);
+    const rules = pack.rules as unknown as GuideRules;
+    const guidePack: GuidePack = {
+      gameVersion: gameVersionOf(pack.campaign?.gameVersion ?? null, pack.rules),
+      pobCommit: pack.pob.commit,
+      upstreamCommit: pack.pob.baseCommit,
+      rulesId: pack.rulesId,
+      campaignId: pack.campaignId,
+      rules,
+      campaign: pack.campaign,
+    };
+    const checkpoints = checkpointLevels(rules, pack.campaign, build.level);
+    const points = checkpoints.map((c) => pointsAtLevel(rules, pack.campaign, c.level));
+    if (signal?.aborted) return { status: "aborted" };
+
+    const evaluator = new FallbackEvaluator(deps.evaluator, state, deps.verify);
+    const whole = await orderWholeTree({
+      graph,
+      state,
+      goal: deps.goal,
+      evaluator,
+      ...(deps.notOrdered && { notOrdered: deps.notOrdered }),
+      ...(deps.held && { held: deps.held }),
+      ...(signal && { signal }),
+      onProgress: (done, total) => progress?.({ phase: "order", done, total }),
+    });
+    if (whole.stopReason === "aborted" || signal?.aborted) return { status: "aborted" };
+
+    const nodeOf = (index: number): OrderNode => {
+      const n = graph.nodes[index];
+      const attribute = state.attributes.get(index);
+      return {
+        id: n?.id ?? -1,
+        name: n?.name ?? "Unknown node",
+        ...(attribute !== undefined && { attribute }),
+      };
+    };
+    const order: GuideOrder = {
+      passive: whole.passive.flatMap((s) => s.nodes.map(nodeOf)),
+      ascendancy: whole.ascendancy.flatMap((s) => s.nodes.map(nodeOf)),
+      notOrdered: whole.notOrdered.map((id) => {
+        const index = graph.indexById.get(id);
+        return {
+          id,
+          name: index === undefined ? "Unknown node" : (graph.nodes[index]?.name ?? "Unknown node"),
+        };
+      }),
+    };
+
+    let answers: CheckpointInfo[] | null = null;
+    const requests = guideRequests({ order, checkpoints, points, build });
+    if (build.gearTier !== null) {
+      const outcome = await deps.checkpoints(requests, {
+        ...(signal && { signal }),
+        onProgress: (done, total) => progress?.({ phase: "checkpoints", done, total }),
+      });
+      if (outcome.status === "superseded") return { status: "superseded" };
+      if (signal?.aborted) return { status: "aborted" };
+      if (outcome.value.length !== requests.length)
+        return {
+          status: "failed",
+          message: `The engine answered ${outcome.value.length} of ${requests.length} checkpoints.`,
+        };
+      answers = outcome.value;
+    }
+
+    const skillUsableFrom = build.skill === null ? null : usableFromOf(await deps.skillRules(build.skill.id));
+    const inputId = await inputIdOf(inputRequestOf({ build, order, points }));
+    const guide = assembleGuide({
+      pack: guidePack,
+      build,
+      inputId,
+      order,
+      checkpoints,
+      points,
+      answers,
+      skillUsableFrom,
+    });
+    return {
+      status: "ok",
+      guide,
+      order: { evaluations: whole.evaluations, refused: evaluator.refused, fallbacks: evaluator.fallbacks },
+    };
+  } catch (error) {
+    if (error instanceof BuildChangedError) return { status: "superseded" };
+    if (signal?.aborted) return { status: "aborted" };
+    return { status: "failed", message: error instanceof Error ? error.message : String(error) };
+  }
+}
