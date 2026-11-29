@@ -1133,15 +1133,15 @@ end
 -- calculates every candidate with PoB2's misc calculator, the way the gem drop-down sorts by damage (GemSelectControl.lua
 -- CalcOutputWithThisGem: the candidate is appended to the group's list for one call), and keeps the one with the highest
 -- damage figure (ties: the lowest id); a round whose best does not raise the figure ends the choice. A skill with no damage
--- figure gets none. Returns the gems chosen in order, as {id, name, tier}. The group is left processed but not calculated.
-local function chooseSupports(group, level, count, tierCap)
+-- figure gets none. `excluded` (optional, a set of gem ids) names gems that are never candidates. Returns the gems chosen in order, as {id, name, tier}. The group is left processed but not calculated.
+local function chooseSupports(group, level, count, tierCap, excluded)
   local picked = {}
   local active = group.displaySkillList and group.displaySkillList[group.mainActiveSkill or 1]
   if count <= 0 or not active or report.figure(build.calcsTab.mainOutput) <= 0 then return picked end
   local candidates = {}
   for id, gem in pairs(data.gems) do
     local effect = gem.grantedEffect
-    if effect and effect.support and (gem.Tier or 0) >= 1 and gem.Tier <= tierCap
+    if effect and effect.support and (gem.Tier or 0) >= 1 and gem.Tier <= tierCap and not (excluded and excluded[id])
       and calcLib.canGrantedEffectSupportActiveSkill(effect, active) then
       candidates[#candidates + 1] = id
     end
@@ -1210,7 +1210,7 @@ local function madeReply(items, untemplated, chosen, tierName)
   local flags = effect and ((effect.statSetCalcs and effect.statSetCalcs.skillFlags) or (effect.statSet and effect.statSet.skillFlags))
   local disabled = flags and flags.disable and (main.disableReason or "the main skill is disabled")
   local assumed = {}
-  for i, support in ipairs(chosen) do assumed[i] = string.format('{"name":%s,"tier":%d}', jstr(support.name), support.tier) end
+  for i, support in ipairs(chosen) do assumed[i] = string.format('{"id":%s,"name":%s,"tier":%d}', jstr(support.id), jstr(support.name), support.tier) end
   local reply = describe()
   return reply:sub(1, -2) .. string.format(',"gear":[%s],"gearTier":%s,"supports":[%s],"skillDisabled":%s,"untemplated":%s}',
     table.concat(gear, ","), tierName and jstr(tierName) or "null", table.concat(assumed, ","), disabled and jstr(disabled) or "null",
@@ -1292,17 +1292,11 @@ function engine_api.createBuild(text)
   return madeReply(items, untemplated, chosen, tierName)
 end
 
--- {tier} -> like createBuild: replaces the gear that createBuild made by the gear of the tier ("starter", "typical" or
--- "strong"), for the build's level and main skill. Tree, level, skills and support gems stay. Refuses a build whose gear
+-- The gear createBuild made, for the commands that change a made build: the items of every equipped slot (each tagged with
+-- its slot as `plannerSlot`), the main socket group, and the main skill's gem and effect. Refuses a build whose gear
 -- createBuild did not make (every equipped item must be one of its own: titled "Gear <slot>" and "Crafted: true"), before
 -- anything changes: an imported build keeps its items.
-function engine_api.setGearTier(text)
-  collectorPause()
-  checkHealthy()
-  json = json or require("dkjson")
-  local req = assert(json.decode(text))
-  local tierName = type(req.tier) == "string" and GEAR_TIERS[req.tier] and req.tier
-  if not tierName then error('tier must be "starter", "typical" or "strong": ' .. tostring(req.tier), 0) end
+local function ownGear()
   local made = {}
   for slotName, control in pairs(build.itemsTab.slots) do
     local item = build.itemsTab.items[control.selItemId]
@@ -1310,6 +1304,7 @@ function engine_api.setGearTier(text)
       if not (item.crafted and item.title == "Gear " .. slotName) then
         error("This build has its own items; only the gear that was assumed for a new build can be changed.", 0)
       end
+      item.plannerSlot = slotName
       made[#made + 1] = item
     end
   end
@@ -1318,6 +1313,20 @@ function engine_api.setGearTier(text)
   local first = group and group.gemList[1]
   if not first then error("This build has no main skill.", 0) end
   local skillGem, skillEffect = entryOfGem(first.gemId, "skill")
+  return made, group, skillGem, skillEffect
+end
+
+-- {tier} -> like createBuild: replaces the gear that createBuild made by the gear of the tier ("starter", "typical" or
+-- "strong"), for the build's level and main skill. Tree, level, skills and support gems stay. Refuses a build whose gear
+-- createBuild did not make (see ownGear), before anything changes.
+function engine_api.setGearTier(text)
+  collectorPause()
+  checkHealthy()
+  json = json or require("dkjson")
+  local req = assert(json.decode(text))
+  local tierName = type(req.tier) == "string" and GEAR_TIERS[req.tier] and req.tier
+  if not tierName then error('tier must be "starter", "typical" or "strong": ' .. tostring(req.tier), 0) end
+  local made, group, skillGem, skillEffect = ownGear()
   for _, item in ipairs(made) do build.itemsTab:DeleteItem(item, true) end
   local tree = build.spec.tree
   local items, untemplated = equipGear(build.characterLevel, skillEffect, skillGem.tags or {},
@@ -1326,9 +1335,34 @@ function engine_api.setGearTier(text)
   local chosen = {}
   for i = 2, #group.gemList do
     local gem = data.gems[group.gemList[i].gemId]
-    if gem then chosen[#chosen + 1] = { name = gem.name, tier = gem.Tier or 0 } end
+    if gem then chosen[#chosen + 1] = { id = group.gemList[i].gemId, name = gem.name, tier = gem.Tier or 0 } end
   end
   return madeReply(items, untemplated, chosen, tierName)
+end
+
+-- {exclude = [gem id, ...]} -> like createBuild: takes the support gems out of the main skill's group and chooses them again
+-- for the build's current level, as createBuild does, but never one of the excluded gems. Tree, level, gear and the skill
+-- stay. Refuses a build createBuild did not make (see ownGear) and unknown gem ids, before anything changes.
+function engine_api.setSupports(text)
+  collectorPause()
+  checkHealthy()
+  json = json or require("dkjson")
+  local req = assert(json.decode(text))
+  local excluded = {}
+  for _, id in ipairs(type(req.exclude) == "table" and req.exclude or {}) do
+    local _, effect = entryOfGem(id, "support")
+    if not effect.support then error("not a support gem: " .. tostring(id), 0) end
+    excluded[id] = true
+  end
+  local items, group = ownGear()
+  local level = build.characterLevel
+  for i = #group.gemList, 2, -1 do group.gemList[i] = nil end
+  build.skillsTab:ProcessSocketGroup(group)
+  recalculate()
+  chooseMainActive(group)
+  local chosen = chooseSupports(group, level, supportSockets(level), supportTierCap(level), excluded)
+  recalculate()
+  return madeReply(items, {}, chosen, nil)
 end
 
 -- {"ids":[gem id,...]} (absent: all skills of listSkills) -> {"ids":[...]}: the skills that give a damage figure. Each is

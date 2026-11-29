@@ -606,6 +606,71 @@ describe("a build from nothing", { skip: !clone && "POB2_CLONE is not set" }, ()
     });
   });
 
+  describe("leaving out support gems", () => {
+    const request = () => {
+      const cls = classes[0];
+      return { className: cls.name, level: 60, skill: pick(cls, 60, "Attack").id, supports: undefined };
+    };
+    // setSupports lists the items in the order of PoB2's slot table, createBuild in the order it put them on
+    const bySlot = (gear) => [...gear].sort((a, b) => a.slot.localeCompare(b.slot));
+
+    it("gives the same supports and numbers as createBuild when nothing is left out", () => {
+      const made = create(request());
+      assert.ok(made.supports.length > 1);
+      assert.ok(made.supports.every((x) => x.id && x.name));
+      const again = call("setSupports", { exclude: [] });
+      assert.deepEqual(again.supports, made.supports);
+      assert.deepEqual(again.stats, made.stats);
+      assert.deepEqual(bySlot(again.gear), bySlot(made.gear));
+      assert.equal(again.level, made.level);
+    });
+
+    it("chooses again without the gem left out, keeps tree, gear and level, and costs", () => {
+      const made = create(request());
+      const path = pob.engine.run("return pathFromStart(4)", "=path").split(",").map(Number);
+      call("setTree", {
+        className: made.className,
+        ascendancyName: made.ascendancyName,
+        level: made.level,
+        nodes: [...made.nodes, ...path],
+        attributeChoices: {},
+      });
+      pob.engine.call("loadBuild", pob.engine.call("exportBuild"));
+      const left = made.supports[0].id;
+      const t0 = performance.now();
+      const again = call("setSupports", { exclude: [left] });
+      console.log(`setSupports: ${(performance.now() - t0).toFixed(0)} ms`);
+      assert.ok(!again.supports.some((x) => x.id === left));
+      assert.ok(again.supports.length > 0);
+      assert.deepEqual([...again.nodes].sort(), [...made.nodes, ...path].sort());
+      assert.deepEqual(bySlot(again.gear), bySlot(made.gear));
+      assert.equal(again.level, made.level);
+      assert.equal(again.skillGroups[0].skills.length, 1);
+      // the choice is the same as the one of a build made with the same supports excluded would be: leaving out nothing
+      // brings the first choice back
+      const back = call("setSupports", { exclude: [] });
+      assert.deepEqual(back.supports, made.supports);
+      // the gear tier switch keeps the supports
+      assert.deepEqual(call("setGearTier", { tier: "strong" }).supports.map((x) => x.id), back.supports.map((x) => x.id));
+    });
+
+    it("refuses a build with real items and an unknown id, and changes nothing", () => {
+      const xml = readFileSync(join(app, "engine", "reference", "mercenary-gemling-1.xml"), "utf8");
+      pob.engine.call("loadBuild", xml);
+      const real = pob.engine.call("exportBuild");
+      assert.throws(() => call("setSupports", { exclude: [] }), /own items/);
+      assert.equal(pob.engine.call("exportBuild"), real);
+      const made = create(request());
+      const before = pob.engine.call("exportBuild");
+      assert.throws(() => call("setSupports", { exclude: ["no such gem"] }), /unknown support gem/);
+      assert.throws(() => call("setSupports", { exclude: [request().skill] }), /not a support gem/);
+      assert.equal(pob.engine.call("exportBuild"), before);
+      assert.ok(made.supports.length > 0);
+      create({ ...request(), gear: false });
+      assert.throws(() => call("setSupports", { exclude: [] }), /no assumed gear/);
+    });
+  });
+
   describe("cost", () => {
     it("measures createBuild and the memory over ten calls", () => {
       const cls = classes[0];
