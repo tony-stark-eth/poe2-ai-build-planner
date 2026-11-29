@@ -307,7 +307,14 @@ mod tests {
         let mut server = serve(|_| Reply::Accepted);
         let port = server.port;
         server.stop();
-        assert!(TcpListener::bind(("127.0.0.1", port)).is_ok());
+        // the socket closes with the server's last thread; give the system a moment
+        let freed = (0..40).any(|_| {
+            TcpListener::bind(("127.0.0.1", port)).is_ok() || {
+                std::thread::sleep(Duration::from_millis(50));
+                false
+            }
+        });
+        assert!(freed);
     }
 
     #[test]
