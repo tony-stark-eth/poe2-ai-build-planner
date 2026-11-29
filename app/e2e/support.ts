@@ -314,9 +314,11 @@ export async function importAny(page: Page): Promise<void> {
 
 /** On a phone Level, Reset and the game version are behind the More button: opens the sheet (nothing to do elsewhere). */
 export async function openMore(page: Page): Promise<void> {
+  // The layout follows the viewport a moment after a resize, so the width decides, not what is on screen right now.
+  if ((page.viewportSize()?.width ?? 1280) > 640) return;
   const toggle = page.getByTestId("more-toggle");
-  if ((await toggle.count()) > 0 && (await page.getByTestId("more-sheet").count()) === 0)
-    await toggle.click();
+  await expect(toggle).toBeVisible();
+  if ((await page.getByTestId("more-sheet").count()) === 0) await toggle.click();
 }
 
 export async function closeMore(page: Page): Promise<void> {
