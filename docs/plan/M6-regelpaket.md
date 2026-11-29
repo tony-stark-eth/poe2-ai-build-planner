@@ -47,6 +47,49 @@ Der Auftraggeber hat die Datei als dritte Ausnahme von „keine Spieldaten“ er
 6. **Leitfaden in der App.** Ansicht „Guide“ zum Build, Export als Markdown und als PDF-Datei, die die App selbst schreibt (Entscheidung des Auftraggebers vom 29.11.: kein Umweg über den Druckdialog). Zuerst schlicht: Text, Listen, Seitenzahlen, auf jeder Seite Spielversion, `rulesId` und `campaignId`. Eine hübsche Fassung für den PC kommt danach und hat niedrigere Priorität. Die PDF-Bibliothek wird beim Detailplan gewählt (klein, ohne Netz, gleiche Eingabe ergibt die gleiche Datei). Über MCP als Tool, damit Claude Desktop den Leitfaden holen und erklären kann.
 7. **Mobalytics.** Prüfen, ob die Seite einen Import oder ein Format für Guides anbietet. Wenn nicht: Markdown zum Einfügen. Kein Auslesen der Seite, nichts ohne deren Bedingungen.
 
+## Detailplan Schritt 4: Stützpunkte
+
+Stand: 29. November 2026, nach Pull Request 64. Schritt 4 liefert Daten und eine Messung, keine Oberfläche (die kommt mit Schritt 6).
+
+### Eingabe und Grenzen
+
+- Ein Build aus „New build“ (angenommene Ausrüstung): Klasse, Aufstieg, Skill, Ausrüstungsstufe, ausgeschlossene Support Gems, dazu sein Baum und die Reihenfolge der Punkte aus Schritt 3.
+- Ein importierter Build mit eigenen Gegenständen bekommt in der ersten Fassung nur die Reihenfolge der Punkte. Die Engine lehnt die Neuwahl dort ab (`ownGear`), und der Leitfaden sagt das.
+- Ist der Skill auf einem Stützpunkt noch nicht spielbar (`skillDisabled` oder Gem-Anforderung über dem Level), nennt der Stützpunkt das Level, ab dem er spielbar ist (`skillRules`), und keine Schadenszahl. Einen Ersatz-Skill für die ersten Level wählt die erste Fassung nicht.
+
+### Welche Level (reine Funktion `checkpointLevels(rules, campaign, buildLevel)`)
+
+- Mit Faktendatei: das letzte Gebietslevel jedes Akts (`acts.actN`, Wert `lastAreaLevel`; für 0.5.5: 15, 31, 45, 53), beschriftet „End of Act N“. Danach jedes volle Zehner-Level über dem letzten Akt-Ende (60, 70, 80, 90, 100). Das Level des Builds ist immer der letzte Stützpunkt; höhere Level entfallen.
+- Ohne Faktendatei: jedes Zehner-Level, und der Leitfaden sagt, dass die Akt-Grenzen fehlen. Es wird nie die Datei einer anderen Version benutzt.
+
+### Wie viele Punkte auf einem Level (reine Funktion `pointsAtLevel(rules, campaign, level)`)
+
+- Baum-Punkte: `(level - 1) * passivePointsPerLevel` plus die Quest-Punkte aller Einträge in `rules.questRewards` mit `areaLevel <= level`. Beides stammt aus Teil A. Obergrenze ist die Zahl der geordneten Knoten.
+- Aufstiegspunkte: 2 ab dem ersten Stützpunkt, dessen Level das Gebietslevel der ersten Prüfung erreicht (`ascendancy.sekhemasentrance`, belegt). Die Schritte 2 bis 4 sind in 0.5.5 nicht belegt (`ascendancy.steps` steht unter `unconfirmed`). Dafür gilt eine Planer-Annahme an einer Stelle (`ASCENDANCY_STEP_LEVELS`: Ende von Akt 3, Level 65, Level 75), die jeder Leitfaden als Annahme nennt. Sobald eine Faktendatei die Schritte belegt, gewinnt der Fakt.
+- Die Engine zählt nach: `countPoints` muss auf jedem Stützpunkt mit der App übereinstimmen.
+
+### Engine: ein neues Kommando `checkpoint`
+
+`{level, tree, tier, exclude}` auf dem Build, den der Worker hält. Es setzt das Level und den Teilbaum, hebt oder senkt den Skill-Gem auf die Stufe, die das Level erlaubt (`gemLevelFor`), macht die Ausrüstung der Stufe für dieses Level neu (`equipGear`) und wählt die Support Gems neu (`chooseSupports`, mit der Zahl der Plätze und der Gem-Stufe für das Level, ohne die ausgeschlossenen). Antwort wie `createBuild`, dazu die Gem-Stufe. Das Kommando ruft die vorhandenen lokalen Funktionen auf und kopiert keine Logik; es lehnt einen Build mit eigenen Gegenständen ab, bevor es etwas ändert.
+
+Im Pool: `checkpoints(liste, {signal, onProgress})` rechnet auf einem Helfer (bei einem Worker: Worker 0) einen Stützpunkt nach dem anderen. Danach gilt der Stand des Helfers als unbekannt (`slot.applied = emptyState()`, wie bei `createBuildCode`), der nächste Abgleich lädt den Build neu. Ändert sich der Build währenddessen, ist die Antwort „superseded“.
+
+### Ausgabe je Stützpunkt
+
+Beschriftung und Level; Baum-Punkte und Aufstiegspunkte; die Knoten seit dem letzten Stützpunkt in ihrer Reihenfolge; Gem-Stufe; Support Gems mit dem Unterschied zum vorigen Stützpunkt; die Zahlen der Engine (dieselben wie in der Zahlenleiste); die Quest-Belohnungen bis dorthin (aus `rules.questRewards`, Wahlmöglichkeiten als Wahl); der Widerstands-Abzug des Akts; die Ausrüstung (für Schritt 5); die Annahmen.
+
+### Wiederholbar
+
+- Der Leitfaden nennt im Kopf: Spielversion, PoB2-Commit, `rulesId`, `campaignId`, Prüfsumme des Build-Codes, Zielzahl. Kein Datum und keine Uhrzeit in den Daten.
+- Feste Reihenfolge der Schlüssel und Listen; Test: zwei Läufe ergeben denselben Text.
+- Keine Zufallszahlen. Bei gleichem Wert entscheidet die Knoten-Nummer oder die Gem-Kennung.
+
+### Tests und Messung
+
+- Engine-Test für `checkpoint`: Gem-Stufe und Zahl der Support Gems passen zum Level (Level 1, 31, 100); ein importierter Build wird abgelehnt und bleibt unverändert; zwei Aufrufe antworten gleich.
+- Unit-Tests für `checkpointLevels` und `pointsAtLevel` mit erfundenen Regeln, mit und ohne Faktendatei.
+- Vorher messen: Zeit je Stützpunkt (erwartet 1 bis 3 Sekunden; die Wahl der Support Gems überwiegt). Ziel: ein Leitfaden mit 9 Stützpunkten in unter 30 Sekunden am PC, mit Fortschrittsanzeige. Die Zeit am Telefon misst der Auftraggeber.
+
 ## Neue Spielversion oder Saison (1.0 und jede spätere)
 
 Auflage des Auftraggebers: deterministisch und wiederholbar, für 0.5.5 jetzt, für 1.0 und für jede spätere Saison. Der Ablauf ist deshalb fest, und ein Test erzwingt ihn.
