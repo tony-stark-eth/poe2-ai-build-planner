@@ -702,7 +702,9 @@ describe("a build from nothing", { skip: !clone && "POB2_CLONE is not set" }, ()
             assert.deepEqual(after.supports, first.supports, where);
             assert.deepEqual(after.stats, set.stats, where);
           }
-          rows.push(`${where}: ${after.changed ? "changed" : "kept"}, ${figureBefore.toFixed(1)} -> ${figureAfter.toFixed(1)}, ${ms.toFixed(0)} ms`);
+          rows.push(
+            `${where}: ${after.changed ? "changed" : "kept"}, ${figureBefore.toFixed(1)} -> ${figureAfter.toFixed(1)}, ${ms.toFixed(0)} ms`,
+          );
         }
       }
       console.log(`setSupports onlyIfBetter\n${rows.join("\n")}`);

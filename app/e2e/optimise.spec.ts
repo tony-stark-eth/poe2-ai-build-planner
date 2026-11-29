@@ -19,6 +19,10 @@ interface FakeHook {
   holdPower: boolean;
   release(): void;
   calls: string[];
+  /** Whether the next setSupports with onlyIfBetter says the gems changed. */
+  repickChanged: boolean;
+  /** The ids setSupports was asked to leave out, and whether with onlyIfBetter. */
+  repicks: { exclude: string[]; onlyIfBetter: boolean }[];
 }
 
 /**
@@ -26,136 +30,191 @@ interface FakeHook {
  * proposes, what evaluateMany says and what setTree says after Apply agree.
  */
 async function fakeEngine(page: Page, needStr = 0): Promise<void> {
-  await page.addInitScript((needStr: number) => {
-    const gain: Record<number, number> = { 103: 1000, 104: 1000, 105: 500, 106: 8000, 107: 2000 };
-    const dpsOf = (nodes: number[]) => 1000 + nodes.reduce((sum, id) => sum + (gain[id] ?? 0), 0);
-    // Strength is 5 for each of the attribute nodes 103 and 104 the tree holds; the skill needs `needStr`
-    const strengthOf = (nodes: number[]) => 5 * nodes.filter((id) => id === 103 || id === 104).length;
-    const stats = (dps: number, nodes: number[] = []) => ({
-      TotalDPS: dps,
-      CombinedDPS: dps * 10,
-      AverageDamage: 0,
-      Life: 4321,
-      Mana: 812,
-      EnergyShield: 150,
-      Spirit: 100,
-      TotalEHP: 200000,
-      Armour: 2500,
-      Evasion: 900,
-      FireResist: 75,
-      ColdResist: 75,
-      LightningResist: -10,
-      ChaosResist: 0,
-      Str: strengthOf(nodes),
-      Dex: 0,
-      Int: 0,
-      Ward: 0,
-      ReqStr: needStr,
-      ReqDex: 0,
-      ReqInt: 0,
-      SpiritUnreserved: 100,
-    });
-    let allocated = [101, 102];
-    const gates: Array<() => void> = [];
-    const fake: {
-      hold: boolean;
-      heldCalls: number;
-      holdPower: boolean;
-      release(): void;
-      calls: string[];
-    } = {
-      hold: false,
-      heldCalls: 0,
-      holdPower: false,
-      release() {
-        for (const g of gates.splice(0)) g();
-      },
-      calls: [],
-    };
-    const pool = {
-      size: 2,
-      async loadBuild() {
-        return {
-          status: "ok",
-          value: {
-            className: "Tester",
-            ascendancyName: "",
-            level: 60,
-            nodes: allocated,
-            weaponSetNodes: {},
-            attributeChoices: {},
-            skillGroups: [{ index: 1, label: "Fireball", enabled: true, skills: ["Fireball"] }],
-            mainSkillGroup: 1,
-            stats: stats(dpsOf(allocated), allocated),
-            points: { extra: 0, freeNodes: [] },
-          },
-        };
-      },
-      async setTree(tree: { nodes: number[] }) {
-        allocated = tree.nodes;
-        fake.calls.push(`setTree:${tree.nodes.join(",")}`);
-        return {
-          status: "ok",
-          value: {
-            stats: stats(dpsOf(tree.nodes), tree.nodes),
-            unknownNodes: [],
-            points: { extra: 0, freeNodes: [] },
-          },
-        };
-      },
-      async setMainSkill() {
-        return { status: "ok", value: stats(1) };
-      },
-      async exportBuild() {
-        return "<PathOfBuilding2/>";
-      },
-      async powerGroups() {
-        fake.calls.push("powerGroups");
-        const groups = [[103, 104], [105], [106], [107]];
-        return {
-          status: "ok",
-          value: groups.map((g) => g.filter((id) => !allocated.includes(id))).filter((g) => g.length > 0),
-        };
-      },
-      async nodePower(stat: string, ids: number[]) {
-        fake.calls.push(`nodePower:${stat}:${ids.join(",")}`);
-        await new Promise((r) => setTimeout(r, 15));
-        if (fake.holdPower) await new Promise<void>((r) => gates.push(r));
-        const factor = stat === "CombinedDPS" ? 10 : stat === "TotalEHP" ? 0 : 1;
-        const power: Record<string, number | null> = {};
-        for (const id of ids) power[String(id)] = (gain[id] ?? 0) * factor;
-        return {
-          status: "ok",
-          value: {
-            base: stats(dpsOf(allocated), allocated),
-            power,
-            attributes: { strength: 0, dexterity: 0, intelligence: 0 },
-          },
-        };
-      },
-      async evaluateMany(candidates: { add: number[]; remove: number[] }[]) {
-        fake.calls.push(`evaluateMany:${candidates.length}`);
-        await new Promise((r) => setTimeout(r, 5));
-        if (fake.hold && fake.heldCalls++ >= 1) await new Promise<void>((r) => gates.push(r));
-        return {
-          status: "ok",
-          value: candidates.map((c) =>
-            stats(dpsOf([...allocated.filter((id) => !c.remove.includes(id)), ...c.add]), [
-              ...allocated.filter((id) => !c.remove.includes(id)),
-              ...c.add,
-            ]),
-          ),
-        };
-      },
-    };
-    (window as unknown as Record<string, unknown>).__fake = fake;
-    (window as unknown as Record<string, unknown>).__plannerEngine = async (
-      onProgress: (p: unknown) => void,
-    ) => {
-      onProgress("start");
-      return pool;
-    };
-  }, needStr);
+  await page.addInitScript(
+    ([needStr, code]: [number, string]) => {
+      const gain: Record<number, number> = { 103: 1000, 104: 1000, 105: 500, 106: 8000, 107: 2000 };
+      const dpsOf = (nodes: number[]) => 1000 + nodes.reduce((sum, id) => sum + (gain[id] ?? 0), 0);
+      // Strength is 5 for each of the attribute nodes 103 and 104 the tree holds; the skill needs `needStr`
+      const strengthOf = (nodes: number[]) => 5 * nodes.filter((id) => id === 103 || id === 104).length;
+      const stats = (dps: number, nodes: number[] = []) => ({
+        TotalDPS: dps,
+        CombinedDPS: dps * 10,
+        AverageDamage: 0,
+        Life: 4321,
+        Mana: 812,
+        EnergyShield: 150,
+        Spirit: 100,
+        TotalEHP: 200000,
+        Armour: 2500,
+        Evasion: 900,
+        FireResist: 75,
+        ColdResist: 75,
+        LightningResist: -10,
+        ChaosResist: 0,
+        Str: strengthOf(nodes),
+        Dex: 0,
+        Int: 0,
+        Ward: 0,
+        ReqStr: needStr,
+        ReqDex: 0,
+        ReqInt: 0,
+        SpiritUnreserved: 100,
+      });
+      let allocated = [101, 102];
+      const gates: Array<() => void> = [];
+      const fake: {
+        hold: boolean;
+        heldCalls: number;
+        holdPower: boolean;
+        release(): void;
+        calls: string[];
+        repickChanged: boolean;
+        repicks: { exclude: string[]; onlyIfBetter: boolean }[];
+      } = {
+        hold: false,
+        heldCalls: 0,
+        holdPower: false,
+        release() {
+          for (const g of gates.splice(0)) g();
+        },
+        calls: [],
+        repickChanged: true,
+        repicks: [],
+      };
+      const first = [
+        { id: "SupportAlpha", name: "Alpha Support", tier: 1 },
+        { id: "SupportBeta", name: "Beta Support", tier: 2 },
+        { id: "SupportGamma", name: "Gamma Support", tier: 1 },
+      ];
+      let supports = first;
+      const pool = {
+        size: 2,
+        async listSkills() {
+          return [
+            {
+              id: "SkillAlpha",
+              name: "Alpha Slash",
+              gemType: "Attack",
+              tags: ["Melee"],
+              weaponTypes: [],
+              minLevel: 1,
+              attribute: null,
+            },
+          ];
+        },
+        async usableSkills() {
+          return ["SkillAlpha"];
+        },
+        async createBuildCode() {
+          allocated = [101, 102];
+          supports = first;
+          return {
+            status: "ok",
+            value: { code, gear: [], gearTier: "typical", supports, skillDisabled: null },
+          };
+        },
+        async setSupportsCode(exclude: string[], options?: { onlyIfBetter?: boolean }) {
+          fake.repicks.push({ exclude, onlyIfBetter: options?.onlyIfBetter === true });
+          await new Promise((r) => setTimeout(r, 150));
+          const changed = fake.repickChanged;
+          if (changed)
+            supports = [{ id: "SupportDelta", name: "Delta Support", tier: 1 }, ...supports.slice(0, 2)];
+          return {
+            status: "ok",
+            value: {
+              code,
+              gear: [],
+              gearTier: null,
+              supports,
+              ...(options?.onlyIfBetter && { changed }),
+              skillDisabled: null,
+            },
+          };
+        },
+        async loadBuild() {
+          return {
+            status: "ok",
+            value: {
+              className: "Tester",
+              ascendancyName: "",
+              level: 60,
+              nodes: allocated,
+              weaponSetNodes: {},
+              attributeChoices: {},
+              skillGroups: [{ index: 1, label: "Fireball", enabled: true, skills: ["Fireball"] }],
+              mainSkillGroup: 1,
+              stats: stats(dpsOf(allocated), allocated),
+              points: { extra: 0, freeNodes: [] },
+            },
+          };
+        },
+        async setTree(tree: { nodes: number[] }) {
+          allocated = tree.nodes;
+          fake.calls.push(`setTree:${tree.nodes.join(",")}`);
+          return {
+            status: "ok",
+            value: {
+              stats: stats(dpsOf(tree.nodes), tree.nodes),
+              unknownNodes: [],
+              points: { extra: 0, freeNodes: [] },
+            },
+          };
+        },
+        async setMainSkill() {
+          return { status: "ok", value: stats(1) };
+        },
+        async exportBuild() {
+          return "<PathOfBuilding2/>";
+        },
+        async powerGroups() {
+          fake.calls.push("powerGroups");
+          const groups = [[103, 104], [105], [106], [107]];
+          return {
+            status: "ok",
+            value: groups.map((g) => g.filter((id) => !allocated.includes(id))).filter((g) => g.length > 0),
+          };
+        },
+        async nodePower(stat: string, ids: number[]) {
+          fake.calls.push(`nodePower:${stat}:${ids.join(",")}`);
+          await new Promise((r) => setTimeout(r, 15));
+          if (fake.holdPower) await new Promise<void>((r) => gates.push(r));
+          const factor = stat === "CombinedDPS" ? 10 : stat === "TotalEHP" ? 0 : 1;
+          const power: Record<string, number | null> = {};
+          for (const id of ids) power[String(id)] = (gain[id] ?? 0) * factor;
+          return {
+            status: "ok",
+            value: {
+              base: stats(dpsOf(allocated), allocated),
+              power,
+              attributes: { strength: 0, dexterity: 0, intelligence: 0 },
+            },
+          };
+        },
+        async evaluateMany(candidates: { add: number[]; remove: number[] }[]) {
+          fake.calls.push(`evaluateMany:${candidates.length}`);
+          await new Promise((r) => setTimeout(r, 5));
+          if (fake.hold && fake.heldCalls++ >= 1) await new Promise<void>((r) => gates.push(r));
+          return {
+            status: "ok",
+            value: candidates.map((c) =>
+              stats(dpsOf([...allocated.filter((id) => !c.remove.includes(id)), ...c.add]), [
+                ...allocated.filter((id) => !c.remove.includes(id)),
+                ...c.add,
+              ]),
+            ),
+          };
+        },
+      };
+      (window as unknown as Record<string, unknown>).__fake = fake;
+      (window as unknown as Record<string, unknown>).__plannerEngine = async (
+        onProgress: (p: unknown) => void,
+      ) => {
+        onProgress("start");
+        return pool;
+      };
+    },
+    [needStr, CODE] as [number, string],
+  );
 }
 
 /** The fixture with the nodes 103 and 104 as attribute nodes. */
@@ -620,5 +679,83 @@ test.describe("timings in the debug panel", () => {
     expect(await text.evaluate((el) => el.scrollHeight >= el.clientHeight)).toBe(true);
     const box = await page.getByTestId("debug-panel").boundingBox();
     expect((box?.x ?? -1) >= 0 && (box?.x ?? 0) + (box?.width ?? 0) <= 448.5).toBe(true);
+  });
+});
+
+test.describe("support gems after an applied proposal, 360 px", () => {
+  test.use({ viewport: { width: 360, height: 800 }, hasTouch: true, isMobile: true });
+
+  const makeBuild = async (page: Page) => {
+    await open(page);
+    await page.getByTestId("newbuild-open").click();
+    await expect(page.getByTestId("newbuild-skill-list")).toBeVisible();
+    await page.getByTestId("newbuild-level").fill("34");
+    await page.getByTestId("newbuild-skill").filter({ hasText: "Alpha Slash" }).click();
+    await page.getByTestId("newbuild-create").click();
+    await expect(page.getByTestId("newbuild-dialog")).toBeHidden();
+    await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready");
+    await expect(page.getByTestId("optimise-panel")).toBeVisible();
+  };
+  const applyProposal = async (page: Page) => {
+    // a new build opens the optimiser by itself; a pasted one does not
+    if ((await page.getByTestId("optimise-panel").count()) === 0) {
+      await page.getByTestId("optimise-open").click();
+    }
+    await page.getByTestId("optimise-start").click();
+    await expect(page.getByTestId("optimise-headline")).toBeVisible();
+    await page.getByTestId("optimise-apply").click();
+    await expect(page.getByTestId("optimise-panel")).toHaveCount(0);
+  };
+  const repicks = (page: Page) =>
+    page.evaluate(() => (window as unknown as { __fake: FakeHook }).__fake.repicks);
+  const oneLine = async (page: Page) => {
+    expect((await page.getByTestId("supports-toggle").boundingBox())?.height ?? 999).toBeLessThan(40);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    expect(await page.getByTestId("gear-note").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  };
+
+  test("other gems after Apply show the marker; the line stays one line; Undo leaves the gems", async ({
+    page,
+  }) => {
+    await makeBuild(page);
+    const toggle = page.getByTestId("supports-toggle");
+    await expect(toggle).toContainText("Support gems: Alpha Support, Beta Support and Gamma Support");
+    await expect(page.getByTestId("supports-repicked")).toHaveCount(0);
+    await applyProposal(page);
+    await expect(toggle).toContainText("Delta Support");
+    const marker = page.getByTestId("supports-repicked");
+    await expect(marker).toBeVisible();
+    await expect(marker).toHaveAttribute("title", "Picked again for the new tree");
+    expect(await repicks(page)).toEqual([{ exclude: [], onlyIfBetter: true }]);
+    await oneLine(page);
+    await shot(page, "supports-repicked-360.png");
+
+    // Undo brings the tree back; the gems stay as they are and the marker goes
+    await page.getByTestId("undo").click();
+    await expect(page.getByTestId("supports-repicked")).toHaveCount(0);
+    await expect(toggle).toContainText("Delta Support");
+    expect(await repicks(page)).toHaveLength(1);
+  });
+
+  test("when the engine says nothing is better, nothing changes and there is no marker", async ({ page }) => {
+    await makeBuild(page);
+    await page.evaluate(() => {
+      (window as unknown as { __fake: FakeHook }).__fake.repickChanged = false;
+    });
+    await applyProposal(page);
+    await expect.poll(() => repicks(page)).toHaveLength(1);
+    const toggle = page.getByTestId("supports-toggle");
+    await expect(toggle).toContainText("Support gems: Alpha Support, Beta Support and Gamma Support");
+    await expect(page.getByTestId("supports-repicked")).toHaveCount(0);
+    await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready");
+    await oneLine(page);
+  });
+
+  test("a pasted build is not touched by Apply", async ({ page }) => {
+    await open(page);
+    await importBuild(page);
+    await applyProposal(page);
+    expect(await repicks(page)).toEqual([]);
+    await expect(page.getByTestId("supports-toggle")).toHaveCount(0);
   });
 });
