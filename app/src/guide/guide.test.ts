@@ -1,0 +1,210 @@
+import { describe, expect, it } from "vitest";
+import { answer, checkpoints, counted, exactAnswers, input, order, pack, points, stats } from "./fixtures";
+import { assembleGuide, guideRequests, inputIdOf, inputRequestOf, treeAtLevel } from "./guide";
+
+const pointAt = (i: number) => points[i] ?? { passive: 0, ascendancy: 0, assumed: [] };
+
+describe("treeAtLevel", () => {
+  it("takes prefixes that grow and contain each other", () => {
+    const trees = points.map((p, i) => treeAtLevel(order, p, i === points.length - 1));
+    expect(trees[0]?.nodes).toEqual([1, 2]);
+    expect(trees[1]?.nodes).toEqual([1, 2, 3, 4, 101, 102]);
+    for (let i = 1; i < trees.length; i++) {
+      const before = new Set(trees[i - 1]?.nodes);
+      expect(trees[i]?.nodes.filter((id) => before.has(id)).length).toBe(before.size);
+    }
+  });
+
+  it("caps at the length of the order when the points are higher", () => {
+    const tree = treeAtLevel(order, { passive: 99, ascendancy: 99, assumed: [] }, false);
+    expect(tree.passiveCount).toBe(6);
+    expect(tree.ascendancyCount).toBe(3);
+    expect(tree.nodes).not.toContain(900);
+  });
+
+  it("carries the attribute choices of exactly the nodes it holds", () => {
+    expect(treeAtLevel(order, pointAt(0), false).attributeChoices).toEqual({ "2": "strength" });
+    expect(treeAtLevel(order, pointAt(1), false).attributeChoices).toEqual({
+      "2": "strength",
+      "4": "dexterity",
+      "102": "intelligence",
+    });
+  });
+
+  it("adds the nodes the order did not place only to the last checkpoint", () => {
+    expect(treeAtLevel(order, pointAt(1), false).nodes).not.toContain(900);
+    const last = treeAtLevel(order, pointAt(2), true);
+    expect(last.nodes).toEqual([1, 2, 3, 4, 5, 6, 101, 102, 103, 900, 901]);
+  });
+});
+
+describe("guideRequests", () => {
+  const base = input();
+  it("gives one request per checkpoint with ascending ids, the tier and sorted excludes", () => {
+    const reqs = guideRequests(base);
+    expect(reqs.map((r) => r.level)).toEqual([5, 12, 20]);
+    expect(reqs[2]?.tree.nodes).toEqual([1, 2, 3, 4, 5, 6, 101, 102, 103, 900, 901]);
+    expect(reqs[0]?.tier).toBe("typical");
+    expect(reqs[0]?.exclude).toEqual(["sup.p", "sup.q"]);
+    expect(reqs[1]?.tree.level).toBe(12);
+    expect(reqs[1]?.tree.className).toBe("Class X");
+  });
+
+  it("gives none for a build without assumed gear", () => {
+    expect(guideRequests({ ...base, build: { ...base.build, gearTier: null } })).toEqual([]);
+  });
+});
+
+describe("inputIdOf", () => {
+  const request = () => inputRequestOf(input());
+  it("is 16 hex characters and stable", async () => {
+    const id = await inputIdOf(request());
+    expect(id).toMatch(/^[0-9a-f]{16}$/);
+    expect(await inputIdOf(request())).toBe(id);
+  });
+
+  it("does not depend on the order of nodes or excludes", async () => {
+    const r = request();
+    const same = { ...r, nodes: [...r.nodes].reverse(), exclude: [...r.exclude].reverse() };
+    expect(await inputIdOf(same)).toBe(await inputIdOf(r));
+  });
+
+  it("changes with every field", async () => {
+    const r = request();
+    const id = await inputIdOf(r);
+    const variants = [
+      { ...r, className: "Class Z" },
+      { ...r, ascendancyName: "" },
+      { ...r, level: r.level + 1 },
+      { ...r, nodes: [...r.nodes, 7] },
+      { ...r, attributeChoices: { ...r.attributeChoices, "2": "dexterity" as const } },
+      { ...r, skillId: "skill.other" },
+      { ...r, tier: "strong" as const },
+      { ...r, exclude: [...r.exclude, "sup.r"] },
+      { ...r, goal: "Life" },
+    ];
+    const ids = await Promise.all(variants.map(inputIdOf));
+    for (const other of ids) expect(other).not.toBe(id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+describe("assembleGuide", () => {
+  it("fills the header and one section per checkpoint with the nodes since the previous one", () => {
+    const guide = assembleGuide(input());
+    expect(Object.keys(guide.header)).toEqual([
+      "format",
+      "gameVersion",
+      "pobCommit",
+      "upstreamCommit",
+      "rulesId",
+      "campaignId",
+      "inputId",
+      "className",
+      "ascendancyName",
+      "skill",
+      "level",
+      "gearTier",
+      "excludedSupports",
+      "goal",
+    ]);
+    expect(guide.header.excludedSupports).toEqual(["sup.p", "sup.q"]);
+    expect(guide.sections.map((s) => s.passiveNodes.map((n) => n.id))).toEqual([
+      [1, 2],
+      [3, 4],
+      [5, 6],
+    ]);
+    expect(guide.sections.map((s) => s.ascendancyNodes.map((n) => n.id))).toEqual([[], [101, 102], [103]]);
+    expect(guide.notOrdered).toEqual(order.notOrdered);
+  });
+
+  it("gives the Support Gem difference against the previous section, by id", () => {
+    const [a, b, c] = assembleGuide(input()).sections.map((s) => s.answer);
+    expect(a?.supportsAdded.map((g) => g.id)).toEqual(["sup.a"]);
+    expect(a?.supportsRemoved).toEqual([]);
+    expect(b?.supportsAdded.map((g) => g.id)).toEqual(["sup.b"]);
+    expect(c?.supportsAdded.map((g) => g.id)).toEqual(["sup.c"]);
+    expect(c?.supportsRemoved.map((g) => g.id)).toEqual(["sup.a"]);
+  });
+
+  it("puts quest rewards in the section whose level range holds their area level", () => {
+    const rewards = assembleGuide(input()).sections.map((s) => s.questRewards.map((q) => q.areaLevel));
+    expect(rewards).toEqual([[5], [12], [20]]);
+    expect(assembleGuide(input()).sections[1]?.questRewards[0]).toEqual({
+      act: 2,
+      areaLevel: 12,
+      description: "Quest B",
+      reward: null,
+      options: ["Choice 1", "Choice 2"],
+      weaponSetPoints: 2,
+    });
+  });
+
+  it("names the resistance penalty at an act end only", () => {
+    const sections = assembleGuide(input()).sections;
+    expect(sections.map((s) => s.resistancePenalty)).toEqual([
+      { label: "Act 1", penalty: 0 },
+      { label: "Act 2", penalty: -10 },
+      null,
+    ]);
+  });
+
+  it("names every assumption once, in order of first appearance", () => {
+    const { assumptions } = assembleGuide(input());
+    expect(assumptions).toHaveLength(3);
+    expect(assumptions[0]).toContain("typical-tier gear");
+    expect(assumptions.slice(1)).toEqual(["Assumption P.", "Assumption Q."]);
+  });
+
+  it("says so without a campaign file", () => {
+    const guide = assembleGuide(input({ pack: pack({ campaign: null, campaignId: null }) }));
+    expect(guide.header.campaignId).toBeNull();
+    expect(guide.assumptions[0]).toContain("no campaign facts");
+  });
+
+  it("gives an imported build the order only, with the reason", () => {
+    const guide = assembleGuide(input({ answers: null, build: { ...input().build, gearTier: null } }));
+    expect(guide.sections.every((s) => s.answer === null && s.notes.length === 0)).toBe(true);
+    expect(guide.assumptions[0]).toContain("own items");
+    expect(guide.sections[1]?.passiveNodes.map((n) => n.id)).toEqual([3, 4]);
+  });
+
+  it("notes a passive count that differs, an ascendancy count that differs and unknown nodes", () => {
+    const answers = exactAnswers();
+    answers[0] = answer({
+      ...answers[0],
+      counted: counted(3, 1),
+      unknownNodes: [9, 7],
+    });
+    const notes = assembleGuide(input({ answers })).sections[0]?.notes;
+    expect(notes).toEqual([
+      "The engine counted 3 passive points, but this guide's tree has 2.",
+      "The engine counted 1 ascendancy points, but this guide's tree has 0.",
+      "The engine does not know these nodes: 7, 9.",
+    ]);
+    expect(assembleGuide(input()).sections.flatMap((s) => s.notes)).toEqual([]);
+  });
+
+  it("expects the nodes the order did not place in the last checkpoint's count", () => {
+    const answers = exactAnswers();
+    answers[2] = answer({ ...answers[2], counted: counted(6, 3) });
+    expect(assembleGuide(input({ answers })).sections[2]?.notes).toHaveLength(1);
+  });
+
+  it("says when the skill can be used and leaves the damage out when it is disabled or 0", () => {
+    const answers = exactAnswers();
+    answers[0] = answer({ ...answers[0], skillDisabled: "No fitting weapon" });
+    answers[1] = answer({ ...answers[1], stats: stats({ TotalDPS: 0 }) });
+    const sections = assembleGuide(input({ answers })).sections;
+    expect(sections[0]?.notes).toEqual(["The skill can be used from level 3."]);
+    expect(sections[0]?.answer?.skillUsable).toBe(false);
+    expect(sections[1]?.notes).toEqual(["The skill can be used from level 3."]);
+    expect(sections[2]?.answer?.skillUsable).toBe(true);
+  });
+
+  it("is plain data that survives JSON", () => {
+    const guide = assembleGuide(input());
+    expect(JSON.parse(JSON.stringify(guide))).toEqual(guide);
+    expect(checkpoints).toHaveLength(guide.sections.length);
+  });
+});

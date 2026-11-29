@@ -1,0 +1,405 @@
+import { sha256Hex } from "../engine/files";
+import type {
+  Attribute,
+  CheckpointInfo,
+  CheckpointRequest,
+  ChosenSupport,
+  GearItem,
+  GearTier,
+  Stats,
+} from "../engine/protocol";
+import type { RulesData } from "../engine/rules-pack";
+import type { CampaignFile } from "../rules/campaign";
+import type { Checkpoint, PointsAtLevel } from "./checkpoints";
+
+/** A node of the order: PoB2's node id, the name from the tree, and the attribute choice if the node has one. */
+export type OrderNode = { id: number; name: string; attribute?: Attribute };
+
+/** The order of the points as three lists of nodes in click order (all steps of the order laid one after another). */
+export type GuideOrder = {
+  passive: OrderNode[];
+  ascendancy: OrderNode[];
+  /** Nodes the order does not place (weapon set nodes, loose nodes). They belong to the last checkpoint only. */
+  notOrdered: OrderNode[];
+};
+
+/**
+ * What the guide reads of the `rules` answer: `RulesData` plus the parts that are only shown (quest texts, the resistance
+ * penalty per act). The extra fields are optional because the guide must work with the part `RulesData` names.
+ */
+export type GuideRules = {
+  levels: RulesData["levels"];
+  questRewards: {
+    entries: Array<
+      RulesData["questRewards"]["entries"][number] & {
+        description?: string | null;
+        reward?: string | null;
+        options?: string[] | null;
+      }
+    >;
+  };
+  resistancePenalty?: { entries: Array<{ index: number; label: string; penalty: number }> };
+};
+
+export type GuidePack = {
+  gameVersion: string | null;
+  pobCommit: string;
+  upstreamCommit: string;
+  rulesId: string;
+  campaignId: string | null;
+  rules: GuideRules;
+  campaign: CampaignFile | null;
+};
+
+export type GuideBuild = {
+  className: string;
+  ascendancyName: string;
+  level: number;
+  skill: { id: string; name: string } | null;
+  gearTier: GearTier | null;
+  /** Support Gem ids that are never chosen. */
+  exclude: string[];
+  goal: string;
+};
+
+export type GuideInput = {
+  pack: GuidePack;
+  build: GuideBuild;
+  inputId: string;
+  order: GuideOrder;
+  checkpoints: Checkpoint[];
+  /** Same index as `checkpoints`. */
+  points: PointsAtLevel[];
+  /** Same index as `checkpoints`; null for an imported build with its own items (order only, no numbers). */
+  answers: CheckpointInfo[] | null;
+  /** The level from which the skill can be used (`skillRules`); null when unknown. */
+  skillUsableFrom: number | null;
+};
+
+export type GuideHeader = {
+  format: 1;
+  gameVersion: string | null;
+  pobCommit: string;
+  upstreamCommit: string;
+  rulesId: string;
+  campaignId: string | null;
+  inputId: string;
+  className: string;
+  ascendancyName: string;
+  skill: { id: string; name: string } | null;
+  level: number;
+  gearTier: GearTier | null;
+  excludedSupports: string[];
+  goal: string;
+};
+
+export type GuideQuestReward = {
+  act: number;
+  areaLevel: number;
+  description: string | null;
+  reward: string | null;
+  options: string[];
+  weaponSetPoints: number;
+};
+
+export type SectionAnswer = {
+  gemLevel: number;
+  /** False when the damage figure must not be shown (the skill is disabled or gives 0). */
+  skillUsable: boolean;
+  supports: ChosenSupport[];
+  /** By gem id, ascending, against the previous section. */
+  supportsAdded: ChosenSupport[];
+  supportsRemoved: ChosenSupport[];
+  stats: Stats;
+  gear: GearItem[];
+};
+
+export type GuideSection = {
+  label: string;
+  level: number;
+  points: { passive: number; ascendancy: number };
+  /** Nodes since the previous checkpoint, in click order. */
+  passiveNodes: OrderNode[];
+  ascendancyNodes: OrderNode[];
+  answer: SectionAnswer | null;
+  questRewards: GuideQuestReward[];
+  resistancePenalty: { label: string; penalty: number } | null;
+  notes: string[];
+};
+
+export type Guide = {
+  header: GuideHeader;
+  assumptions: string[];
+  sections: GuideSection[];
+  notOrdered: OrderNode[];
+};
+
+/** The part of a tree at a level: the node ids (ascending) and the attribute choices of exactly those nodes. */
+export type TreeAtLevel = {
+  passiveCount: number;
+  ascendancyCount: number;
+  nodes: number[];
+  attributeChoices: Record<string, Attribute>;
+};
+
+/**
+ * The tree at a level: the first `min(points, length)` nodes of each list. The last checkpoint of a guide also holds the
+ * nodes the order did not place, because it is the build's full tree.
+ */
+export function treeAtLevel(order: GuideOrder, points: PointsAtLevel, isLast: boolean): TreeAtLevel {
+  const passiveCount = Math.min(Math.max(0, points.passive), order.passive.length);
+  const ascendancyCount = Math.min(Math.max(0, points.ascendancy), order.ascendancy.length);
+  const taken = [...order.passive.slice(0, passiveCount), ...order.ascendancy.slice(0, ascendancyCount)];
+  if (isLast) taken.push(...order.notOrdered);
+  const byId = [...taken].sort((a, b) => a.id - b.id);
+  const attributeChoices: Record<string, Attribute> = {};
+  for (const node of byId)
+    if (node.attribute !== undefined) attributeChoices[String(node.id)] = node.attribute;
+  return { passiveCount, ascendancyCount, nodes: byId.map((n) => n.id), attributeChoices };
+}
+
+/** What `guideRequests` needs: the input without the engine's answers and without the id they feed. */
+export type GuideRequestInput = Pick<GuideInput, "order" | "checkpoints" | "points"> & {
+  build: Pick<GuideBuild, "className" | "ascendancyName" | "gearTier" | "exclude">;
+};
+
+/**
+ * The requests for the pool, one per checkpoint, node ids ascending. Empty for a build without assumed gear (an imported
+ * build with its own items has no numbers to ask for).
+ */
+export function guideRequests(input: GuideRequestInput): CheckpointRequest[] {
+  const { build, order, checkpoints, points } = input;
+  if (build.gearTier === null) return [];
+  const exclude = [...build.exclude].sort();
+  return checkpoints.map((cp, i) => {
+    const tree = treeAtLevel(order, points[i] as PointsAtLevel, i === checkpoints.length - 1);
+    return {
+      level: cp.level,
+      tree: {
+        className: build.className,
+        ascendancyName: build.ascendancyName,
+        level: cp.level,
+        nodes: tree.nodes,
+        attributeChoices: tree.attributeChoices,
+      },
+      tier: build.gearTier as GearTier,
+      exclude,
+    };
+  });
+}
+
+/** What the id of a guide's input depends on: the build's full tree, its skill and the choices the guide was made with. */
+export type InputIdRequest = {
+  className: string;
+  ascendancyName: string;
+  level: number;
+  nodes: number[];
+  attributeChoices: Record<string, Attribute>;
+  skillId: string | null;
+  tier: GearTier | null;
+  exclude: string[];
+  goal: string;
+};
+
+/** The fixed text the id is hashed over. Every list is sorted here, so the caller's order does not matter. */
+function inputIdText(r: InputIdRequest): string {
+  const choices = Object.entries(r.attributeChoices)
+    .sort(([a], [b]) => Number(a) - Number(b))
+    .map(([id, attribute]) => `${id}:${attribute}`);
+  return [
+    `class=${r.className}`,
+    `ascendancy=${r.ascendancyName}`,
+    `level=${r.level}`,
+    `nodes=${[...r.nodes].sort((a, b) => a - b).join(",")}`,
+    `attributes=${choices.join(",")}`,
+    `skill=${r.skillId ?? ""}`,
+    `tier=${r.tier ?? ""}`,
+    `exclude=${[...r.exclude].sort().join(",")}`,
+    `goal=${r.goal}`,
+  ].join("\n");
+}
+
+/** The first 16 hex characters of the SHA-256 of the request's fixed text (same pattern as `rulesIdOf`). */
+export async function inputIdOf(request: InputIdRequest): Promise<string> {
+  return (await sha256Hex(new TextEncoder().encode(inputIdText(request)))).slice(0, 16);
+}
+
+/** The id request of a guide's input: the build's full tree is the last checkpoint's tree. */
+export function inputRequestOf(input: Pick<GuideInput, "build" | "order" | "points">): InputIdRequest {
+  const { build, order, points } = input;
+  const last = points.at(-1) ?? { passive: 0, ascendancy: 0, assumed: [] };
+  const tree = treeAtLevel(order, last, true);
+  return {
+    className: build.className,
+    ascendancyName: build.ascendancyName,
+    level: build.level,
+    nodes: tree.nodes,
+    attributeChoices: tree.attributeChoices,
+    skillId: build.skill?.id ?? null,
+    tier: build.gearTier,
+    exclude: build.exclude,
+    goal: build.goal,
+  };
+}
+
+const byGemId = (a: ChosenSupport, b: ChosenSupport) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+function supportDifference(now: ChosenSupport[], before: ChosenSupport[]) {
+  const had = new Set(before.map((s) => s.id));
+  const has = new Set(now.map((s) => s.id));
+  return {
+    added: now.filter((s) => !had.has(s.id)).sort(byGemId),
+    removed: before.filter((s) => !has.has(s.id)).sort(byGemId),
+  };
+}
+
+function actOf(label: string): number | null {
+  const m = /^End of Act (\d+)$/.exec(label);
+  return m ? Number(m[1]) : null;
+}
+
+/** The act the penalty entry names ("Act 3" at the start of its label), or null when the label names none. */
+function penaltyAct(label: string): number | null {
+  const m = /^Act (\d+)/i.exec(label);
+  return m ? Number(m[1]) : null;
+}
+
+function gearSentence(tier: GearTier): string {
+  return `The gear is assumed, not yours: the planner makes ${tier}-tier gear for each level and chooses the Support Gems by calculation.`;
+}
+
+const IMPORTED_SENTENCE =
+  "This build has its own items and the planner cannot re-make them at lower levels, so the guide gives the order of the points only, without numbers.";
+const NO_CAMPAIGN_SENTENCE =
+  "There are no campaign facts for this game version, so the checkpoints are every tenth level, not the ends of the acts.";
+
+function countNotes(answer: CheckpointInfo, expectedPassive: number, expectedAscendancy: number): string[] {
+  const notes: string[] = [];
+  if (answer.counted.used !== expectedPassive)
+    notes.push(
+      `The engine counted ${answer.counted.used} passive points, but this guide's tree has ${expectedPassive}.`,
+    );
+  if (answer.counted.ascendancyUsed !== expectedAscendancy)
+    notes.push(
+      `The engine counted ${answer.counted.ascendancyUsed} ascendancy points, but this guide's tree has ${expectedAscendancy}.`,
+    );
+  if (answer.unknownNodes.length > 0)
+    notes.push(
+      `The engine does not know these nodes: ${[...answer.unknownNodes].sort((a, b) => a - b).join(", ")}.`,
+    );
+  return notes;
+}
+
+/** Builds the guide from everything the engine and the order already calculated. No engine call, no clock, no randomness. */
+export function assembleGuide(input: GuideInput): Guide {
+  const { pack, build, order, checkpoints, points, answers } = input;
+  const imported = answers === null;
+
+  // Each sentence once, in order of first appearance.
+  const assumptions: string[] = [];
+  const assume = (s: string) => {
+    if (!assumptions.includes(s)) assumptions.push(s);
+  };
+  if (pack.campaign === null) assume(NO_CAMPAIGN_SENTENCE);
+  if (imported) assume(IMPORTED_SENTENCE);
+  else if (build.gearTier !== null) assume(gearSentence(build.gearTier));
+  for (const p of points) for (const s of p.assumed) assume(s);
+
+  const sections: GuideSection[] = [];
+  let previous: { passive: number; ascendancy: number; level: number; supports: ChosenSupport[] } = {
+    passive: 0,
+    ascendancy: 0,
+    level: 0,
+    supports: [],
+  };
+  checkpoints.forEach((cp, i) => {
+    const isLast = i === checkpoints.length - 1;
+    const pts = points[i] as PointsAtLevel;
+    const tree = treeAtLevel(order, pts, isLast);
+    const answer = answers?.[i] ?? null;
+    const notes: string[] = [];
+    let sectionAnswer: SectionAnswer | null = null;
+    if (answer !== null) {
+      // The last checkpoint is the full tree, which holds the nodes the order did not place.
+      notes.push(
+        ...countNotes(
+          answer,
+          tree.passiveCount + (isLast ? order.notOrdered.length : 0),
+          tree.ascendancyCount,
+        ),
+      );
+      const damage = answer.stats.TotalDPS;
+      const usable =
+        build.skill === null || (answer.skillDisabled === null && damage !== null && damage !== 0);
+      if (!usable)
+        notes.push(
+          input.skillUsableFrom === null
+            ? "The skill cannot be used at this level."
+            : `The skill can be used from level ${input.skillUsableFrom}.`,
+        );
+      const diff = supportDifference(answer.supports, previous.supports);
+      sectionAnswer = {
+        gemLevel: answer.gemLevel,
+        skillUsable: usable,
+        supports: answer.supports,
+        supportsAdded: diff.added,
+        supportsRemoved: diff.removed,
+        stats: answer.stats,
+        gear: answer.gear,
+      };
+    }
+    const act = actOf(cp.label);
+    const penalty =
+      act === null
+        ? undefined
+        : pack.rules.resistancePenalty?.entries.find((e) => penaltyAct(e.label) === act);
+    sections.push({
+      label: cp.label,
+      level: cp.level,
+      points: { passive: pts.passive, ascendancy: pts.ascendancy },
+      passiveNodes: order.passive.slice(previous.passive, tree.passiveCount),
+      ascendancyNodes: order.ascendancy.slice(previous.ascendancy, tree.ascendancyCount),
+      answer: sectionAnswer,
+      questRewards: pack.rules.questRewards.entries
+        .filter((e) => e.areaLevel > previous.level && e.areaLevel <= cp.level)
+        .map((e) => ({
+          act: e.act,
+          areaLevel: e.areaLevel,
+          description: e.description ?? null,
+          reward: e.reward ?? null,
+          options: e.options ?? [],
+          weaponSetPoints: e.weaponSetPoints,
+        })),
+      resistancePenalty: penalty ? { label: penalty.label, penalty: penalty.penalty } : null,
+      notes,
+    });
+    previous = {
+      passive: Math.max(previous.passive, tree.passiveCount),
+      ascendancy: Math.max(previous.ascendancy, tree.ascendancyCount),
+      level: cp.level,
+      supports: answer?.supports ?? [],
+    };
+  });
+
+  return {
+    header: {
+      format: 1,
+      gameVersion: pack.gameVersion,
+      pobCommit: pack.pobCommit,
+      upstreamCommit: pack.upstreamCommit,
+      rulesId: pack.rulesId,
+      campaignId: pack.campaignId,
+      inputId: input.inputId,
+      className: build.className,
+      ascendancyName: build.ascendancyName,
+      skill: build.skill,
+      level: build.level,
+      gearTier: build.gearTier,
+      excludedSupports: [...build.exclude].sort(),
+      goal: build.goal,
+    },
+    assumptions,
+    sections,
+    notOrdered: order.notOrdered,
+  };
+}
