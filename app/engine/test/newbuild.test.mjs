@@ -505,6 +505,95 @@ describe("a build from nothing", { skip: !clone && "POB2_CLONE is not set" }, ()
     });
   });
 
+  describe("gear tiers", () => {
+    const TIERS = ["starter", "typical", "strong"];
+    const cls = () => classes[0];
+    const base = () => ({ className: cls().name, level: 60, skill: pick(cls(), 60, "Attack").id });
+
+    it("give starter <= typical <= strong and starter < strong, and typical is the default", () => {
+      const r = base();
+      const made = Object.fromEntries(TIERS.map((tier) => [tier, create({ ...r, gear: tier })]));
+      const figures = TIERS.map((tier) => damage(made[tier]));
+      console.log(`gear tiers (${r.className}, level ${r.level}): ${TIERS.map((t, i) => `${t} ${figures[i].toFixed(1)}`).join(", ")}`);
+      assert.ok(figures[0] <= figures[1] && figures[1] <= figures[2], figures.join(" "));
+      assert.ok(figures[0] < figures[2], figures.join(" "));
+      for (const tier of TIERS) assert.equal(made[tier].gearTier, tier);
+      for (const gear of [true, undefined]) {
+        const same = create({ ...r, gear });
+        assert.equal(same.gearTier, "typical");
+        assert.deepEqual(same.gear, made.typical.gear);
+        assert.deepEqual(same.stats, made.typical.stats);
+      }
+      // the three tiers differ in the items, not in the slots
+      assert.deepEqual(made.starter.gear.map((g) => g.slot), made.strong.gear.map((g) => g.slot));
+      assert.notDeepEqual(made.starter.gear, made.strong.gear);
+    });
+
+    it("say no tier without gear, and refuse an unknown one before the build is touched", () => {
+      const r = base();
+      assert.equal(create({ ...r, gear: false }).gearTier, null);
+      const before = create({ ...r, gear: "strong" });
+      assert.throws(() => create({ ...r, gear: "legendary" }), /gear must be/);
+      assert.throws(() => create({ ...r, gear: 3 }), /gear must be/);
+      assert.deepEqual(JSON.parse(pob.engine.call("loadBuild", pob.engine.call("exportBuild"))).stats, before.stats);
+    });
+
+    it("setGearTier keeps the tree and equals a build made with that tier and the same tree", () => {
+      const support = pob.engine.run("return firstSupport()", "=support");
+      const r = { ...base(), supports: [support] };
+      const path = pob.engine.run("return pathFromStart(4)", "=path").split(",").map(Number);
+      const treeOf = (b) => ({
+        className: b.className,
+        ascendancyName: b.ascendancyName,
+        level: b.level,
+        nodes: [...new Set([...b.nodes, ...path])],
+        attributeChoices: {},
+      });
+      for (const [from, to] of [["typical", "strong"], ["strong", "starter"], ["starter", "typical"]]) {
+        const first = create({ ...r, gear: from });
+        call("setTree", treeOf(first));
+        // the page imports the exported build: the switch has to work on a reloaded one
+        pob.engine.call("loadBuild", pob.engine.call("exportBuild"));
+        const t0 = performance.now();
+        const switched = call("setGearTier", { tier: to });
+        const ms = performance.now() - t0;
+        console.log(`setGearTier ${from} -> ${to}: ${ms.toFixed(0)} ms`);
+        assert.equal(switched.gearTier, to);
+        assert.deepEqual([...switched.nodes].sort(), [...treeOf(first).nodes].sort(), "the tree changed");
+        assert.equal(switched.level, first.level);
+        assert.equal(switched.skillGroups[0].skills.length, first.skillGroups[0].skills.length);
+        assert.equal(switched.supports.length, 1);
+        const fresh = create({ ...r, gear: to });
+        const expected = call("setTree", treeOf(fresh));
+        assert.deepEqual(switched.gear, fresh.gear);
+        assert.deepEqual(switched.stats, expected.stats);
+        assert.notDeepEqual(switched.stats, first.stats, `${from} and ${to} gave the same numbers`);
+      }
+    });
+
+    it("setGearTier refuses a build with real items and leaves it unchanged", () => {
+      const xml = readFileSync(join(app, "engine", "reference", "mercenary-gemling-1.xml"), "utf8");
+      pob.engine.call("loadBuild", xml);
+      const before = pob.engine.call("exportBuild");
+      const figure = pob.engine.run("return figureNow()", "=figure");
+      for (const tier of TIERS) {
+        assert.throws(() => call("setGearTier", { tier }), /own items/);
+      }
+      assert.equal(pob.engine.call("exportBuild"), before);
+      assert.equal(pob.engine.run("return figureNow()", "=figure"), figure);
+    });
+
+    it("setGearTier refuses a build without assumed gear, and an unknown tier", () => {
+      create({ ...base(), gear: false });
+      assert.throws(() => call("setGearTier", { tier: "strong" }), /no assumed gear/);
+      create({ ...base(), gear: "starter" });
+      const before = pob.engine.call("exportBuild");
+      assert.throws(() => call("setGearTier", { tier: "mythic" }), /tier must be/);
+      assert.throws(() => call("setGearTier", {}), /tier must be/);
+      assert.equal(pob.engine.call("exportBuild"), before);
+    });
+  });
+
   describe("cost", () => {
     it("measures createBuild and the memory over ten calls", () => {
       const cls = classes[0];
