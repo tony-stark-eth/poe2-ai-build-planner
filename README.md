@@ -45,6 +45,7 @@ Every number comes from the calculation engine of [Path of Building 2](https://g
 - **Optimise.** One tap proposes a better tree for damage, defence or both. It never trades away more than a tenth of the other side, and it sets Strength, Dexterity and Intelligence so you can use your skill and gear.
 - **Choose the parts.** A proposal lists its branches, each with what it is worth. Switch one off, or keep an old branch, and the numbers follow.
 - **Keep or avoid nodes.** Mark a node you want to keep, or one you do not want, and Optimise respects it.
+- **Up to three proposals.** For more damage or more defence, Optimise offers a safe, a balanced and a bold tree to choose from.
 - **Levelling order.** A proposal tells you which points to take first.
 - **Node value.** Every node you do not have yet glows by how much it would add to your build.
 - **Import and export.** Paste a Path of Building 2 code, see damage, life and defences, change the tree, copy the build back out.
@@ -60,7 +61,6 @@ The details of each feature are under [Recent changes](#recent-changes).
 
 ### What comes next
 
-- Several proposals to choose from: a safe one, a balanced one and a bold one.
 - After the launch: "make this skill work".
 - The 1.0 passive tree as soon as Grinding Gear Games publishes it.
 
@@ -71,14 +71,14 @@ There is no release yet. If you are curious, every build of `main` produces prev
 ## Progress
 
 <!-- status:start -->
-**First release (M0 to M5): 33 of 47 tasks done** `███████░░░`
+**First release (M0 to M5): 34 of 47 tasks done** `███████░░░`
 
 | | Milestone | Target (2026) | Tasks | State |
 |---|---|---|---|---|
 | M0 | Foundation | 29 Nov | `████████░░` 6/7 | 🚧 in progress |
 | M1 | Passive tree | 2 Dec | `██████████` 6/6 | ✅ done |
 | M2 | Calculation engine | 5 Dec | `████████░░` 9/11 | 🚧 in progress |
-| M3 | Optimizer: best build for a class from a given level | 8 Dec | `█████████░` 11/12 | 🚧 in progress |
+| M3 | Optimizer: best build for a class from a given level | 8 Dec | `██████████` 12/12 | ✅ done |
 | M4 | 1.0 data and packaging | 10 Dec | `█░░░░░░░░░` 1/8 | 🚧 in progress |
 | M5 | Launch day, version 0.1 | 11 Dec | `░░░░░░░░░░` 0/3 | ⏳ planned |
 | M6 | After launch: make a chosen skill work, chat, faster engine | about 24 Dec | `░░░░░░░░░░` 0/5 | ⏳ planned |
@@ -89,6 +89,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
+- **29 Nov** · Up to three proposals from one search. When you ask for more damage, Optimise now offers a safe tree (loses no defence), a balanced one (keeps 90 %, the proposal you got before) and, when it finds one, a bold one (keeps 75 %), each with its two figures; you pick one and see its tree, totals and order before you apply it. On one ladder build: +26 % damage with a little more defence, or +45 % for 9 % less defence. When the search finds only one tree worth showing, you see one proposal as before ([#46](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/46)).
 - **29 Nov** · Keep or avoid single nodes. Tap a node of your build and choose Keep: Optimise never takes it away. Tap any other node and choose Avoid: Optimise never takes it and builds no path through it. Both marks show on the tree, are counted in the Optimise panel and stay with the build ([#44](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/44)).
 - **29 Nov** · Every proposal is checked before you see it. The app calculates the proposed tree once more with the full calculation and shows those numbers. A sweep over the reference builds found two kinds of change the quick calculation got wrong; it now refuses both ([#43](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/43)).
 - **29 Nov** · Fixes from a test on a phone. Optimise now keeps its time limit: 45 seconds from the tap to the proposal (on a phone it ran over a minute). It keeps the keystones your build holds and the nodes that grant a skill, so a proposal no longer changes what the build is, and its numbers match the engine again. Phones with 8 GB and 8 cores calculate on three workers instead of two ([#42](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/42)).
@@ -96,7 +97,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **28 Nov** · A proposal now meets the attribute requirements of your skill and gear by itself: the attribute points on its paths become the Strength, Dexterity or Intelligence you are short of, and the proposal says how many. On four test characters this closed every gap without costing a point or any damage ([#40](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/40)).
 - **28 Nov** · An imported character with more passive points than Path of Building counts (a bonus point from the game, for example) no longer shows a red counter: the points it came with are its limit, and a quiet note says so ([#39](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/39)).
 - **28 Nov** · A new build now comes with support gems, picked by calculating every gem that fits the skill: two below level 30, three up to level 64, four up to level 84, five after that. At level 60 this raises the damage shown to 2.5 to 4 times the bare skill. Minion and totem skills can be the main skill; auras, curses and other buffs are greyed out. The app names the gems it assumed; some only pay off under conditions the calculation does not check ([#38](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/38)).
-- **28 Nov** · The Debug panel (link at the bottom) lists how long the engine start, an import, a new build, Optimise and the node values took on your device, with a "Copy timings" button. It holds counts and seconds only, nothing of your build ([#37](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/37)).
 
 ## For developers
 
