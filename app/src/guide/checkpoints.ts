@@ -1,0 +1,102 @@
+import type { RulesData } from "../engine/rules-pack";
+import type { CampaignFact, CampaignFile } from "../rules/campaign";
+
+export type Checkpoint = { level: number; label: string };
+
+export type PointsAtLevel = {
+  passive: number;
+  ascendancy: number;
+  /** One sentence for every number that is a planner assumption, and for what is missing. */
+  assumed: string[];
+};
+
+/**
+ * The levels at which the planner assumes an ascendancy step is reached after the first two points, because the campaign
+ * facts do not settle them (`ascendancy.steps` is listed as unconfirmed). One place: the end of an act (from the facts) or a level.
+ * A step gives `pointsPerStep` points. Each is named as an assumption wherever it counts.
+ */
+export const ASCENDANCY_STEP_LEVELS: ReadonlyArray<{ act: number } | { level: number }> = [
+  { act: 3 },
+  { level: 65 },
+  { level: 75 },
+];
+
+const factOf = (campaign: CampaignFile | null, id: string): CampaignFact | undefined =>
+  campaign?.facts.find((f) => f.id === id);
+
+/** The last area level of each act the facts list, by act number, in order. */
+function actEnds(campaign: CampaignFile | null): Array<{ act: number; level: number }> {
+  const out: Array<{ act: number; level: number }> = [];
+  for (let act = 1; ; act++) {
+    const last = factOf(campaign, `acts.act${act}`)?.values.lastAreaLevel;
+    if (last === undefined) break;
+    out.push({ act, level: last });
+  }
+  return out;
+}
+
+/**
+ * The levels the guide calculates: with campaign facts the end of every act, then every full ten above the last act end;
+ * without them every full ten. The build's level is always the last one; higher levels are dropped. Sorted, one entry per level
+ * (an act end wins over a ten at the same level).
+ */
+export function checkpointLevels(
+  rules: Pick<RulesData, "levels">,
+  campaign: CampaignFile | null,
+  buildLevel: number,
+): Checkpoint[] {
+  const top = Math.min(buildLevel, rules.levels.maxLevel);
+  const found: Checkpoint[] = [];
+  const ends = actEnds(campaign);
+  for (const end of ends) found.push({ level: end.level, label: `End of Act ${end.act}` });
+  const lastEnd = ends.reduce((m, e) => Math.max(m, e.level), 0);
+  for (let level = 10; level <= rules.levels.maxLevel; level += 10) {
+    if (level > lastEnd) found.push({ level, label: `Level ${level}` });
+  }
+  const byLevel = new Map<number, Checkpoint>();
+  for (const c of found) if (c.level >= 1 && c.level < top && !byLevel.has(c.level)) byLevel.set(c.level, c);
+  const out = [...byLevel.values()].sort((a, b) => a.level - b.level);
+  const atTop = found.find((c) => c.level === top);
+  out.push(atTop ?? { level: top, label: `Level ${top}` });
+  return out;
+}
+
+/**
+ * Passive and ascendancy points a character has at a level. Passive: one point per level above 1 plus the weapon set points of
+ * every quest whose area level the character has reached. Ascendancy: the first two points from the entrance of the first
+ * trial, then a step at each of `ASCENDANCY_STEP_LEVELS`, never more than the total the facts name. Without campaign facts
+ * the ascendancy points are 0 and the sentence says so; the planner never uses the facts of another game version.
+ */
+export function pointsAtLevel(rules: RulesData, campaign: CampaignFile | null, level: number): PointsAtLevel {
+  const quest = rules.questRewards.entries.reduce(
+    (n, e) => (e.areaLevel <= level ? n + e.weaponSetPoints : n),
+    0,
+  );
+  const passive = Math.max(0, (level - 1) * rules.levels.passivePointsPerLevel) + quest;
+  const assumed: string[] = [];
+  const entrance = factOf(campaign, "ascendancy.sekhemasentrance")?.values.areaLevel;
+  if (campaign === null || entrance === undefined) {
+    assumed.push(
+      campaign === null
+        ? "There are no campaign facts for this game version, so ascendancy points are not counted."
+        : "The campaign facts do not give the level of the first ascendancy trial, so ascendancy points are not counted.",
+    );
+    return { passive, ascendancy: 0, assumed };
+  }
+  const structure = factOf(campaign, "ascendancy.structure")?.values;
+  const per = structure?.pointsPerStep ?? 2;
+  const total = structure?.total ?? 8;
+  let ascendancy = level >= entrance ? per : 0;
+  ASCENDANCY_STEP_LEVELS.forEach((step, i) => {
+    const at = "act" in step ? actEnds(campaign).find((e) => e.act === step.act)?.level : step.level;
+    if (ascendancy === 0 || at === undefined || level < at || ascendancy >= total) return;
+    const first = per * (i + 1) + 1;
+    ascendancy = Math.min(total, ascendancy + per);
+    assumed.push(
+      `Ascendancy points ${first} and ${first + per - 1} are assumed at level ${at}` +
+        ("act" in step ? ` (end of Act ${step.act})` : "") +
+        ": the facts list the steps after the first trial as unconfirmed.",
+    );
+  });
+  return { passive, ascendancy, assumed };
+}

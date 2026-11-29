@@ -76,3 +76,9 @@ export async function rulesPack(text: string, pin: PobPin): Promise<RulesPack> {
 export function skillRulesPack(text: string, pin: PobPin): SkillRulesPack {
   return { pob: pobNames(pin), skillRules: JSON.parse(text) as JsonValue };
 }
+
+/** The part of the `rules` answer the guide reads (api.lua `rules`); the pack holds the whole answer as a JSON value. */
+export type RulesData = {
+  levels: { maxLevel: number; passivePointsPerLevel: number };
+  questRewards: { entries: Array<{ act: number; areaLevel: number; weaponSetPoints: number }> };
+};
