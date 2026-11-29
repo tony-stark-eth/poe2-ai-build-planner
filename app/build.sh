@@ -48,15 +48,21 @@ case "$MODE" in
     run "$PREP && npm run build"
     # headless Chromium from the Playwright image against the built dist/ served by vite preview
     # E2E_OUT: host directory for the screenshots and the tour result of the live specs.
+    # E2E_ONLY: one spec file (for example e2e/phoneflow.spec.ts): only the live specs of that file run, not both suites.
+    # E2E_RETRIES: retries of a failed spec in that case (default 2).
+    # E2E_CPUS: CPU limit of the Playwright container (0.5 is about a phone's speed for the engine).
     OUT_ARGS=()
     if [ -n "${E2E_OUT:-}" ]; then
       mkdir -p "$E2E_OUT"
       OUT_ARGS=(-v "$(realpath "$E2E_OUT")":/e2e-out -e E2E_OUT=/e2e-out)
     fi
-    docker run --rm --ipc=host --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=1 ${OUT_ARGS[@]+"${OUT_ARGS[@]}"} \
+    CPU_ARGS=()
+    if [ -n "${E2E_CPUS:-}" ]; then CPU_ARGS=(--cpus "$E2E_CPUS"); fi
+    E2E_CMD='npm run e2e && npm run e2e:live'
+    if [ -n "${E2E_ONLY:-}" ]; then E2E_CMD='npx playwright test --grep @live --retries="${E2E_RETRIES:-2}" "$E2E_ONLY"'; fi
+    docker run --rm --ipc=host --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=1 -e E2E_ONLY="${E2E_ONLY:-}" -e E2E_RETRIES="${E2E_RETRIES:-2}" ${CPU_ARGS[@]+"${CPU_ARGS[@]}"} ${OUT_ARGS[@]+"${OUT_ARGS[@]}"} \
       -v "$PWD":/app -v "$PWD/../spikes/pob2-headless":/reference-builds:ro -e REFERENCE_BUILD=/reference-builds/sample-build-realistic.xml \
-      -w /app "$PLAYWRIGHT_IMAGE" bash -euo pipefail -c \
-      'npm run e2e && npm run e2e:live' ;;
+      -w /app "$PLAYWRIGHT_IMAGE" bash -euo pipefail -c "$E2E_CMD" ;;
   assistant-bridge)
     # Acceptance test with a real assistant: the real app (real engine, real tree export from the network) in headless
     # Chromium, its tools served over MCP on 127.0.0.1:47830 (published on the host's loopback only). Needs E2E_OUT: the
