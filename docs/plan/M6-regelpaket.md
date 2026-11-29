@@ -39,17 +39,28 @@ Der Auftraggeber hat die Datei als dritte Ausnahme von „keine Spieldaten“ er
 
 ## Schritte
 
-1. **Kommando `rules` in der Engine.** Liefert Teil A als JSON mit Spielversion und PoB2-Commit. Tests: zwei Läufe ergeben dieselben Bytes; die Summe der Quest-Punkte stimmt mit dem überein, was `createBuild` bei Level 100 annimmt; jede Regel trägt ihre Quelle.
-2. **MCP.** Resource `rules` und ein Tool, das sie liefert. Die Beschreibungen der vorhandenen Tools verweisen darauf. Test mit dem vorhandenen MCP-Client-Test.
+1. **Kommando `rules` in der Engine (umgesetzt am 29. November, Pull Request 64).** Liefert Teil A als JSON mit Spielversion und PoB2-Commit. Tests: zwei Läufe ergeben dieselben Bytes; die Summe der Quest-Punkte stimmt mit dem überein, was `createBuild` bei Level 100 annimmt; jede Regel trägt ihre Quelle.
+2. **MCP (umgesetzt am 29. November, Pull Request 64; die Resource ist offen).** Zwei Tools: `get_rules` und `get_skill_rules`. Eine Resource ginge ohne Änderung am Rust-Teil, nur in `app/src/tools/mcp.ts`; sie kommt, wenn ein Client sie braucht. Ursprünglicher Plan: Resource `rules` und ein Tool, das sie liefert. Die Beschreibungen der vorhandenen Tools verweisen darauf. Test mit dem vorhandenen MCP-Client-Test.
 3. **Reihenfolge der Punkte.** Aus einem fertigen Baum (von „Optimise“) macht die Engine eine Reihenfolge: Schritt für Schritt wird unter den erreichbaren Knoten des Baums der genommen, der die Zielzahl am meisten hebt. Das ergibt für jedes Level genau einen Teilbaum, der im nächsten enthalten ist. Geschätzte Kosten: etwa 1 000 Kandidaten, wenige Sekunden. Vorher messen.
 4. **Stützpunkte.** Für das Ende jedes Akts und danach alle zehn Level: Gems und Support Gems neu wählen (wie nach „Optimise“), Zahlen aus der Engine. Dazu die Quest-Belohnungen bis dorthin.
 5. **Ausrüstungs-Priorität.** Je Stützpunkt rechnet die Engine für jeden Platz, was der Wechsel auf die nächste Ausrüstungsstufe bringt, und ordnet die Plätze danach. Die Aussage lautet „zuerst Waffe, dann Handschuhe“, mit Zahl.
-6. **Leitfaden in der App.** Ansicht „Guide“ zum Build, Export als Markdown und als druckbare Seite (PDF über den Druckdialog; keine eigene PDF-Bibliothek). Über MCP als Tool, damit Claude Desktop den Leitfaden holen und erklären kann.
+6. **Leitfaden in der App.** Ansicht „Guide“ zum Build, Export als Markdown und als PDF-Datei, die die App selbst schreibt (Entscheidung des Auftraggebers vom 29.11.: kein Umweg über den Druckdialog). Zuerst schlicht: Text, Listen, Seitenzahlen, auf jeder Seite Spielversion, `rulesId` und `campaignId`. Eine hübsche Fassung für den PC kommt danach und hat niedrigere Priorität. Die PDF-Bibliothek wird beim Detailplan gewählt (klein, ohne Netz, gleiche Eingabe ergibt die gleiche Datei). Über MCP als Tool, damit Claude Desktop den Leitfaden holen und erklären kann.
 7. **Mobalytics.** Prüfen, ob die Seite einen Import oder ein Format für Guides anbietet. Wenn nicht: Markdown zum Einfügen. Kein Auslesen der Seite, nichts ohne deren Bedingungen.
 
-## Für Version 1.0
+## Neue Spielversion oder Saison (1.0 und jede spätere)
 
-PoB2-Pin heben, `rules` neu erzeugen, den Unterschied zum alten Paket als Liste zeigen (ein Skript), Teil B Zeile für Zeile gegen die Patch-Notes prüfen, die Tests laufen lassen. Ziel: ein halber Tag.
+Auflage des Auftraggebers: deterministisch und wiederholbar, für 0.5.5 jetzt, für 1.0 und für jede spätere Saison. Der Ablauf ist deshalb fest, und ein Test erzwingt ihn.
+
+1. Vor dem Heben des Pins: `app/build.sh rules-dump <Klon> > alt.json`.
+2. PoB2-Pin heben (`engine-manifest`, `WRITE_EXPECTED=1 app/engine/compare.sh <Klon>`), dann `app/build.sh rules-dump <Klon> > neu.json` und `diff alt.json neu.json` lesen. An den abgeleiteten Regeln wird nichts von Hand geändert.
+3. Nennt PoB2 eine neue Baum-Version, schlägt `engine-test` fehl, bis es eine Faktendatei dafür gibt. Neue Datei `app/src/rules/campaign/<Spielversion>.json` anlegen (Kopie der letzten, `treeVersion` und `checked` anpassen), in `app/src/rules/campaign.ts` eintragen.
+4. Jede Zeile der neuen Datei gegen eine Quelle prüfen, die vom neuen Patch spricht (Reihenfolge: offizielle Seite, poe2db, Wiki, Guide-Seiten). Was nicht geprüft ist, wandert nach `unconfirmed`. Eine neue Datei darf ohne einen einzigen Fakt starten.
+5. Die Dateien älterer Spielversionen bleiben unverändert. Eine Korrektur an einer Datei ändert ihre Prüfsumme; jede Ausgabe nennt Spielversion, PoB2-Commit, `rulesId` und `campaignId`.
+6. Tests laufen lassen. Ziel: ein halber Tag.
+
+Bei einem Patch innerhalb derselben Baum-Version (etwa 0.5.5 auf 0.5.6): neue Datei für die neue Spielversion; die App nimmt für eine Baum-Version die Datei mit der höchsten Spielversion.
+
+Stand der Datei für 0.5.5 (Pull Request 64): 17 belegte Fakten, 8 offene Punkte. Offen sind vor allem: welche Prüfung die Aufstiegspunkte 3 bis 8 gibt (Quellen widersprechen sich, die Trial of Chaos wurde in 0.5.5 umgebaut), die Gebietslevel der Zwischenakte (die abgeleiteten Regeln nennen die Gebietslevel der Quest-Belohnungen), die Stufen-Regel für gefundene Gems, die Gegenstandsstufe.
 
 ## Abnahme
 
@@ -59,4 +70,5 @@ PoB2-Pin heben, `rules` neu erzeugen, den Unterschied zum alten Paket als Liste 
 
 ## Offen beim Auftraggeber
 
-- Reicht die druckbare Seite, oder muss die App selbst eine PDF-Datei schreiben?
+- Entschieden am 29.11.: Die App schreibt die PDF-Datei selbst, zuerst schlicht; die hübsche Fassung für den PC hat niedrigere Priorität.
+- Entschieden am 29.11.: „Export zu Mobalytics“ meint den Leitfaden (1 bis 100, zum Beispiel Infernalist-Witch mit Raging Spirits auf 0.5.5), nicht die Build-Datei.

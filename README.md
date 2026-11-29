@@ -55,7 +55,7 @@ Every number comes from the calculation engine of [Path of Building 2](https://g
 - **Ready for a new game version.** When Path of Building does not know a new passive tree yet, the app is a tree planner without numbers and says so.
 - **Honest about gaps.** When Path of Building cannot calculate an effect of your build yet, the app says so and lists it.
 - **About and updates.** "About" shows the app version and where its data comes from; once a day the app looks for a newer version and shows a link.
-- **Ask an AI assistant (desktop).** Switch it on under "About", and an assistant on the same computer, such as Claude, can read your build, look up nodes, ask what a change is worth and start Optimise. It cannot change your build.
+- **Ask an AI assistant (desktop).** Switch it on under "About", and an assistant on the same computer, such as Claude, can read your build, look up nodes, ask what a change is worth, start Optimise and read the rules of the game instead of guessing them. It cannot change your build.
 - **Numbers you can trust.** All of them come from the Path of Building 2 engine, equal to the last digit on three ladder builds.
 
 The details of each feature are under [Recent changes](#recent-changes).
@@ -67,6 +67,7 @@ The details of each feature are under [Recent changes](#recent-changes).
 ### What comes next
 
 - After the launch: "make this skill work".
+- Planned: a leveling guide for your build, from level 1 to 100, with the order of the points and what gear to look for first, to read in the app or save as a PDF.
 - The 1.0 passive tree as soon as Grinding Gear Games publishes it.
 
 ### Try it
@@ -96,6 +97,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
+- **29 Nov** · An AI assistant can ask for the rules of the game. Until now an assistant had to guess at what level a skill can be used or what a quest gives. Now it can ask the app: points per level, quest rewards, the resistance penalty per act, and for every skill the level and attributes each gem level needs and the Support Gems that fit. These come from Path of Building. A short list of campaign facts it does not know (act levels, ascendancy trials, support sockets) is kept by hand, each with its source, and says openly what is not confirmed. This is the base for the planned leveling guide ([#64](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/64)).
 - **29 Nov** · Optimise uses its time on builds with an ascendancy. On such builds a run often stopped by itself after two to four seconds, with a tree up to 25 % weaker than one it finds later. The cause was a counting mistake in the search's restarts; it is fixed. In a measurement one build went from 27 099 to 31 129 damage in the same 20 seconds; builds without an ascendancy are unchanged ([#63](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/63)).
 - **29 Nov** · Support gems follow the tree. A new build gets its support gems while the passive tree is still empty. When you apply an Optimise proposal, the planner now picks them again for the tree you have, and keeps the new choice only if the calculated damage is higher. In a measurement this gave 5 to 8 % more damage in two of three builds. The line of support gems says "picked again" when they changed ([#62](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/62)).
 - **29 Nov** · Leave out a support gem. The planner picks support gems for a new build by calculated damage. Some only pay off under conditions the calculation does not check, and some you may not own. Under the numbers a line now names the chosen gems. Open it and tap a gem to leave it out; the planner picks again without it. Left-out gems stay listed and can be taken back. The gear row above it is one block now, which gives a row back to the tree on a phone ([#60](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/60)).
@@ -103,7 +105,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **29 Nov** · AI assistants on the desktop. "About" has a switch, off by default. When it is on, an assistant on the same computer (Claude Code, Claude Desktop or another MCP client) can read the build on screen, search nodes, ask Path of Building what adding or removing nodes is worth and start the Optimise search. Every number still comes from the engine; a proposal is shown and waits for your click. The server listens on this computer only and asks for an access token. Tested with Claude Code; Claude Desktop and Windows are not tested yet ([#57](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/57)).
 - **29 Nov** · Polish for Optimise and the tree. A proposal that turns out no better than your build when it is calculated in full is not shown. While the search runs with the goal "Both", the line names damage and defence apart. After "Apply" the levelling order stays one tap away. A Life of 1 or a Mana of 0 is explained by the keystones of the build, the nodes a proposal adds are easy to see with the whole tree on screen, and an engine error is one plain sentence ([#55](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/55)).
 - **29 Nov** · Less memory in a long search. Each calculation worker now settles at 476 to 667 MB instead of 763 to 859 MB, for a few percent more time per tree. How much a worker may take follows the device's memory and the number of workers, which matters most on a phone ([#54](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/54)).
-- **29 Nov** · "Export for the game" also works in tree mode. In the days when Path of Building does not know a new passive tree yet, the app writes the file itself, with your ascendancy and passives ([#53](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/53)).
 
 ## For developers
 
@@ -135,7 +136,7 @@ flowchart LR
 - **Path of Building 2 runs unchanged.** Lua 5.2.4 is compiled to WebAssembly (383 KB) and runs PoB2 in Web Workers. PoB2 uses syntax that only its own LuaJIT accepts (`+=`, `?.`, `continue`, `|a| -> expr`); a token-based translator rewrites it at load time and is tested against all 1,082 Lua files of the pinned commit.
 - **Pinned and comparable.** The app pins one commit of the fork [`tony-stark-eth/PathOfBuilding-PoE2`](https://github.com/tony-stark-eth/PathOfBuilding-PoE2). CI compares the WebAssembly engine with PoB2 under LuaJIT on the reference builds, to the last digit.
 - **No game data in this repository.** The tree export and the PoB2 files are downloaded at run time, checked against their SHA-256 and cached.
-- **The language model never calculates.** It translates goals and explains results through a tool interface (`app/src/tools/`): four tools that read the build on screen, search nodes, ask the engine what a change is worth and start the Optimise search, each calling the same functions as the interface. A proposal is shown, never applied. On the desktop an MCP server puts them in front of an assistant on the same computer: off by default, bound to 127.0.0.1, with an access token and an Origin check; the protocol is TypeScript in the page (`app/src/tools/mcp.ts`), the Rust shell only carries the messages, and `poe2-planner --mcp-stdio` is a bridge for clients that start programs. Planned: a chat in the app with your own key.
+- **The language model never calculates.** It translates goals and explains results through a tool interface (`app/src/tools/`): six tools that read the build on screen, search nodes, ask the engine what a change is worth, start the Optimise search and give the rules of the game (derived from Path of Building 2 at run time, plus a small hand-curated file of campaign facts per game version in `app/src/rules/campaign/`; every answer names the PoB2 commit and a checksum of each part, so the same input gives the same answer), each calling the same functions as the interface. A proposal is shown, never applied. On the desktop an MCP server puts them in front of an assistant on the same computer: off by default, bound to 127.0.0.1, with an access token and an Origin check; the protocol is TypeScript in the page (`app/src/tools/mcp.ts`), the Rust shell only carries the messages, and `poe2-planner --mcp-stdio` is a bridge for clients that start programs. Planned: a chat in the app with your own key.
 
 ### Measured
 
