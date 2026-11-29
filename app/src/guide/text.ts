@@ -74,13 +74,7 @@ function sectionLines(s: GuideSection): string[] {
     out.push("");
   }
   if (s.questRewards.length > 0) out.push("### Quest rewards", "", ...s.questRewards.map(questLine), "");
-  if (s.resistancePenalty !== null)
-    out.push(
-      "### Resistance penalty",
-      "",
-      `${s.resistancePenalty.label}: ${formatGuideNumber(s.resistancePenalty.penalty)}%`,
-      "",
-    );
+  if (s.resistancePenalty !== null) out.push("### Resistance penalty", "", s.resistancePenalty.label, "");
   if (s.notes.length > 0) out.push("### Notes", "", ...s.notes.map((n) => `- ${n}`), "");
   return out;
 }

@@ -1,7 +1,12 @@
 import type { RulesData } from "../engine/rules-pack";
 import type { CampaignFact, CampaignFile } from "../rules/campaign";
 
-export type Checkpoint = { level: number; label: string };
+export type Checkpoint = {
+  level: number;
+  label: string;
+  /** The act whose end this checkpoint is; absent for any other level. */
+  act?: number;
+};
 
 export type PointsAtLevel = {
   passive: number;
@@ -48,7 +53,7 @@ export function checkpointLevels(
   const top = Math.min(buildLevel, rules.levels.maxLevel);
   const found: Checkpoint[] = [];
   const ends = actEnds(campaign);
-  for (const end of ends) found.push({ level: end.level, label: `End of Act ${end.act}` });
+  for (const end of ends) found.push({ level: end.level, label: `End of Act ${end.act}`, act: end.act });
   const lastEnd = ends.reduce((m, e) => Math.max(m, e.level), 0);
   for (let level = 10; level <= rules.levels.maxLevel; level += 10) {
     if (level > lastEnd) found.push({ level, label: `Level ${level}` });

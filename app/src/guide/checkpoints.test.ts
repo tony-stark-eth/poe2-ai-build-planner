@@ -45,9 +45,9 @@ const campaign = (extra: CampaignFact[] = []): CampaignFile => ({
 describe("checkpointLevels", () => {
   it("gives the end of each act, then the full tens above the last one, with the build's level last", () => {
     expect(checkpointLevels(rules, campaign(), 50)).toEqual([
-      { level: 7, label: "End of Act 1" },
-      { level: 18, label: "End of Act 2" },
-      { level: 26, label: "End of Act 3" },
+      { level: 7, label: "End of Act 1", act: 1 },
+      { level: 18, label: "End of Act 2", act: 2 },
+      { level: 26, label: "End of Act 3", act: 3 },
       { level: 30, label: "Level 30" },
       { level: 40, label: "Level 40" },
       { level: 50, label: "Level 50" },
@@ -56,9 +56,9 @@ describe("checkpointLevels", () => {
 
   it("drops higher levels and ends at the build's level", () => {
     expect(checkpointLevels(rules, campaign(), 35)).toEqual([
-      { level: 7, label: "End of Act 1" },
-      { level: 18, label: "End of Act 2" },
-      { level: 26, label: "End of Act 3" },
+      { level: 7, label: "End of Act 1", act: 1 },
+      { level: 18, label: "End of Act 2", act: 2 },
+      { level: 26, label: "End of Act 3", act: 3 },
       { level: 30, label: "Level 30" },
       { level: 35, label: "Level 35" },
     ]);
@@ -66,7 +66,7 @@ describe("checkpointLevels", () => {
 
   it("ends at the act end when the build's level is that act end", () => {
     const list = checkpointLevels(rules, campaign(), 18);
-    expect(list.at(-1)).toEqual({ level: 18, label: "End of Act 2" });
+    expect(list.at(-1)).toEqual({ level: 18, label: "End of Act 2", act: 2 });
     expect(list.map((c) => c.level)).toEqual([7, 18]);
   });
 

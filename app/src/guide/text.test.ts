@@ -27,7 +27,7 @@ describe("guideText", () => {
           ascendancy: [],
           notOrdered: [node(900)],
         },
-        checkpoints: [{ level: 5, label: "End of Act 1" }],
+        checkpoints: [{ level: 5, label: "End of Act 1", act: 1 }],
         points: [{ passive: 2, ascendancy: 0, assumed: ["Assumption P."] }],
         answers: [
           answer({
@@ -131,6 +131,12 @@ Take these with the last checkpoint, in any order that stays connected.
     );
     expect(text).not.toContain("DPS:");
     expect(text).toContain("The skill can be used from level 3.");
+  });
+
+  it("prints the label of the resistance penalty and nothing else", () => {
+    const text = guideText(assembleGuide(input()));
+    expect(text).toContain("### Resistance penalty\n\nAct 2 (-10%)\n");
+    expect(text).not.toContain("Act 2 (-10%):");
   });
 
   it("names the reason in an imported build and prints no numbers", () => {
