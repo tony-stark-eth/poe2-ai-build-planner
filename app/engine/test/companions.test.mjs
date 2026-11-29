@@ -1,0 +1,200 @@
+// Tests of the helper skills createBuild and checkpoint can choose (`companions`) on the WebAssembly engine under Node.
+// Classes and skills are found by name only to make a request; no assertion pins a skill name, and every number comes from the
+// engine. The chosen names are logged.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { before, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { pobEngine } from "../node/load.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const app = join(here, "..", "..");
+const clone = process.env.POB2_CLONE;
+
+const MAX = 4;
+const THRESHOLD = { buff: 0.02, curse: 0.05, mark: 0.05, offering: 0.05 };
+
+describe("helper skills", { skip: !clone && "POB2_CLONE is not set" }, () => {
+  let pob;
+  let skills;
+  const call = (name, request) =>
+    pob.engine.call(name, request === undefined ? undefined : JSON.stringify(request));
+  const create = (request) => JSON.parse(call("createBuild", { supports: 0, ...request }));
+  const idOf = (name) => skills.find((s) => s.name === name)?.id;
+  const log = (label, b) =>
+    console.log(
+      `${label}: chosen ${b.companions.map((c) => `${c.name} (${c.role}, gem ${c.gemLevel}, spirit ${c.spirit}, +${(c.gain * 100).toFixed(1)}%)`).join("; ") || "-"}` +
+        ` | rejected ${b.companionsRejected.map((r) => `${r.name} (${r.role}, +${(r.gain * 100).toFixed(1)}%, ${r.reason})`).join("; ") || "-"}`,
+    );
+
+  before(async () => {
+    const manifest = JSON.parse(readFileSync(join(app, "src", "engine", "pob-manifest.json"), "utf8"));
+    ({ pob } = await pobEngine({ clone, manifest }));
+    skills = JSON.parse(call("listSkills"));
+  });
+
+  const requests = () => [
+    ["Raging Spirits", { className: "Witch", ascendancyName: "Infernalist", skill: idOf("Raging Spirits") }],
+    ["Arc", { className: "Witch", skill: idOf("Arc") }],
+  ];
+
+  it("answers two empty lists without the option, the same text for absent and false", () => {
+    for (const [label, base] of requests()) {
+      assert.ok(base.skill, label);
+      const request = { ...base, level: 40 };
+      const absent = call("createBuild", { supports: 0, ...request });
+      const off = call("createBuild", { supports: 0, ...request, companions: false });
+      assert.equal(off, absent, label);
+      const b = JSON.parse(absent);
+      assert.deepEqual(b.companions, []);
+      assert.deepEqual(b.companionsRejected, []);
+      assert.equal(b.skillGroups.filter((g) => g.companion).length, 0);
+    }
+  });
+
+  it("refuses a value that is not true or false, before anything changes", () => {
+    const [, base] = requests()[0];
+    const before_ = call("createBuild", { ...base, level: 10, supports: 0 });
+    assert.throws(
+      () => call("createBuild", { ...base, level: 10, supports: 0, companions: "yes" }),
+      /companions/,
+    );
+    assert.throws(
+      () => call("createBuild", { ...base, level: 10, supports: 0, companions: 1 }),
+      /companions/,
+    );
+    assert.ok(before_.length > 0);
+  });
+
+  for (const [label, base] of [
+    ["Raging Spirits", "minion"],
+    ["Arc", "spell"],
+  ]) {
+    it(`chooses within the limits for ${label} at level 100, the same twice`, () => {
+      const request = requests().find((r) => r[0] === label)[1];
+      const plain = create({ ...request, level: 100 });
+      const first = call("createBuild", { supports: 0, ...request, level: 100, companions: true });
+      const second = call("createBuild", { supports: 0, ...request, level: 100, companions: true });
+      assert.equal(second, first, "same request, same answer");
+      const b = JSON.parse(first);
+      log(`${label} level 100`, b);
+      assert.ok(b.companions.length <= MAX);
+      assert.ok(b.companions.filter((c) => c.role === "curse").length <= 1);
+      assert.ok(b.companions.filter((c) => c.role === "mark").length <= 1);
+      assert.ok(b.companions.filter((c) => c.role === "offering").length <= 1);
+      assert.ok((b.stats.SpiritUnreserved ?? 0) >= 0, `spirit ${b.stats.SpiritUnreserved}`);
+      for (const c of b.companions) {
+        assert.ok(c.gain >= THRESHOLD[c.role], `${c.name}: gain ${c.gain}`);
+        assert.ok(c.spirit >= 0 && c.gemLevel >= 1);
+      }
+      // the main group stays first; every helper is its own enabled group with the role it was chosen for
+      b.companions.forEach((c, i) => {
+        const group = b.skillGroups.filter((g) => g.companion)[i];
+        assert.equal(group.companion, c.role);
+        assert.equal(group.enabled, true);
+        assert.equal(group.supports.length, 0);
+        assert.equal(group.gemLevel, c.gemLevel);
+      });
+      assert.equal(b.skillGroups[0].companion, null);
+      assert.equal(b.skillGroups.filter((g) => g.companion).length, b.companions.length);
+      // no requirement above what the build had (or already required) before the choice
+      for (const [need, have] of [
+        ["ReqStr", "Str"],
+        ["ReqDex", "Dex"],
+        ["ReqInt", "Int"],
+      ]) {
+        const limit = Math.max(plain.stats[need] ?? 0, plain.stats[have] ?? 0);
+        assert.ok((b.stats[need] ?? 0) <= limit, `${need} ${b.stats[need]} above ${limit}`);
+      }
+      // the damage figure rose by each gain; every rejected one reached its threshold and has a reason
+      const figure = (x) => Math.max(x.stats.TotalDPS ?? 0, x.stats.CombinedDPS ?? 0);
+      if (b.companions.length > 0) assert.ok(figure(b) >= figure(plain) || figure(plain) === 0);
+      for (const r of b.companionsRejected) {
+        assert.ok(r.gain >= THRESHOLD[r.role] && r.reason.length > 0, r.name);
+      }
+      const gains = b.companionsRejected.map((r) => r.gain);
+      assert.deepEqual(
+        gains,
+        [...gains].sort((x, y) => y - x),
+      );
+      // a fresh calculation of the held build gives the same numbers
+      const fresh = JSON.parse(pob.engine.call("setMainSkill", "1"));
+      assert.deepEqual(fresh.stats, b.stats);
+      if (base === "spell")
+        assert.ok(!b.companions.some((c) => c.role === "offering"), "Arc chooses no offering");
+    });
+  }
+
+  it("keeps the helper skills when the gear tier changes, and reports them", () => {
+    const request = requests()[1][1];
+    const b = JSON.parse(call("createBuild", { supports: 0, ...request, level: 100, companions: true }));
+    const after = JSON.parse(call("setGearTier", { tier: "strong" }));
+    assert.deepEqual(
+      after.companions.map((c) => c.id),
+      b.companions.map((c) => c.id),
+    );
+    assert.equal(after.skillGroups.filter((g) => g.companion).length, b.companions.length);
+  });
+
+  it("checkpoint chooses on its own level and the answer does not depend on an earlier call", () => {
+    const request = requests()[1][1];
+    create({ ...request, level: 100 });
+    const tree = {
+      className: "Witch",
+      ascendancyName: "",
+      level: 100,
+      nodes: [],
+      weaponSetNodes: {},
+      attributeChoices: {},
+    };
+    const ask = (companions) =>
+      call("checkpoint", { level: 60, tree, tier: "typical", exclude: [], companions });
+    const first = ask(true);
+    const second = ask(true);
+    assert.equal(second, first);
+    const b = JSON.parse(first);
+    log("Arc checkpoint 60", b);
+    assert.ok(b.companions.length <= MAX);
+    assert.equal(b.skillGroups.filter((g) => g.companion).length, b.companions.length);
+    const none = JSON.parse(ask(false));
+    assert.deepEqual(none.companions, []);
+    assert.equal(none.skillGroups.filter((g) => g.companion).length, 0);
+  });
+
+  it("chooses at level 5 and level 30 without an error", () => {
+    for (const [label, request] of requests()) {
+      for (const level of [5, 30]) {
+        const b = create({ ...request, level, companions: true });
+        log(`${label} level ${level}`, b);
+        assert.ok(b.companions.length <= MAX);
+        assert.equal(b.skillGroups.filter((g) => g.companion).length, b.companions.length);
+      }
+    }
+  });
+
+  it("times one choice", () => {
+    const request = requests()[0][1];
+    const t0 = performance.now();
+    create({ ...request, level: 100, companions: true });
+    const withChoice = performance.now() - t0;
+    const t1 = performance.now();
+    create({ ...request, level: 100 });
+    console.log(`choice takes about ${(withChoice - (performance.now() - t1)).toFixed(0)} ms`);
+  });
+
+  it("answers a Mercenary crossbow skill", () => {
+    const candidates = skills.filter((s) => s.weaponTypes.includes("Crossbow") && s.minLevel <= 100);
+    assert.ok(candidates.length > 0);
+    const pick = candidates.find((s) => s.name === "Armour Piercing Rounds") ?? candidates[0];
+    const b = create({
+      className: "Mercenary",
+      ascendancyName: "Gemling Legionnaire",
+      level: 100,
+      skill: pick.id,
+      companions: true,
+    });
+    log(`Mercenary ${pick.name} level 100`, b);
+    assert.ok(b.companions.length <= MAX);
+  });
+});

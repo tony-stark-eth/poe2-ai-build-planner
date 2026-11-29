@@ -39,6 +39,16 @@ export interface SkillGroup {
   label: string;
   enabled: boolean;
   skills: string[];
+  /** What the group's active skill is for (curse, mark, offering, buff, minion, damage, ...), from PoB2's skill types. */
+  role?: string | null;
+  /** The gem level of the group's active skill. */
+  gemLevel?: number | null;
+  /** The support gems of the group. */
+  supports?: ChosenSupport[];
+  /** The Spirit the group's skills reserve in the last full calculation. */
+  spirit?: number;
+  /** The role it was chosen for when the planner chose it as a helper skill, else null. */
+  companion?: string | null;
 }
 
 /**
@@ -93,6 +103,28 @@ export interface CreateBuildRequest {
   /** How many support gems to choose by calculation (absent: the number for the level; 0: none), or the gem ids to use. */
   supports?: number | string[];
   gear?: boolean | GearTier;
+  /** Choose helper skills (curse, mark, persistent buff, offering) for the main skill by calculation. Absent or false: none. */
+  companions?: boolean;
+}
+
+/** A helper skill createBuild chose: its own socket group without support gems. `gain` is a fraction of the damage figure. */
+export interface ChosenCompanion {
+  id: string;
+  name: string;
+  role: string;
+  gemLevel: number;
+  /** The Spirit it reserves; 0 when none. */
+  spirit: number;
+  gain: number;
+}
+
+/** A helper skill that reached the threshold in the first round but was not chosen, and why (limit, spirit, gain, count). */
+export interface RejectedCompanion {
+  id: string;
+  name: string;
+  role: string;
+  gain: number;
+  reason: string;
 }
 
 /** An item createBuild put into a slot. */
@@ -137,6 +169,10 @@ export interface NewBuildInfo extends BuildInfo {
   gearResists?: number;
   /** The support gems chosen by calculation, in the order chosen; empty when none were asked for or none raised the damage. */
   supports: ChosenSupport[];
+  /** Helper skills in the order chosen; empty without the `companions` option (optional: a build saved earlier has none). */
+  companions?: ChosenCompanion[];
+  /** Candidates that reached the threshold in the first round but were not chosen, best gain first. */
+  companionsRejected?: RejectedCompanion[];
   /** PoB2's reason when the main skill cannot be used (for example no fitting weapon), else null. */
   skillDisabled: string | null;
   /** Only in the answer of setSupports with onlyIfBetter: whether the support gems changed. */
@@ -175,6 +211,8 @@ export interface CheckpointRequest {
   exclude: string[];
   /** One of the penalties of PoB2's list (`rules`); left out: PoB2's default, the endgame penalty. The caller picks it from the act. */
   resistancePenalty?: number;
+  /** Choose helper skills on this tree and level (as createBuild does); absent or false: none. */
+  companions?: boolean;
 }
 
 /** The passive tree to put into the loaded build (items, skills and configuration stay). */
