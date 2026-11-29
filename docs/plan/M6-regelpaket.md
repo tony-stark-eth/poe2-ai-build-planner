@@ -161,6 +161,8 @@ Warum kein fertiges Paket: Die Datei soll für dieselbe Eingabe Byte für Byte g
 
 Die hübsche Fassung für den PC (eigene Schrift, Farben, Baum-Ausschnitte) kommt später und darf dann ein Paket nehmen.
 
+Stand (Pull Request 69): Der Schreiber ist gebaut, noch ohne Knopf in der App. `guideBlocks` (`blocks.ts`) ist die gemeinsame Liste für Markdown und PDF; das Markdown ist Byte für Byte gleich geblieben. Die Zeichenbreiten stammen aus Adobes AFM-Dateien (aus dem npm-Paket `pdfkit` 0.13.0 in einem Container geholt, per Skript in `pdf-widths.ts` geschrieben; geprüft: Leerzeichen 278, „A“ 667 und 722). Der echte Leitfaden (Witch, Infernalist, Raging Spirits, Level 100) ergibt 10 Seiten und 41 KB. `qpdf --check` und poppler lesen die Datei ohne Warnung; sie trägt kein Datum. Abweichungen vom Plan: Tabulator und Zeilenwechsel in einem Text werden zum Leerzeichen (PoB2 schreibt sie in Quest-Belohnungen), das Listenzeichen ist der Punkt aus WinAnsi, der Titel in den Dateiangaben steht bei Sonderzeichen in UTF-16. Offen: Speichern-Knopf (kommt mit der Ansicht), Prüfung aller Knoten- und Support-Gem-Namen des gepinnten PoB2 gegen WinAnsi, und der Text selbst (Kopf mit technischen Angaben zuerst, „Act 1: Act 1.“ doppelt, Zeilenwechsel in Quest-Belohnungen im Markdown).
+
 ## Neue Spielversion oder Saison (1.0 und jede spätere)
 
 Auflage des Auftraggebers: deterministisch und wiederholbar, für 0.5.5 jetzt, für 1.0 und für jede spätere Saison. Der Ablauf ist deshalb fest, und ein Test erzwingt ihn.
