@@ -9,9 +9,11 @@ import { attachInput } from "../tree/render/input";
 import { TreeScene } from "../tree/render/scene";
 import { DIM } from "../tree/render/states";
 import { formatTour } from "../tree/render/tour";
+import { FloatActions } from "./FloatActions";
 import { HeatControl } from "./HeatControl";
 import { SelectionBar, TargetBar, Tooltip } from "./NodeDetails";
 import { OptimisePanel } from "./OptimisePanel";
+import { isPhone } from "./phone";
 import { pins } from "./pins";
 import {
   build,
@@ -308,6 +310,7 @@ export function TreeView() {
 
   const info = focusInfo.value;
   const touchSelection = selected.value >= 0;
+  const phone = isPhone.value;
   const panelOpen = optimise.phase.value !== "closed";
   return (
     <div class="tree-area">
@@ -321,7 +324,14 @@ export function TreeView() {
       {info && !touchSelection && hovered.value >= 0 && (
         <Tooltip info={info} width={size.width} height={size.height} />
       )}
-      {info && touchSelection && !panelOpen && <SelectionBar info={info} />}
+      {phone
+        ? !panelOpen && (
+            <div class="tree-bottom">
+              <FloatActions />
+              {info && touchSelection && <SelectionBar info={info} />}
+            </div>
+          )
+        : info && touchSelection && !panelOpen && <SelectionBar info={info} />}
       {panelOpen ? <OptimisePanel /> : <TargetBar />}
     </div>
   );
