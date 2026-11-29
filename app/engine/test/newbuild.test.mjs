@@ -79,6 +79,20 @@ function pathFromStart(length)
   end
   return table.concat(path, ",")
 end
+function affixCounts()
+  local out = {}
+  for slot, control in pairs(build.itemsTab.slots) do
+    local item = build.itemsTab.items[control.selItemId]
+    if item then
+      local p, s = 0, 0
+      for k, a in pairs(item.prefixes) do if type(k) == "number" and a.modId ~= "None" then p = p + 1 end end
+      for k, a in pairs(item.suffixes) do if type(k) == "number" and a.modId ~= "None" then s = s + 1 end end
+      out[#out + 1] = slot .. "=" .. p .. "/" .. s
+    end
+  end
+  table.sort(out)
+  return table.concat(out, ",")
+end
 function itemRequirements()
   local out = {}
   for slot, control in pairs(build.itemsTab.slots) do
@@ -532,6 +546,96 @@ describe("a build from nothing", { skip: !clone && "POB2_CLONE is not set" }, ()
         made.strong.gear.map((g) => g.slot),
       );
       assert.notDeepEqual(made.starter.gear, made.strong.gear);
+    });
+
+    describe("carry elemental resistances", () => {
+      const witch = () => classes.find((c) => c.name === "Witch") ?? classes[0];
+      const spell = (level) => pick(witch(), level, "Spell");
+      const make = (level, gear) => create({ className: witch().name, level, skill: spell(level).id, gear });
+      const SLOTS = ["Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2", "Belt"];
+      const RESIST = /to (Fire|Cold|Lightning) Resistance$/;
+      const resistsOf = (g) => g.mods.filter((m) => RESIST.test(m));
+
+      it("gives a typical build at level 100 positive fire, cold and lightning resistance", () => {
+        for (const level of [60, 100]) {
+          const b = make(level, "typical");
+          console.log(
+            `typical ${witch().name} ${level}: fire ${b.stats.FireResist} cold ${b.stats.ColdResist} lightning ${b.stats.LightningResist}`,
+          );
+          if (level === 100)
+            for (const k of ["FireResist", "ColdResist", "LightningResist"]) assert.ok(b.stats[k] > 0, k);
+        }
+        const s = make(100, "strong");
+        console.log(
+          `strong ${witch().name} 100: fire ${s.stats.FireResist} cold ${s.stats.ColdResist} lightning ${s.stats.LightningResist}`,
+        );
+        assert.ok(s.stats.FireResist > 0 && s.stats.ColdResist > 0 && s.stats.LightningResist > 0);
+      });
+
+      it("gives the same item texts for the same request", () => {
+        assert.deepEqual(make(100, "typical").gear, make(100, "typical").gear);
+        assert.deepEqual(make(60, "strong").gear, make(60, "strong").gear);
+      });
+
+      it("puts the tier's number of resistance suffixes on armour and jewellery, none on weapons", () => {
+        for (const [tier, per] of [
+          ["starter", 1],
+          ["typical", 1],
+          ["strong", 2],
+        ]) {
+          const b = make(100, tier);
+          assert.equal(b.gearResists, per);
+          for (const g of b.gear) {
+            if (SLOTS.includes(g.slot)) {
+              const own = resistsOf(g);
+              assert.equal(own.length, per, `${tier} ${g.slot}: ${g.mods.join(" | ")}`);
+              assert.equal(new Set(own.map((m) => m.match(RESIST)[1])).size, own.length, g.slot);
+            } else {
+              assert.equal(resistsOf(g).length, 0, `${tier} ${g.slot}`);
+            }
+            // never more suffixes than the tier allows: the modifiers a piece carries are at most prefixes + suffixes
+            assert.ok(g.mods.length <= 6, `${g.slot}`);
+          }
+        }
+        assert.equal(
+          create({ className: witch().name, level: 100, skill: spell(100).id, gear: false }).gearResists,
+          0,
+        );
+      });
+
+      it("takes fire, cold and lightning round over the pieces from the helmet to the belt", () => {
+        const b = make(100, "typical");
+        const order = ["Fire", "Cold", "Lightning"];
+        const got = SLOTS.flatMap((slot) =>
+          resistsOf(b.gear.find((g) => g.slot === slot)).map((m) => m.match(RESIST)[1]),
+        );
+        // eight pieces with one each; a base that cannot spawn an element skips it
+        assert.ok(got.length >= 6, got.join(","));
+        assert.equal(got[0], "Fire");
+        assert.ok(order.every((e) => got.includes(e)));
+        const strong = make(100, "strong");
+        const first = resistsOf(strong.gear.find((g) => g.slot === "Helmet")).map((m) => m.match(RESIST)[1]);
+        assert.deepEqual(first, ["Fire", "Cold"]);
+      });
+
+      it("keeps to the suffix limit of the tier", () => {
+        for (const [tier, suffixes, prefixes] of [
+          ["starter", 2, 2],
+          ["typical", 3, 3],
+          ["strong", 3, 3],
+        ]) {
+          make(100, tier);
+          const counts = pob.engine.run("return affixCounts()", "=affixes").split(",");
+          assert.ok(counts.length >= 8);
+          for (const c of counts) {
+            const [slot, pair] = c.split("=");
+            const [p, sfx] = pair.split("/").map(Number);
+            assert.ok(p <= prefixes && sfx <= suffixes, `${tier} ${slot} ${pair}`);
+            if (SLOTS.includes(slot))
+              assert.ok(sfx >= (tier === "strong" ? 2 : 1), `${tier} ${slot} ${pair}`);
+          }
+        }
+      });
     });
 
     it("say no tier without gear, and refuse an unknown one before the build is touched", () => {

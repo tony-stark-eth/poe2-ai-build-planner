@@ -108,7 +108,7 @@ Take these with the last checkpoint, in any order that stays connected.
 
 ## Assumptions
 
-- The gear is assumed, not yours: the planner makes typical-tier gear for each level and chooses the Support Gems by calculation.
+- The gear is assumed, not yours: the planner makes typical-tier gear with elemental resistances for each level and chooses the Support Gems by calculation.
 - Assumption P.
 `;
 

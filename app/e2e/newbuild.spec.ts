@@ -507,9 +507,9 @@ for (const size of [
       const group = page.getByTestId("newbuild-gear");
       await expect(group).toBeVisible();
       for (const [tier, label, line] of [
-        ["starter", "Starter", "What you find while levelling"],
-        ["typical", "Typical", "Decent rares for your level"],
-        ["strong", "Strong", "Well-rolled rares, traded or crafted"],
+        ["starter", "Starter", "What you find while levelling, with some resistance"],
+        ["typical", "Typical", "Decent rares for your level, with resistances"],
+        ["strong", "Strong", "Well-rolled rares with more resistances, traded or crafted"],
       ]) {
         await expect(page.getByTestId(`newbuild-gear-${tier}`)).toHaveAttribute("value", tier ?? "");
         await expect(group.locator("label").filter({ hasText: label ?? "" })).toContainText(line ?? "");
