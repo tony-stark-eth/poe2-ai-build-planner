@@ -31,7 +31,7 @@ You want to play, not study a passive tree with more than 5,000 nodes or read th
 
 1. **Choose a class** and the level you start from: level 1, or the character you already have.
 2. **Let the planner work out the build.** Either the strongest one it can find for your class, or one built around a skill you want to play because it looks fun.
-3. **Follow the plan.** The tree shows which passive to take at each level. Export the build to Path of Building 2 when you want to check or share it.
+3. **Follow the plan.** A leveling guide takes you from level 1 to your build: which passive points in which order, and which support gems after each act. Read it in the app or save it as a PDF. Export the build to Path of Building 2 when you want to check or share it.
 
 A build that is planned from the first level on saves respec costs and detours. That helps on a relaxed playthrough and it helps if you want to push for a place on the ladder. The planner cannot play for you, but it can make sure the points are well spent.
 
@@ -68,11 +68,14 @@ The details of each feature are under [Recent changes](#recent-changes).
 
 ### What comes next
 
-- After the launch: "make this skill work".
+For the first release on 11 December the leveling guide is the main work. The aim: a guide the planner calculates for your build that tells you what a good hand-written guide tells you.
+
+- Planned: gear in the guide. Which slot to improve first, which stats matter most on each slot, and how to get them.
+- Planned: how to play. Which skill does what, and in which order to use them.
 - Planned: let the assistant make a build for you or change one of yours. Every change it makes shows in the app and can be undone.
-- Planned: the leveling guide also says what gear to look for first.
 - Planned: helper skills. A good build has more than its main skill, for example a curse or a buff that reserves Spirit. Today the app plans one skill; it will choose helper skills by what the engine measures and name them in the guide.
 - The 1.0 passive tree as soon as Grinding Gear Games publishes it.
+- After the launch: plan backwards from a skill you want to play, a chat inside the app, a faster engine on the desktop.
 
 ### Try it
 
@@ -83,7 +86,7 @@ The Windows installer is not signed yet, so Windows may show a blue "Windows pro
 ## Progress
 
 <!-- status:start -->
-**First release (M0 to M5): 40 of 47 tasks done** `████████░░`
+**First release (M0 to M5): 47 of 64 tasks done** `███████░░░`
 
 | | Milestone | Target (2026) | Tasks | State |
 |---|---|---|---|---|
@@ -92,8 +95,9 @@ The Windows installer is not signed yet, so Windows may show a blue "Windows pro
 | M2 | Calculation engine | 5 Dec | `██████████` 11/11 | ✅ done |
 | M3 | Optimizer: best build for a class from a given level | 8 Dec | `██████████` 12/12 | ✅ done |
 | M4 | 1.0 data and packaging | 10 Dec | `██████░░░░` 5/8 | 🚧 in progress |
+| M4b | Leveling guide and AI assistant | 10 Dec | `████░░░░░░` 7/17 | 🚧 in progress |
 | M5 | Launch day, version 0.1 | 11 Dec | `░░░░░░░░░░` 0/3 | ⏳ planned |
-| M6 | After launch: make a chosen skill work, chat, faster engine | about 24 Dec | `░░░░░░░░░░` 0/7 | ⏳ planned |
+| M6 | After launch: plan backwards from a skill, chat in the app, faster engine | about 24 Dec | `░░░░░░░░░░` 0/6 | ⏳ planned |
 | M7 | Android polish | open | `░░░░░░░░░░` 0/3 | ⏳ planned |
 <!-- status:end -->
 

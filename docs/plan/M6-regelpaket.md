@@ -46,7 +46,8 @@ Der Auftraggeber hat die Datei als dritte Ausnahme von „keine Spieldaten“ er
 5. **Ausrüstungs-Priorität.** Je Stützpunkt rechnet die Engine für jeden Platz, was der Wechsel auf die nächste Ausrüstungsstufe bringt, und ordnet die Plätze danach. Die Aussage lautet „zuerst Waffe, dann Handschuhe“, mit Zahl.
 6. **Leitfaden in der App.** Ansicht „Guide“ zum Build, Export als Markdown und als PDF-Datei, die die App selbst schreibt (Entscheidung des Auftraggebers vom 29.11.: kein Umweg über den Druckdialog). Zuerst schlicht: Text, Listen, Seitenzahlen, auf jeder Seite Spielversion, `rulesId` und `campaignId`. Eine hübsche Fassung für den PC kommt danach und hat niedrigere Priorität. Die PDF-Bibliothek wird beim Detailplan gewählt (klein, ohne Netz, gleiche Eingabe ergibt die gleiche Datei). Über MCP als Tool, damit Claude Desktop den Leitfaden holen und erklären kann.
 7. **Mobalytics.** Prüfen, ob die Seite einen Import oder ein Format für Guides anbietet. Wenn nicht: Markdown zum Einfügen. Kein Auslesen der Seite, nichts ohne deren Bedingungen.
-8. **Begleit-Skills (neu am 29. November).** Ein Build hat mehr als seinen Haupt-Skill. Zuerst eine Messung: jeden aktiven Skill als zweite Gruppe zu einem Build aus `createBuild` legen und festhalten, was PoB2 an den Zahlen des Haupt-Skills ändert (Flüche, Buffs mit Spirit, Hilfs-Skills; welche Schalter in PoB2s Konfiguration nötig sind). Danach der Detailplan: feste Auswahlregel nach gemessenem Gewinn, Grenzen (Fluch-Limit, Spirit), Anzeige in der App, in `get_build` und im Leitfaden. Gleiche Anfrage, gleiche Auswahl. Dazu gehört die Spielweise (Wunsch des Auftraggebers vom selben Tag): Gute Guides sagen, in welcher Abfolge man die Skills benutzt (zum Beispiel erst der Zauber, der die Geister auslöst, dann der Fluch, dann wieder der Zauber). PoB2 rechnet keine Abfolge; ableitbar ist die Rolle jedes Skills aus seinen Daten (Schaden, Auslöser, Fluch, Dauer-Buff, Bewegung) und daraus eine feste Reihenfolge-Regel. Der Leitfaden bekommt je Stufe einen Abschnitt „How to play“ mit festem Wortlaut und dem Hinweis, dass die Abfolge abgeleitet und nicht gerechnet ist; der Assistent bekommt Rollen und Fakten über `get_build` und `get_guide` und erklärt frei darauf. Wichtig für Skills wie Raging Spirits, die erst durch einen anderen Skill wirken: Ohne den Auslöser ist der Build nicht spielbar, die App muss ihn mitplanen.
+8. **Begleit-Skills (neu am 29. November).** Ein Build hat mehr als seinen Haupt-Skill. Zuerst eine Messung: jeden aktiven Skill als zweite Gruppe zu einem Build aus `createBuild` legen und festhalten, was PoB2 an den Zahlen des Haupt-Skills ändert (Flüche, Buffs mit Spirit, Hilfs-Skills; welche Schalter in PoB2s Konfiguration nötig sind). Danach der Detailplan: feste Auswahlregel nach gemessenem Gewinn, Grenzen (Fluch-Limit, Spirit), Anzeige in der App, in `get_build` und im Leitfaden. Gleiche Anfrage, gleiche Auswahl. Die Messung ist erledigt; der Detailplan steht unten („Detailplan Schritt 8“). Dazu gehört die Spielweise: welche Skills in welcher Reihenfolge, abgeleitet aus den Rollen.
+9. **Der Weg zur Ausrüstung (neu am 29. November).** Wie der Gelegenheitsspieler an die wichtigsten Werte kommt. Siehe „Zielbild des Leitfadens und Reihenfolge“. Dazu gehört die Spielweise (Wunsch des Auftraggebers vom selben Tag): Gute Guides sagen, in welcher Abfolge man die Skills benutzt (zum Beispiel erst der Zauber, der die Geister auslöst, dann der Fluch, dann wieder der Zauber). PoB2 rechnet keine Abfolge; ableitbar ist die Rolle jedes Skills aus seinen Daten (Schaden, Auslöser, Fluch, Dauer-Buff, Bewegung) und daraus eine feste Reihenfolge-Regel. Der Leitfaden bekommt je Stufe einen Abschnitt „How to play“ mit festem Wortlaut und dem Hinweis, dass die Abfolge abgeleitet und nicht gerechnet ist; der Assistent bekommt Rollen und Fakten über `get_build` und `get_guide` und erklärt frei darauf. Wichtig für Skills wie Raging Spirits, die erst durch einen anderen Skill wirken: Ohne den Auslöser ist der Build nicht spielbar, die App muss ihn mitplanen.
 
 ## Detailplan Schritt 4: Stützpunkte
 
@@ -231,3 +232,139 @@ Stand: 29. November 2026. Der Auftraggeber hat einen öffentlichen Guide als Vor
 - Geplant für Schritt 5: nummerierte Plätze der Ausrüstung und je Platz eine Kette der wichtigsten Werte, beides aus der Engine; Wechsel der Waffen-Basis nach Level aus PoB2s Basis-Daten.
 - Lücke: Das Vorbild führt mehrere Skills mit eigenen Support Gems; wir kennen nur den Haupt-Skill (Schritt 8). Die Punkte der Waffen-Sets fehlen in unserer Reihenfolge.
 - Nicht übernommen: Meinungstext, Handels-Links, Suchmuster für Händler. Der Leitfaden sagt nur, was die Engine oder die Regeln hergeben.
+
+## Detailplan Schritt 8: Begleit-Skills und Spielweise
+
+Stand: 29. November 2026. Grundlage ist die Messung vom selben Tag (Wegwerf-Zweig, Kommando `probeCompanions`): jeden
+aktiven Skill als eigene Gruppe zu einem Build aus `createBuild` gelegt, Level 100, typische Ausrüstung, leerer Baum.
+
+### Was die Messung zeigt
+
+- PoB2 rechnet eine zweite, eingeschaltete Gruppe ohne Schalter mit: Flüche und Marks wirken auf den Gegner, Dauer-Buffs
+  reservieren Spirit. PoB2 lehnt zu viel reservierten Spirit nicht ab (`SpiritUnreserved` wird negativ); das prüfen wir.
+- Wirkung auf die Schadenszahl des Haupt-Skills: Raging Spirits (Witch, Infernalist) Pain Offering +95 %, Vulnerability
+  +18 %, Sniper's Mark +4 %. Arc: Soul Offering +36 %, Archmage +29 % (100 Spirit), Elemental Weakness +25 %, Voltaic Mark
+  +24 %, Elemental Conflux +20 % (60 Spirit). Mercenary mit Armour Piercing Rounds: Vulnerability +25 %, Sniper's Mark +7 %.
+  Kein Kandidat ändert Leben, Energieschild oder EHP.
+- Kosten: etwa 50 ms je Kandidat. Vier Läufe gaben dieselbe Tabelle.
+- Die Rolle eines Skills steht in PoB2s Skill-Typen (`AppliesCurse`, `Mark`, `Persistent`, `Offering`, `Meta`, ...). Sie
+  wird zur Laufzeit gelesen; im Repository steht keine Liste von Skills.
+- Grenze von PoB2: Was ein Skill von einem anderen braucht, steht nur im Beschreibungstext. Raging Spirits entsteht durch
+  Feuer-Zauber; PoB2 rechnet die Geister, aber nicht den Zauber, der sie erzeugt. Ein Offering braucht einen Diener, den es
+  verbraucht; PoB2 rechnet es auch ohne.
+
+### Auswahlregel (fest, gleiche Anfrage gibt gleiche Auswahl)
+
+1. Kandidaten: alle aktiven Skill-Gems außer dem Haupt-Skill mit der Rolle Fluch, Mark, Dauer-Buff oder Offering, nach
+   Kennung sortiert. Offerings nur, wenn der Haupt-Skill selbst Diener führt (Annahme, im Ergebnis genannt). Auslöser-Skills
+   (`Meta`) und Schadens-Skills sind in der ersten Fassung keine Kandidaten, auch wenn die Messung bei einzelnen eine
+   Wirkung zeigt (Pounce, Frost Bomb): Dort setzt PoB2 einen Zustand, den die Spielweise erst herstellen muss.
+2. Gem-Level: das höchste, das das Charakter-Level erlaubt und das die Attribut-Anforderungen des Builds nicht erhöht.
+   Passt kein Level, entfällt der Kandidat. So kostet ein Begleit-Skill keine Punkte im Baum.
+3. Runden: jeden Kandidaten als eigene Gruppe dazulegen, rechnen, wieder entfernen. Gewählt wird der mit dem größten Gewinn
+   der Schadenszahl (Gleichstand: kleinste Kennung); danach die nächste Runde auf dem neuen Stand, nur unter denen, die in
+   der ersten Runde über der Schwelle lagen.
+4. Grenzen: PoB2s Fluch- und Mark-Limit des Builds; höchstens ein Offering; `SpiritUnreserved` bleibt mindestens 0; der
+   Skill ist mit der Waffe des Builds benutzbar; höchstens vier Begleit-Skills.
+5. Schwelle: ein Dauer-Buff ab 2 % Gewinn (kein Tastendruck), jeder andere ab 5 % (ein Tastendruck mehr muss sich lohnen).
+6. Das Ergebnis nennt die Gewählten (Name, Rolle, Gem-Level, Spirit, Gewinn) und die Verworfenen über der Schwelle mit Grund
+   (Limit, Spirit, Offering ohne Diener). Die Konstanten stehen im Regelpaket.
+
+Die Zahlen gelten bei aktiven Begleit-Skills; das sagt die App. Die Auswahl läuft bei `createBuild` und an jedem
+Stützpunkt des Leitfadens auf dem Baum dieses Stützpunkts. Die Suche im Baum rechnet die Gruppen mit; sie bewertet damit
+auch Knoten für Fluch-Wirkung oder Spirit richtig. Erwartete Kosten: drei bis vier Sekunden je Auswahl am PC.
+
+### Spielweise („How to play“)
+
+PoB2 rechnet keine Reihenfolge. Der Leitfaden leitet sie aus den Rollen ab und sagt das: Dauer-Buffs einschalten
+(mit Spirit-Angabe); Fluch auf die Gegner; Mark auf den stärksten Gegner; Offering auslösen; dann der Haupt-Skill. Je Skill
+steht ein eigener Satz zur Rolle und dazu der Beschreibungssatz aus PoB2, zur Laufzeit gelesen. Braucht ein Skill einen
+anderen (Raging Spirits), steht dieser Satz dabei und der Hinweis, dass der Planer den Partner nicht wählt. Der Assistent
+bekommt Rollen, Reihenfolge und Beschreibungen über `get_build` und `get_skill_rules` und erklärt auf dieser Grundlage.
+
+Später, erst nach einer Messung: den Partner wählen, indem die Wörter des Beschreibungssatzes mit PoB2s Typ-Namen
+verglichen werden („Fire“, „Spell“) und die passenden Skills nach ihrer eigenen Schadenszahl geordnet werden. Eine
+gepflegte Liste je Spielversion wäre eine neue Ausnahme und bräuchte die Freigabe des Auftraggebers.
+
+### Reihenfolge der Umsetzung
+
+1. **Engine.** `createBuild` mit `companions` (ohne Angabe: keine, damit sich bis Teil 2 nichts ändert), Auswahl nach der
+   Regel, Antwort mit Gewählten und Verworfenen; `describe` nennt für jeden Build alle Gruppen (Skill, Rolle, Gem-Level,
+   Support Gems, Spirit). Tests: zweimal gleich; ohne `companions` derselbe Text wie heute; Grenzen; der Build nach der
+   Auswahl gleicht einem frisch gerechneten.
+2. **App und Assistent.** „New build“ wählt Begleit-Skills; die Anzeige nennt sie mit Rolle und Gewinn; `get_build` zeigt
+   Skills, Support Gems, Gem-Level und Ausrüstungsstufe, auch bei importierten Builds.
+3. **Leitfaden.** Begleit-Skills je Stützpunkt („New here: ...“), Abschnitt „How to play“, Format 3.
+4. **Werkzeug „was wäre wenn“.** Einen Skill oder ein Support Gem dazulegen, tauschen oder entfernen und die Zahlen
+   vergleichen, ohne den Build zu ändern.
+
+Offen: ob PoB2s Zahl für Raging Spirits alle Geister oder einen zählt; Support Gems für Begleit-Skills; Schadens-Skills,
+die dem Haupt-Skill helfen (Frost Bomb); Offerings für Builds ohne eigene Diener.
+
+## Zielbild des Leitfadens und Reihenfolge
+
+Stand: 29. November 2026. Anlass: Die Ideen zum Leitfaden kamen einzeln (Begleit-Skills, Spielweise, Werte der
+Ausrüstung, Crafting). Dieser Abschnitt ordnet sie in ein Bild. Regel des Auftraggebers: erst planen, dann strukturiert
+umsetzen; eine Idee kommt zuerst hier hinein (Block, Abhängigkeit, Platz in der Reihenfolge), dann in einen Detailplan,
+dann in die Umsetzung. Ein laufendes Stück wird vorher fertig.
+
+### Was ein guter Guide je Stufe enthält, und wo wir stehen
+
+| Block | Stand |
+|---|---|
+| Reihenfolge der Punkte im Baum | fertig (Format 2) |
+| Haupt-Skill, Gem-Level, Support Gems | fertig; offen: Reihenfolge der Support Gems nach Gewinn, ihre Attribut-Anforderungen |
+| Begleit-Skills (Fluch, Mark, Dauer-Buff, Offering) | Schritt 8, Engine-Teil in Arbeit |
+| Spielweise: welche Skills in welcher Reihenfolge | Schritt 8, Teil 3 |
+| Ausrüstung: welcher Platz zuerst | Schritt 5 A, geplant |
+| Ausrüstung: welche Werte auf dem Platz, in Reihenfolge | Schritt 5 B, geplant |
+| Ausrüstung: wie man an diese Werte kommt | Schritt 9, neu, erst klären |
+| „What changes here“ je Stufe | geplant, klein |
+| Stufen nach der Kampagne (Starter, Typical, Strong) | Stufen gibt es; der Leitfaden nutzt bisher eine |
+
+Nicht im Leitfaden: Meinungstext, Handels-Links, Boss-Taktik, Atlas-Strategie. Der Leitfaden sagt nur, was die Engine, die
+Regeln oder eine benannte Faktendatei hergeben.
+
+### Schritt 5 neu gefasst: Ausrüstung in drei Fragen
+
+- **A. Welcher Platz zuerst?** Je Stützpunkt für jeden Platz rechnen, was der Wechsel auf die nächste Stufe bringt, und
+  die Plätze danach ordnen („zuerst Waffe, dann Handschuhe“, mit Zahl).
+- **B. Welche Werte auf dem Platz?** Je Platz für jede Wert-Gruppe, die die Basis tragen kann (PoB2s Daten), den Gewinn
+  rechnen, wenn das Teil diesen Wert bekommt: Schaden für das Ziel Schaden, EHP für das Ziel Verteidigung. Daraus die
+  Kette der drei bis fünf wichtigsten Werte je Platz. Dazu eine Prüfzeile je Stufe: Stehen die Widerstände am Limit? Die
+  Kosten (Plätze mal Gruppen mal Rechnung) entscheiden, an wie vielen Stützpunkten das läuft; zuerst messen.
+- **C. Wie komme ich an die Werte?** Das ist Schritt 9.
+
+### Schritt 9 (neu): der Weg zur Ausrüstung
+
+Idee des Auftraggebers: dem Gelegenheitsspieler erklären, wie er am leichtesten an die wichtigsten Werte kommt, mit
+Wahrscheinlichkeiten, wie poe2db sie zeigt.
+
+Was feststeht (geprüft am 29. November): PoB2s Daten sagen je Wert, auf welchen Basen er entstehen kann, ab welchem
+Item-Level welche Stufe des Werts möglich ist und ob er Präfix oder Suffix ist. Die Gewichte in PoB2 sind aber nur 0 oder
+1 („kann entstehen“); echte Wahrscheinlichkeiten stehen dort nicht. Was eine Crafting-Währung tut, steht in PoB2 gar nicht.
+
+Zu klären, bevor etwas gebaut wird:
+
+1. Dürfen wir poe2dbs Gewichte nutzen, und auf welchem Weg (Bedingungen der Seite, Sperre für automatischen Abruf; eine
+   Sperre wird nicht umgangen)? Die Daten dort stammen aus den Spieldateien; wir selbst lesen keine Spieldateien.
+2. Wiederholbar muss es bleiben: ein fester Stand je Spielversion mit Kennung, wie bei den Kampagnen-Fakten, kein Abruf,
+   der morgen andere Zahlen gibt.
+3. Was die Währungen tun, wäre eine kleine handgepflegte Faktendatei je Spielversion in eigenen Worten. Das erweitert die
+   dritte Ausnahme; der Auftraggeber hat sie am 29. November freigegeben („du darfst alles“).
+
+Fassung ohne Gewichte (geht sofort aus PoB2, ohne neue Ausnahme): je wichtigem Wert die Basen, die ihn tragen, das nötige
+Item-Level für die Stufe und die Zahl der Werte, mit denen er um den Platz konkurriert. Keine Prozentzahl, solange keine
+echten Gewichte da sind.
+
+### Reihenfolge
+
+1. Schritt 8, Teile 1 bis 3: Begleit-Skills und Spielweise (läuft).
+2. Schritt 5 A und B: Plätze und Werte der Ausrüstung (Messung, Detailplan, Umsetzung).
+3. „What changes here“ und die Reihenfolge der Support Gems (klein).
+4. Schritt 9: erst die Klärung, dann die Fassung ohne Gewichte, dann Wahrscheinlichkeiten.
+5. Schritt 8, Teil 4 („was wäre wenn“), Schritt 7 (Mobalytics, Markdown), die hübsche PDF.
+
+Maßstab des Auftraggebers für den 11. Dezember: ein erzeugter Leitfaden, der den besten öffentlichen Guides entspricht
+und einem Gelegenheitsspieler Spaß macht. Dafür müssen die Punkte 1 bis 4 stehen, Punkt 4 mindestens in der Fassung ohne
+Gewichte. Abnahme: denselben Build als Leitfaden erzeugen und Block für Block gegen einen guten öffentlichen Guide legen.

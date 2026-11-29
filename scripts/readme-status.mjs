@@ -22,17 +22,22 @@ const MILESTONES = {
     target: "8 Dec",
   },
   M4: { heading: "1.0-Daten und Auslieferung (8. bis 10. Dezember)", name: "1.0 data and packaging", target: "10 Dec" },
+  M4b: {
+    heading: "Level-Leitfaden und Assistent (bis 10. Dezember)",
+    name: "Leveling guide and AI assistant",
+    target: "10 Dec",
+  },
   M5: { heading: "Starttag (11. Dezember)", name: "Launch day, version 0.1", target: "11 Dec" },
   M6: {
     heading: "Nach dem Start (bis etwa 24. Dezember)",
-    name: "After launch: make a chosen skill work, chat, faster engine",
+    name: "After launch: plan backwards from a skill, chat in the app, faster engine",
     target: "about 24 Dec",
   },
   M7: { heading: "Android-Feinschliff (nach M6, Termin offen)", name: "Android polish", target: "open" },
 };
 
 /** Milestones that make up the first release. */
-const LAUNCH = ["M0", "M1", "M2", "M3", "M4", "M5"];
+const LAUNCH = ["M0", "M1", "M2", "M3", "M4", "M4b", "M5"];
 
 const START = "<!-- status:start -->";
 const END = "<!-- status:end -->";
@@ -42,7 +47,7 @@ export function parsePlan(text) {
   const found = [];
   let current = null;
   for (const line of text.split("\n")) {
-    const heading = /^### (M\d+) (.+?)\s*$/.exec(line);
+    const heading = /^### (M\d+[a-z]?) (.+?)\s*$/.exec(line);
     if (heading) {
       current = { id: heading[1], heading: heading[2], done: 0, total: 0 };
       found.push(current);
