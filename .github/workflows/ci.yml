@@ -4,12 +4,19 @@ on:
   pull_request:
   push:
     branches: [main]
+  # release.yml builds the packages through this workflow; the checks already ran on the commit that is tagged.
+  workflow_call:
+    inputs:
+      release:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # github.workflow is the caller's name when called, so a release run never cancels the CI run of the same ref
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 defaults:
@@ -28,11 +35,13 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      app: ${{ steps.filter.outputs.app }}
+      # a release always builds every package
+      app: ${{ inputs.release || steps.filter.outputs.app }}
       engine: ${{ steps.filter.outputs.engine }}
     steps:
       - uses: actions/checkout@v4
       - id: filter
+        if: ${{ !inputs.release }}
         uses: dorny/paths-filter@v3
         with:
           filters: |
@@ -52,7 +61,7 @@ jobs:
 
   check:
     needs: changes
-    if: needs.changes.outputs.app == 'true'
+    if: needs.changes.outputs.app == 'true' && !inputs.release
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4

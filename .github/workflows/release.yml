@@ -1,0 +1,93 @@
+name: Release
+
+# A tag v* builds all packages and creates a DRAFT release; nothing is published until the project owner presses the
+# button on GitHub. A manual run and a pull request that changes this file are dry runs: they stop after uploading the
+# collected files as the workflow artifact `release-files`.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/release.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # The package jobs of ci.yml, regardless of which files changed.
+  build:
+    uses: ./.github/workflows/ci.yml
+    with:
+      release: true
+    permissions:
+      contents: read
+      pull-requests: read
+    secrets: inherit
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: The versions agree, and on a tag the tag equals the app version
+        id: version
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$REF_TYPE" = tag ]; then
+            version=$(node app/scripts/check-versions.mjs "$REF_NAME")
+          else
+            version=$(node app/scripts/check-versions.mjs)
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          path: packages
+      - name: Collect the files under plain names and write the checksums
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir release-files
+          pick() { # pick <find pattern> <target name>
+            local found
+            found=$(find packages -type f -name "$1" | sort)
+            if [ "$(printf '%s\n' "$found" | grep -c .)" -ne 1 ]; then
+              echo "Expected exactly one file matching $1, found:" >&2
+              printf '%s\n' "$found" >&2
+              exit 1
+            fi
+            cp "$found" "release-files/poe2-planner-$VERSION-$2"
+          }
+          pick '*.exe' windows-setup.exe
+          pick '*.AppImage' linux.AppImage
+          pick '*.deb' linux.deb
+          pick '*.apk' android-preview.apk
+          (cd release-files && sha256sum -- * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          cp docs/release-notes.md release-files/release-notes.md
+      # Dry runs end here; on a tag the same files go into the draft below.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-files
+          path: release-files
+          if-no-files-found: error
+      - name: Create the draft release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cd release-files
+          mv release-notes.md ../notes.md
+          gh release create "$TAG" --draft --title "$TAG" --notes-file ../notes.md \
+            poe2-planner-* SHA256SUMS.txt
