@@ -42,9 +42,15 @@ Entscheidung: Eine Rangliste der Klassen wird vorerst nicht gebaut. Die Abständ
 
 Die Messung brachte zwei Funde, die dem Spieler direkt nützen:
 
-#### 2a. Suche endet zu früh (in Arbeit)
+#### 2a. Suche endet zu früh (behoben am 29. November, Pull Request 63)
 
 Bei Builds mit Aufstieg endet „Optimise“ oft nach wenigen Sekunden, obwohl noch Zeit ist, und liegt dann bis zu 25 Prozent unter einem Baum, den dieselbe Suche später findet. Auftrag: Ursache finden (Verdacht: Neustarts, die nicht möglich sind, zählen trotzdem als Versuch), die Restzeit nutzen, vorher und nachher messen.
+
+Ursache: Ein Neustart zählte als Versuch, bevor feststand, ob er sich durchsuchen lässt. Mit Aufstieg verweigert die Engine fast jeden Neustart-Baum, weil er einen Knoten enthält, der einen Skill gewährt (der schnelle Rechner kann das nicht). Sechs solche Versuche beendeten den Lauf. Jetzt zählen nur durchsuchte Neustarts; verweigerte Knoten nimmt ein Neustart nicht mehr; 40 Fehlversuche in Folge beenden den Lauf.
+
+Gemessen (20 Sekunden, Boneshatter, Monk, Startwert 1): Invoker 27 099 → 31 129, Martial Artist 27 938 → 29 284, Acolyte of Chayula 26 639 → 26 911. Huntress Spirit Walker mit Lightning Arrow bleibt bei 12 314, sucht aber 16 statt 2 Sekunden. Builds ohne Aufstieg und die drei Referenz-Builds: unverändert.
+
+Offen: Auch in der lokalen Suche verweigert die Engine mit Aufstieg 6 bis 25 Prozent der Kandidaten aus demselben Grund. Die Züge müssten diese Knoten meiden; eigener Schritt, noch nicht geplant.
 
 #### 2b. Support Gems nach „Optimise“ neu wählen (umgesetzt am 29. November, Pull Request 62)
 
@@ -52,7 +58,7 @@ Bei Builds mit Aufstieg endet „Optimise“ oft nach wenigen Sekunden, obwohl n
 
 Technik: `setSupports` mit `onlyIfBetter`; die Engine vergleicht und legt sonst die alten Gems zurück. Eine Neuwahl kostet 1,4 bis 1,9 Sekunden. „Undo“ holt den Baum zurück und lässt die Gems, wie sie sind (Ausrüstung und Gems stehen nicht im Rückgängig-Verlauf).
 
-### 3. Level-Zeitstrahl (später)
+### 3. Level-Zeitstrahl (geplant in `docs/plan/M6-regelpaket.md`)
 
 Zeigen, wie der Build bei Level 20, 40, 60 und 80 aussieht: Punkte, Support Gems, Zahlen. Baut auf 1 auf (Wahl für ein Level). Kein Termin.
 
