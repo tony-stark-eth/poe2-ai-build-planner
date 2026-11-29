@@ -503,3 +503,38 @@ zuerst zu tun ist.
   Guide-Seite stützt oder sich widerspricht, bleibt unter `unconfirmed` und erscheint nicht im Leitfaden. Die Datei ist die
   vierte Ausnahme von der Regel „keine Spieldaten im Repository“ (freigegeben am 29. November) und folgt denselben Regeln
   wie die Kampagnen-Fakten: eigene Worte, Quelle, Patch und Datum je Zeile, eine Datei je Spielversion.
+
+## Detailplan Schritt 8, Teil 3: Begleit-Skills und Spielweise im Leitfaden
+
+Stand davor: Die App wählt Begleit-Skills (Pull Request 78), der Leitfaden rechnet seine Stützpunkte noch ohne sie. Die
+Zahl im letzten Stützpunkt ist deshalb kleiner als die in der Leiste.
+
+### Was der Leser sieht
+
+- **Je Stützpunkt** eine Zeile „Helper skills: Archmage (buff, Spirit 100), Elemental Weakness (curse)“, dazu „New here:
+  …“ und „No longer: …“ gegenüber dem vorigen Stützpunkt. Unverändert: „Helper skills: as before“. Keine: „Helper skills:
+  none yet“. Die Zahlen des Stützpunkts gelten mit den Begleit-Skills.
+- **Abschnitt „How to play“** nach dem letzten Stützpunkt, vor den technischen Angaben, für den Build auf dem höchsten
+  Level. Feste Reihenfolge nach Rolle: Dauer-Buffs einschalten (mit Spirit), Fluch auf die Gegner, Mark auf den stärksten
+  Gegner, Offering auslösen, dann der Haupt-Skill. Je Skill ein fester eigener Satz zur Rolle und der Beschreibungssatz
+  aus PoB2, zur Laufzeit gelesen und als „Path of Building says:“ gekennzeichnet. Ein Satz sagt, dass die Reihenfolge aus
+  den Rollen abgeleitet ist und PoB2 keine Rotation rechnet.
+- **Diener als Haupt-Skill:** ein Satz bei den Annahmen, dass die Schadenszahl für einen Diener gilt.
+
+### Regeln
+
+- Der Leitfaden wählt Begleit-Skills genau dann, wenn der Build auf dem Bildschirm welche führt (mit dem Kästchen
+  gemacht); die weggelassenen des Builds gelten für jeden Stützpunkt. `checkpoint` bekommt `companions: { exclude }`.
+- Der Auftrag (`inputId`) enthält „Begleit-Skills an oder aus“ und die weggelassenen Ids aufsteigend. Format 3.
+- Rolle und Beschreibung kommen aus `skillRules` (neu: `role`, `description`); damit nennt auch `get_skill_rules` die Rolle.
+- Der letzte Stützpunkt nennt dieselben Begleit-Skills wie die App für denselben Baum; ein Test hält das fest.
+- Kosten: etwa 3 Sekunden je Stützpunkt mehr, auf die Helfer verteilt. Gemessen wird die ganze Dauer vorher und nachher.
+
+### Reihenfolge
+
+Ein Auftrag: Engine (`skillRules`), Leitfaden-Daten, Text, Ansicht, PDF, `get_guide`, Tests. Danach Abnahme mit der echten
+Engine im Browser und Vergleich des letzten Stützpunkts mit der Leiste.
+
+Stand (Pull Request 79): gebaut wie geplant. Gemessen auf einer Engine 71,5 statt 36,9 Sekunden für den ganzen Leitfaden. Befund: Die
+Stützpunkte zählen alle Quest-Belohnungen als erhalten (Spirit 100 schon nach Akt 1); `checkpoint` muss sie nach
+Gebietslevel schalten. Das steht als eigener Punkt im Plan.
