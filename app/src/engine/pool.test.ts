@@ -85,6 +85,10 @@ class FakeWorker implements WorkerLike {
       reply({ id: m.id, ok: false, type: m.type, error: `fake ${m.type} failed` });
       return;
     }
+    if (m.type === "createBuild" && m.skill === "bad") {
+      reply({ id: m.id, ok: false, type: m.type, error: "not an active skill gem: bad\nstack" });
+      return;
+    }
     switch (m.type) {
       case "init":
         this.log.push(`ready ${this.name}`);
@@ -269,6 +273,7 @@ class FakeWorker implements WorkerLike {
           supports: [{ id: "S1", name: "Support", tier: 1 }],
           skillDisabled: null,
           untemplated: [],
+          ...(m.allMinions && { allMinions: 123 }),
         };
         reply({ id: m.id, ok: true, type: "createBuild", result: { ...measure, build } });
         break;
@@ -1663,5 +1668,117 @@ describe("EnginePool", () => {
     await expect(pool.setTree(tree(1))).rejects.toThrow(/disposed/);
     await expect(pool.loadBuild("<x/>")).rejects.toThrow(/disposed/);
     expect(() => pool.dispose()).not.toThrow();
+  });
+
+  describe("rank skills", () => {
+    const request = (skills: string[], supports = false) => ({
+      className: "Witch",
+      level: 60,
+      tier: "typical" as const,
+      skills,
+      supports,
+    });
+    const names = Array.from({ length: 10 }, (_, i) => `g${i + 1}`);
+
+    it("measures every skill on the helpers in chunks of four, in the order asked, and never on worker 0", async () => {
+      const { workers, start } = setup({ size: 3 });
+      const pool = await start();
+      await pool.loadBuild("<x/>");
+      await pool.setTree(tree(7));
+      await pool.setMainSkill(2);
+      const before = await pool.exportBuild();
+      const seen: number[] = [];
+      const measures = await pool.rankSkills(request(names), { onMeasure: (_m, done) => seen.push(done) });
+      expect(measures.map((m) => m.id)).toEqual(names);
+      expect(measures.every((m) => m.ok && m.build.allMinions === 123)).toBe(true);
+      expect(seen).toHaveLength(10);
+      expect(Math.max(...seen)).toBe(10);
+      expect((workers[0] as FakeWorker).types()).not.toContain("createBuild");
+      const used = workers.slice(1).filter((w) => w.types().includes("createBuild"));
+      expect(used).toHaveLength(2);
+      // the request: Support Gems off, all minions on
+      const asked = (workers[1] as FakeWorker).received.find((r) => r.type === "createBuild");
+      expect(asked).toMatchObject({ supports: 0, allMinions: true, gear: "typical", level: 60 });
+      // each helper is back at the build on screen
+      for (const w of used) {
+        expect(w.types().slice(-3)).toEqual(["loadBuild", "setTree", "setMainSkill"]);
+        expect(w.nodes).toBe(7);
+      }
+      expect(await pool.exportBuild()).toBe(before);
+      pool.dispose();
+    });
+
+    it("leaves supports to the engine when asked for them", async () => {
+      const { workers, start } = setup({ size: 2 });
+      const pool = await start();
+      await pool.rankSkills(request(["g1"], true));
+      const asked = (workers[1] as FakeWorker).received.find((r) => r.type === "createBuild");
+      expect(asked).toBeDefined();
+      expect(asked && "supports" in asked).toBe(false);
+      pool.dispose();
+    });
+
+    it("works on worker 0 in a pool of one, and brings it back", async () => {
+      const { workers, start } = setup({ size: 1 });
+      const pool = await start();
+      await pool.loadBuild("<x/>");
+      await pool.setTree(tree(5));
+      await pool.setMainSkill(2);
+      await pool.rankSkills(request(["g1", "g2"]));
+      const w = workers[0] as FakeWorker;
+      expect(w.types()).toContain("createBuild");
+      expect(w.types().slice(-3)).toEqual(["loadBuild", "setTree", "setMainSkill"]);
+      pool.dispose();
+    });
+
+    it("answers a build the engine refuses as a measure with its first line", async () => {
+      const { start } = setup({ size: 2 });
+      const pool = await start();
+      const measures = await pool.rankSkills(request(["g1", "bad", "g2"]));
+      expect(measures[1]).toEqual({ id: "bad", ok: false, message: "not an active skill gem: bad" });
+      expect(measures[0]?.ok).toBe(true);
+      pool.dispose();
+    });
+
+    it("starts no new chunk after an abort and keeps what is finished", async () => {
+      const { workers, start } = setup({ size: 2 });
+      const pool = await start();
+      const controller = new AbortController();
+      const done: string[] = [];
+      const measures = await pool.rankSkills(request(names), {
+        signal: controller.signal,
+        onMeasure: (m) => {
+          done.push(m.id);
+          if (done.length === 2) controller.abort();
+        },
+      });
+      expect(measures.length).toBeLessThan(10);
+      expect(measures.map((m) => m.id)).toEqual(done);
+      expect((workers[1] as FakeWorker).types().filter((t) => t === "createBuild").length).toBeLessThan(10);
+      pool.dispose();
+    });
+
+    it("lets a batch that is queued go between two chunks", async () => {
+      const { workers, start } = setup({ size: 2 });
+      const pool = await start();
+      await pool.loadBuild("<x/>");
+      await settle();
+      const helper = workers[1] as FakeWorker;
+      helper.hold = true;
+      const running = pool.rankSkills(request(names));
+      await settle();
+      const batch = pool.evaluateMany([{ add: [1], remove: [] }]);
+      await settle();
+      helper.hold = false;
+      helper.release();
+      await running;
+      ok(await batch);
+      const types = helper.types();
+      const first = types.indexOf("createBuild");
+      const last = types.lastIndexOf("createBuild");
+      expect(types.indexOf("evaluateMany")).toBeGreaterThan(first);
+      expect(types.indexOf("evaluateMany")).toBeLessThan(last);
+      pool.dispose();
+    });
   });
 });

@@ -32,6 +32,7 @@ import {
   openBuildIsUntouched,
   optimise,
   optimiseAvailable,
+  rankSession,
   searchPool,
   session,
   whenRepicked,
@@ -92,7 +93,9 @@ const assistant: AssistantDeps = {
       ? "A search of the player is running."
       : guideSession.guide.peek().kind === "running"
         ? "The leveling guide of the player is being made."
-        : null,
+        : rankSession.running.peek()
+          ? "A skill ranking is running."
+          : null,
   async choices() {
     const g = graph.peek();
     if (!g) return { error: "The passive tree is not loaded yet." };
@@ -265,6 +268,12 @@ export const tools = createTools({
     make: guideSession.makeGuideNow,
     cancel: guideSession.cancelGuide,
     forgetOutcome: guideSession.forgetOutcome,
+  },
+  rank: {
+    state: rankSession.state,
+    start: rankSession.start,
+    cancel: rankSession.cancel,
+    forgetOutcome: rankSession.forgetOutcome,
   },
   rules: async () => {
     if (!engineOn.peek()) return { error: ENGINE_OFF_FOR_RULES };

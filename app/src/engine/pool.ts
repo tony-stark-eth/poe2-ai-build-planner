@@ -28,6 +28,22 @@ import type {
   UncountedLine,
 } from "./protocol";
 
+/** What `rankSkills` measures: one build per skill, made from nothing with the class, level and gear tier. */
+export interface RankMeasureRequest {
+  className: string;
+  level: number;
+  tier: GearTier;
+  /** Gem ids of the skills to measure. */
+  skills: readonly string[];
+  /** Choose Support Gems by calculation (the full build); false: none. */
+  supports: boolean;
+}
+
+/** The measure of one skill: the engine's answer for its build, or the reason it could not be made. */
+export type RankMeasure =
+  | { id: string; ok: true; build: NewBuildInfo }
+  | { id: string; ok: false; message: string };
+
 /** Answer of `nodePower`: see ResultMap["nodePower"]. */
 export type NodePowerResult = Pick<ResultMap["nodePower"], "base" | "power" | "attributes">;
 
@@ -242,6 +258,9 @@ export interface MemoryReport {
 
 /** Skills per `usableSkills` request (about a second of work on a desktop). */
 const USABLE_CHUNK = 25;
+
+/** Builds per `rankSkills` job (about ten seconds of work on a desktop), so that other queued work goes between two chunks. */
+const RANK_CHUNK = 4;
 
 const SUPERSEDED: Outcome<never> = { status: "superseded" };
 
@@ -695,6 +714,98 @@ export class EnginePool {
       start.push(r);
     }
     return { status: "ok", value: start };
+  }
+
+  /**
+   * One build made from nothing per skill (api.lua `createBuild` with `allMinions`), spread over the evaluation workers (worker 0
+   * alone in a pool of one). The workers pull from one shared queue, in chunks of `RANK_CHUNK` builds, each chunk a job of its
+   * own on the worker's queue, so other work that is queued goes before the next chunk. The answer is in the order of
+   * `request.skills`, whichever worker was first. A build the engine refuses is a measure with `ok: false` and its message;
+   * a failure of the worker itself is thrown. An aborted `signal` starts no new chunk and answers what is finished (a gap-free
+   * start is not needed: every measure stands alone). `onMeasure` hears each measure as it is done. The calculation replaces
+   * the worker's build, so each worker's state counts as unknown afterwards; once the run has ended every worker it used is
+   * brought back to the build on screen (as after `usableSkills`), and the display worker is not touched in a larger pool.
+   */
+  async rankSkills(
+    request: RankMeasureRequest,
+    options: {
+      signal?: AbortSignal;
+      onMeasure?: (measure: RankMeasure, done: number, total: number) => void;
+    } = {},
+  ): Promise<RankMeasure[]> {
+    this.assertOpen();
+    const list = request.skills;
+    const results: (RankMeasure | undefined)[] = new Array(list.length).fill(undefined);
+    const slots = [...this.evaluationSlots()]
+      .sort((a, b) => a.load - b.load)
+      .slice(0, Math.max(1, Math.ceil(list.length / RANK_CHUNK)));
+    let next = 0;
+    let finished = 0;
+    let failure: Error | undefined;
+    const stopped = () => failure !== undefined || options.signal?.aborted === true;
+    const worker = async (slot: Slot): Promise<void> => {
+      let used = false;
+      while (next < list.length && !stopped()) {
+        const from = next;
+        next = Math.min(list.length, next + RANK_CHUNK);
+        used = true;
+        await this.exclusive(slot, async () => {
+          this.assertOpen();
+          await this.ensureWorker(slot);
+          try {
+            for (let i = from; i < Math.min(list.length, from + RANK_CHUNK); i++) {
+              if (stopped()) {
+                // the unmeasured rest of the chunk goes back to nobody: a stopped run has no use for it
+                return;
+              }
+              const id = list[i] as string;
+              let measure: RankMeasure;
+              try {
+                const { build } = await this.call(
+                  slot,
+                  "createBuild",
+                  {
+                    className: request.className,
+                    level: request.level,
+                    skill: id,
+                    gear: request.tier,
+                    ...(!request.supports && { supports: 0 }),
+                    allMinions: true,
+                  },
+                  this.opts.loadTimeoutMs,
+                );
+                measure = { id, ok: true, build };
+              } catch (e) {
+                // the engine refuses a build it cannot make; the worker itself failing or timing out is not that
+                if (e instanceof EngineTimeoutError || e instanceof EngineWorkerError) throw e;
+                measure = {
+                  id,
+                  ok: false,
+                  message: (e instanceof Error ? e.message : String(e)).split("\n")[0] ?? "",
+                };
+              }
+              results[i] = measure;
+              finished++;
+              options.onMeasure?.(measure, finished, list.length);
+            }
+          } finally {
+            // the worker holds a build the pool did not ask for
+            if (slot.client) slot.applied = emptyState();
+          }
+        }).catch((e: unknown) => {
+          failure ??= e as Error;
+        });
+      }
+      if (used && this.desired.loadToken !== null && !this.disposed) {
+        // put the helper back to the build on screen; a failure here shows up when the helper is used next
+        await this.exclusive(slot, async () => {
+          await this.syncForEvaluation(slot);
+        }).catch(() => {});
+      }
+    };
+    await Promise.all(slots.map((slot) => worker(slot)));
+    if (failure) throw failure;
+    return results.filter((r): r is RankMeasure => r !== undefined);
   }
 
   // ---- the other workers ----

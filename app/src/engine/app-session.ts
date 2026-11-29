@@ -1,4 +1,5 @@
 import { computed, effect, type Signal, signal } from "@preact/signals";
+import type { KeyValueStore } from "../data/kv";
 import { type GuideDeps, type GuideOptions, type GuideOutcome, makeGuide } from "../guide/make";
 import { appLibrary } from "../library/app-library";
 import { DEFAULT_BUILD_NAME, proposeName } from "../library/library";
@@ -46,6 +47,7 @@ import {
   type SlotStatus,
 } from "./pool";
 import type { PowerStat } from "./protocol";
+import { createRankSession } from "./rank-session";
 import { createSession, type NewEntry, type PoolLike, type StartProgress } from "./session";
 import { spawnEngineWorker } from "./spawn";
 
@@ -371,7 +373,9 @@ export const optimise = createOptimise({
   blocked: () =>
     guideSession.guide.peek().kind === "running"
       ? "The leveling guide is being made. Optimise is free again when it has finished."
-      : null,
+      : rankSession.running.peek()
+        ? "Skills are being ranked for an assistant. Optimise is free again when that has finished."
+        : null,
 });
 
 /** The proposal (or the selected step of its order) shows on the tree like a path to allocate and a removal. */
@@ -421,7 +425,31 @@ export const guideSession = createGuideSession({
   make: (deps, options) =>
     window.__plannerGuide ? window.__plannerGuide(options ?? {}) : makeGuide(deps, options),
   fingerprint: guideFingerprint,
+  optimiseRunning: () => optimise.phase.peek() === "running" || rankSession.running.peek(),
+});
+
+let rankStore: KeyValueStore | null | undefined;
+
+/** The skill ranking an assistant asks for: one build per skill on the pool's helpers, kept per commit, rules, class, level and tier. */
+export const rankSession = createRankSession({
+  skills: () => session.skills(),
+  usable: () => session.usableSkills(),
+  measure: () => {
+    const pool = session.evaluationPool();
+    const rank = pool?.rankSkills?.bind(pool);
+    return rank ? (request, options) => rank(request, options) : null;
+  },
+  store: () => {
+    try {
+      rankStore ??= createEngineFileStore();
+    } catch {
+      rankStore = null;
+    }
+    return rankStore;
+  },
+  commit: POB_MANIFEST.commit,
   optimiseRunning: () => optimise.phase.peek() === "running",
+  guideRunning: () => guideSession.guide.peek().kind === "running",
 });
 
 /** The heat map of node value: the mode the player chose and the values as far as they are calculated. */

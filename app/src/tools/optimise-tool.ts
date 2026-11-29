@@ -66,6 +66,10 @@ export function optimiseTool(deps: ToolDeps): Tool {
         throw new ToolError("A search is already running. Wait until it ends, then ask again.");
       if (deps.guide.state.peek().kind === "running")
         throw new ToolError("The leveling guide is being made. Wait until it is ready, then ask again.");
+      if (deps.rank.state.peek().kind === "running")
+        throw new ToolError(
+          "Skills are being ranked (rank_skills). Wait until that is ready, then ask again.",
+        );
       if (!deps.stats() || !deps.optimiseAvailable())
         throw new ToolError(
           "There is no build with numbers yet; the player has to import a build or make a new one first.",

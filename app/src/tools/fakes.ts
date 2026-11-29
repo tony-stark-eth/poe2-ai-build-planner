@@ -3,6 +3,7 @@ import { signal } from "@preact/signals";
 import { makeTree } from "../../tests/helpers/make-tree";
 import type { GuideState } from "../engine/guide-session";
 import type { Stats } from "../engine/protocol";
+import { type RankRequest, type RankState, rankKey } from "../engine/rank-session";
 import type { RulesPack } from "../engine/rules-pack";
 import { statsOf } from "../optimizer/fake";
 import { allocateNodes, type BuildState, createBuild } from "../tree/build";
@@ -17,6 +18,7 @@ import type {
   AssistantEntry,
   GuideHandle,
   OptimiseHandle,
+  RankHandle,
   ToolDeps,
 } from "./types";
 
@@ -71,6 +73,7 @@ export interface FakeSetup {
   evaluator?: ToolDeps["evaluator"];
   optimise?: OptimiseHandle;
   guide?: GuideHandle;
+  rank?: RankHandle;
   optimiseAvailable?: boolean;
   searchWaitMs?: number;
   sleep?: ToolDeps["sleep"];
@@ -144,6 +147,7 @@ export function fakeDeps(setup: FakeSetup = {}): ToolDeps {
     optimiseAvailable: () => setup.optimiseAvailable ?? true,
     optimise: setup.optimise ?? fakeOptimise().handle,
     guide: setup.guide ?? fakeGuide().handle,
+    rank: setup.rank ?? fakeRank().handle,
     rules: setup.rules ?? (async () => fakeRulesPack()),
     skillRules: setup.skillRules ?? fakeSkillRules,
     ...(setup.searchWaitMs !== undefined && { searchWaitMs: setup.searchWaitMs }),
@@ -336,4 +340,43 @@ export function fakeGuide(initial: GuideState = { kind: "idle" }) {
     },
   };
   return { handle, state, stale, calls, hooks };
+}
+
+/**
+ * A skill ranking handle whose `start` does what a script says: `onStart` runs after the state went to running; `busy` makes
+ * the next start answer "busy". `requests` holds what was asked.
+ */
+export function fakeRank(initial: RankState = { kind: "idle" }) {
+  const state = signal<RankState>(initial);
+  const calls: string[] = [];
+  const requests: RankRequest[] = [];
+  const hooks: { onStart: (request: RankRequest, key: string) => void; busy: boolean } = {
+    onStart: () => {},
+    busy: false,
+  };
+  const handle: RankHandle = {
+    state,
+    start: async (request) => {
+      calls.push("start");
+      requests.push(request);
+      if (hooks.busy) return "busy";
+      const key = rankKey(FAKE_PIN.commit, request);
+      state.value = {
+        kind: "running",
+        key,
+        className: request.className,
+        level: request.level,
+        done: 0,
+        total: 3,
+      };
+      hooks.onStart(request, key);
+      return "started";
+    },
+    cancel: () => calls.push("cancel"),
+    forgetOutcome: () => {
+      calls.push("forget");
+      if (state.value.kind === "failed") state.value = { kind: "idle" };
+    },
+  };
+  return { handle, state, calls, requests, hooks };
 }

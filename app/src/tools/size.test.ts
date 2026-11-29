@@ -14,6 +14,7 @@ const INPUTS: Record<string, unknown> = {
   get_rules: {},
   get_skill_rules: { skill: "known" },
   get_guide: {},
+  rank_skills: { className: "Tester", level: 40, wait: false },
   list_builds: {},
   open_build: { id: "b2" },
   create_build: { className: "Tester", level: 40, skill: "Known Skill" },
