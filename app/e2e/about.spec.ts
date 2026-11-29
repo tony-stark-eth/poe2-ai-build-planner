@@ -64,6 +64,8 @@ test.describe("About on a desktop", () => {
     await page.getByTestId("about-close").click();
     await expect(about).toBeHidden();
     await page.getByTestId("about-open").click();
+    // the dialog opens a moment after the click; a pointer click does not wait for it
+    await expect(about).toBeVisible();
     await page.mouse.click(5, 5);
     await expect(about).toBeHidden();
   });
