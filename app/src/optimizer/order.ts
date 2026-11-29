@@ -29,6 +29,10 @@ export interface OrderResult {
   /** Stats of the tree before step 1 (the proposal without the nodes to take); null when there was nothing to order. */
   startStats: Stats | null;
   evaluations: number;
+  /** Candidates the evaluator answered with null (refused by the engine); they lose against every accepted one. */
+  refused: number;
+  /** Steps taken as the shortest path because no candidate of the round was acceptable. */
+  shortestPathSteps: number;
   stopReason: "finished" | "aborted";
 }
 
@@ -41,6 +45,18 @@ export interface OrderInput {
   goal: GoalOptions;
   /** Evaluates candidates as differences to `from`, like the search's evaluator. */
   evaluator: Evaluator;
+  /**
+   * The tree the evaluator's candidates are differences to (what the engine holds); `from` when absent. The whole-tree
+   * order (`leveling-order.ts`) sets it to the full tree, while `from` is the class start: every candidate is then the
+   * full tree minus nodes. The goal's reference is the engine's tree.
+   */
+  engine?: BuildState;
+  /**
+   * The ascendancy nodes of `to` stay in the tree during the passive pass (the passive order is valued with the full
+   * ascendancy); the ascendancy pass then starts from the full passive tree without them. By default they are not in
+   * the tree while the passive pass runs.
+   */
+  passiveWithAscendancy?: boolean;
   signal?: AbortSignal;
   onProgress?(done: number, total: number): void;
 }
@@ -57,10 +73,19 @@ interface Path {
 
 export async function orderPoints(input: OrderInput): Promise<OrderResult> {
   const { graph, from, to, evaluator, signal } = input;
+  const engine = input.engine ?? from;
   const added = [...to.allocated].filter((i) => !from.allocated.has(i)).sort((a, b) => a - b);
   const total = added.length;
   if (total === 0)
-    return { passive: [], ascendancy: [], startStats: null, evaluations: 0, stopReason: "finished" };
+    return {
+      passive: [],
+      ascendancy: [],
+      startStats: null,
+      evaluations: 0,
+      refused: 0,
+      shortestPathSteps: 0,
+      stopReason: "finished",
+    };
 
   const isAscendancy = (i: number): boolean => (graph.nodes[i]?.ascendancy ?? -1) >= 0;
   const remaining = new Set(added);
@@ -87,21 +112,30 @@ export async function orderPoints(input: OrderInput): Promise<OrderResult> {
   const cost = (nodes: readonly number[]): number => nodes.reduce((sum, i) => sum + nodeCost(graph, i), 0);
 
   let evaluations = 0;
+  let refused = 0;
+  let shortestPathSteps = 0;
   const evaluate = async (states: readonly BuildState[]): Promise<(Stats | null)[]> => {
     if (states.length === 0) return [];
     if (signal?.aborted) return states.map(() => null);
     const answers = await evaluator.evaluate(
-      states.map((s) => candidateOf(from, s)),
+      states.map((s) => candidateOf(engine, s)),
       signal,
     );
     evaluations += states.length;
-    return states.map((_, k) => answers[k] ?? null);
+    const out = states.map((_, k) => answers[k] ?? null);
+    refused += out.filter((a) => a === null).length;
+    return out;
   };
 
   // The tree before step 1: `to` without the nodes to take. The goal's reference is `from`, as in the search.
-  const current = new Set([...to.allocated].filter((i) => !remaining.has(i)));
+  const current = new Set(
+    [...to.allocated].filter((i) => !remaining.has(i) || (input.passiveWithAscendancy && isAscendancy(i))),
+  );
   // Asked without the signal: even an aborted run needs numbers for its closing step.
-  const first = await evaluator.evaluate([candidateOf(from, from), candidateOf(from, stateOf(current))]);
+  const first = await evaluator.evaluate([
+    candidateOf(engine, engine),
+    candidateOf(engine, stateOf(current)),
+  ]);
   evaluations += 2;
   const baseline = first[0] ?? null;
   const startStats = first[1] ?? null;
@@ -214,6 +248,7 @@ export async function orderPoints(input: OrderInput): Promise<OrderResult> {
             (candidates.get(a) as Path).nodes.length - (candidates.get(b) as Path).nodes.length || a - b,
         )[0] as number;
         const nodes = (candidates.get(target) as Path).nodes;
+        shortestPathSteps++;
         take(nodes, stats);
         for (const i of nodes) pool.delete(i);
       }
@@ -228,13 +263,23 @@ export async function orderPoints(input: OrderInput): Promise<OrderResult> {
   const passive = steps.splice(0);
   spent = 0;
   for (const i of ascendancyNodes) remaining.add(i);
+  // the ascendancy pass starts without its nodes, on the whole passive tree
+  if (input.passiveWithAscendancy) for (const i of ascendancyNodes) current.delete(i);
   if (!halted) await orderPass(ascendancyNodes);
   const ascendancy = steps.splice(0);
 
   const leftPassive = [...passiveNodes];
   const leftAscendancy = [...ascendancyNodes];
   if (!halted && leftPassive.length === 0 && leftAscendancy.length === 0)
-    return { passive, ascendancy, startStats: beforeStep1, evaluations, stopReason: "finished" };
+    return {
+      passive,
+      ascendancy,
+      startStats: beforeStep1,
+      evaluations,
+      refused,
+      shortestPathSteps,
+      stopReason: "finished",
+    };
   // Aborted, or nodes no path reaches: the rest in one closing step, in an order that stays connected where it can.
   const closing = (left: number[], list: OrderStep[], from0: number): void => {
     if (left.length === 0) return;
@@ -264,6 +309,8 @@ export async function orderPoints(input: OrderInput): Promise<OrderResult> {
     ascendancy,
     startStats: beforeStep1,
     evaluations,
+    refused,
+    shortestPathSteps,
     stopReason: halted ? "aborted" : "finished",
   };
 }

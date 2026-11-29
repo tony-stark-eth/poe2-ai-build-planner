@@ -16,6 +16,11 @@ export interface GoalOptions {
    * missing or zero. No default.
    */
   keep?: number;
+  /**
+   * `false`: no hard constraints (requirements, spirit, resistances, keep); every candidate with the goal's own figure is
+   * acceptable. For the order of a whole tree from the class start, where small trees cannot meet them.
+   */
+  constraints?: boolean;
 }
 
 /** A goal is a pure function over PoB2's numbers. The score is only used to compare candidates, never shown. */
@@ -60,6 +65,7 @@ export function createGoal(options: GoalOptions, baseline: Stats, start: Stats =
 
   const violations = (stats: Stats): string[] => {
     const out: string[] = [];
+    if (options.constraints === false) return out;
     ATTRIBUTES.forEach((a, k) => {
       const left = margin(stats, a);
       if (left !== null && left < (floors[k] as number)) out.push(`${a.option} below requirement`);
