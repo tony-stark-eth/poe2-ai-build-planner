@@ -86,6 +86,8 @@ describe("orderPoints", () => {
       ascendancy: [],
       startStats: null,
       evaluations: 0,
+      refused: 0,
+      shortestPathSteps: 0,
       stopReason: "finished",
     });
     expect(evaluator.calls).toEqual([]);
