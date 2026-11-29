@@ -895,8 +895,9 @@ end
 -- The three assumptions about how good a character's gear is. `modLevel` scales the highest modifier level an item of the
 -- character's level can have (level / 0.8); `range` is the roll within each modifier's range ({range:x} of PoB2's item text,
 -- kept as text); at most `prefixes` prefixes and `suffixes` suffixes; `resists` is the number of elemental resistance suffixes on each
--- armour and jewellery piece (they come first and count towards `suffixes`; see RESISTANCE_GROUPS). The text of "typical"
--- changed on purpose when the resistances came in: its gear now carries them.
+-- armour and jewellery piece (they come first and count towards `suffixes`; see RESISTANCE_GROUPS); the last pieces carry one
+-- more so that fire, cold and lightning come out even (see equipGear). The text of "typical" changed on purpose when the
+-- resistances came in: its gear now carries them.
 -- starter: what is found while levelling; typical: decent rares for the level; strong: well-rolled rares, traded or crafted.
 local GEAR_TIERS = {
   starter = { modLevel = 0.6, range = "0.25", prefixes = 2, suffixes = 2, resists = 1 },
@@ -1085,11 +1086,16 @@ end
 local function equipGear(level, effect, skillTags, attribute, handsOnly, tier)
   tier = tier or GEAR_TIERS.typical
   local items, untemplated = {}, {}
-  -- the elements go round (fire, cold, lightning) over the armour and jewellery pieces in the order they are equipped
-  local round = 0
+  -- the elements go round (fire, cold, lightning) without a break over the armour and jewellery pieces in the order they are
+  -- equipped; the last pieces carry one more than `tier.resists` so that the total is a multiple of three and the three
+  -- elements come out even (never above the tier's suffix limit)
+  local round, pieceIndex, pieceCount, extra = 0, 0, 0, 0
   local function nextResists()
     local groups = {}
-    for _ = 1, tier.resists or 0 do
+    pieceIndex = pieceIndex + 1
+    local count = tier.resists or 0
+    if pieceIndex > pieceCount - extra and count + 1 <= tier.suffixes then count = count + 1 end
+    for _ = 1, count do
       groups[#groups + 1] = RESISTANCE_GROUPS[round % #RESISTANCE_GROUPS + 1]
       round = round + 1
     end
@@ -1125,14 +1131,19 @@ local function equipGear(level, effect, skillTags, attribute, handsOnly, tier)
     if focus then equip("Weapon 2", focus) end
   end
   if handsOnly then return items, untemplated end
+  local pieces = {}
   for _, slot in ipairs(ARMOUR_SLOTS) do
     local baseName = bestBase(slot[2], level, armourType)
-    if baseName then equip(slot[1], baseName, nextResists()) end
+    if baseName then pieces[#pieces + 1] = { slot[1], baseName } end
   end
   for _, slot in ipairs(JEWELLERY_SLOTS) do
     local baseName = bestBase(slot[2], level)
-    if baseName then equip(slot[1], baseName, nextResists()) end
+    if baseName then pieces[#pieces + 1] = { slot[1], baseName } end
   end
+  pieceCount = #pieces
+  local total = pieceCount * (tier.resists or 0)
+  extra = (#RESISTANCE_GROUPS - total % #RESISTANCE_GROUPS) % #RESISTANCE_GROUPS
+  for _, piece in ipairs(pieces) do equip(piece[1], piece[2], nextResists()) end
   return items, untemplated
 end
 
