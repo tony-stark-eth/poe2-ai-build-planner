@@ -880,7 +880,17 @@ local function entryOfGem(id, what)
   return gem, gem.grantedEffect
 end
 
--- ---- typical gear ----
+-- ---- assumed gear ----
+
+-- The three assumptions about how good a character's gear is. `modLevel` scales the highest modifier level an item of the
+-- character's level can have (level / 0.8); `range` is the roll within each modifier's range ({range:x} of PoB2's item text,
+-- kept as text so that "typical" stays the text it always was); at most `prefixes` prefixes and `suffixes` suffixes.
+-- starter: what is found while levelling; typical: decent rares for the level; strong: well-rolled rares, traded or crafted.
+local GEAR_TIERS = {
+  starter = { modLevel = 0.6, range = "0.25", prefixes = 2, suffixes = 2 },
+  typical = { modLevel = 1, range = "0.5", prefixes = 3, suffixes = 3 },
+  strong = { modLevel = 1, range = "0.9", prefixes = 3, suffixes = 3 },
+}
 
 local ARMOUR_BY_ATTRIBUTE = { str = "Armour", dex = "Evasion", int = "Energy Shield" }
 local ARMOUR_SLOTS = { { "Helmet", "Helmet" }, { "Body Armour", "Body Armour" }, { "Gloves", "Gloves" }, { "Boots", "Boots" } }
@@ -967,19 +977,20 @@ local function templateFor(base, skillTags)
 end
 
 -- A rare item for a base at a character level: the affix groups of the matching template, each at its highest tier that an
--- item of this level can have (mod level up to level / 0.8) and the base can spawn, rolled in the middle, at most three
--- prefixes and three suffixes; the base's implicit as the loader of PoB2's own rare list adds it. Returns the item and, when
+-- item of this level can have (mod level up to level / 0.8, scaled by the tier) and the base can spawn, rolled and limited as
+-- the tier says; the base's implicit as the loader of PoB2's own rare list adds it. Returns the item and, when
 -- no template matched, the base type.
-local function makeRare(slotName, baseName, level, skillTags)
+local function makeRare(slotName, baseName, level, skillTags, tier)
   local base = data.itemBases[baseName]
   local head = "Gear " .. slotName .. "\n" .. baseName .. "\nCrafted: true\n"
   local probe = new("Item"):Item(head, "RARE", true)
   local template = templateFor(base, skillTags)
   local lines, counts = {}, { Prefix = 0, Suffix = 0 }
-  local maxModLevel = math.floor(level / 0.8)
+  local maxModLevel = math.floor(level / 0.8 * tier.modLevel)
+  local limits = { Prefix = tier.prefixes, Suffix = tier.suffixes }
   for _, affix in ipairs(template and template.affixes or {}) do
     local mod = probe.affixes[affix.id]
-    if mod and counts[mod.type] < 3 then
+    if mod and counts[mod.type] < limits[mod.type] then
       local pick
       for _, candidate in ipairs(modsByGroup(probe.affixes)[mod.group] or {}) do
         local m = candidate.mod
@@ -990,7 +1001,7 @@ local function makeRare(slotName, baseName, level, skillTags)
       end
       if pick then
         counts[mod.type] = counts[mod.type] + 1
-        lines[#lines + 1] = mod.type .. ": {range:0.5}" .. pick.id
+        lines[#lines + 1] = mod.type .. ": {range:" .. tier.range .. "}" .. pick.id
       end
     end
   end
@@ -1038,10 +1049,11 @@ local function requiresShield(effect)
 end
 
 -- Equips typical gear and returns the list of what was put where, plus the base types that had no template.
-local function equipGear(level, effect, skillTags, attribute, handsOnly)
+local function equipGear(level, effect, skillTags, attribute, handsOnly, tier)
+  tier = tier or GEAR_TIERS.typical
   local items, untemplated = {}, {}
   local function equip(slotName, baseName)
-    local item, missing = makeRare(slotName, baseName, level, skillTags)
+    local item, missing = makeRare(slotName, baseName, level, skillTags, tier)
     build.itemsTab:AddItem(item, true)
     build.itemsTab.slots[slotName]:SetSelItemId(item.id)
     item.plannerSlot = slotName
@@ -1176,12 +1188,42 @@ local function chooseSupports(group, level, count, tierCap)
   return picked
 end
 
+-- The tier a request's `gear` asks for (true or absent: typical; false: none, answered as nil); errors on anything else.
+local function gearTierName(gear)
+  if gear == nil or gear == true then return "typical" end
+  if gear == false then return nil end
+  if type(gear) == "string" and GEAR_TIERS[gear] then return gear end
+  error('gear must be true, false, "starter", "typical" or "strong": ' .. tostring(gear), 0)
+end
+
+-- What createBuild and setGearTier answer: the build as loadBuild says it plus what was assumed.
+local function madeReply(items, untemplated, chosen, tierName)
+  local gear = {}
+  for i, item in ipairs(items) do
+    local mods = {}
+    for _, line in ipairs(item.explicitModLines) do mods[#mods + 1] = line.line end
+    gear[i] = string.format('{"slot":%s,"name":%s,"base":%s,"mods":%s}', jstr(item.plannerSlot), jstr(item.title or item.name),
+      jstr(item.baseName), jlist(mods))
+  end
+  local main = build.calcsTab.mainEnv and build.calcsTab.mainEnv.player and build.calcsTab.mainEnv.player.mainSkill
+  local effect = main and main.activeEffect
+  local flags = effect and ((effect.statSetCalcs and effect.statSetCalcs.skillFlags) or (effect.statSet and effect.statSet.skillFlags))
+  local disabled = flags and flags.disable and (main.disableReason or "the main skill is disabled")
+  local assumed = {}
+  for i, support in ipairs(chosen) do assumed[i] = string.format('{"name":%s,"tier":%d}', jstr(support.name), support.tier) end
+  local reply = describe()
+  return reply:sub(1, -2) .. string.format(',"gear":[%s],"gearTier":%s,"supports":[%s],"skillDisabled":%s,"untemplated":%s}',
+    table.concat(gear, ","), tierName and jstr(tierName) or "null", table.concat(assumed, ","), disabled and jstr(disabled) or "null",
+    jlist(untemplated))
+end
+
 -- Makes a build from nothing: {className, ascendancyName?, level, skill, supports?, gear?}. A new build of the newest tree with
 -- the class and ascendancy and no passive points, the level fixed, one skill group (the skill and its supports at the
--- highest gem level the character level allows) as the main skill, and with `gear` (default true) typical rare gear.
--- Replies like loadBuild, plus "gear" ([{slot,name,base,mods}]), "skillDisabled" (PoB2's reason when the main skill cannot
--- be used, or null) and "untemplated" (base types that got no explicit modifiers). The request is checked before the
--- build is touched.
+-- highest gem level the character level allows) as the main skill, and with `gear` rare gear of a tier: true or absent is
+-- "typical", "starter" and "strong" are the other two, false is none. Replies like loadBuild, plus "gear"
+-- ([{slot,name,base,mods}]), "gearTier" (the tier, or null without gear), "supports", "skillDisabled" (PoB2's reason when
+-- the main skill cannot be used, or null) and "untemplated" (base types that got no explicit modifiers). The request is
+-- checked before the build is touched.
 function engine_api.createBuild(text)
   collectorPause()
   checkHealthy()
@@ -1195,6 +1237,7 @@ function engine_api.createBuild(text)
   end
   local skillGem, skillEffect = entryOfGem(req.skill, "skill")
   if skillEffect.support or not skillEffect.levels then error("not an active skill gem: " .. tostring(req.skill), 0) end
+  local tierName = gearTierName(req.gear)
   -- `supports` is a number of support gems to choose by calculation (absent: the number for the level), or a list of gem ids
   local supports, supportCount = {}, nil
   if type(req.supports) == "table" then
@@ -1234,8 +1277,9 @@ function engine_api.createBuild(text)
   build.mainSocketGroup = 1
 
   local items, untemplated = {}, {}
-  if req.gear ~= false then
-    items, untemplated = equipGear(level, skillEffect, skillGem.tags or {}, classAttribute(tree.classes[classId]))
+  if tierName then
+    items, untemplated = equipGear(level, skillEffect, skillGem.tags or {}, classAttribute(tree.classes[classId]), false,
+      GEAR_TIERS[tierName])
   end
   recalculate()
   local chosen = {}
@@ -1245,22 +1289,46 @@ function engine_api.createBuild(text)
     if #chosen > 0 then recalculate() end
   end
 
-  local gear = {}
-  for i, item in ipairs(items) do
-    local mods = {}
-    for _, line in ipairs(item.explicitModLines) do mods[#mods + 1] = line.line end
-    gear[i] = string.format('{"slot":%s,"name":%s,"base":%s,"mods":%s}', jstr(item.plannerSlot), jstr(item.title or item.name),
-      jstr(item.baseName), jlist(mods))
+  return madeReply(items, untemplated, chosen, tierName)
+end
+
+-- {tier} -> like createBuild: replaces the gear that createBuild made by the gear of the tier ("starter", "typical" or
+-- "strong"), for the build's level and main skill. Tree, level, skills and support gems stay. Refuses a build whose gear
+-- createBuild did not make (every equipped item must be one of its own: titled "Gear <slot>" and "Crafted: true"), before
+-- anything changes: an imported build keeps its items.
+function engine_api.setGearTier(text)
+  collectorPause()
+  checkHealthy()
+  json = json or require("dkjson")
+  local req = assert(json.decode(text))
+  local tierName = type(req.tier) == "string" and GEAR_TIERS[req.tier] and req.tier
+  if not tierName then error('tier must be "starter", "typical" or "strong": ' .. tostring(req.tier), 0) end
+  local made = {}
+  for slotName, control in pairs(build.itemsTab.slots) do
+    local item = build.itemsTab.items[control.selItemId]
+    if item then
+      if not (item.crafted and item.title == "Gear " .. slotName) then
+        error("This build has its own items; only the gear that was assumed for a new build can be changed.", 0)
+      end
+      made[#made + 1] = item
+    end
   end
-  local main = build.calcsTab.mainEnv and build.calcsTab.mainEnv.player and build.calcsTab.mainEnv.player.mainSkill
-  local effect = main and main.activeEffect
-  local flags = effect and ((effect.statSetCalcs and effect.statSetCalcs.skillFlags) or (effect.statSet and effect.statSet.skillFlags))
-  local disabled = flags and flags.disable and (main.disableReason or "the main skill is disabled")
-  local assumed = {}
-  for i, support in ipairs(chosen) do assumed[i] = string.format('{"name":%s,"tier":%d}', jstr(support.name), support.tier) end
-  local reply = describe()
-  return reply:sub(1, -2) .. string.format(',"gear":[%s],"supports":[%s],"skillDisabled":%s,"untemplated":%s}',
-    table.concat(gear, ","), table.concat(assumed, ","), disabled and jstr(disabled) or "null", jlist(untemplated))
+  if #made == 0 then error("This build has no assumed gear to change.", 0) end
+  local group = build.skillsTab.socketGroupList[build.mainSocketGroup or 1]
+  local first = group and group.gemList[1]
+  if not first then error("This build has no main skill.", 0) end
+  local skillGem, skillEffect = entryOfGem(first.gemId, "skill")
+  for _, item in ipairs(made) do build.itemsTab:DeleteItem(item, true) end
+  local tree = build.spec.tree
+  local items, untemplated = equipGear(build.characterLevel, skillEffect, skillGem.tags or {},
+    classAttribute(tree.classes[build.spec.curClassId]), false, GEAR_TIERS[tierName])
+  recalculate()
+  local chosen = {}
+  for i = 2, #group.gemList do
+    local gem = data.gems[group.gemList[i].gemId]
+    if gem then chosen[#chosen + 1] = { name = gem.name, tier = gem.Tier or 0 } end
+  end
+  return madeReply(items, untemplated, chosen, tierName)
 end
 
 -- {"ids":[gem id,...]} (absent: all skills of listSkills) -> {"ids":[...]}: the skills that give a damage figure. Each is
