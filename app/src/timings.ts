@@ -68,6 +68,19 @@ export function recordSearch(run: SearchTiming): void {
   set({ search: run, history: [run, ...timings.value.history].slice(0, HISTORY_LENGTH) });
 }
 
+/** Another proposal of the same search was checked with setTree when chosen: its time and differences join the search's. */
+export function addCheck(check: { seconds: number; differed: readonly string[] }): void {
+  const run = timings.value.search;
+  if (!run) return;
+  const was = run.verify;
+  const joined = {
+    seconds: (was?.seconds ?? 0) + check.seconds,
+    differed: [...new Set([...(was?.differed ?? []), ...check.differed])],
+  };
+  const next = { ...run, verify: joined };
+  set({ search: next, history: [next, ...timings.value.history.slice(1)] });
+}
+
 let applyStarted: number | null = null;
 /** "Apply" was pressed; the next numbers of the engine close the measurement. */
 export function startApply(): void {
