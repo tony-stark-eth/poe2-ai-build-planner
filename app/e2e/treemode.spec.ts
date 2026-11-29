@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import { expect, type Page, test } from "@playwright/test";
-import { allocatedIds, closeMore, N, nodePoint, openMore, ready, serveFixture } from "./support";
+import { allocatedIds, closeMore, fixtureTree, N, nodePoint, openMore, ready, serveFixture } from "./support";
 
 // Tree mode: a tree version Path of Building 2 does not know yet. The app shows the tree without numbers and starts
 // no engine. The invented source "9.9.0" stands for such a version; the real source 0.5.5 is known to the manifest.
@@ -251,5 +251,43 @@ test.describe("tree mode", () => {
     await page.reload();
     await ready(page);
     expect(await allocatedIds(page)).toEqual([N.A1]);
+  });
+
+  test("an export with new fields and values is drawn, and the Debug panel lists what was ignored", async ({
+    page,
+  }) => {
+    const raw = JSON.parse(fixtureTree());
+    raw.somethingNew = { a: 1 };
+    raw.groups["1"].jewelSockets = [{ id: 1, x: 0, y: 0 }];
+    raw.nodes[String(N.A1)].isTrinket = true;
+    raw.nodes[String(N.K)].isKeystone = "yes";
+    delete raw.nodes[String(N.B1)].stats;
+    delete raw.nodes[String(N.B2)].icon;
+    await setup(page, [UNKNOWN]);
+    await serveFixture(page, { tree: JSON.stringify(raw) });
+    await open(page);
+    await expect(page.getByTestId("error-message")).toHaveCount(0);
+    await clickNode(page, N.T);
+    expect(await allocatedIds(page)).toEqual([N.A1, N.A2, N.T]);
+    await page.getByTestId("debug-toggle").click();
+    const notes = page.getByTestId("format-notes");
+    await expect(notes).toContainText("somethingNew: unknown field, ignored");
+    await expect(notes).toContainText("groups.1.jewelSockets: unknown field, ignored");
+    await expect(notes).toContainText(`nodes.${N.A1}.isTrinket: unknown field, ignored`);
+    await expect(notes).toContainText(`nodes.${N.K}.isKeystone: is not true or false`);
+    await expect(notes).toContainText(`nodes.${N.B1}.stats: is missing`);
+    await expect(notes).toContainText(`nodes.${N.B2}.icon: is missing`);
+    await shot(page, "treemode-format-notes-448.png");
+  });
+
+  test("an export with a broken required field shows the error with the path, not a blank page", async ({
+    page,
+  }) => {
+    const raw = JSON.parse(fixtureTree());
+    raw.nodes[String(N.A1)].x = "left";
+    await setup(page, [UNKNOWN]);
+    await serveFixture(page, { tree: JSON.stringify(raw) });
+    await page.goto("/");
+    await expect(page.getByTestId("error-message")).toContainText(`field "nodes.${N.A1}.x" must be a number`);
   });
 });
