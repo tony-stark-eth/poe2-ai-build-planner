@@ -1064,3 +1064,63 @@ footer > * {
 .optimise-candidates[aria-busy="true"] {
   opacity: 0.6;
 }
+
+/* ---- effects the engine does not count ---- */
+.uncounted-row {
+  padding: 0.1rem 0.75rem;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+.uncounted-row .quiet {
+  min-height: 44px;
+  padding: 0 0.1rem;
+  background: none;
+  border: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.uncounted-row .quiet:hover,
+.uncounted-row .quiet:focus-visible {
+  color: var(--fg);
+}
+.uncounted-sheet {
+  max-height: min(34rem, calc(100vh - 3rem));
+  overflow-y: auto;
+}
+.uncounted-intro {
+  margin: 0 0 0.6rem;
+  color: var(--muted);
+}
+.uncounted-groups h3 {
+  margin: 0.7rem 0 0.25rem;
+  font-size: 0.85rem;
+  color: var(--accent);
+}
+.uncounted-groups ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.uncounted-groups li {
+  display: flex;
+  flex-direction: column;
+  padding: 0.35rem 0;
+  border-top: 1px solid var(--line);
+  font-size: 0.85rem;
+}
+.uncounted-name {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.uncounted-part {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+@media (pointer: coarse), (max-width: 640px) {
+  .uncounted-sheet .dialog-buttons button {
+    min-height: 44px;
+  }
+}

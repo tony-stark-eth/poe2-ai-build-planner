@@ -7,6 +7,8 @@ import { startText, startTextWidth } from "./progress-text";
 import { missingAttributes, requirementText } from "./requirements";
 import { formatNumber, PAIRS } from "./stat-pairs";
 import { extraPoints } from "./state";
+import { uncountedOpen } from "./UncountedSheet";
+import { uncountedLabel } from "./uncounted";
 
 /** Name of a skill group: its label, or its skills joined when it has none. */
 export function skillGroupName(g: SkillGroup): string {
@@ -173,6 +175,7 @@ export function StatsBar() {
   const assumed = session.assumedGear.value;
   const extraNote = extraPointsNote(extraPoints.value);
   const requirement = requirementText(missingAttributes(stats));
+  const uncountedCount = stats ? session.uncounted.value.length : 0;
   return (
     <>
       <div class="stats-wrap" ref={wrap} data-more="false">
@@ -187,6 +190,21 @@ export function StatsBar() {
           {body}
         </section>
       </div>
+      {uncountedCount > 0 && (
+        <div class="uncounted-row">
+          <button
+            type="button"
+            class="quiet"
+            data-testid="uncounted"
+            aria-haspopup="dialog"
+            onClick={() => {
+              uncountedOpen.value = true;
+            }}
+          >
+            {uncountedLabel(uncountedCount)}
+          </button>
+        </div>
+      )}
       {notice !== "" && (
         <p class="stats-notice" data-testid="stats-notice" role="status">
           {notice}
