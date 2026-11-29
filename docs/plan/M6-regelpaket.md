@@ -41,7 +41,7 @@ Der Auftraggeber hat die Datei als dritte Ausnahme von „keine Spieldaten“ er
 
 1. **Kommando `rules` in der Engine (umgesetzt am 29. November, Pull Request 64).** Liefert Teil A als JSON mit Spielversion und PoB2-Commit. Tests: zwei Läufe ergeben dieselben Bytes; die Summe der Quest-Punkte stimmt mit dem überein, was `createBuild` bei Level 100 annimmt; jede Regel trägt ihre Quelle.
 2. **MCP (umgesetzt am 29. November, Pull Request 64; die Resource ist offen).** Zwei Tools: `get_rules` und `get_skill_rules`. Eine Resource ginge ohne Änderung am Rust-Teil, nur in `app/src/tools/mcp.ts`; sie kommt, wenn ein Client sie braucht. Ursprünglicher Plan: Resource `rules` und ein Tool, das sie liefert. Die Beschreibungen der vorhandenen Tools verweisen darauf. Test mit dem vorhandenen MCP-Client-Test.
-3. **Reihenfolge der Punkte.** Aus einem fertigen Baum (von „Optimise“) macht die Engine eine Reihenfolge: Schritt für Schritt wird unter den erreichbaren Knoten des Baums der genommen, der die Zielzahl am meisten hebt. Das ergibt für jedes Level genau einen Teilbaum, der im nächsten enthalten ist. Geschätzte Kosten: etwa 1 000 Kandidaten, wenige Sekunden. Vorher messen.
+3. **Reihenfolge der Punkte (umgesetzt am 29. November, Pull Request 66; noch nicht mit der Oberfläche verbunden).** Aus einem fertigen Baum (von „Optimise“) macht die Engine eine Reihenfolge: Schritt für Schritt wird unter den erreichbaren Knoten des Baums der genommen, der die Zielzahl am meisten hebt. Das ergibt für jedes Level genau einen Teilbaum, der im nächsten enthalten ist. Geschätzte Kosten: etwa 1 000 Kandidaten, wenige Sekunden. Vorher messen. Gemessen an fünf Builds (drei Referenz-Builds, zwei aus „New build“): 600 bis 1 150 Kandidaten, 5 bis 15 Sekunden unter Node; alle 552 Teilbäume mit `setTree` nachgerechnet, keine Abweichung. Umgesetzt ist es rückwärts: Vom vollen Baum wird immer das Blatt zurückgenommen, das am wenigsten kostet; die umgekehrte Liste ist die Reihenfolge (im Mittel besser als vorwärts: 0,427 gegen 0,388 der Zielzahl über alle Punkte). Die Aufstiegspunkte werden vorwärts geordnet. Kandidaten, die die schnellen Kommandos ablehnen (4 bis 8 je Build), rechnet `setTree` nach; das kostet 0,4 bis 1,8 Sekunden.
 4. **Stützpunkte (Engine-Teil umgesetzt am 29. November, Pull Request 65; der Zusammenbau zum Leitfaden ist offen).** Für das Ende jedes Akts und danach alle zehn Level: Gems und Support Gems neu wählen (wie nach „Optimise“), Zahlen aus der Engine. Dazu die Quest-Belohnungen bis dorthin.
 5. **Ausrüstungs-Priorität.** Je Stützpunkt rechnet die Engine für jeden Platz, was der Wechsel auf die nächste Ausrüstungsstufe bringt, und ordnet die Plätze danach. Die Aussage lautet „zuerst Waffe, dann Handschuhe“, mit Zahl.
 6. **Leitfaden in der App.** Ansicht „Guide“ zum Build, Export als Markdown und als PDF-Datei, die die App selbst schreibt (Entscheidung des Auftraggebers vom 29.11.: kein Umweg über den Druckdialog). Zuerst schlicht: Text, Listen, Seitenzahlen, auf jeder Seite Spielversion, `rulesId` und `campaignId`. Eine hübsche Fassung für den PC kommt danach und hat niedrigere Priorität. Die PDF-Bibliothek wird beim Detailplan gewählt (klein, ohne Netz, gleiche Eingabe ergibt die gleiche Datei). Über MCP als Tool, damit Claude Desktop den Leitfaden holen und erklären kann.
@@ -127,7 +127,7 @@ Stand: 29. November 2026, nach Pull Request 65. Der Zusammenbau verbindet die Re
 
 ### Kosten
 
-- Reihenfolge: gemessen wird in Schritt 3 (erste Messung an einem Referenz-Build mit 107 Knoten: 7 Sekunden in der schnellen Variante, 88 Sekunden mit Nachrechnen abgelehnter Kandidaten). Welche Variante der Leitfaden nimmt, entscheidet die Auswertung von Schritt 3.
+- Reihenfolge: 5 bis 15 Sekunden unter Node (Schritt 3), mit Nachrechnen der abgelehnten Kandidaten. Die erste Messung (88 Sekunden mit Nachrechnen) stammte aus der Zeit, bevor die Knoten der Waffen-Sets mitgeführt wurden.
 - Stützpunkte: neun Stück rund 15 Sekunden am PC. Ziel für den ganzen Leitfaden: unter 30 Sekunden am PC, mit Fortschritt und Abbruch. Die Zeit am Telefon misst der Auftraggeber.
 - Der fertige Leitfaden wird im Speicher gehalten, solange `inputId`, `rulesId` und `campaignId` gleich bleiben.
 
@@ -139,8 +139,8 @@ Stand: 29. November 2026, nach Pull Request 65. Der Zusammenbau verbindet die Re
 
 ### Reihenfolge der Arbeit
 
-1. Schritt 3 abschließen (Pull Request 66).
-2. Datenmodell, `assembleGuide`, `guideText` mit Unit-Tests.
+1. Schritt 3 abschließen (erledigt, Pull Request 66).
+2. Datenmodell, `assembleGuide`, `guideText` mit Unit-Tests (erledigt, Pull Request 66).
 3. `makeGuide` mit der Messung an der echten Engine.
 4. Danach Schritt 5 (Ausrüstungs-Priorität) als weiterer Abschnitt je Stützpunkt, dann Schritt 6 (Ansicht, PDF, MCP-Tool).
 
@@ -168,4 +168,5 @@ Stand der Datei für 0.5.5 (Pull Request 64): 17 belegte Fakten, 8 offene Punkte
 ## Offen beim Auftraggeber
 
 - Entschieden am 29.11.: Die App schreibt die PDF-Datei selbst, zuerst schlicht; die hübsche Fassung für den PC hat niedrigere Priorität.
+- Entschieden am 29.11.: Nutzer und Assistent sollen mehrere Builds speichern, anlegen, ändern und abrufen können; der Assistent darf bestehende Builds direkt ändern. Damit läuft „bestes Build für Raging Spirits mit Infernalist und ein Leitfaden 1 bis 100“ ganz über den Assistenten. Eigener Detailplan folgt nach dem Kern des Leitfadens.
 - Entschieden am 29.11.: „Export zu Mobalytics“ meint den Leitfaden (1 bis 100, zum Beispiel Infernalist-Witch mit Raging Spirits auf 0.5.5), nicht die Build-Datei.
