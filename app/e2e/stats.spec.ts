@@ -32,6 +32,8 @@ interface FakeOptions {
   ward?: number;
   /** The Energy Shield the fake build has; default 150. */
   energyShield?: number;
+  /** The lines PoB2 did not count (api.lua uncounted); default none. */
+  uncounted?: Array<{ source: string; name: string; line: string; part?: string }>;
 }
 
 /** An engine in the page that answers by script: DPS is 1000 per listed node. */
@@ -68,6 +70,8 @@ async function fakeEngine(page: Page, options: FakeOptions = {}): Promise<void> 
       startHold: false,
       starts: [] as Array<() => void>,
       calls: [] as string[],
+      /** How often the app asked for the uncounted lines (kept out of `calls`). */
+      asked: 0,
       release() {
         for (const g of gates.splice(0)) g();
       },
@@ -120,6 +124,10 @@ async function fakeEngine(page: Page, options: FakeOptions = {}): Promise<void> 
         await gate();
         return { status: "ok", value: stats(index * 4242) };
       },
+      async uncounted() {
+        fake.asked++;
+        return { status: "ok", value: o.uncounted ?? [] };
+      },
       async exportBuild() {
         fake.calls.push("exportBuild");
         return '<PathOfBuilding2><Build className="Tester" level="60" exported="yes"/></PathOfBuilding2>';
@@ -160,6 +168,88 @@ async function importCode(page: Page, code = CODE) {
 }
 
 const value = (page: Page, key: string) => page.getByTestId(`stat-${key}-value`);
+
+const UNCOUNTED = [
+  { source: "node", name: "Invented Notable", line: "Frobnicates the quux by 7%" },
+  {
+    source: "node",
+    name: "Invented Notable",
+    line: "5% chance to zorble while humming",
+    part: "while humming",
+  },
+  { source: "item", name: "Invented Ring", line: "Gain a flimflam when you blink" },
+];
+
+test.describe("effects not counted", () => {
+  test("no button while the list is empty", async ({ page }) => {
+    await open(page);
+    await importCode(page);
+    await expect(page.getByTestId("stat-TotalDPS-value")).toBeVisible();
+    await expect(page.getByTestId("uncounted")).toHaveCount(0);
+    expect(
+      await page.evaluate(() => (window as unknown as { __fake: { asked: number } }).__fake.asked),
+    ).toBeGreaterThan(0);
+  });
+
+  test.describe("desktop", () => {
+    test.use({ viewport: { width: 1280, height: 800 } });
+
+    test("the button counts the lines and the sheet lists them by source", async ({ page }) => {
+      await open(page, { uncounted: UNCOUNTED });
+      await importCode(page);
+      const button = page.getByTestId("uncounted");
+      await expect(button).toHaveText("3 effects not counted");
+      await button.click();
+      const sheet = page.getByTestId("uncounted-sheet");
+      await expect(sheet).toBeVisible();
+      await expect(page.getByTestId("uncounted-intro")).toHaveText(
+        "Path of Building does not calculate these lines yet, so the numbers leave them out.",
+      );
+      await expect(page.getByTestId("uncounted-node")).toContainText("Frobnicates the quux by 7%");
+      await expect(page.getByTestId("uncounted-node")).toContainText('Left out: "while humming"');
+      await expect(page.getByTestId("uncounted-item")).toContainText("Invented Ring");
+      await expect(page.getByTestId("uncounted-gem")).toHaveCount(0);
+      if (out) {
+        mkdirSync(out, { recursive: true });
+        await page.screenshot({ path: join(out, "uncounted-sheet-1280.png") });
+      }
+      await page.keyboard.press("Escape");
+      await expect(sheet).toBeHidden();
+      await page.getByTestId("uncounted").click();
+      await page.getByTestId("uncounted-close").click();
+      await expect(sheet).toBeHidden();
+    });
+
+    test("one line reads in the singular", async ({ page }) => {
+      await open(page, { uncounted: UNCOUNTED.slice(0, 1) });
+      await importCode(page);
+      await expect(page.getByTestId("uncounted")).toHaveText("1 effect not counted");
+    });
+  });
+
+  test.describe("phone", () => {
+    test.use({ viewport: { width: 448, height: 900 }, hasTouch: true });
+
+    test("the button is 44 px high and the sheet fits the screen", async ({ page }) => {
+      await open(page, { uncounted: UNCOUNTED });
+      await importCode(page);
+      const button = page.getByTestId("uncounted");
+      await expect(button).toBeVisible();
+      expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+      if (out) {
+        mkdirSync(out, { recursive: true });
+        await page.screenshot({ path: join(out, "uncounted-button-448.png") });
+      }
+      await button.tap();
+      await expect(page.getByTestId("uncounted-sheet")).toBeVisible();
+      const box = await page.getByTestId("uncounted-sheet").boundingBox();
+      expect(box?.x).toBeGreaterThanOrEqual(0);
+      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(448);
+      expect((await page.getByTestId("uncounted-close").boundingBox())?.height).toBeGreaterThanOrEqual(44);
+      if (out) await page.screenshot({ path: join(out, "uncounted-sheet-448.png") });
+    });
+  });
+});
 
 test.describe("stats bar, desktop", () => {
   test.use({ viewport: { width: 1280, height: 800 } });

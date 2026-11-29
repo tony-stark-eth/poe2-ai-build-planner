@@ -17,6 +17,7 @@ import {
   toggleTarget,
 } from "./state";
 import { sceneSignal, TreeView } from "./TreeView";
+import { UncountedSheet } from "./UncountedSheet";
 
 const number = new Intl.NumberFormat("en-US");
 
@@ -65,6 +66,7 @@ function Content() {
       <StatsBar />
       <TreeView />
       <ImportDialog />
+      <UncountedSheet />
       <NewBuildDialog />
     </>
   );
