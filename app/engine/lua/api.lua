@@ -179,6 +179,36 @@ local function roleOf(effect)
   return "other"
 end
 
+-- Whether a socket group of a build the planner made is a helper skill: any group other than the main one that PoB2 did not make
+-- itself for a skill granted by an item or the tree (those carry `source`, `sourceItem` or `sourceNode`, which the build file
+-- keeps). That holds after a build is saved and loaded again, where no Lua field survives; the planner's own groups are the main
+-- skill's and the helpers'. The helper's role is the role of its first gem.
+-- Only in a build whose equipped items are all the planner's (ownGear's test); a build without gear is told by the field
+-- `plannerCompanion` the choice sets, which a reload loses.
+local function plannerGear()
+  local any = false
+  for slotName, control in pairs(build.itemsTab.slots) do
+    local item = build.itemsTab.items[control.selItemId]
+    if item then
+      if not (item.crafted and item.title == "Gear " .. slotName) then return false end
+      any = true
+    end
+  end
+  return any
+end
+
+local function isCompanionGroup(group, index)
+  if index == (build.mainSocketGroup or 1) or group.source or group.sourceItem or group.sourceNode then return false end
+  local first = group.gemList and group.gemList[1]
+  if not (first and data.gems[first.gemId]) then return false end
+  return group.plannerCompanion ~= nil or plannerGear()
+end
+
+local function companionRoleOf(group)
+  local gem = data.gems[group.gemList[1].gemId]
+  return roleOf(gem.grantedEffect)
+end
+
 -- What the group of the main active skill holds, per group: index, label, enabled, skills (display names), and the cheap
 -- parts of the build's own reading: role (of the group's active skill), gemLevel (of its gem), supports ([{id,name,tier}]),
 -- spirit (what the group's active skills reserve in the last full calculation), companion (the role it was chosen for when
@@ -212,7 +242,7 @@ local function skillGroups()
     out[#out + 1] = string.format('{"index":%d,"label":%s,"enabled":%s,"skills":%s,"role":%s,"gemLevel":%s,"supports":[%s],"spirit":%s,"companion":%s}', i,
       jstr(group.displayLabel or group.label or ""), group.enabled and "true" or "false", jlist(skills),
       role and jstr(role) or "null", type(gemLevel) == "number" and string.format("%d", gemLevel) or "null", table.concat(supports, ","),
-      string.format("%.17g", spirit), group.plannerCompanion and jstr(group.plannerCompanion.role) or "null")
+      string.format("%.17g", spirit), isCompanionGroup(group, i) and jstr(companionRoleOf(group)) or "null")
   end
   return "[" .. table.concat(out, ",") .. "]"
 end
@@ -1322,8 +1352,8 @@ end
 -- The helper skills (groups createBuild put next to the main group), in the order they sit in the build.
 local function companionGroups()
   local list = {}
-  for _, group in ipairs(build.skillsTab.socketGroupList) do
-    if group.plannerCompanion then list[#list + 1] = group end
+  for i, group in ipairs(build.skillsTab.socketGroupList) do
+    if isCompanionGroup(group, i) then list[#list + 1] = group end
   end
   return list
 end
@@ -1332,7 +1362,7 @@ end
 local function removeCompanions()
   local groups = build.skillsTab.socketGroupList
   for i = #groups, 1, -1 do
-    if groups[i].plannerCompanion then table.remove(groups, i) end
+    if isCompanionGroup(groups[i], i) then table.remove(groups, i) end
   end
   local main = groups[1]
   if main then main.plannerCompanionsRejected, main.plannerCompanionsExcluded = nil, nil end
@@ -1513,9 +1543,16 @@ end
 local function companionFields(reply)
   local chosen, rejected = {}, {}
   for _, group in ipairs(companionGroups()) do
+    -- from the group itself, so that it also reads a build that was saved and loaded; only the gain is lost then (null)
+    local first = group.gemList[1]
     local c = group.plannerCompanion
-    chosen[#chosen + 1] = string.format('{"id":%s,"name":%s,"role":%s,"gemLevel":%d,"spirit":%s,"gain":%s}', jstr(c.id), jstr(c.name),
-      jstr(c.role), c.gemLevel, string.format("%.17g", c.spirit), string.format("%.17g", c.gain))
+    local spirit = 0
+    for _, skill in ipairs(build.calcsTab.mainEnv and build.calcsTab.mainEnv.player and build.calcsTab.mainEnv.player.activeSkillList or {}) do
+      if skill.socketGroup == group then spirit = spirit + (skill.skillData and skill.skillData.SpiritReservedBase or 0) end
+    end
+    chosen[#chosen + 1] = string.format('{"id":%s,"name":%s,"role":%s,"gemLevel":%d,"spirit":%s,"gain":%s}', jstr(first.gemId),
+      jstr(data.gems[first.gemId].name), jstr(companionRoleOf(group)), first.level or 1, string.format("%.17g", spirit),
+      c and string.format("%.17g", c.gain) or "null")
   end
   local main = build.skillsTab.socketGroupList[build.mainSocketGroup or 1]
   for _, r in ipairs(main and main.plannerCompanionsRejected or {}) do

@@ -123,7 +123,8 @@ export interface ChosenCompanion {
   gemLevel: number;
   /** The Spirit it reserves; 0 when none. */
   spirit: number;
-  gain: number;
+  /** A fraction of the damage figure; null for a helper skill read from a build that was saved and loaded (the gain is not kept). */
+  gain: number | null;
 }
 
 /** A helper skill that reached the threshold in the first round but was not chosen, and why (limit, spirit, gain, count). `gain` is the one of the last round it was calculated in. */
