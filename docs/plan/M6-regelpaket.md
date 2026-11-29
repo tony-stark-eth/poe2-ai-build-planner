@@ -129,20 +129,37 @@ Stand: 29. November 2026, nach Pull Request 65. Der Zusammenbau verbindet die Re
 
 - Reihenfolge: 5 bis 15 Sekunden unter Node (Schritt 3), mit Nachrechnen der abgelehnten Kandidaten. Die erste Messung (88 Sekunden mit Nachrechnen) stammte aus der Zeit, bevor die Knoten der Waffen-Sets mitgeführt wurden.
 - Stützpunkte: neun Stück rund 15 Sekunden am PC. Ziel für den ganzen Leitfaden: unter 30 Sekunden am PC, mit Fortschritt und Abbruch. Die Zeit am Telefon misst der Auftraggeber.
+- Gemessen mit `makeGuide` (Pull Request 67; Witch, Infernalist, Raging Spirits, Level 100, 117 Knoten, unter Node): Reihenfolge 8 bis 10 Sekunden, neun Stützpunkte 30 bis 35 Sekunden, weil sie dort nacheinander auf einer Engine laufen. Das Ziel ist damit verfehlt. Abhilfe mit der Ansicht: Der Pool verteilt die Stützpunkte auf seine Helfer (drei am PC); erwartet sind dann 10 bis 12 Sekunden.
 - Der fertige Leitfaden wird im Speicher gehalten, solange `inputId`, `rulesId` und `campaignId` gleich bleiben.
 
 ### Tests und Messung
 
 - Unit-Tests für `assembleGuide` und `guideText` mit erfundenen Daten: Teilbäume wachsen und enthalten einander; Deckelung bei kurzer Reihenfolge; Unterschied der Support Gems; Quest-Belohnungen landen im richtigen Abschnitt; jede Annahme steht einmal im Text; Build ohne Faktendatei; importierter Build; Hinweis bei abweichender Zählung.
 - Messung mit der echten Engine (wie die Messung von Schritt 3): Infernalist-Witch mit Raging Spirits auf Level 100 aus „New build“ und „Optimise“. Vorab prüfen, dass der Skill eine Schadenszahl gibt (`usableSkills`). Zwei Läufe, gleicher Text; Zeit je Abschnitt; die Zählung der Engine stimmt auf jedem Stützpunkt.
-- Zu prüfen: ein Stützpunkt auf Level 1 (Build auf Level 1) und ein Build ohne angenommene Ausrüstung; `ownGear` verlangt mindestens einen gemachten Gegenstand.
+- Noch zu prüfen: ein Stützpunkt auf Level 1 (Build auf Level 1) und ein Build ohne angenommene Ausrüstung mit der echten Engine (mit erfundenen Daten ist beides getestet); `ownGear` verlangt mindestens einen gemachten Gegenstand.
 
 ### Reihenfolge der Arbeit
 
 1. Schritt 3 abschließen (erledigt, Pull Request 66).
 2. Datenmodell, `assembleGuide`, `guideText` mit Unit-Tests (erledigt, Pull Request 66).
-3. `makeGuide` mit der Messung an der echten Engine.
+3. `makeGuide` mit der Messung an der echten Engine (erledigt, Pull Request 67). Ergebnis: Raging Spirits gibt eine Schadenszahl; zwei Läufe ergeben denselben Text; die Zählung der Engine stimmt auf jedem Stützpunkt. Rückwärts gegen vorwärts auf diesem Build, Schaden je Stützpunkt: 18,7 gegen 16,8 (Level 15), 161 gegen 101 (31), 328 gegen 198 (45), 526 gegen 390 (53), 722 gegen 489 (60), 1 626 gegen 1 280 (70), ab Level 80 gleich. Rückwärts bleibt.
+   Befunde, die offen bleiben: (a) `checkpoint` rechnet jeden Stützpunkt mit PoB2s Standard für den Resistenz-Abzug (Endgame, −60 %); die Resistenzen der frühen Akte sind damit falsch. Abhilfe: `checkpoint` bekommt den Abzug des Akts mit (eigener Pull Request). (b) Die Suche hört von selbst auf, wenn kein Knoten den Schaden mehr hebt: Der Baum der Messung nutzt 113 von 123 Punkten und 4 von 8 Aufstiegspunkten. Der Leitfaden sagt das jetzt („113 of 123“ und ein Hinweis); dass „Optimise“ die übrigen Punkte sinnvoll ausgibt (zum Beispiel für Leben), gehört zur Suche und steht in `task_plan.md`. (c) Der Leitfaden beginnt mit 16 Attributknoten in Folge; das ist der Weg zum ersten Minion-Cluster und bei beiden Reihenfolgen so.
 4. Danach Schritt 5 (Ausrüstungs-Priorität) als weiterer Abschnitt je Stützpunkt, dann Schritt 6 (Ansicht, PDF, MCP-Tool).
+
+## Detailplan Schritt 6: die PDF-Datei
+
+Entscheidung (29. November): Die App schreibt die PDF-Datei mit einem eigenen kleinen Schreiber, `app/src/guide/pdf.ts`, ohne Bibliothek.
+
+Warum kein fertiges Paket: Die Datei soll für dieselbe Eingabe Byte für Byte gleich sein. Fertige Pakete schreiben von sich aus ein Erstellungsdatum und eine zufällige Dateikennung hinein, und eingebettete Schriften machen die Datei groß. Für eine schlichte Textseite braucht es wenig: Seiten, Text, zwei Schriften.
+
+- **Schriften:** die Standardschriften Helvetica und Helvetica-Bold, die jeder PDF-Betrachter mitbringt; nichts wird eingebettet. Zeichensatz WinAnsi. Ein Zeichen außerhalb davon wird durch „?“ ersetzt und im Test gemeldet (Knotennamen und Support Gems des gepinnten PoB2 werden einmal dagegen geprüft).
+- **Seite:** A4 hoch, feste Ränder. Zeilenumbruch nach den festen Zeichenbreiten der beiden Schriften (eine Tabelle im Quelltext), nie nach einer Messung im Browser.
+- **Inhalt:** aus dem Datenmodell (`Guide`), nicht aus dem Markdown: Titel, Kopf, Annahmen, je Stützpunkt Überschrift, Punkte, nummerierte Knoten, Support Gems, Zahlen, Quest-Belohnungen, Hinweise. Eine Überschrift steht nie allein am Seitenende.
+- **Fußzeile:** „page n of m“, Spielversion, `rulesId`, `campaignId`, `inputId`. Kein Datum, keine zufällige Kennung; die Dateikennung im PDF ist die Prüfsumme des Inhalts.
+- **Speichern:** über den Weg, den die `.build`-Datei schon nimmt (Dialog am PC, Teilen am Telefon).
+- **Tests:** dieselbe Eingabe ergibt dieselben Bytes; die Verweistabelle der Datei stimmt (jede Position zeigt auf ihr Objekt); in einem Container liest ein fremdes Werkzeug (poppler oder qpdf) die Datei ohne Warnung und gibt den Text der Seiten zurück; ein langer Leitfaden bricht richtig um.
+
+Die hübsche Fassung für den PC (eigene Schrift, Farben, Baum-Ausschnitte) kommt später und darf dann ein Paket nehmen.
 
 ## Neue Spielversion oder Saison (1.0 und jede spätere)
 
