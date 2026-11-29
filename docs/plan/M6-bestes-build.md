@@ -1,0 +1,87 @@
+# Bestes Build für Klasse x über den Assistenten
+
+Hauptziel des Auftraggebers (29. November 2026): Ein Assistent wie Claude Desktop soll über die Werkzeuge des Planers „das
+wirklich beste Build“ finden. Das Modell urteilt und erklärt, jede Zahl rechnet die Engine.
+
+## Abnahme
+
+Der Satz „Mach das beste Build für Klasse x ab Level y“ an einen echten Assistenten, ohne weitere Hilfe. Das Ergebnis
+(Skill, Aufstieg, Baum, Support Gems, Begleit-Skills, Leitfaden in Kurzform, Begründung) wird Block für Block mit einem
+guten öffentlichen Guide für dieselbe Klasse verglichen. Bestanden ist, wenn
+
+- der Assistent mehr als zwei Skills auf gemessener Grundlage vergleicht,
+- sein Vergleich keine Zahlen verschiedener Art gleichsetzt (Schaden je Diener gegen Schaden eines Treffers),
+- er den Leitfaden in Kurzform selbst wiedergibt,
+- kein Werkzeug scheitert und keine Antwort an der Größe scheitert,
+- der Lauf unter zehn Minuten bleibt.
+
+## Befunde aus dem ersten Durchspielen (29. November, Opus, Stufe medium, 212 Sekunden, 30 Züge)
+
+Satz: „Mach mir das beste Build für eine Witch. Ich starte bei Level 1 und will bis Level 100 spielen.“ Der Assistent
+legte zwei Builds an (Raging Spirits als Infernalist, Essence Drain als Lich), ließ beide mit Optimise rechnen, übernahm
+die Vorschläge und wählte Essence Drain. Kein Werkzeug scheiterte, beide Builds standen mit Marke und Hinweis in der Liste.
+
+1. **Der Leitfaden war zu groß.** `get_guide` antwortet mit Daten und Text zugleich, zusammen rund 54.000 Zeichen. Der
+   Client lehnte die Antwort ab, der Assistent konnte den Leitfaden nicht wiedergeben.
+2. **Abfragen ohne Warten.** 18 Aufrufe von `get_guide` in einer Minute, jeder ein Zug.
+3. **Zahlen verschiedener Art.** 3.846 bei Raging Spirits ist der Schaden eines Dieners, 28.150 bei Essence Drain der des
+   Skills. Der Assistent schrieb „gut siebenmal mehr Schaden“. `get_build` sagt nicht, was die Zahl ist.
+4. **Nur zwei Skills.** Jeder Kandidat kostet rund eine Minute (anlegen, Optimise, übernehmen). Für eine Auswahl über alle
+   Skills fehlt ein Werkzeug.
+5. Der Assistent kann eine Änderung nicht selbst zurücknehmen und nichts ausprobieren, ohne zu schreiben.
+
+## Bausteine
+
+### A. Antworten, die ein Assistent lesen kann
+
+- **Größengrenze für jede Antwort.** `callTool` lässt keine Antwort über `MAX_ANSWER_CHARS = 20000` Zeichen hinaus. Ein
+  Test ruft jedes Werkzeug mit den größten Beispieldaten auf. Ein Werkzeug, dessen Antwort größer sein kann, hat eine
+  Kurzform und Teile.
+- **`get_guide` in Kurzform.** Die Antwort „ready“ trägt `summary`: je Stützpunkt Level, Akt, Punkte, die großen Knoten in
+  Reihenfolge (Namen), Support Gems, Begleit-Skills mit „neu“ und „entfällt“, die Zahlen; dazu „How to play“ und die
+  Annahmen. Ziel: unter 8.000 Zeichen bei neun Stützpunkten. `checkpoint: n` gibt einen Stützpunkt vollständig,
+  `page: n` den Markdown-Text in Seiten bis 12.000 Zeichen, getrennt an Stützpunkten. Daten und Text kommen nie zusammen.
+- **Warten statt Abfragen.** `get_guide` wartet, bis der Leitfaden fertig ist, höchstens `GUIDE_WAIT_SECONDS = 100`
+  (die Brücke bricht nach 150 Sekunden ab). Danach antwortet es mit dem Fortschritt wie heute. Dasselbe Muster gilt für
+  `rank_skills`.
+- **Was die Schadenszahl ist.** Alles, was Zahlen nennt (`get_build`, `create_build`, `update_build`, `optimise`,
+  `rank_skills`), sagt `damageKind`: Treffer, Schaden über Zeit oder je Diener, und bei Dienern die Obergrenze aus PoB2
+  (`ActiveMinionLimit`). Zu klären durch Messung: ob PoB2s eigener Gesamtschaden (Full DPS mit der Anzahl der Gruppe) die
+  Zahl „alle Diener“ liefert; wenn ja, nennt die Antwort beide, sonst nur Zahl und Obergrenze. Die Beschreibungen sagen,
+  dass Zahlen verschiedener Art nicht gleichgesetzt werden. Die App zeigt „per minion“ neben der Zahl.
+
+### B. `rank_skills`: alle Skills einer Klasse gemessen
+
+- Eingabe: `className`, `level`, wahlweise `ascendancy`, `gearTier`. Antwort: je nutzbarem Skill die Schadenszahl mit
+  Art, EHP, die angenommene Waffe, die gewählten Support Gems, das Level, ab dem der Skill nutzbar ist; sortiert nach
+  Schaden innerhalb der Art, höchstens 30 Zeilen je Aufruf, unter 8.000 Zeichen.
+- Rechnung: je Skill ein Build aus dem Nichts auf Level y mit leerem Baum, angenommener Ausrüstung und Support Gems, ohne
+  Begleit-Skills, auf den Hilfs-Engines; der Build auf dem Schirm bleibt unberührt. Ein Lauf wie der Leitfaden: starten,
+  warten, Fortschritt, abbrechen; gesperrt, solange Optimise oder der Leitfaden läuft.
+- Speicher: das Ergebnis gilt je PoB2-Commit, Regel-Kennung, Klasse, Level und Stufe der Ausrüstung.
+- Warum der leere Baum: Er ist für alle Skills derselbe Maßstab und kostet Sekunden statt einer Minute. Die besten
+  Kandidaten rechnet der Assistent danach mit `create_build` und `optimise` aus; das geht heute schon. Die Antwort sagt
+  das als Annahme.
+- Vor dem Bau messen: Zahl der nutzbaren Skills je Klasse, Sekunden je Skill auf Level 30 und 100, ob die Rangfolge am
+  leeren Baum die Rangfolge nach Optimise für die ersten zehn ungefähr trifft (fünf Stichproben), Speicherwachstum der
+  Hilfs-Engine über den Lauf.
+
+### C. Die Brücke für die Abnahme gehört ins Repository
+
+Die Abnahme mit einem echten Assistenten lief über eine Wegwerf-Datei. Sie wird ein fester Test, der nur auf Wunsch
+läuft (`app/build.sh assistant-bridge`): die App in Chromium, die Werkzeuge über HTTP auf 127.0.0.1 im Container, nie im
+Produkt. So ist die Abnahme zu 1.0 und zu jeder Saison wiederholbar.
+
+### D. „Was wäre wenn“
+
+`try_change` rechnet den offenen Build mit einem anderen Hauptskill, anderen Support Gems, ohne einen Begleit-Skill,
+mit anderer Ausrüstungs-Stufe oder anderem Level auf einer Hilfs-Engine und nennt die Zahlen davor und danach. Der Build
+ändert sich nicht. Ob es das Werkzeug braucht, entscheidet die zweite Abnahme: Kommt der Assistent mit `rank_skills`,
+`create_build` und `optimise` zum Ziel, rückt `try_change` hinter die Ausrüstung im Leitfaden.
+
+## Reihenfolge
+
+1. A als ein Pull Request (App, kleiner Engine-Teil für die Art der Zahl).
+2. Messung für B, dann B als Pull Request (Engine, Pool, Werkzeug).
+3. C, dann die zweite Abnahme mit dem Satz des Auftraggebers, Vergleich mit einem öffentlichen Guide.
+4. D nach dem Ergebnis der Abnahme.
