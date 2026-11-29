@@ -90,6 +90,60 @@ Beschriftung und Level; Baum-Punkte und Aufstiegspunkte; die Knoten seit dem let
 - Unit-Tests für `checkpointLevels` und `pointsAtLevel` mit erfundenen Regeln, mit und ohne Faktendatei.
 - Gemessen (Node, WebAssembly, kleiner Baum): Level 15 etwa 0,6 Sekunden, Level 45 etwa 1,6, Level 100 etwa 3,2; neun Stützpunkte zusammen rund 15 Sekunden am PC. Ziel: ein Leitfaden mit 9 Stützpunkten in unter 30 Sekunden am PC, mit Fortschrittsanzeige. Die Zeit am Telefon misst der Auftraggeber.
 
+## Detailplan: Zusammenbau des Leitfadens
+
+Stand: 29. November 2026, nach Pull Request 65. Der Zusammenbau verbindet die Reihenfolge der Punkte (Schritt 3) mit den Stützpunkten (Schritt 4) zu einem Datenmodell und einem festen Text. Er liefert noch keine Ansicht und keine PDF-Datei (Schritt 6); beide lesen später dasselbe Datenmodell.
+
+### Zwei Teile, getrennt
+
+- `assembleGuide(eingaben)` in `app/src/guide/guide.ts`: reine Funktion ohne Engine. Sie bekommt alles fertig gerechnet (Regelpaket, Reihenfolge, Stützpunkt-Level, Punkte je Level, Antworten der Engine) und baut das Datenmodell. Nur sie entscheidet, was im Leitfaden steht; darum ist sie mit erfundenen Daten vollständig testbar.
+- `makeGuide(pool, build, optionen)` in `app/src/guide/make.ts`: der Ablauf mit der Engine. Regelpaket holen, Reihenfolge rechnen, Liste der Stützpunkte bilden, `pool.checkpoints` aufrufen, `assembleGuide` aufrufen. Mit Abbruch-Signal und Fortschritt (zwei Abschnitte: Reihenfolge, Stützpunkte). Ändert sich der Build währenddessen, ist die Antwort „superseded“.
+- `guideText(guide)` in `app/src/guide/text.ts`: reine Funktion, macht aus dem Datenmodell Markdown. Die PDF-Datei und die Ansicht bauen später auf dem Datenmodell auf, nicht auf dem Markdown.
+
+### Vom Level zum Teilbaum
+
+- Die Reihenfolge liefert Schritte; jeder Schritt ist ein zusammenhängender Weg, der im zahlenden Knoten endet. Der Leitfaden legt die Knoten aller Schritte in Klick-Reihenfolge hintereinander: eine Liste für den Baum, eine für den Aufstieg.
+- Teilbaum auf Level L: die ersten `min(Punkte(L), Länge)` Knoten der Baum-Liste und die ersten `min(Aufstiegspunkte(L), Länge)` der Aufstiegs-Liste (`pointsAtLevel`). Ein Schnitt mitten in einem Schritt ist erlaubt; der Teilbaum bleibt verbunden. Jeder Teilbaum ist im nächsten enthalten.
+- Attribut-Wahl: Der Teilbaum trägt die Wahl genau der Knoten, die er enthält.
+- Knoten, die die Reihenfolge nicht ordnet (`notOrdered`: Knoten der Waffen-Sets, lose Knoten), stehen in einem eigenen Abschnitt „nicht eingeordnet“ und sind in keinem Teilbaum vor dem letzten. Der letzte Stützpunkt rechnet den vollen Baum des Builds.
+- Die Engine zählt nach: Auf jedem Stützpunkt muss `counted.used` zur Länge des Baum-Teils passen, `counted.ascendancyUsed` zum Aufstiegs-Teil, und `unknownNodes` muss leer sein. Weicht etwas ab, trägt der Stützpunkt einen sichtbaren Hinweis; es wird nichts still korrigiert.
+
+### Datenmodell (feste Reihenfolge der Schlüssel)
+
+- Kopf: `format` (Zahl, beginnt bei 1), Spielversion, PoB2-Commit und Upstream-Commit, `rulesId`, `campaignId` (oder „keine“), `inputId`, Klasse, Aufstieg, Skill, Level des Builds, Ausrüstungsstufe, ausgeschlossene Support Gems, Zielzahl.
+- `inputId`: die ersten 16 Hex-Zeichen von SHA-256 über den festgelegten Text des Auftrags (Klasse, Aufstieg, Level, Knoten aufsteigend, Attribut-Wahl nach Knoten, Skill, Stufe, Ausschlüsse aufsteigend, Zielzahl). Das ersetzt die „Prüfsumme des Build-Codes“ aus dem ersten Plan: Der Build-Code ist gepackt und enthält mehr, als der Leitfaden benutzt; der Auftrag ist genau das, wovon der Leitfaden abhängt.
+- Annahmen (Liste von Sätzen, jede nur einmal): die Sätze aus `pointsAtLevel`, die angenommene Ausrüstung mit Stufe, die Zahl der Support-Plätze je Level, fehlende Fakten.
+- Abschnitt je Stützpunkt: Beschriftung, Level, Punkte (Baum, Aufstieg), die Knoten seit dem vorigen Stützpunkt in Reihenfolge (Nummer und Name), Gem-Stufe, Support Gems, dazu „neu“ und „entfällt“ gegenüber dem vorigen Stützpunkt, Zahlen der Engine, Quest-Belohnungen mit Gebietslevel über dem vorigen und bis zu diesem Stützpunkt, Widerstands-Abzug (aus Teil A), Ausrüstung (für Schritt 5), Hinweise.
+- Ist der Skill auf einem Stützpunkt nicht spielbar, steht dort keine Schadenszahl, sondern das Level, ab dem er spielbar ist (`skillRules`).
+- Importierter Build (eigene Gegenstände): nur Kopf, Annahmen und die Reihenfolge der Punkte, nach denselben Leveln gegliedert, ohne Zahlen. Der Leitfaden sagt, warum.
+
+### Wiederholbar
+
+- Kein Datum, keine Uhrzeit, keine Zufallszahl im Verzeichnis `app/src/guide/`. Ein Test durchsucht die Quelldateien nach `Date`, `Math.random` und `toLocale`.
+- Zahlen im Text mit fester Schreibweise (Punkt als Dezimalzeichen, feste Stellen), nie nach der Sprache des Geräts.
+- Listen mit fester Ordnung: Knoten in Klick-Reihenfolge, Support Gems wie die Engine sie wählt, „neu“ und „entfällt“ nach Kennung, Annahmen in der Reihenfolge ihres ersten Auftretens.
+- Der Text ist Englisch wie die App. Ändert sich der Aufbau des Textes, steigt `format`.
+- Test: `makeGuide` zweimal mit demselben Auftrag ergibt denselben Text, Byte für Byte, auch mit drei Workern (die Reihenfolge darf nicht davon abhängen, welcher Worker zuerst antwortet).
+
+### Kosten
+
+- Reihenfolge: gemessen wird in Schritt 3 (erste Messung an einem Referenz-Build mit 107 Knoten: 7 Sekunden in der schnellen Variante, 88 Sekunden mit Nachrechnen abgelehnter Kandidaten). Welche Variante der Leitfaden nimmt, entscheidet die Auswertung von Schritt 3.
+- Stützpunkte: neun Stück rund 15 Sekunden am PC. Ziel für den ganzen Leitfaden: unter 30 Sekunden am PC, mit Fortschritt und Abbruch. Die Zeit am Telefon misst der Auftraggeber.
+- Der fertige Leitfaden wird im Speicher gehalten, solange `inputId`, `rulesId` und `campaignId` gleich bleiben.
+
+### Tests und Messung
+
+- Unit-Tests für `assembleGuide` und `guideText` mit erfundenen Daten: Teilbäume wachsen und enthalten einander; Deckelung bei kurzer Reihenfolge; Unterschied der Support Gems; Quest-Belohnungen landen im richtigen Abschnitt; jede Annahme steht einmal im Text; Build ohne Faktendatei; importierter Build; Hinweis bei abweichender Zählung.
+- Messung mit der echten Engine (wie die Messung von Schritt 3): Infernalist-Witch mit Raging Spirits auf Level 100 aus „New build“ und „Optimise“. Vorab prüfen, dass der Skill eine Schadenszahl gibt (`usableSkills`). Zwei Läufe, gleicher Text; Zeit je Abschnitt; die Zählung der Engine stimmt auf jedem Stützpunkt.
+- Zu prüfen: ein Stützpunkt auf Level 1 (Build auf Level 1) und ein Build ohne angenommene Ausrüstung; `ownGear` verlangt mindestens einen gemachten Gegenstand.
+
+### Reihenfolge der Arbeit
+
+1. Schritt 3 abschließen (Pull Request 66).
+2. Datenmodell, `assembleGuide`, `guideText` mit Unit-Tests.
+3. `makeGuide` mit der Messung an der echten Engine.
+4. Danach Schritt 5 (Ausrüstungs-Priorität) als weiterer Abschnitt je Stützpunkt, dann Schritt 6 (Ansicht, PDF, MCP-Tool).
+
 ## Neue Spielversion oder Saison (1.0 und jede spätere)
 
 Auflage des Auftraggebers: deterministisch und wiederholbar, für 0.5.5 jetzt, für 1.0 und für jede spätere Saison. Der Ablauf ist deshalb fest, und ein Test erzwingt ihn.
