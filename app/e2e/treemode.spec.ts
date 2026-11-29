@@ -135,6 +135,7 @@ test.describe("tree mode", () => {
       await expect(page.getByTestId(id)).toHaveCount(0);
     }
     await expect(page.getByTestId("version-select")).toHaveCount(0);
+    await expect(page.getByTestId("tree-mode-switch")).toHaveCount(0);
     await expect(page.getByTestId("data-version")).toHaveText("9.9.0");
 
     await clickNode(page, N.T);
@@ -212,8 +213,12 @@ test.describe("tree mode", () => {
   test("a build stored before builds were kept per version belongs to 0.5.5", async ({ page }) => {
     await setup(page, [UNKNOWN, KNOWN]);
     await open(page);
-    await page.getByTestId("version-select").selectOption("0.5.5");
+    // Tree mode offers the way to a version with numbers.
+    await expect(page.getByTestId("tree-mode-switch")).toHaveText("Use 0.5.5 with numbers");
+    await page.getByTestId("tree-mode-switch").click();
+    await expect(page.getByTestId("data-version")).toHaveText("0.5.5");
     await ready(page);
+    await expect(page.getByTestId("tree-mode-switch")).toHaveCount(0);
     await clickNode(page, N.A1);
     await page.waitForTimeout(400);
     // Move the stored build to the old key.
