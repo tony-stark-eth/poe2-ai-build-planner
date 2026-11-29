@@ -144,6 +144,22 @@ test("the footer is one line with the disclaimer, the data version and Debug", a
   await expect(page.getByTestId("data-version")).toHaveCount(1);
 });
 
+test("an open Debug panel leaves the tree its place, and the round buttons stay inside the tree", async ({
+  page,
+}) => {
+  await open(page);
+  await page.getByTestId("debug-toggle").tap();
+  const panel = await page.getByTestId("debug-panel").boundingBox();
+  expect(panel?.height ?? 999).toBeLessThanOrEqual(740 * 0.4 + 0.5);
+  const area = await page.locator(".tree-area").boundingBox();
+  expect(area?.height ?? 0).toBeGreaterThanOrEqual(120);
+  const buttons = await page.locator(".float-actions").boundingBox();
+  expect(buttons?.y ?? -1).toBeGreaterThanOrEqual(area?.y ?? 0);
+  // the last control of the panel is reachable by scrolling
+  await page.getByTestId("tour-result").scrollIntoViewIfNeeded();
+  await expect(page.getByTestId("tour-result")).toBeInViewport();
+});
+
 test("the tree gets at least 60 percent of the height", async ({ page }) => {
   await open(page);
   const area = await page.locator(".tree-area").boundingBox();
