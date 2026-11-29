@@ -207,10 +207,25 @@ end
 
 -- ---- commands ----
 
+-- PoB2 starts with a garbage-collector pause of 400 (a new cycle when the heap is four times its live size). Every
+-- calculation leaves garbage (about half a MiB per candidate, much more per setTree), so the heap swings up to four times
+-- the live data and the WebAssembly memory, which never shrinks, settles high: 859 MB on mercenary-gemling-1 and 763 MB on
+-- druid-oracle after 200 setTree calls and 2,000 candidates. With a pause of 150 it settles at 476 MB on both; a pause of 100
+-- gives 571 to 667 MB and a full collection after every setTree 571 MB, at 15 to 20 percent more time per setTree (measured
+-- on a loaded machine, so +-5 percent of that is noise); 150 costs 4 to 13 percent per setTree and about 1 to 3 percent per
+-- candidate. The pause is set once, when the first build is loaded or created.
+local pauseSet = false
+local function collectorPause()
+  if pauseSet then return end
+  collectgarbage("setpause", 150)
+  pauseSet = true
+end
+
 -- Loads a build from XML, calculates, and returns what the build holds: class, ascendancy, level, passive nodes (also
 -- per weapon set), attribute choices, skill groups, the main skill group and the stats.
 function engine_api.loadBuild(xml)
   checkHealthy()
+  collectorPause()
   loadBuildFromXML(xml, "engine")
   recalculate()
   return describe()
@@ -361,19 +376,8 @@ end
 -- tab for the current one (CalcsTab:BuildOutput makes a new one on each recalculation), so one that setTree, loadBuild or
 -- setMainSkill made stale is never used.
 
--- PoB2 starts with a garbage-collector pause of 400 (a new cycle when the heap is four times its live size). Candidate
--- calculations make about half a MiB of garbage each, so the heap swings up to four times the live data and the WebAssembly
--- memory, which never shrinks, settles 100 to 200 MB higher (druid-oracle 763 MB, mercenary-gemling-1 859 MB after 5,000
--- evaluations). With a pause of 100 it settles at 667 MB on both, at no cost in time (a full collection every 64
--- candidates keeps 331 and 571 MB but costs 9 to 12 percent). The pause is set once, by the first candidate command.
-local pauseSet = false
-
 local function calculator()
   checkHealthy()
-  if not pauseSet then
-    collectgarbage("setpause", 100)
-    pauseSet = true
-  end
   local calcFunc, calcBase = build.calcsTab:GetMiscCalculator()
   if not calcFunc then error("the build has not been calculated", 0) end
   return calcFunc, calcBase
@@ -1178,6 +1182,7 @@ end
 -- be used, or null) and "untemplated" (base types that got no explicit modifiers). The request is checked before the
 -- build is touched.
 function engine_api.createBuild(text)
+  collectorPause()
   checkHealthy()
   json = json or require("dkjson")
   local req = assert(json.decode(text))
