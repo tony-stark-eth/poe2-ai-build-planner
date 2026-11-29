@@ -74,10 +74,17 @@ describe("exportGameFile", { skip: !clone && "POB2_CLONE is not set" }, () => {
       assert.ok(file.skills.length > 0);
       assert.equal(typeof file.ascendancy, "string");
       // PoB2 skips only nodes without a text id and synthetic cluster nodes: none of those in these builds
-      const allocated = Number(pob.engine.run("local n = 0 for _ in pairs(build.spec.allocNodes) do n = n + 1 end return n", "=count"));
+      const allocated = Number(
+        pob.engine.run(
+          "local n = 0 for _ in pairs(build.spec.allocNodes) do n = n + 1 end return n",
+          "=count",
+        ),
+      );
       const ids = file.passives.map((p) => p.id);
       assert.equal(new Set(ids).size, ids.length, "no passive twice");
-      console.log(`${name}: ${file.passives.length} passives for ${allocated} allocated nodes, ${file.skills.length} skills, ${file.inventory_slots.length} slots, ${fileName}`);
+      console.log(
+        `${name}: ${file.passives.length} passives for ${allocated} allocated nodes, ${file.skills.length} skills, ${file.inventory_slots.length} slots, ${fileName}`,
+      );
       assert.equal(file.passives.length, allocated);
       assert.match(file.name, / build$/);
       assert.equal(pob.engine.call("exportBuild"), before);
