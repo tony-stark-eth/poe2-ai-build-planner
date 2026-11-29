@@ -49,9 +49,9 @@ fn dir() -> Result<PathBuf, String> {
 fn forwarder(app: AppHandle, pending: Pending, next_id: Arc<AtomicU64>, ready: Arc<AtomicBool>) -> Forward {
     Arc::new(move |body: String| {
         // a request that comes while the page still loads waits for it
-        let started = Instant::now();
+        let deadline = Instant::now() + mcp_server::ANSWER_TIMEOUT;
         while !ready.load(Ordering::SeqCst) {
-            if started.elapsed() > mcp_server::ANSWER_TIMEOUT {
+            if Instant::now() >= deadline {
                 return Reply::TimedOut;
             }
             std::thread::sleep(Duration::from_millis(100));
@@ -62,7 +62,7 @@ fn forwarder(app: AppHandle, pending: Pending, next_id: Arc<AtomicU64>, ready: A
         let outcome = if app.emit_to("main", "mcp-request", Request { id, body }).is_err() {
             Reply::Unavailable
         } else {
-            match rx.recv_timeout(mcp_server::ANSWER_TIMEOUT) {
+            match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
                 Ok(Some(answer)) => Reply::Json(answer),
                 Ok(None) => Reply::Accepted,
                 Err(_) => Reply::TimedOut,

@@ -124,7 +124,10 @@ fn handle(mut request: Request, token: &str, forward: &Forward) {
     };
     let _ = match forward(text) {
         Reply::Json(answer) => request.respond(
-            Response::from_string(answer).with_header(Header::from_bytes(&b"Content-Type"[..], &b"application/json"[..]).unwrap()),
+            Response::from_string(answer)
+                // one Content-Length, never chunks: the stdio bridge's small client does not decode them
+                .with_chunked_threshold(usize::MAX)
+                .with_header(Header::from_bytes(&b"Content-Type"[..], &b"application/json"[..]).unwrap()),
         ),
         Reply::Accepted => request.respond(plain(202)),
         Reply::TimedOut => request.respond(plain(504)),
@@ -275,6 +278,28 @@ mod tests {
         }
         assert_eq!(request(port, "GET", "/", &[], b"", Duration::from_secs(5)).unwrap().0, 404);
         assert_eq!(request(port, "POST", "/mcp/x", &auth, b"{}", Duration::from_secs(5)).unwrap().0, 404);
+    }
+
+    #[test]
+    fn a_long_answer_comes_back_byte_for_byte_through_the_client_and_the_bridge() {
+        let big = format!("{{\"text\":\"{}\"}}", "x\u{e4}".repeat(50_000));
+        assert!(big.len() > 100_000);
+        let answer = big.clone();
+        let forward: Forward = Arc::new(move |_| Reply::Json(answer.clone()));
+        let server = start(&[0], "secret".into(), forward).unwrap();
+        let auth = [("Authorization", "Bearer secret")];
+        let (status, body) = post(server.port, &auth, br#"{"id":1}"#);
+        assert_eq!((status, body.len()), (200, big.len()));
+        assert_eq!(body, big);
+
+        let dir = std::env::temp_dir().join(format!("poe2-mcp-long-{}", std::process::id()));
+        crate::mcp_config::save(
+            &dir,
+            &crate::mcp_config::McpConfig { enabled: true, port: server.port, token: "secret".into() },
+        )
+        .unwrap();
+        let line = crate::mcp_bridge::bridge_line(r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#, &dir).unwrap();
+        assert_eq!(line, big);
     }
 
     #[test]
