@@ -299,9 +299,13 @@ test.describe("keep and avoid with the mouse", () => {
 
   test("the key K marks the node under the pointer", async ({ page }) => {
     await open(page);
-    const p = await nodePoint(page, N.A2);
-    await page.mouse.move(p.x, p.y);
-    await expect(page.getByTestId("tooltip")).toBeVisible();
+    // The view may still settle after the import, so ask for the node's place again until the pointer is on it.
+    await expect(async () => {
+      const p = await nodePoint(page, N.A2);
+      await page.mouse.move(p.x + 2, p.y + 2);
+      await page.mouse.move(p.x, p.y);
+      await expect(page.getByTestId("tooltip")).toBeVisible({ timeout: 500 });
+    }).toPass({ timeout: 15_000 });
     await page.keyboard.press("k");
     await expect(page.getByTestId("node-pin")).toHaveText("Kept: the search leaves it in");
     await page.keyboard.press("k");
