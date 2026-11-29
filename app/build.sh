@@ -93,6 +93,9 @@ case "$MODE" in
   engine-ids)
     # Writes the node ids of the reference builds (engine/reference/*.nodes.json). Usage: build.sh engine-ids <PoB2 clone>
     bash engine/node.sh "${2:?path of the PoB2 clone}" -- ids.mjs /app/src/engine/pob-manifest.json ;;
+  rules-dump)
+    # The rules of the pinned PoB2 as indented JSON on stdout, to compare two pins with diff. Usage: build.sh rules-dump <PoB2 clone> > rules.json
+    bash engine/node.sh "${2:?path of the PoB2 clone}" -- rules-dump.mjs /app/src/engine/pob-manifest.json ;;
   engine-roundtrip)
     # XML read against XML written, and timings of the commands. Usage: build.sh engine-roundtrip <PoB2 clone> [build.xml ...]
     CLONE="${2:?path of the PoB2 clone}"; shift 2
@@ -102,5 +105,5 @@ case "$MODE" in
     # Rewrites src/engine/pob-manifest.json. Usage: build.sh engine-manifest <PoB2 clone> [build.xml ...]
     shift
     bash engine/make-manifest.sh "$@" ;;
-  *) echo "usage: $0 web|lint|test|rust-test|e2e|linux|android|image|engine|engine-test|engine-compare|engine-ids|engine-roundtrip|engine-manifest|readme" >&2; exit 2 ;;
+  *) echo "usage: $0 web|lint|test|rust-test|e2e|linux|android|image|engine|engine-test|engine-compare|engine-ids|engine-roundtrip|engine-manifest|rules-dump|readme" >&2; exit 2 ;;
 esac
