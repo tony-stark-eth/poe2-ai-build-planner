@@ -1,0 +1,27 @@
+import { describe, expect, it } from "vitest";
+import { tools } from "../engine/app-session";
+
+describe("the tools wired to the app", () => {
+  it("list the four tools", () => {
+    expect(tools.listTools().map((t) => t.name)).toEqual([
+      "get_build",
+      "search_nodes",
+      "evaluate_nodes",
+      "optimise",
+    ]);
+  });
+
+  it("answer with a sentence while no tree is loaded", async () => {
+    for (const [name, input] of [
+      ["get_build", {}],
+      ["search_nodes", { query: "a" }],
+      ["evaluate_nodes", { add: [1] }],
+      ["optimise", { goal: "damage" }],
+    ] as const) {
+      expect(await tools.callTool(name, input)).toEqual({
+        ok: false,
+        error: "The passive tree is not loaded yet.",
+      });
+    }
+  });
+});

@@ -2,28 +2,37 @@ import { computed, effect, type Signal, signal } from "@preact/signals";
 import { appStore } from "../data/kv";
 import { heldKeystones } from "../optimizer/anchors";
 import { type EvaluationPool, PoolEvaluator } from "../optimizer/pool-evaluator";
+import { createTools } from "../tools";
+import { defaultAttribute } from "../tree/build";
 import { record } from "../tree/history";
 import type { TreeGraph } from "../tree/model";
+import { searchNodes } from "../tree/search";
 import { browserWays } from "../ui/game-file";
 import { createHeat, type PowerSource } from "../ui/heat";
 import { createOptimise } from "../ui/optimise";
 import { NO_PINS, pins } from "../ui/pins";
+import { skillGroupName } from "../ui/skill-name";
 import {
   build,
   classJump,
   clearTargets,
   detachedActive,
   detachedIndices,
+  engineOn,
   enginePoints,
   extraPoints,
   forgetDetachedClear,
   graph,
   history,
   importedDetached,
+  nodeInfo,
+  orderHits,
   points,
   proposalPreview,
   reach,
+  searchIndex,
   selected,
+  source,
   weaponSetIndices,
 } from "../ui/state";
 import { createEngineFileStore, loadPobFiles, type PobFilesProgress } from "./files";
@@ -305,4 +314,44 @@ export const heat = createHeat({
     return kind === "calculating" || kind === "starting" || optimise.busy.value;
   }),
   source: powerSource,
+});
+
+/**
+ * The tool interface for a language model (see `src/tools`): the same session, optimiser, tree and search the interface
+ * uses, so a tool's numbers are the ones the screen shows.
+ */
+export const tools = createTools({
+  graph: () => graph.peek(),
+  build: () => build.peek(),
+  points: () => points.peek(),
+  stats: () => session.stats.peek(),
+  engineOn: () => engineOn.peek(),
+  engineKind: () => session.engine.peek().kind,
+  mainSkill: () => {
+    const main = session.skillGroups.peek().find((g) => g.index === session.mainSkill.peek());
+    return main ? skillGroupName(main) : null;
+  },
+  treeVersion: () => source.peek().version,
+  pobCommit: POB_MANIFEST.commit,
+  search: (query) => {
+    const g = graph.peek();
+    const index = searchIndex.peek();
+    if (!g || !index || query.trim() === "") return [];
+    return orderHits(g, build.peek()?.ascendancyIndex ?? -1, searchNodes(index, query).hits);
+  },
+  describe: (i) => {
+    const g = graph.peek();
+    const b = build.peek();
+    return g && b ? nodeInfo(g, b, reach.peek(), i, undefined, detachedIndices.peek()) : null;
+  },
+  evaluator: () => {
+    const pool = searchPool();
+    const g = graph.peek();
+    const b = build.peek();
+    if (!pool || !g || !b) return null;
+    const evaluate = new PoolEvaluator(pool, g, defaultAttribute(g, b.classIndex));
+    return async (candidate) => (await evaluate.evaluate([candidate]))[0] ?? null;
+  },
+  optimiseAvailable: () => optimiseAvailable.peek(),
+  optimise,
 });
