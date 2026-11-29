@@ -31,6 +31,8 @@ export type RunState =
       kind: "searching";
       evaluations: number;
       bestScore: number | null;
+      bestStats?: Stats | null;
+      baseStats?: Stats | null;
       phase: Progress["phase"];
       elapsedMs: number;
     }
@@ -349,6 +351,8 @@ export function createOptimiserRun(deps: RunDeps): {
             kind: "searching",
             evaluations: p.evaluations,
             bestScore: p.bestScore,
+            bestStats: p.bestStats ?? null,
+            baseStats: p.baseStats ?? null,
             phase: p.phase,
             elapsedMs: shown - started,
           });

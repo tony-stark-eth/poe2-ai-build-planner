@@ -36,5 +36,8 @@ export interface Progress {
   evaluations: number;
   /** Goal score of the best valid tree so far; null while none satisfies the constraints. */
   bestScore: number | null;
+  /** The figures of that tree and of the build the score is a ratio to; null while there is no best tree. */
+  bestStats?: Stats | null;
+  baseStats?: Stats | null;
   phase: "baseline" | "local" | "restart";
 }

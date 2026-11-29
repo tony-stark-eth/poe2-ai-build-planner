@@ -135,6 +135,8 @@ export async function optimise(
   let evaluations = 0;
   let phase: Progress["phase"] = "baseline";
   let goal: Goal | null = null;
+  /** The figures the goal's score is a ratio to (the first tree evaluated). */
+  let goalBase: Stats | null = null;
   let best: Scored | null = null;
   let halted: StopReason | null = null;
   const cache = new Map<string, Scored>();
@@ -182,13 +184,21 @@ export async function optimise(
         const stats = answers[k] ?? null;
         if (stats === null) return;
         const g = goal ?? createGoal(options.goal, stats, options.start?.stats);
+        if (!goal) goalBase = stats;
         goal = g;
         const scored = { state: f.state, stats, score: g.score(stats) };
         cache.set(f.key, scored);
         if (scored.score !== null && (best === null || (best.score ?? -Infinity) < scored.score))
           best = scored;
       });
-      options.onProgress?.({ evaluations, bestScore: (best as Scored | null)?.score ?? null, phase });
+      const leader = best as Scored | null;
+      options.onProgress?.({
+        evaluations,
+        bestScore: leader?.score ?? null,
+        bestStats: leader?.stats ?? null,
+        baseStats: goalBase,
+        phase,
+      });
     }
     return states.map((state) => cache.get(keyOf(state)) ?? null);
   };

@@ -16,6 +16,7 @@ import {
   takebackRow,
 } from "./order-rows";
 import { NO_PINS, pins, pinsText } from "./pins";
+import { bestText } from "./progress-text";
 import { requirementsChosenText, requirementsShortText } from "./requirements";
 import { changedRows } from "./stat-pairs";
 import { graph } from "./state";
@@ -26,25 +27,12 @@ const GOALS: readonly { goal: RunGoal; label: string }[] = [
   { goal: "balanced", label: "Both" },
 ];
 
-const GOAL_NAME: Record<RunGoal, string> = {
-  damage: "Damage",
-  defence: "Defence",
-  balanced: "Damage and defence",
-};
-
 const plural = (n: number, word: string): string =>
   `${n.toLocaleString("en-US")} ${word}${n === 1 ? "" : "s"}`;
 
 /** `Tried 1,240 trees`. */
 export function triedText(evaluations: number): string {
   return `Tried ${plural(evaluations, "tree")}`;
-}
-
-/** `Best so far: Damage +3.2 %`; null while no tree is known that beats the limits. `score` is the ratio to the start. */
-export function bestText(goal: RunGoal, score: number | null): string | null {
-  if (score === null || !Number.isFinite(score)) return null;
-  const gain = (score - 1) * 100;
-  return `Best so far: ${GOAL_NAME[goal]} ${gain >= 0 ? "+" : "-"}${Math.abs(gain).toFixed(1)} %`;
 }
 
 /** The headline of a proposal: `8 nodes added, 3 removed`. */
@@ -164,7 +152,12 @@ function Setup() {
 function Running(props: { run: RunState }) {
   const { run } = props;
   const searching = run.kind === "searching" ? run : null;
-  const best = searching ? bestText(optimise.goal.value, searching.bestScore) : null;
+  const best = searching
+    ? bestText(optimise.goal.value, searching.bestScore, {
+        best: searching.bestStats ?? null,
+        base: searching.baseStats ?? null,
+      })
+    : null;
   const share = searching ? Math.min(1, searching.elapsedMs / TIME_LIMIT_MS) : 0;
   return (
     <>
