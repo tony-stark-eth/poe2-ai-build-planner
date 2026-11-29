@@ -307,6 +307,9 @@ test.describe("leveling guide, desktop", () => {
       "guide-about",
     );
     await about.locator("summary").click();
+    await page.getByTestId("guide-body").evaluate((el) => {
+      el.scrollTop = 0;
+    });
     await shot(dialog(page), "guide-ready-desktop.png");
   });
 
@@ -372,7 +375,9 @@ test.describe("leveling guide, desktop", () => {
     await page.getByTestId("guide-make").click();
     await expect(page.getByTestId("guide-progress")).toBeVisible();
     await page.getByTestId("guide-close").click();
-    await page.getByTestId("optimise-open").click();
+    // a new build opens the Optimise panel by itself
+    if (!(await page.getByTestId("optimise-start").isVisible()))
+      await page.getByTestId("optimise-open").click();
     await page.getByTestId("optimise-start").click();
     await expect(page.getByTestId("optimise-notice")).toContainText("The leveling guide is being made.");
     await page.getByTestId("optimise-notice-close").click();
