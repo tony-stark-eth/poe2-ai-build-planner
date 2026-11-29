@@ -83,6 +83,7 @@ function makeDeps(over: Partial<GuideDeps> = {}) {
         value: list.map((r: CheckpointRequest) =>
           answer({
             level: r.level,
+            resistancePenalty: r.resistancePenalty ?? -60,
             stats: stats(),
             supports: [{ id: "sup.a", name: "Support A", tier: 1 }],
             counted: {

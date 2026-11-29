@@ -256,6 +256,7 @@ describe.skipIf(!enabled)("makeGuide on the real engine", () => {
       checkpoints: g.sections.map((x) => ({ level: x.level, label: x.label })),
       points: g.sections.map((x) => ({ ...x.points, assumed: [] })),
       build,
+      pack: { rules: JSON.parse(await pob.rules()) },
     });
     const tC = performance.now();
     const forwardAnswers: CheckpointInfo[] = [];

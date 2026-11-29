@@ -137,7 +137,7 @@ export async function makeGuide(deps: GuideDeps, options: GuideOptions = {}): Pr
     };
 
     let answers: CheckpointInfo[] | null = null;
-    const requests = guideRequests({ order, checkpoints, points, build });
+    const requests = guideRequests({ order, checkpoints, points, build, pack: guidePack });
     if (build.gearTier !== null) {
       const outcome = await deps.checkpoints(requests, {
         ...(signal && { signal }),

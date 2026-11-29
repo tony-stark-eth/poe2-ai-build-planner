@@ -43,6 +43,7 @@ export const pack = (over: Partial<GuidePack> = {}): GuidePack => ({
       entries: [
         { index: 1, label: "Act 1 (0%)", penalty: 0 },
         { index: 2, label: "Act 2 (-10%)", penalty: -10 },
+        { index: 3, label: "Endgame (-60%)", penalty: -60 },
       ],
     },
   },
@@ -128,11 +129,13 @@ export const points: PointsAtLevel[] = [
 
 export const exactAnswers = (): CheckpointInfo[] => [
   answer({
+    resistancePenalty: 0,
     gemLevel: 1,
     supports: [{ id: "sup.a", name: "Support A", tier: 1 }],
     counted: { used: 2, ascendancyUsed: 0, weaponSet1: 0, weaponSet2: 0, extra: 0, max: 99 },
   }),
   answer({
+    resistancePenalty: -10,
     gemLevel: 3,
     supports: [
       { id: "sup.a", name: "Support A", tier: 1 },
