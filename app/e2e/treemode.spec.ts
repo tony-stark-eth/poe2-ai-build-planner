@@ -1,0 +1,243 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { deflateSync } from "node:zlib";
+import { expect, type Page, test } from "@playwright/test";
+import { allocatedIds, N, nodePoint, ready, serveFixture } from "./support";
+
+// Tree mode: a tree version Path of Building 2 does not know yet. The app shows the tree without numbers and starts
+// no engine. The invented source "9.9.0" stands for such a version; the real source 0.5.5 is known to the manifest.
+
+const out = process.env.E2E_OUT;
+const XML = '<PathOfBuilding2><Build className="Tester" level="60"/></PathOfBuilding2>';
+const CODE = deflateSync(Buffer.from(XML, "utf8")).toString("base64").replace(/\+/g, "-").replace(/\//g, "_");
+
+const BASE = "https://raw.githubusercontent.com/grindinggear/poe2-skilltree-export";
+const UNKNOWN = { version: "9.9.0", commit: "9999999999999999999999999999999999999999", baseUrl: BASE };
+const KNOWN = { version: "0.5.5", commit: "bd87e6512c92b868542eddfb1ba4ea8b6dc2da36", baseUrl: BASE };
+
+/** Replaces the list of sources (test hook) and fakes the engine; counts how often the app starts it. */
+async function setup(page: Page, sources: unknown[]): Promise<void> {
+  await page.addInitScript((list) => {
+    const w = window as unknown as Record<string, unknown>;
+    w.__plannerSources = list;
+    w.__engineStarts = 0;
+    const stats = {
+      TotalDPS: 1000,
+      CombinedDPS: 0,
+      AverageDamage: 0,
+      Life: 4321,
+      Mana: 812,
+      EnergyShield: 150,
+      Spirit: 100,
+      TotalEHP: 100000,
+      Armour: 0,
+      Evasion: 0,
+      FireResist: 0,
+      ColdResist: 0,
+      LightningResist: 0,
+      ChaosResist: 0,
+      Str: 0,
+      Dex: 0,
+      Int: 0,
+      Ward: 0,
+      ReqStr: 0,
+      ReqDex: 0,
+      ReqInt: 0,
+      SpiritUnreserved: 100,
+    };
+    const pool = {
+      size: 1,
+      async loadBuild() {
+        return {
+          status: "ok",
+          value: {
+            className: "Tester",
+            ascendancyName: "",
+            level: 60,
+            nodes: [],
+            weaponSetNodes: {},
+            attributeChoices: {},
+            skillGroups: [{ index: 1, label: "Fireball", enabled: true, skills: ["Fireball"] }],
+            mainSkillGroup: 1,
+            stats,
+            points: { extra: 0, freeNodes: [] },
+          },
+        };
+      },
+      async setTree() {
+        return { status: "ok", value: { stats, unknownNodes: [], points: { extra: 0, freeNodes: [] } } };
+      },
+      async uncounted() {
+        return { status: "ok", value: [] };
+      },
+    };
+    w.__plannerEngine = async (onProgress: (p: unknown) => void) => {
+      (w.__engineStarts as number)++;
+      onProgress("start");
+      return pool;
+    };
+  }, sources);
+  await serveFixture(page);
+}
+
+/** Requests that would download Path of Building 2 files. */
+function watchEngineFiles(page: Page): string[] {
+  const seen: string[] = [];
+  page.on("request", (r) => {
+    if (/PathOfBuilding|\.wasm$|engine\//.test(r.url())) seen.push(r.url());
+  });
+  return seen;
+}
+
+const starts = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __engineStarts: number }).__engineStarts);
+
+async function clickNode(page: Page, id: number) {
+  const p = await nodePoint(page, id);
+  await page.mouse.click(p.x, p.y);
+}
+
+async function shot(page: Page, name: string) {
+  if (!out) return;
+  mkdirSync(out, { recursive: true });
+  await page.screenshot({ path: join(out, name) });
+}
+
+async function open(page: Page) {
+  await page.goto("/");
+  await ready(page);
+}
+
+test.describe("tree mode", () => {
+  test.use({ viewport: { width: 448, height: 900 } });
+
+  test("a tree PoB2 does not know: one sentence, no numbers, no engine, and the planner works", async ({
+    page,
+  }) => {
+    const engineFiles = watchEngineFiles(page);
+    await setup(page, [UNKNOWN]);
+    await open(page);
+    await expect(page.getByTestId("tree-mode")).toHaveText(
+      "Numbers arrive when Path of Building supports this version.",
+    );
+    for (const id of [
+      "stat-pairs",
+      "main-skill",
+      "import-open",
+      "newbuild-open",
+      "copy-code",
+      "uncounted",
+      "heat-control",
+      "optimise-open",
+      "stats-progress",
+      "stats-retry",
+    ]) {
+      await expect(page.getByTestId(id)).toHaveCount(0);
+    }
+    await expect(page.getByTestId("version-select")).toHaveCount(0);
+    await expect(page.getByTestId("data-version")).toHaveText("9.9.0");
+
+    await clickNode(page, N.T);
+    expect(await allocatedIds(page)).toEqual([N.A1, N.A2, N.T]);
+    await expect(page.getByTestId("points-passive-used")).toHaveText("3");
+    await shot(page, "treemode-448.png");
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await shot(page, "treemode-1280.png");
+    await page.setViewportSize({ width: 448, height: 900 });
+
+    // It survives a reload, and still no engine.
+    await page.waitForTimeout(400);
+    await page.reload();
+    await ready(page);
+    expect(await allocatedIds(page)).toEqual([N.A1, N.A2, N.T]);
+    await expect(page.getByTestId("tree-mode")).toBeVisible();
+
+    await page.getByTestId("debug-toggle").click();
+    await expect(page.getByTestId("engine-off")).toContainText("engine: off (tree 9.9.0 not known to PoB2 ");
+    await expect(page.getByTestId("engine-start")).toHaveCount(0);
+
+    expect(await starts(page)).toBe(0);
+    expect(engineFiles).toEqual([]);
+  });
+
+  test("with one source, no version setting and the numbers are there", async ({ page }) => {
+    await setup(page, [KNOWN]);
+    await open(page);
+    await expect(page.getByTestId("version-select")).toHaveCount(0);
+    await expect(page.getByTestId("tree-mode")).toHaveCount(0);
+    await expect(page.getByTestId("import-open")).toBeVisible();
+  });
+
+  test("with two sources the player chooses; each version keeps its own build", async ({ page }) => {
+    await page.setViewportSize({ width: 448, height: 900 });
+    await setup(page, [UNKNOWN, KNOWN]);
+    await open(page);
+    // The newest is the default; PoB2 does not know it.
+    const select = page.getByTestId("version-select");
+    await expect(select).toHaveValue("9.9.0");
+    await expect(page.getByTestId("tree-mode")).toBeVisible();
+    expect((await select.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+    await clickNode(page, N.A1);
+    await page.waitForTimeout(400);
+    await shot(page, "treemode-version-setting-448.png");
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await shot(page, "treemode-version-setting-1280.png");
+    await page.setViewportSize({ width: 448, height: 900 });
+    expect(await starts(page)).toBe(0);
+
+    // The known version brings the numbers back and has its own, empty, build.
+    await select.selectOption("0.5.5");
+    await ready(page);
+    await expect(page.getByTestId("data-version")).toHaveText("0.5.5");
+    await expect(page.getByTestId("tree-mode")).toHaveCount(0);
+    await expect(page.getByTestId("import-open")).toBeVisible();
+    expect(await allocatedIds(page)).toEqual([]);
+    await page.getByTestId("import-open").click();
+    await page.getByTestId("import-code").fill(CODE);
+    await page.getByTestId("import-submit").click();
+    await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready");
+    await clickNode(page, N.B1);
+    await page.waitForTimeout(400);
+
+    // Back: the first version has its build, and the choice stays over a reload.
+    await page.getByTestId("version-select").selectOption("9.9.0");
+    await ready(page);
+    await expect(page.getByTestId("tree-mode")).toBeVisible();
+    expect(await allocatedIds(page)).toEqual([N.A1]);
+    await page.reload();
+    await ready(page);
+    await expect(page.getByTestId("version-select")).toHaveValue("9.9.0");
+  });
+
+  test("a build stored before builds were kept per version belongs to 0.5.5", async ({ page }) => {
+    await setup(page, [UNKNOWN, KNOWN]);
+    await open(page);
+    await page.getByTestId("version-select").selectOption("0.5.5");
+    await ready(page);
+    await clickNode(page, N.A1);
+    await page.waitForTimeout(400);
+    // Move the stored build to the old key.
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve, reject) => {
+          const open = indexedDB.open("poe2planner-app");
+          open.onerror = () => reject(open.error);
+          open.onsuccess = () => {
+            const db = open.result;
+            const tx = db.transaction("kv", "readwrite");
+            const store = tx.objectStore("kv");
+            const get = store.get("build:current:0.5.5");
+            get.onsuccess = () => {
+              store.put(get.result, "build:current");
+              store.delete("build:current:0.5.5");
+            };
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+          };
+        }),
+    );
+    await page.reload();
+    await ready(page);
+    expect(await allocatedIds(page)).toEqual([N.A1]);
+  });
+});
