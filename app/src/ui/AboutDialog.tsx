@@ -1,0 +1,108 @@
+import { signal } from "@preact/signals";
+import { useEffect, useRef } from "preact/hooks";
+import { POB_MANIFEST } from "../engine/manifest";
+import { APP_VERSION, LICENSE_URL, PROJECT_URL } from "../version";
+import { ExternalLink } from "./ExternalLink";
+import { source } from "./state";
+
+export const aboutOpen = signal(false);
+
+const TREE_REPO = "grindinggear/poe2-skilltree-export";
+
+const short = (commit: string) => commit.slice(0, 8);
+
+/** One place for what the app is made of: its own version, the calculation engine and the tree data. */
+export function AboutDialog() {
+  const open = aboutOpen.value;
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const el = dialog.current;
+    if (!el) return;
+    if (open && !el.open) el.showModal();
+    else if (!open && el.open) el.close();
+  }, [open]);
+
+  const tree = source.value;
+  const { repo, commit, upstream, patches } = POB_MANIFEST;
+  return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: the Close button and Escape (native to the dialog) are the keyboard ways
+    <dialog
+      ref={dialog}
+      class="about-dialog"
+      data-testid="about"
+      aria-labelledby="about-title"
+      onClose={() => {
+        aboutOpen.value = false;
+      }}
+      // a tap on the dimmed part around the box is a tap on the dialog element itself
+      onClick={(e) => {
+        if (e.target === e.currentTarget) aboutOpen.value = false;
+      }}
+    >
+      <h2 id="about-title">
+        PoE2 Build Planner <span data-testid="about-version">{APP_VERSION}</span>
+      </h2>
+      <dl>
+        <dt>Calculations by</dt>
+        <dd>
+          <ExternalLink href="https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2">
+            Path of Building 2
+          </ExternalLink>
+          , version{" "}
+          <ExternalLink href={`https://github.com/${repo}/commit/${commit}`} testId="about-pob-commit">
+            {short(commit)}
+          </ExternalLink>
+          .
+          <br />
+          Based on the original at{" "}
+          <ExternalLink
+            href={`https://github.com/${upstream.repo}/commit/${upstream.commit}`}
+            testId="about-pob-upstream"
+          >
+            {short(upstream.commit)}
+          </ExternalLink>
+          {patches.length === 0
+            ? ", with no changes of our own."
+            : `, with ${patches.length} change${patches.length === 1 ? "" : "s"} of our own:`}
+          {patches.length > 0 && (
+            <ul data-testid="about-patches">
+              {patches.map((p) => (
+                <li key={p}>{p}</li>
+              ))}
+            </ul>
+          )}
+        </dd>
+        <dt>Passive tree</dt>
+        <dd>
+          Version <span data-testid="about-tree-version">{tree.version}</span>, from{" "}
+          <ExternalLink
+            href={`https://github.com/${TREE_REPO}/commit/${tree.commit}`}
+            testId="about-tree-commit"
+          >
+            {short(tree.commit)}
+          </ExternalLink>
+          .
+        </dd>
+      </dl>
+      <p data-testid="about-disclaimer">Not affiliated with or endorsed by Grinding Gear Games.</p>
+      <p>
+        Once a day the app asks GitHub whether a newer version exists. Nothing about you or your build is
+        sent.
+      </p>
+      <p class="about-links">
+        <ExternalLink href={PROJECT_URL}>Project page</ExternalLink>
+        <ExternalLink href={LICENSE_URL}>Licence</ExternalLink>
+      </p>
+      <div class="dialog-buttons">
+        <button
+          type="button"
+          class="about-close"
+          data-testid="about-close"
+          onClick={() => (aboutOpen.value = false)}
+        >
+          Close
+        </button>
+      </div>
+    </dialog>
+  );
+}
