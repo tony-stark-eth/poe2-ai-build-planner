@@ -9,6 +9,7 @@ import {
   mcpShell,
   startMcpHost,
 } from "./mcp-host";
+import { onNudge } from "./waiting";
 
 const tools = createTools(fakeDeps());
 
@@ -87,5 +88,23 @@ describe("the texts to copy", () => {
     expect(JSON.parse(claudeDesktopSettings({ binary: "/opt/poe2-planner" }))).toEqual({
       mcpServers: { "poe2-planner": { command: "/opt/poe2-planner", args: ["--mcp-stdio"] } },
     });
+  });
+});
+
+describe("a tool that waits for a long run", () => {
+  it("is nudged when another request arrives, until it stops listening", () => {
+    let woken = 0;
+    const stop = onNudge(() => {
+      woken += 1;
+    });
+    const queue = createMcpQueue(
+      async (body) => body,
+      async () => undefined,
+    );
+    queue.push({ id: 1, body: "a" });
+    expect(woken).toBe(1);
+    stop();
+    queue.push({ id: 2, body: "b" });
+    expect(woken).toBe(1);
   });
 });

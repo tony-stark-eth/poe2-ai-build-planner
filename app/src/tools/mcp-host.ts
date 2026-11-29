@@ -6,6 +6,7 @@
 import { inTauri } from "../ui/ExternalLink";
 import type { Tools } from "./index";
 import { handleMcpMessage, MCP_SERVER_NAME, parseError } from "./mcp";
+import { nudgeWaiting } from "./waiting";
 
 export interface McpStatus {
   available: boolean;
@@ -84,6 +85,8 @@ export function createMcpQueue(answer: (body: string) => Promise<string | null>,
   let tail: Promise<void> = Promise.resolve();
   return {
     push(request: McpRequest): void {
+      // a tool that waits for a long run answers its progress now, so that this request is not held until its client gives up
+      nudgeWaiting();
       tail = tail
         .then(() => answer(request.body))
         .then((body) => reply(request.id, body))
