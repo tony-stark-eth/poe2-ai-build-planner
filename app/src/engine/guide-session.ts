@@ -21,6 +21,8 @@ export interface GuideSessionDeps {
   fingerprint: ReadonlySignal<string | null>;
   /** True while Optimise searches; the guide is not started then. */
   optimiseRunning(): boolean;
+  /** Runs before a guide is made, after the run shows as running: the app chooses gear and gems again when the tree changed. */
+  beforeMake?(): Promise<void>;
   /** Replaced in tests. */
   make?: typeof makeGuide;
 }
@@ -56,10 +58,14 @@ export function createGuideSession(deps: GuideSessionDeps): GuideSession {
     const run = { controller, before };
     current = run;
     const live = (): boolean => current === run;
-    const madeFor = deps.fingerprint.peek();
     guide.value = { kind: "running", phase: "order", done: 0, total: 0 };
     let outcome: GuideOutcome;
+    let madeFor: string | null = null;
     try {
+      // a build whose gear and gems were chosen for an earlier tree is fitted first, so the guide is for the build as shown
+      await deps.beforeMake?.();
+      if (!live()) return;
+      madeFor = deps.fingerprint.peek();
       const prepared = await deps.prepare();
       if (!live()) return;
       if ("error" in prepared) outcome = { status: "failed", message: prepared.error };

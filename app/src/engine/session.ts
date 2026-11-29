@@ -426,6 +426,8 @@ export function createSession(deps: SessionDeps) {
   let flushing: Promise<void> = Promise.resolve();
 
   const hasBuild = computed(() => stats.value !== null);
+  /** Fits calculated for proposals (`verify`), by their request, until a proposal is applied. */
+  const fits = new Map<string, NewBuildCode>();
   /** The tree (`specKey`) gear, gems and helper skills were last chosen for; null while that is not known. */
   const fittedFor = signal<string | null>(null);
 
@@ -636,10 +638,26 @@ export function createSession(deps: SessionDeps) {
     );
   }
 
-  /** The numbers the engine gives for a state of the build on screen, calculated beside the display; null without a pool. */
+  /**
+   * The numbers the engine gives for a state of the build on screen, calculated beside the display; null without a pool. For
+   * a made build that is the fit of the state (the guide's last-step request on a helper), so a proposal shows what applying
+   * it gives; the fitted build is kept for `applyFit`. For a build with its own items it is `setTree`.
+   */
   async function verify(state: BuildState): Promise<Stats | null> {
     const g = deps.graph.peek();
-    if (!pool?.verifyTree || !g) return null;
+    if (!pool || !g) return null;
+    if (assumedGear.peek() && pool.fitOnHelper) {
+      const request = fitRequestFor(state, await endgamePenalty());
+      if (request) {
+        const outcome = await pool.fitOnHelper(request);
+        if (outcome.status !== "ok" || !outcome.value.stats) return null;
+        fits.set(JSON.stringify(request), outcome.value);
+        // a few proposals at most are held
+        if (fits.size > 4) fits.delete(fits.keys().next().value as string);
+        return outcome.value.stats;
+      }
+    }
+    if (!pool.verifyTree) return null;
     const outcome = await pool.verifyTree(specOf(g, state));
     return outcome.status === "ok" ? outcome.value : null;
   }
@@ -1055,7 +1073,7 @@ export function createSession(deps: SessionDeps) {
    * its inputs: class, skill, level, tier, tree, the gems and helper skills left out. `change` replaces one of the inputs. The
    * tree and the undo history stay.
    */
-  async function fitBuild(change: FitChange = {}): Promise<{ error: string | null }> {
+  async function fitBuild(change: FitChange = {}, use?: NewBuildCode): Promise<{ error: string | null }> {
     if (!assumedGear.peek() || !imported) return { error: "This build has no assumed gear to change." };
     const endgame = await endgamePenalty();
     let key = "";
@@ -1073,12 +1091,27 @@ export function createSession(deps: SessionDeps) {
           const request = h && fitRequestFor(h.present, endgame, change);
           if (!request) throw new Error("There is no build to fit.");
           key = specKey.peek();
+          // a fit calculated for a proposal is taken over without calculating again
+          if (use) return Promise.resolve({ status: "ok", value: use } as const);
           return (p.fitCode as NonNullable<PoolLike["fitCode"]>)(request);
         }),
       (made, base) => assumedAfterFit(made, base, change),
     );
     if (result.error === null && key !== "") fittedFor.value = key;
     return result;
+  }
+
+  /**
+   * After a proposal was applied (its tree is the build on screen now): puts the fit that was calculated for that tree on
+   * screen, or fits when there is none (the player changed the proposal, or the engine could not say).
+   */
+  async function applyFit(): Promise<{ error: string | null }> {
+    if (!assumedGear.peek()) return { error: null };
+    const h = deps.history.peek();
+    const request = h && fitRequestFor(h.present, await endgamePenalty());
+    const found = request ? fits.get(JSON.stringify(request)) : undefined;
+    fits.clear();
+    return fitBuild({}, found);
   }
 
   /** The gear of another tier: sets the tier, then fits. */
@@ -1339,6 +1372,7 @@ export function createSession(deps: SessionDeps) {
     setSupports,
     setCompanions,
     fit: fitBuild,
+    applyFit,
     fitRequestFor,
     endgamePenalty,
     notFitted,

@@ -17,3 +17,6 @@ export function gearLevelText(level: number): string {
 
 /** Shown beside the tier buttons while the engine chooses the gear again (a few seconds on a phone). */
 export const GEAR_BUSY_TEXT = "Choosing gear and gems…";
+
+/** Shown with a "Choose again" button when the tree changed since gear, gems and helper skills were chosen. */
+export const NOT_FITTED_TEXT = "Gear and gems were chosen for an earlier tree. ";

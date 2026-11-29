@@ -3,7 +3,7 @@ import { session } from "../engine/app-session";
 import type { GearTier, Stats } from "../engine/protocol";
 import { extraPointsNote } from "../tree/rules";
 import { GearTierChoice } from "./GearTierChoice";
-import { GEAR_BUSY_TEXT, GEAR_LABEL, gearLevelText } from "./gear-tiers";
+import { GEAR_BUSY_TEXT, GEAR_LABEL, gearLevelText, NOT_FITTED_TEXT } from "./gear-tiers";
 import { HelperSkills } from "./HelperSkills";
 import { keystoneNames, oddValueNotes } from "./odd-values";
 import { startText, startTextWidth } from "./progress-text";
@@ -71,7 +71,17 @@ function NewBuildButton(props: { secondary?: boolean }) {
 function GearTierRow(props: { tier: GearTier; level: number }) {
   const [error, setError] = useState("");
   const [asked, setAsked] = useState<GearTier | null>(null);
+  const [fitting, setFitting] = useState(false);
   const ready = session.engine.value.kind === "ready";
+  const busy = asked !== null || fitting;
+  const chooseAgain = async () => {
+    if (busy) return;
+    setError("");
+    setFitting(true);
+    const result = await session.fit();
+    setFitting(false);
+    if (result.error) setError(result.error);
+  };
   const choose = async (tier: GearTier) => {
     if (asked !== null || tier === props.tier) return;
     setError("");
@@ -87,15 +97,29 @@ function GearTierRow(props: { tier: GearTier; level: number }) {
         value={asked ?? props.tier}
         onChange={(tier) => void choose(tier)}
         testid="gear-tier"
-        disabled={!ready || asked !== null}
+        disabled={!ready || busy}
       />
-      {asked !== null ? (
+      {busy ? (
         <span class="gear-tier-level" role="status" data-testid="gear-tier-busy">
           {GEAR_BUSY_TEXT}
         </span>
       ) : (
         <span class="gear-tier-level" data-testid="gear-level">
           {gearLevelText(props.level)}
+        </span>
+      )}
+      {session.notFitted.value && !busy && (
+        <span class="gear-tier-stale" data-testid="gear-not-fitted">
+          {NOT_FITTED_TEXT}
+          <button
+            type="button"
+            class="secondary"
+            data-testid="gear-choose-again"
+            disabled={!ready}
+            onClick={() => void chooseAgain()}
+          >
+            Choose again
+          </button>
         </span>
       )}
       <SupportGems />

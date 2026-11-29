@@ -55,6 +55,42 @@ describe("the guide of the app session", () => {
     expect(session.guideStale.value).toBe(false);
   });
 
+  it("fits first when asked to, and names the guide after the fit: the build it fitted is the one it was made for", async () => {
+    const order: string[] = [];
+    const { session, calls, fingerprint } = setup({
+      beforeMake: async () => {
+        order.push("fit");
+        fingerprint.value = "build-1-fitted";
+      },
+      prepare: async () => {
+        order.push("prepare");
+        return { deps: FAKE_DEPS };
+      },
+    });
+    const run = session.makeGuideNow();
+    expect(session.guide.value.kind).toBe("running");
+    await settle();
+    calls[0]?.finish({ status: "ok", guide: guideOf(), order: { evaluations: 1, refused: 0, fallbacks: 0 } });
+    await run;
+    expect(order).toEqual(["fit", "prepare"]);
+    const state = session.guide.value;
+    expect(state.kind === "ready" && state.madeFor).toBe("build-1-fitted");
+    expect(session.guideStale.value).toBe(false);
+  });
+
+  it("fails with the sentence when the fit before the guide fails", async () => {
+    const { session } = setup({
+      beforeMake: async () => {
+        throw new Error("The gear and gems could not be chosen. Try again.");
+      },
+    });
+    await session.makeGuideNow();
+    expect(session.guide.value).toEqual({
+      kind: "failed",
+      message: "The gear and gems could not be chosen. Try again.",
+    });
+  });
+
   it("goes back to idle when a first run is cancelled, and ignores what the run still says", async () => {
     const { session, calls } = setup();
     const run = session.makeGuideNow();
