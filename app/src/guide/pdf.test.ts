@@ -138,6 +138,17 @@ describe("guidePdf", () => {
     expect(all).toContain("Fine: ä ( ) \\ \u0096");
   });
 
+  it("writes a line break or a tab inside a text as a space and does not report it", () => {
+    const g = guide();
+    const { bytes, replaced } = guidePdf({ ...g, assumptions: ["Gained\n\t+1 Charm Slot"] });
+    expect(replaced).toEqual([]);
+    expect(
+      readPages(text(bytes))
+        .flat()
+        .map((o) => o.text),
+    ).toContain("Gained +1 Charm Slot");
+  });
+
   it("reports nothing for text WinAnsi holds", () => {
     expect(guidePdf(guide()).replaced).toEqual([]);
   });
