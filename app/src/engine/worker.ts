@@ -127,7 +127,7 @@ async function handle(req: Request): Promise<Reply> {
         id: req.id,
         ok: true,
         type: "setSupports",
-        result: measured((p) => ({ build: p.setSupports(req.exclude) })),
+        result: measured((p) => ({ build: p.setSupports(req.exclude, req.onlyIfBetter) })),
       };
     case "setTree":
       return { id: req.id, ok: true, type: "setTree", result: measured((p) => p.setTree(req.tree)) };

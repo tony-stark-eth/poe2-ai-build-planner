@@ -101,6 +101,7 @@ function setup(
   const build = signal<BuildState | null>(options.build ?? createBuild(0, 10));
   const free = signal(options.free ?? 5);
   const applied: BuildState[] = [];
+  const afterApply = vi.fn();
   const optimise = createOptimise({
     graph: signal(options.graph ?? graph),
     build,
@@ -115,12 +116,13 @@ function setup(
       applied.push(state);
       build.value = state;
     },
+    afterApply,
   });
   const phases: string[] = [];
   optimise.phase.subscribe((p) => {
     if (phases[phases.length - 1] !== p) phases.push(p);
   });
-  return { optimise, pool, build, free, applied, phases };
+  return { optimise, pool, build, free, applied, phases, afterApply };
 }
 
 const reaches = (o: ReturnType<typeof setup>["optimise"], phase: string) =>
@@ -336,6 +338,29 @@ describe("optimise controller", () => {
     expect(applied).toEqual([state]);
     expect(optimise.phase.value).toBe("closed");
     expect(optimise.proposal.value).toBeNull();
+  });
+
+  it("asks once for the follow-up after the tree is applied, and not for an empty proposal", async () => {
+    const { optimise, applied, afterApply } = setup();
+    optimise.start();
+    await reaches(optimise, "proposal");
+    expect(afterApply).not.toHaveBeenCalled();
+    optimise.applyProposal();
+    expect(applied).toHaveLength(1);
+    expect(afterApply).toHaveBeenCalledTimes(1);
+    optimise.applyProposal();
+    expect(afterApply).toHaveBeenCalledTimes(1);
+
+    const pool = new FakePool();
+    pool.evaluateMany = async (c) => ({
+      status: "ok",
+      value: c.map(() => statsOf({ TotalDPS: 100, CombinedDPS: 100 })),
+    });
+    const empty = setup({ pool });
+    empty.optimise.start();
+    await reaches(empty.optimise, "proposal");
+    empty.optimise.applyProposal();
+    expect(empty.afterApply).not.toHaveBeenCalled();
   });
 
   it("applies nothing for an empty proposal, and discard leaves the build alone", async () => {

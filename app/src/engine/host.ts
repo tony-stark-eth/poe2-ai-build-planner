@@ -190,7 +190,7 @@ export interface PobEngine {
   /** Replaces the gear createBuild made by the gear of a tier (api.lua `setGearTier`); refuses a build with its own items. */
   setGearTier(tier: GearTier): NewBuildInfo;
   /** Chooses the support gems again without the gems (ids) left out (api.lua `setSupports`); refuses a build with its own items. */
-  setSupports(exclude: string[]): NewBuildInfo;
+  setSupports(exclude: string[], onlyIfBetter?: boolean): NewBuildInfo;
   /** Puts a passive tree into the loaded build and calculates. */
   setTree(tree: TreeSpec): TreeResult;
   /** Chooses the skill group (1-based) the numbers refer to. */
@@ -247,8 +247,10 @@ export function startPob(engine: LuaEngine): PobEngine {
       (JSON.parse(engine.call("usableSkills", JSON.stringify(ids ? { ids } : {}))) as { ids: string[] }).ids,
     createBuild: (request) => JSON.parse(engine.call("createBuild", JSON.stringify(request))) as NewBuildInfo,
     setGearTier: (tier) => JSON.parse(engine.call("setGearTier", JSON.stringify({ tier }))) as NewBuildInfo,
-    setSupports: (exclude) =>
-      JSON.parse(engine.call("setSupports", JSON.stringify({ exclude }))) as NewBuildInfo,
+    setSupports: (exclude, onlyIfBetter) =>
+      JSON.parse(
+        engine.call("setSupports", JSON.stringify({ exclude, ...(onlyIfBetter && { onlyIfBetter }) })),
+      ) as NewBuildInfo,
     setTree: (tree) => JSON.parse(engine.call("setTree", JSON.stringify(tree))) as TreeResult,
     setMainSkill: (index) =>
       (JSON.parse(engine.call("setMainSkill", String(index))) as { stats: Stats }).stats,

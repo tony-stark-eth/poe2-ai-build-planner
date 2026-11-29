@@ -137,6 +137,8 @@ export interface NewBuildInfo extends BuildInfo {
   supports: ChosenSupport[];
   /** PoB2's reason when the main skill cannot be used (for example no fitting weapon), else null. */
   skillDisabled: string | null;
+  /** Only in the answer of setSupports with onlyIfBetter: whether the support gems changed. */
+  changed?: boolean;
   /** Base types of the gear that got no explicit modifiers because PoB2 has no template for them. */
   untemplated: string[];
 }
@@ -194,7 +196,7 @@ export interface RequestMap {
   /** Replaces the gear that createBuild made by the gear of another tier; tree, skills and support gems stay. */
   setGearTier: { tier: GearTier };
   /** Chooses the support gems of a made build again, without the gems (ids) left out. */
-  setSupports: { exclude: string[] };
+  setSupports: { exclude: string[]; onlyIfBetter?: boolean };
   setTree: { tree: TreeSpec };
   setMainSkill: { index: number };
   exportBuild: Record<string, never>;

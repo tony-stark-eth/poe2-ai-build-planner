@@ -34,6 +34,8 @@ export interface NewBuildCode {
   gearTier?: GearTier | null;
   /** The character level the engine reports for the build (for setGearTier: the level the gear was made for). */
   level?: number;
+  /** Of a support choice with onlyIfBetter: whether the gems changed. */
+  changed?: boolean;
   /** The support gems chosen by calculation. */
   supports?: ChosenSupport[];
   skillDisabled: string | null;
@@ -515,10 +517,11 @@ export class EnginePool {
 
   /**
    * The build on screen with its support gems chosen again without the gems (ids) left out (api.lua `setSupports`), as a PoB
-   * code, the way `setGearTierCode` answers.
+   * code, the way `setGearTierCode` answers. With `onlyIfBetter` the engine keeps the new choice only when it raises the
+   * damage figure, and the answer says whether the gems `changed`.
    */
-  setSupportsCode(exclude: string[]): Promise<Outcome<NewBuildCode>> {
-    return this.changeMade("setSupports", { exclude });
+  setSupportsCode(exclude: string[], options?: { onlyIfBetter?: boolean }): Promise<Outcome<NewBuildCode>> {
+    return this.changeMade("setSupports", { exclude, ...(options?.onlyIfBetter && { onlyIfBetter: true }) });
   }
 
   private async changeMade<K extends "setGearTier" | "setSupports">(
@@ -543,6 +546,7 @@ export class EnginePool {
           gear: build.gear,
           gearTier: build.gearTier,
           level: build.level,
+          ...(build.changed !== undefined && { changed: build.changed }),
           supports: build.supports,
           skillDisabled: build.skillDisabled,
         };

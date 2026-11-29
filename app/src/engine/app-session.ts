@@ -292,6 +292,9 @@ export const optimise = createOptimise({
     const h = history.peek();
     if (h) history.value = record(h, state);
   },
+  afterApply() {
+    void session.repickSupports();
+  },
 });
 
 /** The proposal (or the selected step of its order) shows on the tree like a path to allocate and a removal. */

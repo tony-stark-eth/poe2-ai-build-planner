@@ -290,6 +290,7 @@ class FakeWorker implements WorkerLike {
           gear: [],
           gearTier: null,
           supports: [{ id: "S2", name: `without ${m.exclude.join(",")}`, tier: 1 }],
+          ...(m.onlyIfBetter && { changed: true }),
           skillDisabled: null,
           untemplated: [],
         };
@@ -1232,6 +1233,15 @@ describe("EnginePool", () => {
       expect(made.supports).toEqual([{ id: "S2", name: "without S1", tier: 1 }]);
       expect(made.level).toBe(50);
       expect((workers[0] as FakeWorker).types().slice(-2)).toEqual(["setSupports", "exportBuild"]);
+      pool.dispose();
+    });
+
+    it("passes onlyIfBetter on and returns whether the gems changed", async () => {
+      const { start } = setup();
+      const pool = await start();
+      await pool.loadBuild("<x/>");
+      expect(ok(await pool.setSupportsCode([])).changed).toBeUndefined();
+      expect(ok(await pool.setSupportsCode([], { onlyIfBetter: true })).changed).toBe(true);
       pool.dispose();
     });
 

@@ -17,10 +17,12 @@ export function SupportGems() {
   const { supports, excluded } = assumed;
   if (supports.length === 0 && excluded.length === 0) return null;
   const changeable = supports.every((s) => s.id !== "");
+  const shownError = error || session.repickError.value;
   const disabled = asking || session.engine.value.kind !== "ready";
   const ask = async (exclude: string[]) => {
     if (asking) return;
     setError("");
+    session.repickError.value = "";
     setAsking(true);
     const result = await session.setSupports(exclude);
     setAsking(false);
@@ -41,6 +43,15 @@ export function SupportGems() {
         >
           <span class="support-toggle-text">{names}</span>
           {leftOutCount && <span class="support-toggle-count">{leftOutCount}</span>}
+          {assumed.repicked && (
+            <span
+              class="support-toggle-count"
+              data-testid="supports-repicked"
+              title="Picked again for the new tree"
+            >
+              · picked again
+            </span>
+          )}
           <span class="support-toggle-action">{open ? "Done" : "Change"}</span>
         </button>
       ) : (
@@ -93,12 +104,12 @@ export function SupportGems() {
               ))}
             </div>
           )}
-          {error !== "" && (
-            <span class="gear-tier-error" role="alert" data-testid="supports-error">
-              {error}
-            </span>
-          )}
         </>
+      )}
+      {shownError !== "" && (
+        <span class="gear-tier-error" role="alert" data-testid="supports-error">
+          {shownError}
+        </span>
       )}
     </div>
   );

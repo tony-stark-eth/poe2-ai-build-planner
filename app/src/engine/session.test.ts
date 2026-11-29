@@ -153,8 +153,14 @@ class FakePool implements PoolLike {
   }
   excludes: string[][] = [];
   supportsAnswer: ChosenSupport[] = [];
-  async setSupportsCode(exclude: string[]): Promise<Outcome<NewBuildCode>> {
+  onlyIfBetter: boolean[] = [];
+  changedAnswer: boolean | undefined;
+  async setSupportsCode(
+    exclude: string[],
+    options?: { onlyIfBetter?: boolean },
+  ): Promise<Outcome<NewBuildCode>> {
     this.excludes.push(exclude);
+    this.onlyIfBetter.push(options?.onlyIfBetter === true);
     if (this.gearTierError) throw new Error(this.gearTierError);
     return {
       status: "ok",
@@ -166,6 +172,7 @@ class FakePool implements PoolLike {
         gearTier: null,
         level: this.gearLevel,
         supports: this.supportsAnswer,
+        ...(this.changedAnswer !== undefined && { changed: this.changedAnswer }),
         skillDisabled: this.skillDisabled,
       },
     };
@@ -855,6 +862,102 @@ describe("new build", () => {
     await t.session.setSupports([]);
     expect(t.pool.excludes.at(-1)).toEqual([]);
     expect(t.session.assumedGear.value).toMatchObject({ excluded: [], supports: t.pool.supports });
+  });
+
+  describe("picking the support gems again after an applied proposal", () => {
+    const madeBuild = async () => {
+      const t = setup();
+      t.pool.supports = [
+        { id: "A", name: "Alpha Support", tier: 1 },
+        { id: "B", name: "Beta Support", tier: 1 },
+      ];
+      await (await t.session.createBuild(request)).done;
+      return t;
+    };
+
+    it("asks once with onlyIfBetter and the left-out gems, and shows the marker when the gems changed", async () => {
+      const t = await madeBuild();
+      await t.session.setSupports(["B"]);
+      const tree = present(t.history);
+      t.pool.supportsAnswer = [{ id: "C", name: "Gamma Support", tier: 1 }];
+      t.pool.changedAnswer = true;
+      await t.session.repickSupports();
+      expect(t.pool.excludes.at(-1)).toEqual(["B"]);
+      expect(t.pool.onlyIfBetter.at(-1)).toBe(true);
+      expect(t.session.assumedGear.value).toMatchObject({
+        supports: [{ id: "C", name: "Gamma Support", tier: 1 }],
+        excluded: [{ id: "B", name: "Beta Support" }],
+        repicked: true,
+      });
+      expect(present(t.history)).toBe(tree);
+      expect(t.session.repickError.value).toBe("");
+      // a change of the tree takes the marker away, and so does a change of the tier or of the gems
+      // the first node of the world that connects to the build and is not in it yet
+      const was = present(t.history);
+      for (const id of Object.values(IDS)) {
+        if (present(t.history) === was) edit(t.history, id);
+      }
+      expect(present(t.history)).not.toBe(was);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(t.session.assumedGear.value?.repicked).toBeUndefined();
+    });
+
+    it("keeps everything and imports nothing when the engine says the gems did not change", async () => {
+      const t = await madeBuild();
+      const loads = t.pool.loads.length;
+      const before = t.session.assumedGear.value;
+      t.pool.changedAnswer = false;
+      await t.session.repickSupports();
+      expect(t.pool.excludes).toHaveLength(1);
+      expect(t.pool.loads).toHaveLength(loads);
+      expect(t.session.assumedGear.value).toEqual(before);
+      expect(t.session.engine.value.kind).toBe("ready");
+    });
+
+    it("clears the marker with a gear tier switch or another support change", async () => {
+      const t = await madeBuild();
+      t.pool.supportsAnswer = [{ id: "C", name: "Gamma Support", tier: 1 }];
+      t.pool.changedAnswer = true;
+      await t.session.repickSupports();
+      expect(t.session.assumedGear.value?.repicked).toBe(true);
+      await t.session.setGearTier("strong");
+      expect(t.session.assumedGear.value?.repicked).toBeUndefined();
+      await t.session.repickSupports();
+      expect(t.session.assumedGear.value?.repicked).toBe(true);
+      await t.session.setSupports(["C"]);
+      expect(t.session.assumedGear.value?.repicked).toBeUndefined();
+    });
+
+    it("does nothing for a build without assumed gear, or with gems that have no ids", async () => {
+      const t = setup();
+      await (await t.session.importCode(await code())).done;
+      await t.session.repickSupports();
+      expect(t.pool.excludes).toEqual([]);
+      await t.store.put(LAST_IMPORT_KEY, {
+        version: 1,
+        xml: XML,
+        code: await code(),
+        assumed: { level: 30, tier: "strong", supports: [{ name: "Old Support", tier: 1 }] },
+      });
+      const old = setup();
+      await old.store.put(LAST_IMPORT_KEY, await t.store.get(LAST_IMPORT_KEY));
+      await old.session.resume();
+      await old.session.repickSupports();
+      expect(old.pool.excludes).toEqual([]);
+    });
+
+    it("keeps the tree and the gems and tells the error", async () => {
+      const t = await madeBuild();
+      edit(t.history, IDS.a);
+      const tree = present(t.history);
+      const before = t.session.assumedGear.value;
+      t.pool.gearTierError = "The support gems could not be chosen again.";
+      await t.session.repickSupports();
+      expect(t.session.repickError.value).toBe("The support gems could not be chosen again.");
+      expect(present(t.history)).toBe(tree);
+      expect(t.session.assumedGear.value).toEqual(before);
+      expect(t.session.engine.value.kind).toBe("ready");
+    });
   });
 
   it("keeps the names of gems left out earlier, takes the level from the engine and survives a resume", async () => {
