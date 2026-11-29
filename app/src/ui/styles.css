@@ -1401,3 +1401,28 @@ button.about-close {
     padding: 0 0.4rem;
   }
 }
+.about-mcp {
+  margin: 0.6rem 0;
+  padding-top: 0.4rem;
+  border-top: 1px solid var(--line);
+}
+.about-mcp h3 {
+  margin: 0 0 0.3rem;
+  font-size: 0.95rem;
+}
+.about-mcp p {
+  margin: 0.3rem 0;
+}
+.about-mcp-switch {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.about-mcp-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.about-mcp-problem {
+  color: var(--accent);
+}

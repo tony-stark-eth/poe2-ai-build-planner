@@ -3,6 +3,7 @@ import { useEffect, useRef } from "preact/hooks";
 import { POB_MANIFEST } from "../engine/manifest";
 import { APP_VERSION, LICENSE_URL, PROJECT_URL } from "../version";
 import { ExternalLink } from "./ExternalLink";
+import { McpSettings } from "./McpSettings";
 import { source } from "./state";
 
 export const aboutOpen = signal(false);
@@ -89,6 +90,7 @@ export function AboutDialog() {
         Once a day the app asks GitHub whether a newer version exists. Nothing about you or your build is
         sent.
       </p>
+      <McpSettings open={open} />
       <p class="about-links">
         <ExternalLink href={PROJECT_URL}>Project page</ExternalLink>
         <ExternalLink href={LICENSE_URL}>Licence</ExternalLink>
