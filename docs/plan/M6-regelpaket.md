@@ -488,6 +488,12 @@ zuerst zu tun ist.
   Community liegt in einem Discord-Kanal, ohne Nutzungsbedingungen; auch Craft of Exile schreibt, die Gewichte stünden
   nicht mehr im Client und seien geschätzt. Entscheidung: Der Leitfaden nennt keine Prozentzahl, bis GGG Gewichte
   veröffentlicht.
+- **Link zu Craft of Exile** (Hinweis des Auftraggebers, geprüft am 29. November): Die Beta der Seite ist für 0.5.5
+  aktuell und zeigt geschätzte Chancen. Sie hat keine Schnittstelle und keine Datendateien, erlaubt aber auf ihrer
+  Entwicklerseite, ein Item per Link zu öffnen (`?game=poe2&eimport=<Item-Text>`). Der Leitfaden bekommt deshalb je
+  empfohlenem Stück einen Link „In Craft of Exile öffnen“; Zahlen übernimmt der Planer nicht. Craft of Exile kommt in die
+  Credits (README und About), sobald der Link gebaut ist. Vorher klären: welches Textformat `eimport` erwartet und ob
+  PoB2s Item-Text dafür reicht (im Browser ausprobieren).
 - **Was der Leitfaden stattdessen sagt** (alles aus PoB2s Daten und der Faktendatei): je empfohlenem Wert die Basen, die
   ihn tragen; das Item-Level, ab dem die empfohlene Stufe des Werts möglich ist; mit wie vielen anderen Präfixen oder
   Suffixen er um den Platz konkurriert; und in einem festen Absatz, was die Crafting-Währungen tun.
