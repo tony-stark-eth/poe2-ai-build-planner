@@ -7,8 +7,8 @@ import { statsOf } from "../optimizer/fake";
 import type { EvaluationPool } from "../optimizer/pool-evaluator";
 import type { SearchResult } from "../optimizer/search";
 import { timings } from "../timings";
-import { allocateNodes, type BuildState, createBuild } from "../tree/build";
-import { buildGraph } from "../tree/model";
+import { allocateNodes, type BuildState, createBuild, setAscendancy } from "../tree/build";
+import { buildGraph, type TreeGraph } from "../tree/model";
 import {
   createOptimise,
   GOAL_NOTE,
@@ -86,6 +86,7 @@ class FakePool implements EvaluationPool {
 
 function setup(
   options: {
+    graph?: TreeGraph;
     free?: number;
     freeAscendancy?: number;
     outside?: ReadonlySet<number>;
@@ -101,7 +102,7 @@ function setup(
   const free = signal(options.free ?? 5);
   const applied: BuildState[] = [];
   const optimise = createOptimise({
-    graph: signal(graph),
+    graph: signal(options.graph ?? graph),
     build,
     pool: () => pool,
     freePoints: free,
@@ -579,6 +580,57 @@ describe("branches of a proposal", () => {
     await vi.waitFor(() => expect(t.optimise.composition.value?.computing).toBe(false), { timeout: 3000 });
     expect(t.optimise.composed.value).toBe(t.optimise.proposal.value?.result.state);
     expect(t.optimise.busy.value).toBe(false);
+  });
+
+  it("lists the ascendancy nodes of a proposal as a branch of their own that can be switched off, and the numbers follow", async () => {
+    const world = buildGraph(
+      makeTree({
+        classes: [{ name: "Class", ascendancies: [{ id: "asc", name: "Asc" }] }],
+        nodes: [
+          { id: 1, start: [0], name: "START" },
+          { id: 201 },
+          { id: 202, kind: "notable" },
+          { id: 900, asc: "asc", ascStart: true },
+          { id: 901, asc: "asc", kind: "notable" },
+          { id: 902, asc: "asc" },
+        ],
+        edges: [
+          [1, 201],
+          [201, 202],
+          [1, 900],
+          [900, 901],
+          [901, 902],
+        ],
+      }),
+    );
+    const worth: Record<number, number> = { 202: 20, 901: 90, 902: 10 };
+    const pool = new FakePool();
+    pool.evaluateMany = async (candidates) => ({
+      status: "ok",
+      value: candidates.map((c) => {
+        const gain =
+          c.add.reduce((a, id) => a + (worth[id] ?? 0), 0) -
+          c.remove.reduce((a, id) => a + (worth[id] ?? 0), 0);
+        return statsOf({ CombinedDPS: 100 + gain, TotalDPS: 100 + gain, TotalEHP: 100 });
+      }),
+    });
+    const base = setAscendancy(world, createBuild(0, 10), 0);
+    const t = await proposalWith({ graph: world, pool, build: base, free: 3, freeAscendancy: 2 });
+    const idOf = (i: number) => world.nodes[i]?.id as number;
+    const own = t.optimise.branches.value.find(
+      (b) => b.kind === "added" && b.nodes.every((i) => (world.nodes[i]?.ascendancy ?? -1) >= 0),
+    );
+    expect(own).toBeDefined();
+    const passive = t.optimise.branches.value.filter((b) => b !== own && b.kind === "added");
+    expect(passive.length).toBeGreaterThan(0);
+    const key = `${own?.kind}:${own?.nodes[0]}`;
+    const withIt = t.optimise.composition.value?.totals.TotalDPS as number;
+    t.optimise.toggleBranch(key);
+    for (const i of own?.nodes ?? []) expect(t.optimise.shown.value.added).not.toContain(i);
+    await vi.waitFor(() => expect(t.optimise.composition.value?.computing).toBe(false), { timeout: 3000 });
+    const left = t.optimise.shown.value.added.reduce((a, i) => a + (worth[idOf(i)] ?? 0), 0);
+    expect(t.optimise.composition.value?.totals.TotalDPS).toBe(100 + left);
+    expect(t.optimise.composition.value?.totals.TotalDPS).toBeLessThan(withIt);
   });
 
   it("applies exactly the composed tree, and the order follows it", async () => {
