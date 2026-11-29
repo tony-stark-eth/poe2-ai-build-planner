@@ -3,8 +3,10 @@ import { appStore } from "../data/kv";
 import { heldKeystones } from "../optimizer/anchors";
 import { type EvaluationPool, PoolEvaluator } from "../optimizer/pool-evaluator";
 import { record } from "../tree/history";
+import type { TreeGraph } from "../tree/model";
 import { createHeat, type PowerSource } from "../ui/heat";
 import { createOptimise } from "../ui/optimise";
+import { NO_PINS, pins } from "../ui/pins";
 import {
   build,
   classJump,
@@ -101,6 +103,7 @@ export const session = createSession({
     clearTargets();
     classJump.value++;
     forgetDetachedClear();
+    pins.value = NO_PINS;
   },
 });
 
@@ -238,7 +241,18 @@ const fixedNodes = computed<ReadonlySet<number>>(() => {
   }
   const held = build.value;
   if (held) for (const i of heldKeystones(g, held.allocated)) out.add(i);
+  for (const i of indicesOf(g, pins.value.kept)) out.add(i);
   return out;
+});
+
+/** Graph indices of the nodes with these skill ids (ids the tree does not have are left out). */
+const indicesOf = (g: TreeGraph, ids: ReadonlySet<number>): number[] =>
+  [...ids].flatMap((id) => g.indexById.get(id) ?? []);
+
+/** The nodes the player marked to be avoided. */
+const avoidedNodes = computed<ReadonlySet<number>>(() => {
+  const g = graph.value;
+  return new Set(g ? indicesOf(g, pins.value.avoided) : []);
 });
 
 /** The optimiser: the choices, the search on the real pool and the proposal. */
@@ -252,6 +266,7 @@ export const optimise = createOptimise({
   outside: outsideNodes,
   outsideGroups: weaponSetIndices,
   fixed: fixedNodes,
+  avoided: avoidedNodes,
   apply(state) {
     const h = history.peek();
     if (h) history.value = record(h, state);

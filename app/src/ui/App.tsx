@@ -6,7 +6,16 @@ import { ImportDialog } from "./ImportDialog";
 import { NewBuildDialog } from "./NewBuildDialog";
 import { focusSearch } from "./Search";
 import { StatsBar } from "./StatsBar";
-import { clearSearch, focusNode, load, searchQuery, selected, status, toggleTarget } from "./state";
+import {
+  clearSearch,
+  focusNode,
+  load,
+  searchQuery,
+  selected,
+  status,
+  togglePin,
+  toggleTarget,
+} from "./state";
 import { sceneSignal, TreeView } from "./TreeView";
 
 const number = new Intl.NumberFormat("en-US");
@@ -80,6 +89,9 @@ export function App() {
       } else if (e.key.toLowerCase() === "t" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
         const node = focusNode.peek();
         if (node >= 0) toggleTarget(node);
+      } else if (e.key.toLowerCase() === "k" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const node = focusNode.peek();
+        if (node >= 0) togglePin(node);
       } else if ((e.key === "/" || (e.key === "f" && (e.ctrlKey || e.metaKey))) && !typing) {
         e.preventDefault();
         focusSearch();

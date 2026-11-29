@@ -48,6 +48,9 @@ const EDGE_MIN_HALF_PX = 0.8;
 const CHUNK = 3000;
 /** Ring colour of nodes marked as targets. */
 const TARGET_COLOR = 0xff9d3c;
+/** Kept and avoided nodes: not the gold of allocation and not red. */
+const PIN_KEPT_COLOR = 0x8ee6b0;
+const PIN_AVOIDED_COLOR = 0xb48cff;
 /** Opacity of nodes that the search does not match: owned ones and all others. */
 const DIM_ALPHA_OWNED = 0.45;
 const DIM_ALPHA = 0.16;
@@ -136,6 +139,9 @@ export class TreeScene {
   private fallback = new Map<Shape, Texture>();
   private marks: { hover: number; selected: number } = { hover: -1, selected: -1 };
   private targetNodes: readonly number[] = [];
+  /** Nodes the player marked as kept (a lock) or avoided (a strike-through) for the search. */
+  private pinKept: readonly number[] = [];
+  private pinAvoided: readonly number[] = [];
   /** Glows that show the value of nodes (the heat map): one pooled sprite per node that has one. */
   private readonly heatLayer = new Container();
   private readonly heatPool: Sprite[] = [];
@@ -545,10 +551,50 @@ export class TreeScene {
     this.requestRender();
   }
 
+  /** Marks the nodes kept (a lock) and avoided (a strike-through) for the search. */
+  setPins(kept: readonly number[], avoided: readonly number[]): void {
+    this.pinKept = kept;
+    this.pinAvoided = avoided;
+    this.drawMarks();
+    this.requestRender();
+  }
+
+  /** A coloured dot at the node's corner, readable at overview zoom; a lock inside it when it is large enough. */
+  private drawPins(g: Graphics, px: number): void {
+    const DARK = 0x0b0c10;
+    for (const [list, color, lock] of [
+      [this.pinKept, PIN_KEPT_COLOR, true],
+      [this.pinAvoided, PIN_AVOIDED_COLOR, false],
+    ] as const) {
+      for (const i of list) {
+        const node = this.graph.nodes[i];
+        const s = this.sprites[i];
+        if (!node || !s) continue;
+        const r = RADIUS[s.shape];
+        const rd = Math.max(r * 0.55, 6 * px);
+        const cx = node.x + r * 0.9;
+        const cy = node.y - r * 0.9;
+        if (!lock) {
+          g.moveTo(node.x - r, node.y + r)
+            .lineTo(node.x + r, node.y - r)
+            .stroke({ width: Math.max(8, 2.5 * px), color, alpha: 0.95 });
+        }
+        g.circle(cx, cy, rd)
+          .fill({ color, alpha: 1 })
+          .stroke({ width: Math.max(3, px), color: DARK, alpha: 0.9 });
+        if (lock && rd / px >= 8) {
+          g.rect(cx - rd * 0.42, cy - rd * 0.05, rd * 0.84, rd * 0.55).fill({ color: DARK });
+          g.arc(cx, cy - rd * 0.05, rd * 0.28, Math.PI, 0).stroke({ width: rd * 0.16, color: DARK });
+        }
+      }
+    }
+  }
+
   private drawMarks(): void {
     const g = this.highlight;
     g.clear();
     const px = 1 / this.camera.scale;
+    this.drawPins(g, px);
     for (const i of this.targetNodes) {
       const node = this.graph.nodes[i];
       const s = this.sprites[i];

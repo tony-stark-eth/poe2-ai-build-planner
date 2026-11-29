@@ -2,18 +2,21 @@ import { heat } from "../engine/app-session";
 import type { Attribute } from "../tree/build";
 import { formatStat } from "./format";
 import { attributeValueText, HEAT_LABEL, nodeValueText } from "./heat";
+import { PIN_LABEL, pins } from "./pins";
 import {
   allocatePlan,
   chooseAttribute,
   clearTargets,
   type NodeInfo,
   pending,
+  pinActionOf,
   plan,
   planBlocked,
   pointer,
   points,
   selected,
   toggleNode,
+  togglePin,
   toggleTarget,
 } from "./state";
 
@@ -88,6 +91,16 @@ function Body(props: { info: NodeInfo }) {
         </div>
       )}
       <ValueLine info={info} />
+      {pins.value.kept.has(info.id) && (
+        <div class="node-pin kept" data-testid="node-pin">
+          Kept: the search leaves it in
+        </div>
+      )}
+      {pins.value.avoided.has(info.id) && (
+        <div class="node-pin avoided" data-testid="node-pin">
+          Avoided: the search does not take it
+        </div>
+      )}
       {info.target && (
         <div class="node-target" data-testid="node-target">
           Marked as target
@@ -154,6 +167,17 @@ export function SelectionBar(props: { info: NodeInfo }) {
             onClick={() => toggleNode(info.index)}
           >
             {info.action === "allocate" ? "Allocate" : "Remove"}
+          </button>
+        )}
+        {pinActionOf(info) !== null && (
+          <button
+            type="button"
+            class="secondary"
+            data-testid="selection-pin"
+            title="Keep or avoid in the search (K)"
+            onClick={() => togglePin(info.index)}
+          >
+            {PIN_LABEL[pinActionOf(info) as keyof typeof PIN_LABEL]}
           </button>
         )}
         {info.canTarget && (
