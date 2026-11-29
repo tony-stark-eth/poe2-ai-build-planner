@@ -3,6 +3,7 @@
 //
 // Every number comes from the engine (Path of Building 2); nothing is computed here.
 import { batch, computed, effect, type ReadonlySignal, type Signal, signal } from "@preact/signals";
+import { endgamePenaltyOf, fitRequest } from "../guide/fit";
 import {
   finishApply,
   recordImport,
@@ -30,6 +31,7 @@ import { decodePobCode, encodePobCode } from "./pob-code";
 import type { NewBuildCode, Outcome, RankMeasure, RankMeasureRequest } from "./pool";
 import type {
   BuildInfo,
+  CheckpointRequest,
   ChosenCompanion,
   ChosenSupport,
   CreateBuildRequest,
@@ -75,12 +77,10 @@ export interface PoolLike {
   uncounted?(): Promise<Outcome<UncountedLine[]>>;
   /** A build made from nothing, as a PoB code. */
   createBuildCode?(request: CreateBuildRequest): Promise<Outcome<NewBuildCode>>;
-  /** The build on screen with the gear of another tier, as a PoB code. */
-  setGearTierCode?(tier: GearTier): Promise<Outcome<NewBuildCode>>;
-  /** The build on screen with its helper skills chosen again without the skills (ids) left out, as a PoB code. */
-  setCompanionsCode?(exclude: string[]): Promise<Outcome<NewBuildCode>>;
-  /** The build on screen with its support gems chosen again without the gems (ids) left out, as a PoB code. */
-  setSupportsCode?(exclude: string[], options?: { onlyIfBetter?: boolean }): Promise<Outcome<NewBuildCode>>;
+  /** The build on screen with gear, Support Gems and helper skills chosen again for its tree (`checkpoint`), as a PoB code. */
+  fitCode?(request: CheckpointRequest): Promise<Outcome<NewBuildCode>>;
+  /** The same for a proposal's tree, calculated beside the display: the build on screen is not changed. */
+  fitOnHelper?(request: CheckpointRequest): Promise<Outcome<NewBuildCode>>;
 }
 
 /** Progress while the engine starts: files downloaded, or "start" once they are all there. */
@@ -277,6 +277,15 @@ export interface ExcludedSupport {
   name: string;
 }
 
+/** An input of a made build that a fit replaces. */
+export interface FitChange {
+  tier?: GearTier;
+  /** Support Gem ids left out. */
+  exclude?: string[];
+  /** Helper skill ids left out. */
+  companionsExclude?: string[];
+}
+
 /** What a build made by "New build" assumes: gear of a tier for this level and the support gems the planner picked. */
 export interface AssumedGear {
   level: number;
@@ -286,6 +295,8 @@ export interface AssumedGear {
   excluded: ExcludedSupport[];
   /** True after the planner picked the gems again for an optimised tree and they changed; gone with the next change. */
   repicked?: boolean;
+  /** True when gear, gems and helper skills were chosen for the tree the build holds (the fit); builds saved earlier have none. */
+  fitted?: boolean;
   /**
    * The helper skills the planner chose, in the order chosen. Absent for a build made without the option (or saved before it
    * existed): the interface shows no line. An empty list means none were chosen. The gain is null for a skill the engine read
@@ -415,6 +426,8 @@ export function createSession(deps: SessionDeps) {
   let flushing: Promise<void> = Promise.resolve();
 
   const hasBuild = computed(() => stats.value !== null);
+  /** The tree (`specKey`) gear, gems and helper skills were last chosen for; null while that is not known. */
+  const fittedFor = signal<string | null>(null);
 
   const specKey = computed(() => {
     const g = deps.graph.value;
@@ -426,6 +439,15 @@ export function createSession(deps: SessionDeps) {
   const edited = computed(
     () => hasBuild.value && (specKey.value !== importedKey.value || mainSkill.value !== importedMain.value),
   );
+
+  /**
+   * True for a made build whose gear, Support Gems and helper skills were not chosen for the tree it holds now: the tree changed
+   * since the last fit, or the build was saved before fits existed. "Choose again" fits it.
+   */
+  const notFitted = computed(() => {
+    const a = assumedGear.value;
+    return a !== null && hasBuild.value && (a.fitted !== true || specKey.value !== fittedFor.value);
+  });
 
   /** One line under the strip, empty when there is nothing to say. */
   const notice = computed(() => {
@@ -540,6 +562,8 @@ export function createSession(deps: SessionDeps) {
           now?.ascendancyIndex === mapped.state.ascendancyIndex);
       importedKey.value = JSON.stringify(treeSpecOf(g, mapped.state, [...detachedIds, ...mapped.hidden]));
       syncedKey = importedKey.value;
+      // an import or a stored build: its gear belongs to the tree it holds (a fit sets this itself, after its import)
+      if (!measure?.gearSwitch) fittedFor.value = importedKey.value;
       imported = next;
       batch(() => {
         detachedNodes.value = sameBuild ? detachedIds : [];
@@ -829,7 +853,9 @@ export function createSession(deps: SessionDeps) {
           newBuildLevel: request.level,
         },
         "new-build",
-      ).then(() => {
+      ).then(async () => {
+        // the gear the engine made on the empty tree is chosen again the way every fit chooses it
+        if (assumedGear.peek() !== null && engine.peek().kind === "ready" && pool?.fitCode) await fitBuild();
         if (assumedGear.peek() !== null && engine.peek().kind === "ready") deps.onBuildCreated?.();
       }),
     };
@@ -890,8 +916,7 @@ export function createSession(deps: SessionDeps) {
     });
     const now = engine.peek();
     if (now.kind === "error") return { error: now.message };
-    if (leftOut.length > 0) return setSupports(leftOut);
-    return { error: null };
+    return pool?.fitCode ? fitBuild({ exclude: leftOut }) : { error: null };
   }
 
   /**
@@ -962,129 +987,116 @@ export function createSession(deps: SessionDeps) {
     return { error: null };
   }
 
-  /** Replaces the gear assumed for a build made by "New build" by the gear of another tier; supports stay as they are. */
-  async function setGearTier(tier: GearTier): Promise<{ error: string | null }> {
-    if (assumedGear.peek()?.tier === tier) return { error: null };
-    return changeAssumed(
-      {
-        problem: "gear tier",
-        unsupported: "This engine cannot change the gear.",
-        failed: "The gear could not be changed. Try again.",
-        disabled: "This skill cannot be used with that gear",
-      },
-      (p) => p.setGearTierCode && (() => p.setGearTierCode?.(tier) as Promise<Outcome<NewBuildCode>>),
-      (made, assumed) => ({
-        ...assumed,
-        tier: made.gearTier ?? tier,
-        level: made.level ?? assumed.level,
-      }),
-    );
+  /** The endgame resistance penalty of the engine's rules, read once; undefined when the rules cannot be read. */
+  let penalty: Promise<number | undefined> | null = null;
+  function endgamePenalty(): Promise<number | undefined> {
+    penalty ??= rulesText().then((answer) => ("text" in answer ? endgamePenaltyOf(answer.text) : undefined));
+    return penalty;
   }
 
   /**
-   * Chooses the support gems of a build made by "New build" again, without the gems (ids) left out; the tree, the gear and
-   * the undo history stay. The names of the left-out gems are those the session already knows.
+   * The request that fits a made build to a tree: the one the guide sends for its last step (`fitRequest`), for the build's
+   * own level, tier, left-out gems and helper skills, with `change` replacing one of them. Null for a build without assumed gear.
    */
-  async function setSupports(exclude: string[]): Promise<{ error: string | null }> {
-    return changeAssumed(
-      {
-        problem: "supports",
-        unsupported: "This engine cannot choose support gems.",
-        failed: "The support gems could not be chosen. Try again.",
-        disabled: "This skill cannot be used with those support gems",
-      },
-      (p) => p.setSupportsCode && (() => p.setSupportsCode?.(exclude) as Promise<Outcome<NewBuildCode>>),
-      (made, assumed) => {
-        const known = [...assumed.supports, ...assumed.excluded];
-        return {
-          ...assumed,
-          level: made.level ?? assumed.level,
-          supports: made.supports ?? [],
-          excluded: exclude.map((id) => ({ id, name: known.find((k) => k.id === id)?.name ?? id })),
-        };
-      },
-    );
+  function fitRequestFor(
+    state: BuildState,
+    endgame: number | undefined,
+    change: FitChange = {},
+  ): CheckpointRequest | null {
+    const g = deps.graph.peek();
+    const a = assumedGear.peek();
+    if (!g || !a) return null;
+    const sets = weaponSetNodes.peek();
+    const spec = treeSpecOf(g, state, [...extraNodes.peek(), ...Object.values(sets).flat()]);
+    const present = new Set(spec.nodes);
+    return fitRequest({
+      className: spec.className,
+      ascendancyName: spec.ascendancyName,
+      level: state.level,
+      nodes: spec.nodes,
+      attributeChoices: spec.attributeChoices,
+      tier: change.tier ?? a.tier,
+      exclude: change.exclude ?? a.excluded.map((x) => x.id),
+      companions:
+        a.companions === undefined
+          ? null
+          : { exclude: change.companionsExclude ?? (a.companionsExcluded ?? []).map((x) => x.id) },
+      resistancePenalty: endgame,
+      weaponSetNodes: Object.fromEntries(
+        Object.entries(sets).map(([key, ids]) => [key, ids.filter((id) => present.has(id))]),
+      ),
+    });
+  }
+
+  /** What a build assumes after a fit: the inputs (with `change` applied) and the engine's choices. */
+  function assumedAfterFit(made: NewBuildCode, base: AssumedGear, change: FitChange): AssumedGear {
+    const exclude = change.exclude ?? base.excluded.map((x) => x.id);
+    const known = [...base.supports, ...base.excluded];
+    const next: AssumedGear = {
+      ...base,
+      tier: change.tier ?? base.tier,
+      level: made.level ?? base.level,
+      supports: made.supports ?? [],
+      excluded: exclude.map((id) => ({ id, name: known.find((k) => k.id === id)?.name ?? id })),
+      fitted: true,
+    };
+    return base.companions === undefined
+      ? next
+      : withCompanions(
+          next,
+          made,
+          change.companionsExclude ?? (base.companionsExcluded ?? []).map((x) => x.id),
+        );
   }
 
   /**
-   * After an Optimise proposal was applied to a build made by "New build": chooses the support gems again for the tree now in
-   * place, without the gems the player left out, and keeps the new choice only if the engine says it raises the damage
-   * figure. Nothing happens for a build without assumed gear or whose gems have no ids. An error is kept in `repickError`;
-   * the tree stays as applied. The undo history does not hold the gems: Undo brings the tree back and leaves them.
+   * Chooses gear, Support Gems and helper skills of a made build again for the tree on screen: the engine's `checkpoint` with
+   * the guide's last-step request, so the numbers are those of the guide's last step. The state of a made build is a function of
+   * its inputs: class, skill, level, tier, tree, the gems and helper skills left out. `change` replaces one of the inputs. The
+   * tree and the undo history stay.
    */
-  async function repickSupports(): Promise<void> {
-    const assumed = assumedGear.peek();
-    if (!assumed || !imported || assumed.supports.some((s) => s.id === "")) return;
-    repickError.value = "";
-    const exclude = assumed.excluded.map((x) => x.id);
+  async function fitBuild(change: FitChange = {}): Promise<{ error: string | null }> {
+    if (!assumedGear.peek() || !imported) return { error: "This build has no assumed gear to change." };
+    const endgame = await endgamePenalty();
+    let key = "";
     const result = await changeAssumed(
       {
-        problem: "supports",
-        unsupported: "This engine cannot choose support gems.",
-        failed: "The support gems could not be chosen again. Try again.",
-        disabled: "This skill cannot be used with those support gems",
+        problem: "gear and gems",
+        unsupported: "This engine cannot choose gear and gems.",
+        failed: "The gear and gems could not be chosen. Try again.",
+        disabled: "This skill cannot be used with that gear and those gems",
       },
       (p) =>
-        p.setSupportsCode &&
-        (() => p.setSupportsCode?.(exclude, { onlyIfBetter: true }) as Promise<Outcome<NewBuildCode>>),
-      (made, current) => ({
-        ...current,
-        level: made.level ?? current.level,
-        supports: made.supports ?? current.supports,
-        repicked: true,
-      }),
-      (made) => made.changed !== true,
+        p.fitCode &&
+        (() => {
+          const h = deps.history.peek();
+          const request = h && fitRequestFor(h.present, endgame, change);
+          if (!request) throw new Error("There is no build to fit.");
+          key = specKey.peek();
+          return (p.fitCode as NonNullable<PoolLike["fitCode"]>)(request);
+        }),
+      (made, base) => assumedAfterFit(made, base, change),
     );
-    if (result.error) repickError.value = result.error;
+    if (result.error === null && key !== "") fittedFor.value = key;
+    return result;
   }
 
-  /** The helper skills of a made build, chosen again without the skills (ids) left out; the tree, gear and gems stay. */
+  /** The gear of another tier: sets the tier, then fits. */
+  async function setGearTier(tier: GearTier): Promise<{ error: string | null }> {
+    if (assumedGear.peek()?.tier === tier) return { error: null };
+    return fitBuild({ tier });
+  }
+
+  /** Support Gems left out (ids): sets the input, then fits. */
+  function setSupports(exclude: string[]): Promise<{ error: string | null }> {
+    return fitBuild({ exclude });
+  }
+
+  /** Helper skills left out (ids): sets the input, then fits. */
   async function setCompanions(exclude: string[]): Promise<{ error: string | null }> {
     if (assumedGear.peek()?.companions === undefined)
       return { error: "This build has no helper skills to change." };
-    return changeAssumed(
-      {
-        problem: "helper skills",
-        unsupported: "This engine cannot choose helper skills.",
-        failed: "The helper skills could not be chosen. Try again.",
-        disabled: "This skill cannot be used with those helper skills",
-      },
-      (p) => p.setCompanionsCode && (() => p.setCompanionsCode?.(exclude) as Promise<Outcome<NewBuildCode>>),
-      (made, assumed) => withCompanions(assumed, made, exclude),
-    );
-  }
-
-  /**
-   * After an Optimise proposal was applied: chooses the helper skills again for the tree now in place, without the skills the
-   * player left out. When the list of chosen skills changed, `companionsRepicked` says so until the next change. Nothing
-   * happens for a build without helper skills. An error is kept in `repickError`.
-   */
-  async function repickCompanions(): Promise<void> {
-    const assumed = assumedGear.peek();
-    if (!assumed || !imported || assumed.companions === undefined) return;
-    repickCompanionsError.value = "";
-    const exclude = (assumed.companionsExcluded ?? []).map((x) => x.id);
-    const before = (assumed.companions ?? []).map((c) => c.id).join("\n");
-    const result = await changeAssumed(
-      {
-        problem: "helper skills",
-        unsupported: "This engine cannot choose helper skills.",
-        failed: "The helper skills could not be chosen again. Try again.",
-        disabled: "This skill cannot be used with those helper skills",
-      },
-      (p) => p.setCompanionsCode && (() => p.setCompanionsCode?.(exclude) as Promise<Outcome<NewBuildCode>>),
-      (made, current) => {
-        const next = withCompanions(current, made, exclude);
-        const changed = (next.companions ?? []).map((c) => c.id).join("\n") !== before;
-        // a mark of the gems' own re-pick stays: changeAssumed took it off `current`, put it back
-        return {
-          ...next,
-          ...(assumedGear.peek()?.repicked && { repicked: true }),
-          ...(changed && { companionsRepicked: true }),
-        };
-      },
-    );
-    if (result.error) repickCompanionsError.value = result.error;
+    return fitBuild({ companionsExclude: exclude });
   }
 
   /** On app start: start the engine in the background and reload the last imported build. */
@@ -1157,6 +1169,7 @@ export function createSession(deps: SessionDeps) {
             companions?: unknown;
             companionsRejected?: unknown;
             companionsExcluded?: unknown;
+            fitted?: unknown;
           };
           mainSkill?: unknown;
         }
@@ -1184,6 +1197,7 @@ export function createSession(deps: SessionDeps) {
             supports,
             excluded,
             ...storedCompanions(v.assumed),
+            ...(v.assumed?.fitted === true && { fitted: true }),
           },
         }),
         ...(typeof v.mainSkill === "number" && { mainSkill: v.mainSkill }),
@@ -1323,9 +1337,11 @@ export function createSession(deps: SessionDeps) {
     },
     setGearTier,
     setSupports,
-    repickSupports,
     setCompanions,
-    repickCompanions,
+    fit: fitBuild,
+    fitRequestFor,
+    endgamePenalty,
+    notFitted,
     repickError,
     repickCompanionsError,
     resume,

@@ -1539,71 +1539,76 @@ describe("EnginePool", () => {
       pool.dispose();
     });
 
-    it("changes the gear tier on the state on screen and returns the build as a code", async () => {
+    it("fits on the state on screen and returns the build as a code", async () => {
       const { workers, start } = setup();
       const pool = await start();
       await pool.loadBuild("<x/>");
       await pool.setTree(tree(7));
       const version = pool.version;
-      const made = ok(await pool.setGearTierCode("strong"));
-      // the tree on screen is in the worker when the gear changes, and the code carries it
+      const made = ok(
+        await pool.fitCode({ level: 50, tree: tree(7), tier: "strong", exclude: [], questsUpTo: 50 }),
+      );
+      // the tree of the request is in the code
       expect(await decodePobCode(made.code)).toBe('<build nodes="7"/>');
-      expect(made.gearTier).toBe("strong");
-      expect(made.gear[0]?.mods).toEqual(["a strong mod"]);
-      expect(made.supports).toEqual([{ id: "S1", name: "Support", tier: 1 }]);
+      expect(made.level).toBe(50);
       expect(pool.version).toBe(version);
-      expect((workers[0] as FakeWorker).types().slice(-2)).toEqual(["setGearTier", "exportBuild"]);
+      expect((workers[0] as FakeWorker).types().slice(-2)).toEqual(["checkpoint", "exportBuild"]);
       pool.dispose();
     });
 
-    it("gives the gear change the long limit of a new build, not the one of a calculation", async () => {
+    it("fits the build on screen with the checkpoint request, with the long limit, and returns it as a code", async () => {
       const { workers, start } = setup();
       const pool = await start();
       await pool.loadBuild("<x/>");
+      await pool.setTree(tree(7));
       const w = workers[0] as FakeWorker;
+      const fit = {
+        level: 50,
+        tree: tree(7),
+        tier: "typical" as const,
+        exclude: [],
+        questsUpTo: 50,
+      };
       w.hold = true;
-      const pending = pool.setGearTierCode("strong");
-      const caught = pending.catch((e: unknown) => e);
+      const pending = pool.fitCode(fit).catch((e: unknown) => e);
       await vi.advanceTimersByTimeAsync(10_000);
       expect(w.terminated).toBe(false);
       while (w.heldCount > 0) {
         w.release();
         await vi.advanceTimersByTimeAsync(1);
       }
-      expect(await caught).toMatchObject({ status: "ok", value: { gearTier: "strong" } });
+      expect(await pending).toMatchObject({ status: "ok", value: { level: 50 } });
+      expect(w.types().slice(-2)).toEqual(["checkpoint", "exportBuild"]);
+      expect(w.received.find((r) => r.type === "checkpoint")).toMatchObject({ level: 50, tier: "typical" });
       pool.dispose();
     });
 
-    it("chooses the support gems again on the state on screen, with the exclusion", async () => {
-      const { workers, start } = setup();
+    it("fits a proposal's tree on a helper and leaves the display worker alone", async () => {
+      const { workers, start } = setup({ size: 3 });
       const pool = await start();
       await pool.loadBuild("<x/>");
       await pool.setTree(tree(7));
-      const made = ok(await pool.setSupportsCode(["S1"]));
-      expect(await decodePobCode(made.code)).toBe('<build nodes="7"/>');
-      expect(made.supports).toEqual([{ id: "S2", name: "without S1", tier: 1 }]);
+      const before = (workers[0] as FakeWorker).received.length;
+      const made = ok(
+        await pool.fitOnHelper({ level: 50, tree: tree(9), tier: "typical", exclude: [], questsUpTo: 50 }),
+      );
       expect(made.level).toBe(50);
-      expect((workers[0] as FakeWorker).types().slice(-2)).toEqual(["setSupports", "exportBuild"]);
-      pool.dispose();
-    });
-
-    it("passes onlyIfBetter on and returns whether the gems changed", async () => {
-      const { start } = setup();
-      const pool = await start();
-      await pool.loadBuild("<x/>");
-      expect(ok(await pool.setSupportsCode([])).changed).toBeUndefined();
-      expect(ok(await pool.setSupportsCode([], { onlyIfBetter: true })).changed).toBe(true);
+      expect((workers[0] as FakeWorker).received.length).toBe(before);
+      const helper = workers.slice(1).find((x) => (x as FakeWorker).types().includes("checkpoint"));
+      expect(helper).toBeDefined();
+      expect(await pool.exportBuild()).toBe('<build nodes="7"/>');
       pool.dispose();
     });
 
     it("asks for no gear change before a build is loaded, passes an engine error on and restores the state", async () => {
       const { workers, start } = setup();
       const pool = await start();
-      await expect(pool.setGearTierCode("starter")).rejects.toThrow(/No build is loaded/);
+      const fit = { level: 50, tree: tree(7), tier: "starter" as const, exclude: [], questsUpTo: 50 };
+      await expect(pool.fitCode(fit)).rejects.toThrow(/No build is loaded/);
       await pool.loadBuild("<x/>");
       await pool.setTree(tree(7));
-      (workers[0] as FakeWorker).failTypes.add("setGearTier");
-      await expect(pool.setGearTierCode("starter")).rejects.toThrow(/fake setGearTier failed/);
+      (workers[0] as FakeWorker).failTypes.add("checkpoint");
+      await expect(pool.fitCode(fit)).rejects.toThrow(/fake checkpoint failed/);
       (workers[0] as FakeWorker).failTypes.clear();
       expect(await pool.exportBuild()).toBe('<build nodes="7"/>');
       pool.dispose();

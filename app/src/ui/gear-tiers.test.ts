@@ -14,6 +14,6 @@ describe("gear tiers", () => {
   });
 
   it("says in plain words that the gear is being chosen", () => {
-    expect(GEAR_BUSY_TEXT).toBe("Choosing gear…");
+    expect(GEAR_BUSY_TEXT).toBe("Choosing gear and gems…");
   });
 });

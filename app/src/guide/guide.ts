@@ -12,6 +12,7 @@ import type {
 import type { RulesData } from "../engine/rules-pack";
 import type { CampaignFile } from "../rules/campaign";
 import type { Checkpoint, PointsAtLevel } from "./checkpoints";
+import { fitRequest } from "./fit";
 import { MINION_SENTENCE, playRank, roleSentence } from "./roles";
 
 /** The format of the guide's text and data; one constant, shown in the technical list. */
@@ -219,25 +220,21 @@ export function guideRequests(input: GuideRequestInput): CheckpointRequest[] {
   const { build, order, checkpoints, points, pack } = input;
   if (build.gearTier === null) return [];
   const exclude = [...build.exclude].sort();
-  const companions = build.companions ? { exclude: [...build.companions.exclude].sort() } : null;
+  const companions = build.companions ? { exclude: build.companions.exclude } : null;
   return checkpoints.map((cp, i) => {
     const tree = treeAtLevel(order, points[i] as PointsAtLevel, i === checkpoints.length - 1);
     const penalty = penaltyOf(pack.rules, cp);
-    return {
+    return fitRequest({
+      className: build.className,
+      ascendancyName: build.ascendancyName,
       level: cp.level,
-      tree: {
-        className: build.className,
-        ascendancyName: build.ascendancyName,
-        level: cp.level,
-        nodes: tree.nodes,
-        attributeChoices: tree.attributeChoices,
-      },
+      nodes: tree.nodes,
+      attributeChoices: tree.attributeChoices,
       tier: build.gearTier as GearTier,
       exclude,
-      questsUpTo: cp.level,
-      ...(penalty && { resistancePenalty: penalty.penalty }),
-      ...(companions && { companions: { exclude: [...companions.exclude] } }),
-    };
+      companions,
+      resistancePenalty: penalty?.penalty,
+    });
   });
 }
 

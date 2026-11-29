@@ -16,4 +16,4 @@ export function gearLevelText(level: number): string {
 }
 
 /** Shown beside the tier buttons while the engine chooses the gear again (a few seconds on a phone). */
-export const GEAR_BUSY_TEXT = "Choosing gear…";
+export const GEAR_BUSY_TEXT = "Choosing gear and gems…";

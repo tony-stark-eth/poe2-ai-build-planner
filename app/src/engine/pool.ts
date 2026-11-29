@@ -70,6 +70,8 @@ export interface NewBuildCode {
   changed?: boolean;
   /** The support gems chosen by calculation. */
   supports?: ChosenSupport[];
+  /** The numbers of the build the code holds, as the engine calculated them (the answers of the fit and of setGearTier). */
+  stats?: Stats;
   /** The helper skills chosen (createBuild with `companions`, setCompanions); absent when the engine did not say. */
   companions?: ChosenCompanion[];
   /** The candidates that reached the threshold but were not chosen. */
@@ -587,32 +589,54 @@ export class EnginePool {
   }
 
   /**
-   * The build on screen with the gear of another tier, as a PoB code that is imported like a pasted one (api.lua
-   * `setGearTier`). Worker 0 is brought to the current state first, so the tree on screen stays; the engine refuses a build
-   * whose items createBuild did not make. The state the pool wants is not changed: the caller imports the code.
+   * The build on screen with gear, support gems and helper skills chosen fresh for its tree and level, as a PoB code: the
+   * engine's `checkpoint` with the request (see `fitRequest`), on worker 0 like `setGearTierCode`. The state the pool wants is
+   * not changed: the caller imports the code.
    */
-  setGearTierCode(tier: GearTier): Promise<Outcome<NewBuildCode>> {
-    return this.changeMade("setGearTier", { tier });
+  fitCode(request: CheckpointRequest): Promise<Outcome<NewBuildCode>> {
+    return this.changeMade("checkpoint", request);
   }
 
   /**
-   * The build on screen with its support gems chosen again without the gems (ids) left out (api.lua `setSupports`), as a PoB
-   * code, the way `setGearTierCode` answers. With `onlyIfBetter` the engine keeps the new choice only when it raises the
-   * damage figure, and the answer says whether the gems `changed`.
+   * The same on a helper, for a proposal: the build on screen with the request's tree fitted, as a code, with the numbers. The
+   * display and its tree stay; the helper is brought back to the current state behind the answer. Superseded when the build
+   * changed meanwhile.
    */
-  setSupportsCode(exclude: string[], options?: { onlyIfBetter?: boolean }): Promise<Outcome<NewBuildCode>> {
-    return this.changeMade("setSupports", { exclude, ...(options?.onlyIfBetter && { onlyIfBetter: true }) });
+  async fitOnHelper(request: CheckpointRequest): Promise<Outcome<NewBuildCode>> {
+    this.assertOpen();
+    if (this.desired.loadToken === null) throw new EngineError("No build is loaded");
+    const version = this.desired.version;
+    const slot = this.evaluationSlots().reduce((best, x) => (x.load < best.load ? x : best));
+    const value = await this.exclusive(slot, async () => {
+      await this.syncForEvaluation(slot);
+      try {
+        const { build } = await this.call(slot, "checkpoint", request, this.opts.loadTimeoutMs);
+        const { xml } = await this.call(slot, "exportBuild", {}, this.opts.calcTimeoutMs);
+        return await this.codeOf(xml, build);
+      } finally {
+        if (slot.client) slot.applied = emptyState();
+      }
+    });
+    void this.exclusive(slot, () => this.syncForEvaluation(slot)).catch(() => {});
+    return version === this.desired.version ? { status: "ok", value } : SUPERSEDED;
   }
 
-  /**
-   * The build on screen with its helper skills chosen again without the skills (ids) left out (api.lua `setCompanions`), as a
-   * PoB code, the way `setSupportsCode` answers. The support gems of the main skill stay.
-   */
-  setCompanionsCode(exclude: string[]): Promise<Outcome<NewBuildCode>> {
-    return this.changeMade("setCompanions", { exclude });
+  /** The answer of a change of the made build: the code of its XML and what the engine said about it. */
+  private async codeOf(xml: string, build: NewBuildInfo & { changed?: boolean }): Promise<NewBuildCode> {
+    return {
+      code: await encodePobCode(xml),
+      gear: build.gear,
+      gearTier: build.gearTier,
+      level: build.level,
+      stats: build.stats,
+      ...(build.changed !== undefined && { changed: build.changed }),
+      supports: build.supports,
+      ...companionsOf(build),
+      skillDisabled: build.skillDisabled,
+    };
   }
 
-  private async changeMade<K extends "setGearTier" | "setSupports" | "setCompanions">(
+  private async changeMade<K extends "checkpoint">(
     kind: K,
     request: RequestMap[K],
   ): Promise<Outcome<NewBuildCode>> {
@@ -629,17 +653,7 @@ export class EnginePool {
         // takes about 2 s on a desktop and more on a phone, so the calculation limit of 5 s is too short)
         const { build } = await this.call(slot, kind, request, this.opts.loadTimeoutMs);
         const { xml } = await this.call(slot, "exportBuild", {}, this.opts.calcTimeoutMs);
-        const value = {
-          code: await encodePobCode(xml),
-          gear: build.gear,
-          gearTier: build.gearTier,
-          level: build.level,
-          ...(build.changed !== undefined && { changed: build.changed }),
-          supports: build.supports,
-          ...companionsOf(build),
-          skillDisabled: build.skillDisabled,
-        };
-        return { status: "ok", value } as const;
+        return { status: "ok", value: await this.codeOf(xml, build) } as const;
       } finally {
         // the worker holds a build the pool did not ask for; the catch-up reloads it
         if (slot.client) slot.applied = emptyState();
