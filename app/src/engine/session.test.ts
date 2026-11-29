@@ -10,6 +10,7 @@ import { decodePobCode, encodePobCode } from "./pob-code";
 import type { NewBuildCode, Outcome } from "./pool";
 import {
   type BuildInfo,
+  type ChosenSupport,
   type CreateBuildRequest,
   type GearTier,
   type PointsInfo,
@@ -130,7 +131,7 @@ class FakePool implements PoolLike {
     if (this.uncountedError) throw new Error("no uncounted");
     return { status: "ok", value: this.uncountedLines };
   }
-  supports: { name: string; tier: number }[] = [];
+  supports: ChosenSupport[] = [];
   async createBuildCode(request: CreateBuildRequest): Promise<Outcome<NewBuildCode>> {
     this.created.push(request);
     if (this.newBuildError) throw new Error(this.newBuildError);
@@ -146,6 +147,25 @@ class FakePool implements PoolLike {
               ? "typical"
               : request.gear,
         supports: this.supports,
+        skillDisabled: this.skillDisabled,
+      },
+    };
+  }
+  excludes: string[][] = [];
+  supportsAnswer: ChosenSupport[] = [];
+  async setSupportsCode(exclude: string[]): Promise<Outcome<NewBuildCode>> {
+    this.excludes.push(exclude);
+    if (this.gearTierError) throw new Error(this.gearTierError);
+    return {
+      status: "ok",
+      value: {
+        code: await encodePobCode(
+          `<PathOfBuilding2><Build created="1" supports="${exclude.join(",")}"/></PathOfBuilding2>`,
+        ),
+        gear: [],
+        gearTier: null,
+        level: this.gearLevel,
+        supports: this.supportsAnswer,
         skillDisabled: this.skillDisabled,
       },
     };
@@ -719,13 +739,13 @@ describe("new build", () => {
     expect(t.pool.loads).toEqual([`<PathOfBuilding2><Build created="1"/></PathOfBuilding2>`]);
     expect(t.session.newBuildOpen.value).toBe(false);
     expect(t.session.hasBuild.value).toBe(true);
-    expect(t.session.assumedGear.value).toEqual({ level: 42, tier: "typical", supports: [] });
+    expect(t.session.assumedGear.value).toEqual({ level: 42, tier: "typical", supports: [], excluded: [] });
     expect(await t.store.get(LAST_IMPORT_KEY)).toMatchObject({ assumed: { level: 42 } });
   });
 
   it("keeps the assumed gear over a resume, and a pasted import clears it", async () => {
     const first = setup();
-    first.pool.supports = [{ name: "Alpha Support", tier: 1 }];
+    first.pool.supports = [{ id: "AlphaId", name: "Alpha Support", tier: 1 }];
     await (await first.session.createBuild(request)).done;
     const stored = await first.store.get(LAST_IMPORT_KEY);
     const next = setup();
@@ -734,7 +754,8 @@ describe("new build", () => {
     expect(next.session.assumedGear.value).toEqual({
       level: 42,
       tier: "typical",
-      supports: [{ name: "Alpha Support", tier: 1 }],
+      supports: [{ id: "AlphaId", name: "Alpha Support", tier: 1 }],
+      excluded: [],
     });
     await (await next.session.importCode(await code())).done;
     expect(next.session.assumedGear.value).toBeNull();
@@ -761,7 +782,7 @@ describe("new build", () => {
       assumed: { level: 30, supports: [] },
     });
     await t.session.resume();
-    expect(t.session.assumedGear.value).toEqual({ level: 30, tier: "typical", supports: [] });
+    expect(t.session.assumedGear.value).toEqual({ level: 30, tier: "typical", supports: [], excluded: [] });
   });
 
   it("switches the gear tier: imports the answer, keeps the tree and remembers the tier", async () => {
@@ -775,7 +796,7 @@ describe("new build", () => {
     expect(t.pool.tiers).toEqual(["strong"]);
     expect(t.pool.loads).toHaveLength(loads + 1);
     expect(t.pool.loads.at(-1)).toContain('tier="strong"');
-    expect(t.session.assumedGear.value).toEqual({ level: 42, tier: "strong", supports: [] });
+    expect(t.session.assumedGear.value).toEqual({ level: 42, tier: "strong", supports: [], excluded: [] });
     expect(await t.store.get(LAST_IMPORT_KEY)).toMatchObject({ assumed: { level: 42, tier: "strong" } });
     // the undo history and the tree on screen stay
     expect(present(t.history)).toBe(tree);
@@ -791,8 +812,105 @@ describe("new build", () => {
     await (await t.session.createBuild(request)).done;
     t.pool.gearLevel = 77;
     await t.session.setGearTier("strong");
-    expect(t.session.assumedGear.value).toEqual({ level: 77, tier: "strong", supports: [] });
+    expect(t.session.assumedGear.value).toEqual({ level: 77, tier: "strong", supports: [], excluded: [] });
     expect(await t.store.get(LAST_IMPORT_KEY)).toMatchObject({ assumed: { level: 77 } });
+  });
+
+  it("leaves a support gem out, chooses again and remembers who was left out", async () => {
+    const t = setup();
+    t.pool.supports = [
+      { id: "A", name: "Alpha Support", tier: 1 },
+      { id: "B", name: "Beta Support", tier: 2 },
+    ];
+    await (await t.session.createBuild(request)).done;
+    edit(t.history, IDS.a);
+    const tree = present(t.history);
+    t.pool.supportsAnswer = [
+      { id: "B", name: "Beta Support", tier: 2 },
+      { id: "C", name: "Gamma Support", tier: 1 },
+    ];
+    expect(await t.session.setSupports(["A"])).toEqual({ error: null });
+    expect(t.pool.excludes).toEqual([["A"]]);
+    expect(t.session.assumedGear.value).toEqual({
+      level: 42,
+      tier: "typical",
+      supports: t.pool.supportsAnswer,
+      excluded: [{ id: "A", name: "Alpha Support" }],
+    });
+    expect(present(t.history)).toBe(tree);
+    expect(await t.store.get(LAST_IMPORT_KEY)).toMatchObject({
+      assumed: { excluded: [{ id: "A", name: "Alpha Support" }] },
+    });
+    // taking it back asks again with an empty list; a gear tier switch keeps both lists
+    t.pool.supportsAnswer = t.pool.supports;
+    await t.session.setGearTier("strong");
+    expect(t.session.assumedGear.value).toMatchObject({
+      tier: "strong",
+      supports: [
+        { id: "B", name: "Beta Support", tier: 2 },
+        { id: "C", name: "Gamma Support", tier: 1 },
+      ],
+      excluded: [{ id: "A", name: "Alpha Support" }],
+    });
+    await t.session.setSupports([]);
+    expect(t.pool.excludes.at(-1)).toEqual([]);
+    expect(t.session.assumedGear.value).toMatchObject({ excluded: [], supports: t.pool.supports });
+  });
+
+  it("keeps the names of gems left out earlier, takes the level from the engine and survives a resume", async () => {
+    const t = setup();
+    t.pool.supports = [
+      { id: "A", name: "Alpha Support", tier: 1 },
+      { id: "B", name: "Beta Support", tier: 1 },
+    ];
+    await (await t.session.createBuild(request)).done;
+    t.pool.supportsAnswer = [{ id: "B", name: "Beta Support", tier: 1 }];
+    await t.session.setSupports(["A"]);
+    t.pool.supportsAnswer = [];
+    t.pool.gearLevel = 55;
+    await t.session.setSupports(["A", "B"]);
+    expect(t.session.assumedGear.value).toEqual({
+      level: 55,
+      tier: "typical",
+      supports: [],
+      excluded: [
+        { id: "A", name: "Alpha Support" },
+        { id: "B", name: "Beta Support" },
+      ],
+    });
+    const next = setup();
+    await next.store.put(LAST_IMPORT_KEY, await t.store.get(LAST_IMPORT_KEY));
+    await next.session.resume();
+    expect(next.session.assumedGear.value).toEqual(t.session.assumedGear.value);
+  });
+
+  it("reads a build saved without ids or left-out gems", async () => {
+    const t = setup();
+    await t.store.put(LAST_IMPORT_KEY, {
+      version: 1,
+      xml: XML,
+      code: await code(),
+      assumed: { level: 30, tier: "strong", supports: [{ name: "Old Support", tier: 1 }] },
+    });
+    await t.session.resume();
+    expect(t.session.assumedGear.value).toEqual({
+      level: 30,
+      tier: "strong",
+      supports: [{ id: "", name: "Old Support", tier: 1 }],
+      excluded: [],
+    });
+  });
+
+  it("shows the engine's refusal for supports and keeps what is assumed", async () => {
+    const t = setup();
+    t.pool.supports = [{ id: "A", name: "Alpha Support", tier: 1 }];
+    await (await t.session.createBuild(request)).done;
+    t.pool.gearTierError =
+      "This build has its own items; only the gear that was assumed for a new build can be changed.";
+    const result = await t.session.setSupports(["A"]);
+    expect(result.error).toMatch(/own items/);
+    expect(t.session.assumedGear.value).toMatchObject({ supports: t.pool.supports, excluded: [] });
+    expect(t.session.engine.value.kind).toBe("ready");
   });
 
   it("says what the engine refused and keeps the tier", async () => {

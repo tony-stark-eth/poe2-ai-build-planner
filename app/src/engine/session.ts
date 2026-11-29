@@ -55,6 +55,8 @@ export interface PoolLike {
   createBuildCode?(request: CreateBuildRequest): Promise<Outcome<NewBuildCode>>;
   /** The build on screen with the gear of another tier, as a PoB code. */
   setGearTierCode?(tier: GearTier): Promise<Outcome<NewBuildCode>>;
+  /** The build on screen with its support gems chosen again without the gems (ids) left out, as a PoB code. */
+  setSupportsCode?(exclude: string[]): Promise<Outcome<NewBuildCode>>;
 }
 
 /** Progress while the engine starts: files downloaded, or "start" once they are all there. */
@@ -221,11 +223,19 @@ const GEAR_TIERS: readonly GearTier[] = ["starter", "typical", "strong"];
 /** A stored tier, or "typical" for anything else (what builds saved before the tiers existed were made with). */
 const tierOf = (value: unknown): GearTier => GEAR_TIERS.find((t) => t === value) ?? "typical";
 
+/** A support gem the player left out. */
+export interface ExcludedSupport {
+  id: string;
+  name: string;
+}
+
 /** What a build made by "New build" assumes: gear of a tier for this level and the support gems the planner picked. */
 export interface AssumedGear {
   level: number;
   tier: GearTier;
   supports: ChosenSupport[];
+  /** Support gems the player left out; the planner chose without them. */
+  excluded: ExcludedSupport[];
 }
 
 export function createSession(deps: SessionDeps) {
@@ -599,6 +609,7 @@ export function createSession(deps: SessionDeps) {
             level: request.level,
             tier: made.value.gearTier ?? "typical",
             supports: made.value.supports ?? [],
+            excluded: [],
           },
         },
         false,
@@ -613,42 +624,47 @@ export function createSession(deps: SessionDeps) {
   }
 
   /**
-   * Replaces the gear assumed for a build made by "New build" by the gear of another tier. The engine answers with the build
-   * on screen as a PoB code; it is imported like a pasted one, with the tree and the undo history kept.
+   * Asks the engine to change what a build made by "New build" assumes. The engine answers with the build on screen as a PoB
+   * code; it is imported like a pasted one, with the tree and the undo history kept. `next` gives what the build assumes
+   * afterwards; its level is the one the engine made the gear and supports for.
    */
-  async function setGearTier(tier: GearTier): Promise<{ error: string | null }> {
+  async function changeAssumed(
+    what: { problem: string; unsupported: string; failed: string; disabled: string },
+    ask: (p: PoolLike) => (() => Promise<Outcome<NewBuildCode>>) | undefined,
+    next: (made: NewBuildCode, assumed: AssumedGear) => AssumedGear,
+  ): Promise<{ error: string | null }> {
     const assumed = assumedGear.peek();
     if (!assumed || !imported) return { error: "This build has no assumed gear to change." };
-    if (assumed.tier === tier) return { error: null };
     const t0 = performance.now();
     const before = engine.peek();
     let made: Outcome<NewBuildCode>;
     try {
       const p = await ensurePool();
-      if (!p.setGearTierCode) {
+      const asking = ask(p);
+      if (!asking) {
         settle();
-        return { error: "This engine cannot change the gear." };
+        return { error: what.unsupported };
       }
-      // a tree change waiting for its turn goes to the engine first, so that the gear is changed on the tree on screen
+      // a tree change waiting for its turn goes to the engine first, so that the change is made on the tree on screen
       if (timer !== undefined) {
         clearTimeout(timer);
         await send();
       } else await flushing;
       engine.value = { kind: "calculating" };
-      made = await p.setGearTierCode(tier);
+      made = await asking();
     } catch (e) {
       settle();
       engine.value = before;
       const first = message(e).split("\n")[0] ?? "";
       if (!/\.lua:\d+:/.test(first)) return { error: first };
-      recordProblem("gear tier", message(e));
-      return { error: "The gear could not be changed. Try again." };
+      recordProblem(what.problem, message(e));
+      return { error: what.failed };
     }
     settle();
     if (made.status !== "ok") return { error: null };
     if (made.value.skillDisabled !== null) {
       engine.value = before;
-      return { error: `This skill cannot be used with that gear: ${made.value.skillDisabled}` };
+      return { error: `${what.disabled}: ${made.value.skillDisabled}` };
     }
     let xml: string;
     try {
@@ -657,16 +673,51 @@ export function createSession(deps: SessionDeps) {
       engine.value = before;
       return { error: message(e) };
     }
-    await runImport(
-      {
-        xml,
-        code: made.value.code,
-        assumed: { ...assumed, tier: made.value.gearTier ?? tier, level: made.value.level ?? assumed.level },
-      },
-      true,
-      { t0, gearSwitch: true },
-    );
+    await runImport({ xml, code: made.value.code, assumed: next(made.value, assumed) }, true, {
+      t0,
+      gearSwitch: true,
+    });
     return { error: null };
+  }
+
+  /** Replaces the gear assumed for a build made by "New build" by the gear of another tier; supports stay as they are. */
+  async function setGearTier(tier: GearTier): Promise<{ error: string | null }> {
+    if (assumedGear.peek()?.tier === tier) return { error: null };
+    return changeAssumed(
+      {
+        problem: "gear tier",
+        unsupported: "This engine cannot change the gear.",
+        failed: "The gear could not be changed. Try again.",
+        disabled: "This skill cannot be used with that gear",
+      },
+      (p) => p.setGearTierCode && (() => p.setGearTierCode?.(tier) as Promise<Outcome<NewBuildCode>>),
+      (made, assumed) => ({ ...assumed, tier: made.gearTier ?? tier, level: made.level ?? assumed.level }),
+    );
+  }
+
+  /**
+   * Chooses the support gems of a build made by "New build" again, without the gems (ids) left out; the tree, the gear and
+   * the undo history stay. The names of the left-out gems are those the session already knows.
+   */
+  async function setSupports(exclude: string[]): Promise<{ error: string | null }> {
+    return changeAssumed(
+      {
+        problem: "supports",
+        unsupported: "This engine cannot choose support gems.",
+        failed: "The support gems could not be chosen. Try again.",
+        disabled: "This skill cannot be used with those support gems",
+      },
+      (p) => p.setSupportsCode && (() => p.setSupportsCode?.(exclude) as Promise<Outcome<NewBuildCode>>),
+      (made, assumed) => {
+        const known = [...assumed.supports, ...assumed.excluded];
+        return {
+          ...assumed,
+          level: made.level ?? assumed.level,
+          supports: made.supports ?? [],
+          excluded: exclude.map((id) => ({ id, name: known.find((k) => k.id === id)?.name ?? id })),
+        };
+      },
+    );
   }
 
   /** On app start: start the engine in the background and reload the last imported build. */
@@ -679,20 +730,31 @@ export function createSession(deps: SessionDeps) {
       return;
     }
     const v = last as
-      | { xml?: unknown; code?: unknown; assumed?: { level?: unknown; tier?: unknown; supports?: unknown } }
+      | {
+          xml?: unknown;
+          code?: unknown;
+          assumed?: { level?: unknown; tier?: unknown; supports?: unknown; excluded?: unknown };
+        }
       | undefined;
     if (!v || typeof v.xml !== "string" || typeof v.code !== "string") return;
     const level = v.assumed?.level;
-    const supports = (Array.isArray(v.assumed?.supports) ? v.assumed.supports : []).filter(
-      (s: unknown): s is ChosenSupport =>
-        typeof s === "object" && s !== null && typeof (s as ChosenSupport).name === "string",
-    );
+    const named = (list: unknown): Array<{ id: string; name: string; tier?: number }> =>
+      (Array.isArray(list) ? list : []).flatMap((s: unknown) => {
+        if (typeof s !== "object" || s === null || typeof (s as ChosenSupport).name !== "string") return [];
+        const x = s as { id?: unknown; name: string; tier?: number };
+        // a build saved before the ids were sent has none; its gems cannot be left out
+        return [{ ...x, id: typeof x.id === "string" ? x.id : "" }];
+      });
+    const supports = named(v.assumed?.supports) as ChosenSupport[];
+    const excluded = named(v.assumed?.excluded).filter((x) => x.id !== "");
     await runImport(
       {
         xml: v.xml,
         code: v.code,
         // builds saved before the tiers existed were made with typical gear
-        ...(typeof level === "number" && { assumed: { level, tier: tierOf(v.assumed?.tier), supports } }),
+        ...(typeof level === "number" && {
+          assumed: { level, tier: tierOf(v.assumed?.tier), supports, excluded },
+        }),
       },
       true,
     );
@@ -816,6 +878,7 @@ export function createSession(deps: SessionDeps) {
     usableSkills,
     createBuild,
     setGearTier,
+    setSupports,
     resume,
     chooseMainSkill,
     copyCode,

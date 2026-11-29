@@ -122,6 +122,8 @@ export interface UncountedLine {
 
 /** A support gem createBuild chose. */
 export interface ChosenSupport {
+  /** The gem's id; empty in a build saved before the ids were sent (it cannot be left out). */
+  id: string;
   name: string;
   tier: number;
 }
@@ -191,6 +193,8 @@ export interface RequestMap {
   createBuild: CreateBuildRequest;
   /** Replaces the gear that createBuild made by the gear of another tier; tree, skills and support gems stay. */
   setGearTier: { tier: GearTier };
+  /** Chooses the support gems of a made build again, without the gems (ids) left out. */
+  setSupports: { exclude: string[] };
   setTree: { tree: TreeSpec };
   setMainSkill: { index: number };
   exportBuild: Record<string, never>;
@@ -244,6 +248,7 @@ export interface ResultMap {
   usableSkills: Measure & { ids: string[] };
   createBuild: Measure & { build: NewBuildInfo };
   setGearTier: Measure & { build: NewBuildInfo };
+  setSupports: Measure & { build: NewBuildInfo };
   setTree: Measure & TreeResult;
   setMainSkill: Measure & { stats: Stats };
   exportBuild: Measure & { xml: string };

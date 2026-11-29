@@ -509,7 +509,22 @@ export class EnginePool {
    * `setGearTier`). Worker 0 is brought to the current state first, so the tree on screen stays; the engine refuses a build
    * whose items createBuild did not make. The state the pool wants is not changed: the caller imports the code.
    */
-  async setGearTierCode(tier: GearTier): Promise<Outcome<NewBuildCode>> {
+  setGearTierCode(tier: GearTier): Promise<Outcome<NewBuildCode>> {
+    return this.changeMade("setGearTier", { tier });
+  }
+
+  /**
+   * The build on screen with its support gems chosen again without the gems (ids) left out (api.lua `setSupports`), as a PoB
+   * code, the way `setGearTierCode` answers.
+   */
+  setSupportsCode(exclude: string[]): Promise<Outcome<NewBuildCode>> {
+    return this.changeMade("setSupports", { exclude });
+  }
+
+  private async changeMade<K extends "setGearTier" | "setSupports">(
+    kind: K,
+    request: RequestMap[K],
+  ): Promise<Outcome<NewBuildCode>> {
     this.assertOpen();
     if (this.desired.loadToken === null) throw new EngineError("No build is loaded");
     const seq = ++this.newBuildSeq;
@@ -519,7 +534,9 @@ export class EnginePool {
       await this.catchUp(slot, true);
       await this.ensureWorker(slot);
       try {
-        const { build } = await this.call(slot, "setGearTier", { tier }, this.opts.calcTimeoutMs);
+        // choosing support gems calculates every candidate: as long as a new build
+        const timeout = kind === "setSupports" ? this.opts.loadTimeoutMs : this.opts.calcTimeoutMs;
+        const { build } = await this.call(slot, kind, request, timeout);
         const { xml } = await this.call(slot, "exportBuild", {}, this.opts.calcTimeoutMs);
         const value = {
           code: await encodePobCode(xml),
