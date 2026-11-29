@@ -3,7 +3,7 @@ import { makeTree } from "../../tests/helpers/make-tree";
 import { allocateNodes, type BuildState, createBuild, invariantProblems, setAscendancy } from "../tree/build";
 import { buildGraph } from "../tree/model";
 import { FakeEvaluator, type FakeModel, indexOf, statsOf } from "./fake";
-import { applyCandidate, FallbackEvaluator, orderWholeTree } from "./leveling-order";
+import { applyCandidate, FallbackEvaluator, orderWholeTree, withHeldNodes } from "./leveling-order";
 import type { Candidate, Evaluator } from "./types";
 
 // Class start 1. Arm X: travel nodes 201, 202, notable 203. Arm Y: 301 (an attribute node) then 302. Arm Z: 401, 402, 403.
@@ -226,5 +226,39 @@ describe("applyCandidate", () => {
       attributes: { [ix(301)]: "dexterity" },
     });
     expect(again.attributes.get(ix(301))).toBe("dexterity");
+  });
+});
+
+describe("withHeldNodes", () => {
+  it("removes the held nodes that hang on removed nodes, and keeps the ones the full tree does not connect", async () => {
+    // 501 hangs on 402 (a weapon-set node of the build), 601 hangs on nothing
+    const g = buildGraph(
+      makeTree({
+        nodes: [{ id: 1, start: [0], name: "START" }, { id: 401 }, { id: 402 }, { id: 501 }, { id: 601 }],
+        edges: [
+          [1, 401],
+          [401, 402],
+          [402, 501],
+        ],
+      }),
+    );
+    const i = (id: number) => indexOf(g, id);
+    const tree = allocateNodes(g, createBuild(0, 50), [401, 402].map(i));
+    const seen: Candidate[] = [];
+    const inner: Evaluator = {
+      evaluate: async (c) => {
+        seen.push(...c);
+        return c.map(() => statsOf({}));
+      },
+    };
+    const evaluator = withHeldNodes(inner, g, tree, [i(501), i(601)]);
+    await evaluator.evaluate([
+      { add: [], remove: [] },
+      { add: [], remove: [i(402)] },
+      { add: [], remove: [i(401), i(402)] },
+    ]);
+    expect(seen[0]).toEqual({ add: [], remove: [] });
+    expect(seen[1]?.remove).toEqual([i(402), i(501)].sort((a, b) => a - b));
+    expect(seen[2]?.remove).toEqual([i(401), i(402), i(501)].sort((a, b) => a - b));
   });
 });
