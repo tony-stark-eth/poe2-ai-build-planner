@@ -1571,7 +1571,8 @@ describe("EnginePool", () => {
       };
       w.hold = true;
       const pending = pool.fitCode(fit).catch((e: unknown) => e);
-      await vi.advanceTimersByTimeAsync(10_000);
+      // longer than loading a build may take (30 s): a phone needs that for the choice of gear and gems
+      await vi.advanceTimersByTimeAsync(60_000);
       expect(w.terminated).toBe(false);
       while (w.heldCount > 0) {
         w.release();

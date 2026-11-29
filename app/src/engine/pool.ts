@@ -169,6 +169,11 @@ export interface PoolOptions {
   /** Time loading a build may take, ms. Default 30 000. */
   loadTimeoutMs?: number;
   /**
+   * Time the engine may take to choose gear, support gems and helper skills (createBuild, checkpoint), ms. Default 120 000:
+   * a fit takes 5 to 10 s on a desktop and several times that on a phone, and a late answer is better than none.
+   */
+  chooseTimeoutMs?: number;
+  /**
    * Time per candidate (evaluateMany) or node (nodePower) added to `calcTimeoutMs` for a batch, ms. Default 300 (a
    * calculation takes 10 to 200 ms depending on the device).
    */
@@ -291,6 +296,7 @@ export class EnginePool {
       startTimeoutMs: options.startTimeoutMs ?? 60_000,
       calcTimeoutMs: options.calcTimeoutMs ?? 5_000,
       loadTimeoutMs: options.loadTimeoutMs ?? 30_000,
+      chooseTimeoutMs: options.chooseTimeoutMs ?? 120_000,
       perItemTimeoutMs: options.perItemTimeoutMs ?? 300,
       recycleAfter: options.recycleAfter ?? 300,
       candidateWeight: options.candidateWeight ?? 0.01,
@@ -570,7 +576,7 @@ export class EnginePool {
       if (seq !== this.newBuildSeq) return SUPERSEDED;
       await this.ensureWorker(slot);
       try {
-        const { build } = await this.call(slot, "createBuild", request, this.opts.loadTimeoutMs);
+        const { build } = await this.call(slot, "createBuild", request, this.opts.chooseTimeoutMs);
         const { xml } = await this.call(slot, "exportBuild", {}, this.opts.calcTimeoutMs);
         const value = {
           code: await encodePobCode(xml),
@@ -610,7 +616,7 @@ export class EnginePool {
     const value = await this.exclusive(slot, async () => {
       await this.syncForEvaluation(slot);
       try {
-        const { build } = await this.call(slot, "checkpoint", request, this.opts.loadTimeoutMs);
+        const { build } = await this.call(slot, "checkpoint", request, this.opts.chooseTimeoutMs);
         const { xml } = await this.call(slot, "exportBuild", {}, this.opts.calcTimeoutMs);
         return await this.codeOf(xml, build);
       } finally {
@@ -649,9 +655,8 @@ export class EnginePool {
       await this.catchUp(slot, true);
       await this.ensureWorker(slot);
       try {
-        // choosing gear, support gems or helper skills calculates every candidate: as long as a new build (the gear
-        // takes about 2 s on a desktop and more on a phone, so the calculation limit of 5 s is too short)
-        const { build } = await this.call(slot, kind, request, this.opts.loadTimeoutMs);
+        // choosing gear, support gems and helper skills calculates every candidate, so it gets the long limit
+        const { build } = await this.call(slot, kind, request, this.opts.chooseTimeoutMs);
         const { xml } = await this.call(slot, "exportBuild", {}, this.opts.calcTimeoutMs);
         return { status: "ok", value: await this.codeOf(xml, build) } as const;
       } finally {
@@ -705,7 +710,7 @@ export class EnginePool {
                 slot,
                 "checkpoint",
                 list[index] as CheckpointRequest,
-                this.opts.loadTimeoutMs,
+                this.opts.chooseTimeoutMs,
               );
               results[index] = build;
               finished++;
@@ -786,7 +791,7 @@ export class EnginePool {
                     ...(!request.supports && { supports: 0 }),
                     allMinions: true,
                   },
-                  this.opts.loadTimeoutMs,
+                  this.opts.chooseTimeoutMs,
                 );
                 measure = { id, ok: true, build };
               } catch (e) {
