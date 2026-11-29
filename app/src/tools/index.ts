@@ -4,6 +4,7 @@
 // The model never calculates: every number a tool gives comes from the engine through the functions the interface calls.
 
 import { sentenceOf } from "./common";
+import { getBuildTool } from "./get-build";
 import { checkInput, type JsonValue, SCHEMA_DIALECT, type ToolInfo } from "./schema";
 import { type Tool, type ToolAnswer, type ToolDeps, ToolError } from "./types";
 
@@ -15,10 +16,10 @@ export interface Tools {
   callTool(name: string, input: unknown): Promise<ToolAnswer>;
 }
 
-const NO_TOOLS = (_deps: ToolDeps): Tool[] => [];
+const appTools = (deps: ToolDeps): Tool[] => [getBuildTool(deps)];
 
 /** The tools over these dependencies. `make` is for tests of the frame; the app uses the four tools. */
-export function createTools(deps: ToolDeps, make: (deps: ToolDeps) => Tool[] = NO_TOOLS): Tools {
+export function createTools(deps: ToolDeps, make: (deps: ToolDeps) => Tool[] = appTools): Tools {
   const tools = make(deps);
   const byName = new Map(tools.map((t) => [t.name, t]));
   return {

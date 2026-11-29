@@ -1,0 +1,68 @@
+import { barNumbers, describeNodes, sourceLine } from "./common";
+import type { JsonValue } from "./schema";
+import { type Tool, type ToolDeps, ToolError } from "./types";
+
+/** Why there are no numbers, in one sentence. */
+function whyNoNumbers(deps: ToolDeps): string {
+  if (!deps.engineOn())
+    return "The calculation engine is off for this game version, so there are no numbers; only the tree is available.";
+  switch (deps.engineKind()) {
+    case "starting":
+      return "The calculation engine is still starting. Ask again in a moment.";
+    case "calculating":
+      return "The build is being calculated. Ask again in a moment.";
+    case "error":
+      return "The engine could not calculate the build.";
+    default:
+      return "No build with numbers is loaded yet; the player has to import a build or make a new one first.";
+  }
+}
+
+export function getBuildTool(deps: ToolDeps): Tool {
+  return {
+    name: "get_build",
+    description:
+      "Reads the build on screen: class, ascendancy, level, passive and ascendancy points used and still free, the main skill, " +
+      "the numbers of the stats bar (damage, life, mana, energy shield, spirit, effective hit points, armour, evasion, resistances) " +
+      "as Path of Building 2 calculated them, the keystones and notables the build holds by name (small passives only as a count), " +
+      "the game version of the tree and the pinned Path of Building 2 commit. The numbers are null, with a sentence saying why, " +
+      "when the engine is off or no build with numbers is loaded. Takes no input. Read this first; never estimate numbers yourself.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    async run() {
+      const graph = deps.graph();
+      const build = deps.build();
+      if (!graph || !build) throw new ToolError("The passive tree is not loaded yet.");
+      const points = deps.points();
+      const free = (used: number, max: number) => Math.max(0, max - used);
+      const stats = deps.stats();
+      const held = describeNodes(graph, build.allocated);
+      const result: JsonValue = {
+        class: graph.classes[build.classIndex]?.name ?? null,
+        ascendancy: graph.ascendancies[build.ascendancyIndex]?.name ?? null,
+        level: build.level,
+        points: points
+          ? {
+              passive: {
+                used: points.passive.used,
+                available: free(points.passive.used, points.passive.max),
+              },
+              ascendancy: {
+                used: points.ascendancy.used,
+                available: free(points.ascendancy.used, points.ascendancy.max),
+              },
+            }
+          : null,
+        mainSkill: deps.mainSkill(),
+        numbers: stats ? barNumbers(stats) : null,
+        numbersMissing: stats ? null : whyNoNumbers(deps),
+        keystones: held.keystones,
+        notables: held.notables,
+        smallPassives: held.small,
+        treeVersion: deps.treeVersion(),
+        pobCommit: deps.pobCommit,
+        source: sourceLine(deps),
+      };
+      return result;
+    },
+  };
+}
