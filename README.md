@@ -77,7 +77,7 @@ The Windows installer is not signed yet, so Windows may show a blue "Windows pro
 ## Progress
 
 <!-- status:start -->
-**First release (M0 to M5): 38 of 47 tasks done** `████████░░`
+**First release (M0 to M5): 39 of 47 tasks done** `████████░░`
 
 | | Milestone | Target (2026) | Tasks | State |
 |---|---|---|---|---|
@@ -85,7 +85,7 @@ The Windows installer is not signed yet, so Windows may show a blue "Windows pro
 | M1 | Passive tree | 2 Dec | `██████████` 6/6 | ✅ done |
 | M2 | Calculation engine | 5 Dec | `██████████` 11/11 | ✅ done |
 | M3 | Optimizer: best build for a class from a given level | 8 Dec | `██████████` 12/12 | ✅ done |
-| M4 | 1.0 data and packaging | 10 Dec | `███░░░░░░░` 3/8 | 🚧 in progress |
+| M4 | 1.0 data and packaging | 10 Dec | `█████░░░░░` 4/8 | 🚧 in progress |
 | M5 | Launch day, version 0.1 | 11 Dec | `░░░░░░░░░░` 0/3 | ⏳ planned |
 | M6 | After launch: make a chosen skill work, chat, faster engine | about 24 Dec | `░░░░░░░░░░` 0/5 | ⏳ planned |
 | M7 | Android polish | open | `░░░░░░░░░░` 0/3 | ⏳ planned |
@@ -95,6 +95,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
+- **29 Nov** · Polish for Optimise and the tree. A proposal that turns out no better than your build when it is calculated in full is not shown. While the search runs with the goal "Both", the line names damage and defence apart. After "Apply" the levelling order stays one tap away. A Life of 1 or a Mana of 0 is explained by the keystones of the build, the nodes a proposal adds are easy to see with the whole tree on screen, and an engine error is one plain sentence ([#55](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/55)).
 - **29 Nov** · Less memory in a long search. Each calculation worker now settles at 476 to 667 MB instead of 763 to 859 MB, for a few percent more time per tree. How much a worker may take follows the device's memory and the number of workers, which matters most on a phone ([#54](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/54)).
 - **29 Nov** · "Export for the game" also works in tree mode. In the days when Path of Building does not know a new passive tree yet, the app writes the file itself, with your ascendancy and passives ([#53](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/53)).
 - **29 Nov** · Ready to be released. "About" (in the footer, on a phone under "More") shows the app version, the Path of Building commit behind the numbers and the passive tree version. Once a day the app asks GitHub whether a newer version exists and shows a link when there is one; nothing about you or your build is sent, and nothing installs itself. For the project, a version tag now builds all packages with checksums into a draft release ([#52](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/52)).
@@ -102,7 +103,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **29 Nov** · More tree on a phone. The header is one row now (class, ascendancy, points and a "More" button for level and reset), Search, Undo and Redo float over the lower left corner of the tree, and the footer is one line. On a small phone (360 x 740) the tree gets 82 % of the screen instead of 60 % ([#50](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/50)).
 - **29 Nov** · From the planner into the game. Path of Exile 2 has a build planner in the game that reads `.build` files. The new button "Export for the game" writes such a file with your passive tree, skills and items, using Path of Building's own exporter. On a computer you choose where to save it; put it into `Documents/My Games/Path of Exile 2/BuildPlanner`. Whether the game accepts every part of the file is still to be tested in the game ([#49](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/49)).
 - **29 Nov** · Tree mode, for the days after a game update. Grinding Gear Games publishes a new passive tree before Path of Building can calculate with it. In those days the app shows the new tree with search, paths, targets and point counters, and one sentence where the numbers would be: "Numbers arrive when Path of Building supports this version." One tap takes you back to the older version with numbers; each game version keeps its own build. Today there is one version, so nothing changes yet ([#48](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/48)).
-- **29 Nov** · Effects the numbers leave out. Path of Building does not understand every line of every node and item, least of all right after a game update. Under the numbers the app now says "9 effects not counted"; tap it and you see which lines of your passive tree and your items are missing from the numbers. Flasks and charms are left out of the list, because what they do when used is never part of the numbers ([#47](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/47)).
 
 ## For developers
 
