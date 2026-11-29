@@ -3,10 +3,11 @@ import { session } from "../engine/app-session";
 import type { SkillGroup, Stats } from "../engine/protocol";
 import { extraPointsNote } from "../tree/rules";
 import { listNames } from "./list-names";
+import { keystoneNames, oddValueNotes } from "./odd-values";
 import { startText, startTextWidth } from "./progress-text";
 import { missingAttributes, requirementText } from "./requirements";
 import { formatNumber, PAIRS } from "./stat-pairs";
-import { chooseVersion, engineOn, extraPoints, numbersSource } from "./state";
+import { build, chooseVersion, engineOn, extraPoints, graph, numbersSource } from "./state";
 import { exportTreeForGame, treeBuildHasNodes } from "./tree-game-export";
 import { uncountedOpen } from "./UncountedSheet";
 import { uncountedLabel } from "./uncounted";
@@ -252,6 +253,9 @@ function StatsBarWithNumbers() {
   const assumed = session.assumedGear.value;
   const extraNote = extraPointsNote(extraPoints.value);
   const requirement = requirementText(missingAttributes(stats));
+  const g = graph.value;
+  const b = build.value;
+  const oddNotes = g && b ? oddValueNotes(stats, keystoneNames(g, b)) : [];
   const uncountedCount = stats ? session.uncounted.value.length : 0;
   return (
     <>
@@ -300,6 +304,11 @@ function StatsBarWithNumbers() {
           {extraNote}
         </p>
       )}
+      {oddNotes.map((text) => (
+        <p class="stats-notice" role="status" data-testid="odd-value-note" key={text}>
+          {text}
+        </p>
+      ))}
       {requirement && (
         <p class="stats-notice requirement-note" role="status" data-testid="requirement-note">
           {requirement}
