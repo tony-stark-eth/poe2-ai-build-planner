@@ -12,3 +12,6 @@ coverage/
 # downloaded at run time, never committed (no license / third-party)
 data-cache/
 vendor/pob2/
+
+# git worktrees for parallel work (see CLAUDE.md, Git)
+.worktrees/
