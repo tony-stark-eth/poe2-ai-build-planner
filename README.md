@@ -71,6 +71,7 @@ The details of each feature are under [Recent changes](#recent-changes).
 - After the launch: "make this skill work".
 - Planned: let the assistant make a build for you or change one of yours. Every change it makes shows in the app and can be undone.
 - Planned: the leveling guide also says what gear to look for first.
+- Planned: helper skills. A good build has more than its main skill, for example a curse or a buff that reserves Spirit. Today the app plans one skill; it will choose helper skills by what the engine measures and name them in the guide.
 - The 1.0 passive tree as soon as Grinding Gear Games publishes it.
 
 ### Try it
@@ -92,7 +93,7 @@ The Windows installer is not signed yet, so Windows may show a blue "Windows pro
 | M3 | Optimizer: best build for a class from a given level | 8 Dec | `██████████` 12/12 | ✅ done |
 | M4 | 1.0 data and packaging | 10 Dec | `██████░░░░` 5/8 | 🚧 in progress |
 | M5 | Launch day, version 0.1 | 11 Dec | `░░░░░░░░░░` 0/3 | ⏳ planned |
-| M6 | After launch: make a chosen skill work, chat, faster engine | about 24 Dec | `░░░░░░░░░░` 0/6 | ⏳ planned |
+| M6 | After launch: make a chosen skill work, chat, faster engine | about 24 Dec | `░░░░░░░░░░` 0/7 | ⏳ planned |
 | M7 | Android polish | open | `░░░░░░░░░░` 0/3 | ⏳ planned |
 <!-- status:end -->
 
@@ -100,6 +101,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
+- **29 Nov** · The leveling guide reads like a guide. It tells the order of the tree through the big nodes ("Lasting Incantations. On the way: Intelligence (4 attribute nodes), Spell Damage (2 nodes)") instead of listing every node with a number, and the technical details moved to the end. On the phone an open Debug panel no longer squeezes the tree away, and the Apply bar of a proposal covers the list behind it.
 - **29 Nov** · The leveling guide in the app. "Leveling guide" (next to Optimise, on the phone under "More") makes a step-by-step plan for the build on screen: which passive nodes to take in which order, and after each act the support gems and how your character stands. It takes about a minute and you can stop it. Read it in the app, copy it as text or save it as a PDF to print. When you change the build afterwards, the guide says so and offers to make it again.
 - **29 Nov** · Several builds. The planner keeps a list of your builds. "New build" and an import add a build to the list instead of replacing the one you had. Tap a build to open it; rename it, copy it or delete it. A deleted build can be brought back until you close the app. The name of the open build is in the header on the desktop and at the top of "More" on the phone. A build proposes its own name, such as "Witch / Infernalist, Arc".
 - **29 Nov** · An AI assistant can ask for the leveling guide. Ask your assistant for a guide to the build on screen and the planner makes it: the order of the passive points from level 1, and at the end of each act the support gems and how the character stands there, with the act's resistance penalty. It takes about a minute, every number comes from Path of Building, and the build is not changed. The guide inside the app, with a PDF to save, comes next.
@@ -107,7 +109,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **29 Nov** · Optimise uses its time on builds with an ascendancy. On such builds a run often stopped by itself after two to four seconds, with a tree up to 25 % weaker than one it finds later. The cause was a counting mistake in the search's restarts; it is fixed. In a measurement one build went from 27 099 to 31 129 damage in the same 20 seconds; builds without an ascendancy are unchanged ([#63](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/63)).
 - **29 Nov** · Support gems follow the tree. A new build gets its support gems while the passive tree is still empty. When you apply an Optimise proposal, the planner now picks them again for the tree you have, and keeps the new choice only if the calculated damage is higher. In a measurement this gave 5 to 8 % more damage in two of three builds. The line of support gems says "picked again" when they changed ([#62](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/62)).
 - **29 Nov** · Leave out a support gem. The planner picks support gems for a new build by calculated damage. Some only pay off under conditions the calculation does not check, and some you may not own. Under the numbers a line now names the chosen gems. Open it and tap a gem to leave it out; the planner picks again without it. Left-out gems stay listed and can be taken back. The gear row above it is one block now, which gives a row back to the tree on a phone ([#60](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/60)).
-- **29 Nov** · Three gear tiers for a new build. "New build" asks how good your gear is: Starter (what you find while levelling), Typical (decent rares for your level) or Strong (well-rolled rares, traded or crafted). Under the numbers you can switch the tier later and see what better gear would do for your skill; the tree stays as it is. The tiers are assumptions of the planner, and the numbers still come from Path of Building ([#58](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/58)).
 
 ## For developers
 
