@@ -1,21 +1,17 @@
 import { useEffect, useRef } from "preact/hooks";
 import { session } from "../engine/app-session";
-import type { SkillGroup, Stats } from "../engine/protocol";
+import type { Stats } from "../engine/protocol";
 import { extraPointsNote } from "../tree/rules";
 import { listNames } from "./list-names";
 import { keystoneNames, oddValueNotes } from "./odd-values";
 import { startText, startTextWidth } from "./progress-text";
 import { missingAttributes, requirementText } from "./requirements";
+import { skillGroupName } from "./skill-name";
 import { formatNumber, PAIRS } from "./stat-pairs";
 import { build, chooseVersion, engineOn, extraPoints, graph, numbersSource } from "./state";
 import { exportTreeForGame, treeBuildHasNodes } from "./tree-game-export";
 import { uncountedOpen } from "./UncountedSheet";
 import { uncountedLabel } from "./uncounted";
-
-/** Name of a skill group: its label, or its skills joined when it has none. */
-export function skillGroupName(g: SkillGroup): string {
-  return g.label !== "" ? g.label : g.skills.join(", ") || `Skill group ${g.index}`;
-}
 
 function Pair(props: { stat: (typeof PAIRS)[number]; stats: Stats }) {
   const v = props.stats[props.stat.key];
