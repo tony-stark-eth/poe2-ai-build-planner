@@ -131,6 +131,42 @@ entfällt in der geplanten Form; an seine Stelle tritt der Vergleich aus Befund 
 (Vergleichs-Builds werden nicht gespeichert, nur der Sieger). Reihenfolge danach: ein Build, eine Rechnung; Vergleich über
 Skill und Aufstiegsklasse; Block Ausrüstung im Leitfaden; Kurzform der Skill-Regeln.
 
+## Vergleich mit öffentlichen Guides (29. November, Stand der Seiten in Klammern)
+
+Gelesen (eigene Zusammenfassung, nichts kopiert; Mobalytics verweigert automatisches Lesen und wurde nicht umgangen):
+[Maxroll, Essence Drain Lich](https://maxroll.gg/poe2/build-guides/essence-drain-lich-build-guide) (0.5.5, September 2026),
+[poe-vault, Chaos-Leveling für die Witch](https://www.poe-vault.com/poe2/guides/chaos-leveling-build) (0.5.1, Juni 2026),
+[poe-vault, Witch-Übersicht](https://www.poe-vault.com/poe2/witch) (0.5.5),
+[Maxroll, Detonate Dead Blood Mage](https://maxroll.gg/poe2/build-guides/detonate-dead-blood-mage-build-guide) (April 2025, veraltet).
+
+Ergebnis Block für Block gegen die zweite Abnahme (Witch, Lich, Hexblast):
+
+1. **Wahl des Skills: weicht ab.** Der aktuelle Guide für die Lich spielt Essence Drain mit Contagion. Kein aktueller Guide
+   nutzt Hexblast als Hauptskill; ältere Quellen nennen den Grund: Der Skill braucht einen Fluch auf dem Ziel, der schon
+   eine Weile läuft, und hat eine lange Zauberzeit. Die Rangliste führt Hexblast auf Platz 2 und Essence Drain auf Platz 17,
+   weil Path of Building jede Bedingung als erfüllt rechnet, nur ein Ziel rechnet und das Ausbreiten über viele Gegner nicht
+   kennt. Der Assistent hat `get_skill_rules` gelesen und die Bedingung trotzdem nicht gewichtet.
+2. **Aufstiegsklasse: gleich** (Lich), aber bei uns nicht gemessen gewählt. Die Reihenfolge der Knoten weicht ab.
+3. **Leveling: weicht ab.** Die Guides wechseln die Skills über die Akte (früh andere Skills, der Hauptskill ab etwa Level
+   6, Flüche und Totem ab Akt 2, Spirit-Schwellen 30, 60, 100). Unser Leitfaden nennt den Hauptskill ab Level 1.
+4. **Ausrüstung: fehlt bei uns.** Die Guides nennen Prioritäten (Skill-Level zuerst, dann Energy Shield, Widerstände) und
+   Stufen von günstig bis teuer.
+5. **Spielweise: bei uns ein Satz.** Die Guides haben Rotation, Stärken und Schwächen, Fläschchen und Charms, häufige Fragen.
+6. **Zahlen: nur bei uns.** Kein Guide nennt Schaden oder Haltbarkeit; das ist unser Vorteil, wenn die Zahl zum Spiel passt.
+
+Folgen für den Plan, in dieser Reihenfolge nach „Ein Build, eine Rechnung“:
+
+- **Was die Zahl voraussetzt, steht bei der Zahl.** Jede Zeile der Rangliste und jeder Build nennt die Bedingungen, die Path
+  of Building als erfüllt rechnet (Leiche, Fluch auf dem Ziel, Ladungen, volle Stapel), die Zauber- oder Angriffszeit und ob
+  der Skill mehrere Gegner trifft (Fläche, Kette, Ausbreitung), aus PoB2s Skill-Daten und Beschreibung zur Laufzeit. Das
+  Urteil bleibt beim Modell, aber es bekommt die Tatsachen in der Zeile und nicht in 18.000 Zeichen.
+- **Vergleich über Skill und Aufstiegsklasse in einem Aufruf** (Befund 3 der zweiten Abnahme).
+- **Leveling mit wechselnden Skills:** je Kontrollpunkt der beste nutzbare Skill aus der Rangliste für dieses Level, wenn
+  der Hauptskill noch nicht nutzbar oder deutlich schwächer ist; der Wechsel steht im Leitfaden.
+- **Block Ausrüstung** aus `gearPlan` (geplant), danach Spielweise mit Stärken und Schwächen.
+- Dritte Abnahme mit demselben Satz; zusätzlich gilt dann: Die Wahl ist mit dem, was aktuelle Guides spielen, vereinbar,
+  oder der Assistent begründet die Abweichung mit den Bedingungen des Skills.
+
 ## Reihenfolge
 
 1. A als ein Pull Request (App, kleiner Engine-Teil für die Art der Zahl).
