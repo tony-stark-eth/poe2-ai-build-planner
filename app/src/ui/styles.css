@@ -9,10 +9,12 @@
   --accent: #c9a227;
   --preview: #7cc4ff;
   --error: #e0685a;
-  --safe-top: env(safe-area-inset-top, 0px);
-  --safe-bottom: env(safe-area-inset-bottom, 0px);
-  --safe-left: env(safe-area-inset-left, 0px);
-  --safe-right: env(safe-area-inset-right, 0px);
+  /* On Android MainActivity already pads the window by the system bars and the cutout. Adding env(safe-area-inset-*)
+     here as well would leave an empty strip above the header and lift the footer. */
+  --safe-top: 0px;
+  --safe-bottom: 0px;
+  --safe-left: 0px;
+  --safe-right: 0px;
 }
 * {
   box-sizing: border-box;
@@ -148,9 +150,6 @@ input {
   font-size: 0.8rem;
   white-space: nowrap;
 }
-.search-toggle {
-  display: none;
-}
 .search .short {
   display: none;
 }
@@ -279,20 +278,117 @@ footer > * {
   min-height: 44px;
 }
 @media (max-width: 640px) {
-  /* The toggle sits in the row of Undo, Redo and Reset; the open field takes one row below it. */
-  .search {
-    display: contents;
+  /* One row: the selects take what the counters and the More button leave and cut long names. */
+  .toolbar {
+    position: relative;
+    z-index: 6;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.25rem 0.4rem;
   }
-  .search-toggle {
-    display: block;
-  }
-  .search-field {
-    order: 1;
-    flex: 1 0 100%;
+  .toolbar .field {
+    flex: 1 1 0;
     min-width: 0;
   }
-  .search:not(.open) .search-field {
-    display: none;
+  .toolbar .field:nth-child(2) {
+    flex-grow: 1.15;
+  }
+  .toolbar .field > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .toolbar select {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0.2rem 0.25rem;
+    font-size: 0.85rem;
+    text-overflow: ellipsis;
+  }
+  .toolbar .counter {
+    flex: 0 0 auto;
+    line-height: 1.1;
+  }
+  .toolbar .counter-label {
+    font-size: 0.6rem;
+  }
+  .toolbar .counter-value {
+    min-height: 0;
+    line-height: 1.2;
+    font-size: 0.95rem;
+    white-space: nowrap;
+  }
+  .more-toggle {
+    flex: 0 0 auto;
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .more-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 5;
+    min-height: 0;
+    padding: 0;
+    background: transparent;
+    border-radius: 0;
+  }
+  .more-sheet {
+    position: absolute;
+    top: 100%;
+    right: 0.4rem;
+    z-index: 6;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    min-width: 14rem;
+    padding: 0.75rem;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+  }
+  .toolbar .more-sheet .field {
+    flex: none;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    font-size: 0.9rem;
+  }
+  .more-sheet .field > span {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+  .more-sheet .field.level input {
+    width: 5rem;
+    min-height: 44px;
+  }
+  .more-sheet .version-setting {
+    justify-content: space-between;
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+  .more-sheet button {
+    min-height: 44px;
+  }
+  .search-row {
+    padding: 0.25rem 0.4rem;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+  }
+  .search-row .search-field {
+    min-width: 0;
   }
   .search-input {
     flex: 1;
@@ -302,23 +398,72 @@ footer > * {
   .search-count {
     min-width: 0;
   }
-  .search .long {
+  .search-field .long {
     display: none;
   }
-  .search .short {
+  .search-field .short {
     display: inline;
   }
-  .toolbar {
-    gap: 0.35rem 0.6rem;
-    padding: 0.4rem 0.5rem;
+  .search-field button {
+    min-width: 44px;
   }
-  .actions {
-    margin-left: 0;
+  /* Search, Undo and Redo float over the lower left of the tree; a selected node's bar sits below them. */
+  .tree-bottom {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    pointer-events: none;
+  }
+  .tree-bottom .selection-bar {
+    position: static;
+    align-self: stretch;
+    pointer-events: auto;
+  }
+  .float-actions {
+    display: flex;
+    gap: 0.5rem;
+    padding: 0 0 0.5rem 0.5rem;
+    pointer-events: auto;
+  }
+  .float-actions .round {
+    width: 44px;
+    min-height: 44px;
+    height: 44px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: var(--panel-2);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+  }
+  .float-actions .round:disabled {
+    background: var(--panel-2);
+    opacity: 0.6;
+    box-shadow: none;
+  }
+  /* The footer is one line: disclaimer, data version and the Debug link. */
+  footer {
+    flex-wrap: nowrap;
+    gap: 0 0.5rem;
+    padding: 0.2rem 0.5rem calc(0.2rem + var(--safe-bottom));
+    font-size: 0.62rem;
+    white-space: nowrap;
+  }
+  footer .link {
+    margin-left: auto;
   }
 }
 @media (pointer: coarse), (max-width: 640px) {
   .search button,
   .search input,
+  .search-row button,
+  .search-row input,
   .actions button,
   .target-bar button {
     min-height: 44px;
@@ -567,9 +712,9 @@ footer > * {
     top: 0;
     right: 0;
     bottom: 0;
-    width: 2rem;
+    width: 3rem;
     pointer-events: none;
-    background: linear-gradient(to right, transparent, var(--panel));
+    background: linear-gradient(to right, transparent, var(--panel) 85%);
   }
   .stats-bar button,
   .stats-fallback button,

@@ -1,5 +1,8 @@
+import { useEffect, useState } from "preact/hooks";
 import type { PointCount } from "../tree/rules";
-import { Search } from "./Search";
+import { VersionSetting } from "./DataLine";
+import { isPhone } from "./phone";
+import { Search, SearchField } from "./Search";
 import {
   build,
   changeLevel,
@@ -10,11 +13,13 @@ import {
   redoable,
   redoBuild,
   resetBuild,
+  searchOpen,
+  searchQuery,
   undoable,
   undoBuild,
 } from "./state";
 
-function Counter(props: { label: string; count: PointCount; testId: string }) {
+function Counter(props: { label: string; short?: string; count: PointCount; testId: string }) {
   const over = props.count.used > props.count.max;
   const extra = props.count.extra;
   const kept =
@@ -26,9 +31,15 @@ function Counter(props: { label: string; count: PointCount; testId: string }) {
       data-testid={props.testId}
       role="group"
       title={kept || undefined}
-      aria-label={kept ? `${props.label} ${props.count.used} of ${props.count.max}, ${kept}` : undefined}
+      aria-label={
+        kept
+          ? `${props.label} ${props.count.used} of ${props.count.max}, ${kept}`
+          : props.short
+            ? `${props.label} ${props.count.used} of ${props.count.max}`
+            : undefined
+      }
     >
-      <span class="counter-label">{props.label}</span>
+      <span class="counter-label">{props.short ?? props.label}</span>
       <span class="counter-value">
         <span data-testid={`${props.testId}-used`}>{props.count.used}</span>
         {" / "}
@@ -38,81 +49,187 @@ function Counter(props: { label: string; count: PointCount; testId: string }) {
   );
 }
 
+/** Level, Reset and the game version: used now and then, so they sit one tap behind a button on a phone. */
+function MoreSheet(props: { onClose: () => void }) {
+  const b = build.value;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") props.onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [props.onClose]);
+  if (!b) return null;
+  return (
+    <>
+      <button
+        type="button"
+        class="more-backdrop"
+        data-testid="more-backdrop"
+        aria-label="Close"
+        tabIndex={-1}
+        onClick={props.onClose}
+      />
+      <section class="more-sheet" data-testid="more-sheet" aria-label="More settings">
+        <label class="field level">
+          <span>Level</span>
+          <input
+            data-testid="level-input"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={100}
+            value={b.level}
+            onChange={(e) => changeLevel(Number(e.currentTarget.value))}
+          />
+        </label>
+        <VersionSetting />
+        <button
+          type="button"
+          class="secondary"
+          data-testid="reset"
+          disabled={b.allocated.size === 0}
+          onClick={() => {
+            resetBuild();
+            props.onClose();
+          }}
+        >
+          Reset build
+        </button>
+      </section>
+    </>
+  );
+}
+
 export function Header() {
   const g = graph.value;
   const b = build.value;
   const p = points.value;
+  const [more, setMore] = useState(false);
+  const phone = isPhone.value;
   if (!g || !b || !p) return <header class="toolbar" />;
   const cls = g.classes[b.classIndex];
   const ascendancies = (cls?.ascendancies ?? [])
     .map((i) => g.ascendancies[i])
     .filter((a) => a?.released === true);
   return (
-    <header class="toolbar">
-      <label class="field">
-        <span>Class</span>
-        <select
-          data-testid="class-select"
-          value={String(b.classIndex)}
-          onChange={(e) => chooseClass(Number(e.currentTarget.value))}
-        >
-          {g.classes.map((c) => (
-            <option key={c.index} value={String(c.index)} disabled={c.startNode < 0}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label class="field">
-        <span>Ascendancy</span>
-        <select
-          data-testid="ascendancy-select"
-          value={String(b.ascendancyIndex)}
-          disabled={ascendancies.length === 0}
-          onChange={(e) => chooseAscendancy(Number(e.currentTarget.value))}
-        >
-          <option value="-1">None</option>
-          {ascendancies.map((a) =>
-            a ? (
-              <option key={a.index} value={String(a.index)}>
-                {a.name}
+    <>
+      <header class="toolbar">
+        <label class="field">
+          <span>Class</span>
+          <select
+            data-testid="class-select"
+            value={String(b.classIndex)}
+            onChange={(e) => chooseClass(Number(e.currentTarget.value))}
+          >
+            {g.classes.map((c) => (
+              <option key={c.index} value={String(c.index)} disabled={c.startNode < 0}>
+                {c.name}
               </option>
-            ) : null,
-          )}
-        </select>
-      </label>
-      <label class="field level">
-        <span>Level</span>
-        <input
-          data-testid="level-input"
-          type="number"
-          inputMode="numeric"
-          min={1}
-          max={100}
-          value={b.level}
-          onChange={(e) => changeLevel(Number(e.currentTarget.value))}
+            ))}
+          </select>
+        </label>
+        <label class="field">
+          <span>Ascendancy</span>
+          <select
+            data-testid="ascendancy-select"
+            value={String(b.ascendancyIndex)}
+            disabled={ascendancies.length === 0}
+            onChange={(e) => chooseAscendancy(Number(e.currentTarget.value))}
+          >
+            <option value="-1">None</option>
+            {ascendancies.map((a) =>
+              a ? (
+                <option key={a.index} value={String(a.index)}>
+                  {a.name}
+                </option>
+              ) : null,
+            )}
+          </select>
+        </label>
+        {!phone && (
+          <label class="field level">
+            <span>Level</span>
+            <input
+              data-testid="level-input"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={100}
+              value={b.level}
+              onChange={(e) => changeLevel(Number(e.currentTarget.value))}
+            />
+          </label>
+        )}
+        <Counter
+          label="Passive"
+          short={phone ? "Passive" : undefined}
+          count={p.passive}
+          testId="points-passive"
         />
-      </label>
-      <Counter label="Passive" count={p.passive} testId="points-passive" />
-      <Counter label="Ascendancy" count={p.ascendancy} testId="points-ascendancy" />
-      <Search />
-      <div class="actions">
-        <button type="button" data-testid="undo" disabled={!undoable.value} onClick={undoBuild} title="Undo">
-          Undo
-        </button>
-        <button type="button" data-testid="redo" disabled={!redoable.value} onClick={redoBuild} title="Redo">
-          Redo
-        </button>
-        <button
-          type="button"
-          class="secondary"
-          data-testid="reset"
-          disabled={b.allocated.size === 0}
-          onClick={resetBuild}
-        >
-          Reset
-        </button>
-      </div>
-    </header>
+        <Counter
+          label="Ascendancy"
+          short={phone ? "Asc." : undefined}
+          count={p.ascendancy}
+          testId="points-ascendancy"
+        />
+        {phone ? (
+          <button
+            type="button"
+            class="secondary more-toggle"
+            data-testid="more-toggle"
+            aria-label="More"
+            aria-expanded={more}
+            aria-haspopup="dialog"
+            onClick={() => setMore((m) => !m)}
+          >
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">
+              <circle cx="5" cy="12" r="2" />
+              <circle cx="12" cy="12" r="2" />
+              <circle cx="19" cy="12" r="2" />
+            </svg>
+          </button>
+        ) : (
+          <>
+            <Search />
+            <div class="actions">
+              <button
+                type="button"
+                data-testid="undo"
+                disabled={!undoable.value}
+                onClick={undoBuild}
+                title="Undo"
+              >
+                Undo
+              </button>
+              <button
+                type="button"
+                data-testid="redo"
+                disabled={!redoable.value}
+                onClick={redoBuild}
+                title="Redo"
+              >
+                Redo
+              </button>
+              <button
+                type="button"
+                class="secondary"
+                data-testid="reset"
+                disabled={b.allocated.size === 0}
+                onClick={resetBuild}
+              >
+                Reset
+              </button>
+            </div>
+          </>
+        )}
+        {phone && more && <MoreSheet onClose={() => setMore(false)} />}
+      </header>
+      {phone && (searchOpen.value || searchQuery.value !== "") && (
+        <div class="search-row">
+          <SearchField />
+        </div>
+      )}
+    </>
   );
 }

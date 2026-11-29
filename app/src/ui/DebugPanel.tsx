@@ -4,6 +4,8 @@ import { EngineDebug } from "../engine/EngineDebug";
 import { POB_MANIFEST } from "../engine/manifest";
 import { formatTimings, timings } from "../timings";
 import { formatTour } from "../tree/render/tour";
+import { DataLine } from "./DataLine";
+import { isPhone } from "./phone";
 import { engineOn, source, status } from "./state";
 import { sceneSignal } from "./TreeView";
 
@@ -83,6 +85,7 @@ export function DebugPanel(props: { onClose: () => void }) {
 
   return (
     <section class="debug-panel" data-testid="debug-panel" aria-label="Debug">
+      {isPhone.value && <DataLine inDebug />}
       <h3 class="debug-heading">Timings</h3>
       <div class="debug-buttons">
         <button type="button" data-testid="timings-copy" onClick={() => void copyTimings()}>
