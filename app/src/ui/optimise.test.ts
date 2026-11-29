@@ -511,8 +511,12 @@ describe("levelling order of a proposal", () => {
 describe("goal note", () => {
   it("names what each goal keeps", () => {
     expect(KEEP_OTHER_SIDE).toBe(0.9);
-    expect(GOAL_NOTE.damage).toBe("Keeps at least 90 % of your defence.");
-    expect(GOAL_NOTE.defence).toBe("Keeps at least 90 % of your damage.");
+    expect(GOAL_NOTE.damage).toBe(
+      "You get up to three proposals: one that loses no defence, one that keeps 90 % of it, one that keeps 75 %.",
+    );
+    expect(GOAL_NOTE.defence).toBe(
+      "You get up to three proposals: one that loses no damage, one that keeps 90 % of it, one that keeps 75 %.",
+    );
     expect(GOAL_NOTE.balanced).toBe("Raises damage and defence together.");
   });
 });
@@ -684,5 +688,103 @@ describe("branches of a proposal", () => {
       await reaches(optimise, "proposal");
       expect(timings.value.search?.verify).toBeNull();
     });
+  });
+});
+
+describe("several proposals of one search", () => {
+  /** More nodes pay more damage and cost defence, so the floors give different trees. */
+  function trading(): FakePool {
+    const pool = new FakePool();
+    pool.evaluateMany = async (candidates) => ({
+      status: "ok",
+      value: candidates.map((c) => {
+        const gain = c.add.reduce((a, b) => a + b, 0) / 10 - c.remove.reduce((a, b) => a + b, 0) / 10;
+        return statsOf({
+          CombinedDPS: 100 + gain,
+          TotalDPS: 100 + gain,
+          TotalEHP: 100 - 4 * (c.add.length - c.remove.length),
+        });
+      }),
+    });
+    return pool;
+  }
+
+  async function proposalOf(options: Parameters<typeof setup>[0] = {}) {
+    const t = setup({ pool: trading(), ...options });
+    t.optimise.start();
+    await reaches(t.optimise, "proposal");
+    return t;
+  }
+
+  it("shows the balanced proposal first, with a row of the proposals and their figures", async () => {
+    const t = await proposalOf();
+    const rows = t.optimise.candidates.value;
+    expect(rows?.length).toBeGreaterThanOrEqual(2);
+    expect(t.optimise.chosenKind.value).toBe(
+      rows?.find((r) => r.kind === "balanced") ? "balanced" : rows?.[0]?.kind,
+    );
+    // the looser the floor, the more damage and the less defence
+    const goals = (rows ?? []).map((r) => r.goal as number);
+    const others = (rows ?? []).map((r) => r.other as number);
+    expect([...goals].sort((a, b) => a - b)).toEqual(goals);
+    expect([...others].sort((a, b) => b - a)).toEqual(others);
+  });
+
+  it("changes the proposal, resets the branch switches and applies the chosen tree", async () => {
+    const t = await proposalOf();
+    const rows = t.optimise.candidates.value ?? [];
+    const other = rows.find((r) => r.kind !== t.optimise.chosenKind.value);
+    if (!other) throw new Error("only one proposal");
+    const before = t.optimise.proposal.value?.result.state;
+    const first = t.optimise.branches.value[0];
+    if (first) t.optimise.toggleBranch(`${first.kind}:${first.nodes[0]}`);
+    t.optimise.chooseCandidate(other.kind);
+    await vi.waitFor(() => expect(t.optimise.chosenKind.value).toBe(other.kind), { timeout: 3000 });
+    const after = t.optimise.proposal.value?.result.state;
+    expect(after?.allocated).not.toEqual(before?.allocated);
+    expect(t.optimise.rejected.value.size).toBe(0);
+    expect(t.optimise.composed.value).toBe(after);
+    t.optimise.applyProposal();
+    expect(t.applied[0]?.allocated).toEqual(after?.allocated);
+  });
+
+  it("checks a proposal with setTree when it is chosen, one at a time, and takes the checked numbers", async () => {
+    const calls: BuildState[] = [];
+    const gate: { release: () => void } = { release: () => {} };
+    const verify = vi.fn(async (state: BuildState) => {
+      calls.push(state);
+      if (calls.length > 1) await new Promise<void>((r) => (gate.release = r));
+      return statsOf({ CombinedDPS: 500, TotalDPS: 500, TotalEHP: 77 });
+    });
+    const t = await proposalOf({ verify });
+    expect(verify).toHaveBeenCalledTimes(1);
+    const rows = t.optimise.candidates.value ?? [];
+    const [a, b] = rows.filter((r) => r.kind !== t.optimise.chosenKind.value);
+    if (!a) throw new Error("only one proposal");
+    t.optimise.chooseCandidate(a.kind);
+    expect(t.optimise.choosing.value).toBe(true);
+    // a second choice waits for the first check
+    if (b) t.optimise.chooseCandidate(b.kind);
+    expect(verify).toHaveBeenCalledTimes(2);
+    gate.release();
+    await vi.waitFor(() => expect(t.optimise.chosenKind.value).toBe(a.kind), { timeout: 3000 });
+    expect(t.optimise.choosing.value).toBe(false);
+    expect(t.optimise.proposal.value?.result.stats.TotalDPS).toBe(500);
+    expect(t.optimise.candidates.value?.find((r) => r.kind === a.kind)?.checked).toBe(true);
+  });
+
+  it("shows no row when the trees do not differ, nor for the balanced goal", async () => {
+    const same = setup();
+    same.optimise.start();
+    await reaches(same.optimise, "proposal");
+    expect(same.optimise.candidates.value).toBeNull();
+    const both = await proposalOf();
+    both.optimise.discard();
+    both.optimise.goal.value = "balanced";
+    both.optimise.open();
+    both.optimise.start();
+    await reaches(both.optimise, "proposal");
+    expect(both.optimise.candidates.value).toBeNull();
+    expect(both.optimise.chosenKind.value).toBeNull();
   });
 });

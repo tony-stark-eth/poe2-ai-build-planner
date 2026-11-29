@@ -4,6 +4,7 @@ import { computed, effect, type ReadonlySignal, type Signal, signal } from "@pre
 import type { Stats } from "../engine/protocol";
 import {
   branchKey,
+  type CandidateKind,
   candidateOf,
   composeState,
   createOptimiserRun,
@@ -19,7 +20,7 @@ import {
   type SearchResult,
   splitBranches,
 } from "../optimizer";
-import { recordSearch, type SearchTiming, startApply } from "../timings";
+import { addCheck, recordSearch, type SearchTiming, startApply } from "../timings";
 import { type BuildState, defaultAttribute, points } from "../tree/build";
 import type { TreeGraph } from "../tree/model";
 import { stepGain } from "./order-rows";
@@ -67,6 +68,15 @@ export interface PointsLine {
   over: number;
 }
 
+/** One of the proposals of a search as the choice row shows it: what it does to the goal and to the other side. */
+export interface CandidateRow {
+  kind: CandidateKind;
+  goal: number | null;
+  other: number | null;
+  /** True once the tree was calculated with setTree; until then the figures are the search's own. */
+  checked: boolean;
+}
+
 /** The levelling order of a proposal: not asked for, being worked out, ready, or failed. */
 export type OrderState =
   | { phase: "idle" }
@@ -85,8 +95,10 @@ const CHECK_RESERVE_MS = 1500;
 export const KEEP_OTHER_SIDE = 0.9;
 /** The one quiet line under the goal choice, per goal. */
 export const GOAL_NOTE: Record<RunGoal, string> = {
-  damage: `Keeps at least ${Math.round(KEEP_OTHER_SIDE * 100)} % of your defence.`,
-  defence: `Keeps at least ${Math.round(KEEP_OTHER_SIDE * 100)} % of your damage.`,
+  damage:
+    "You get up to three proposals: one that loses no defence, one that keeps 90 % of it, one that keeps 75 %.",
+  defence:
+    "You get up to three proposals: one that loses no damage, one that keeps 90 % of it, one that keeps 75 %.",
   balanced: "Raises damage and defence together.",
 };
 /** The choices for the number of allocated points the search may take back. */
@@ -131,6 +143,10 @@ export function plainMessage(message: string): string {
   return (cut >= 0 ? message.slice(0, cut) : message).split("\n")[0]?.trim() ?? "";
 }
 
+/** True when two states hold the same nodes. */
+const sameTree = (a: BuildState, b: BuildState): boolean =>
+  a.allocated.size === b.allocated.size && [...a.allocated].every((i) => b.allocated.has(i));
+
 const flip = (set: ReadonlySet<string>, key: string): Set<string> => {
   const next = new Set(set);
   if (!next.delete(key)) next.add(key);
@@ -151,6 +167,13 @@ export function createOptimise(deps: OptimiseDeps): {
   notice: ReadonlySignal<string>;
   /** True from start until the run ended; the heat map waits while it is true. */
   busy: ReadonlySignal<boolean>;
+  /** The proposals of the search to choose from; null unless there are at least two. */
+  candidates: ReadonlySignal<readonly CandidateRow[] | null>;
+  /** The proposal shown. */
+  chosenKind: ReadonlySignal<CandidateKind | null>;
+  /** True while a chosen proposal is being checked; another choice waits. */
+  choosing: ReadonlySignal<boolean>;
+  chooseCandidate(kind: CandidateKind): void;
   /** The levelling order of the proposal shown. */
   order: ReadonlySignal<OrderState>;
   /** Index into the passive steps followed by the ascendancy steps; null for none. */
@@ -191,6 +214,29 @@ export function createOptimise(deps: OptimiseDeps): {
   const proposal = signal<Proposal | null>(null);
   const notice = signal("");
   const order = signal<OrderState>({ phase: "idle" });
+  const candidateStats = signal<ReadonlyMap<CandidateKind, { stats: Stats; checked: boolean }>>(new Map());
+  const chosenKind = signal<CandidateKind | null>(null);
+  const choosing = signal(false);
+  /** The search's result with its candidates, while the proposal of one of them is shown. */
+  const foundResult = signal<SearchResult | null>(null);
+  const candidates = computed<readonly CandidateRow[] | null>(() => {
+    const p = proposal.value;
+    const found = foundResult.value;
+    const list = found?.candidates;
+    if (!p || !found || !list || list.length < 2) return null;
+    const damageKey = found.baseStats.CombinedDPS ? "CombinedDPS" : "TotalDPS";
+    const other = p.goal === "damage" ? "defence" : "damage";
+    return list.map((c) => {
+      const held = candidateStats.value.get(c.kind);
+      const stats = held?.stats ?? c.stats;
+      return {
+        kind: c.kind,
+        goal: stepGain(p.goal, found.baseStats, stats, damageKey),
+        other: stepGain(other, found.baseStats, stats, damageKey),
+        checked: held?.checked ?? false,
+      };
+    });
+  });
   const selectedStep = signal<number | null>(null);
   const busy = computed(
     () => phase.value === "running" || order.value.phase === "working" || evaluating.value,
@@ -252,7 +298,11 @@ export function createOptimise(deps: OptimiseDeps): {
   };
   // The order belongs to the proposal on screen only.
   const stopOrderWatch = effect(() => {
-    if (phase.value !== "proposal") resetOrder();
+    if (phase.value === "proposal") return;
+    resetOrder();
+    foundResult.value = null;
+    chosenKind.value = null;
+    choosing.value = false;
   });
 
   // A new proposal starts with every branch accepted.
@@ -368,44 +418,77 @@ export function createOptimise(deps: OptimiseDeps): {
    * The search is done: the tree is calculated once with `setTree` (beside the display), and the proposal shows those numbers.
    * The timings say whether they differed from the search's own, and the console names the stats that did.
    */
-  const conclude = async (found: SearchResult): Promise<void> => {
-    const base = startBase;
-    if (!base) return;
-    const searchSeconds = (performance.now() - runInfo.t0) / 1000;
-    const mine = found.state.allocated;
+  /** The proposal for a tree of the build on screen. */
+  const proposalFor = (result: SearchResult, base: BuildState): Proposal => {
+    const mine = result.state.allocated;
     const added = sortedDifference(mine, base.allocated);
     const removed = sortedDifference(base.allocated, mine);
-    const empty = added.length === 0 && removed.length === 0;
-    let result = found;
-    let check: SearchTiming["verify"] = null;
-    if (deps.verify && !empty) {
-      const t = performance.now();
-      try {
-        const calculated = await deps.verify(found.state);
-        if (calculated) {
-          const differed = differingStats(found.stats, calculated);
-          check = { seconds: (performance.now() - t) / 1000, differed };
-          if (differed.length > 0)
-            console.warn(
-              `The proposal's numbers differ from setTree: ${differed.map((k) => `${k} ${found.stats[k]} against ${calculated[k]}`).join(", ")}`,
-            );
-          result = { ...found, stats: calculated };
-        }
-      } catch (e) {
-        console.warn(`The proposal could not be checked: ${e instanceof Error ? e.message : String(e)}`);
-      }
-      // cancelled, or the build changed, while the check ran
-      if (phase.peek() !== "running" || startBase !== base) return;
-    }
-    proposal.value = {
+    return {
       result,
       added,
       removed,
-      empty,
+      empty: added.length === 0 && removed.length === 0,
       goal: startGoal,
       base,
       limits: startLimits,
     };
+  };
+
+  /** Calculates a tree with `setTree` beside the display; null when that is not possible or fails. */
+  const checkTree = async (
+    state: BuildState,
+    searched: Stats,
+  ): Promise<{ stats: Stats; seconds: number; differed: string[] } | null> => {
+    if (!deps.verify) return null;
+    const t = performance.now();
+    try {
+      const calculated = await deps.verify(state);
+      if (!calculated) return null;
+      const differed = differingStats(searched, calculated);
+      if (differed.length > 0)
+        console.warn(
+          `The proposal's numbers differ from setTree: ${differed.map((k) => `${k} ${searched[k]} against ${calculated[k]}`).join(", ")}`,
+        );
+      return { stats: calculated, seconds: (performance.now() - t) / 1000, differed };
+    } catch (e) {
+      console.warn(`The proposal could not be checked: ${e instanceof Error ? e.message : String(e)}`);
+      return null;
+    }
+  };
+
+  /**
+   * The search is done: the tree is calculated once with `setTree` (beside the display), and the proposal shows those numbers.
+   * The timings say whether they differed from the search's own, and the console names the stats that did. With several
+   * proposals the balanced one (or the nearest stricter) is shown first.
+   */
+  const conclude = async (found: SearchResult): Promise<void> => {
+    const base = startBase;
+    if (!base) return;
+    const searchSeconds = (performance.now() - runInfo.t0) / 1000;
+    const first = proposalFor(found, base);
+    let result = found;
+    let check: SearchTiming["verify"] = null;
+    if (!first.empty) {
+      const checked = await checkTree(found.state, found.stats);
+      if (checked) {
+        check = { seconds: checked.seconds, differed: checked.differed };
+        result = { ...found, stats: checked.stats };
+      }
+      // cancelled, or the build changed, while the check ran
+      if (phase.peek() !== "running" || startBase !== base) return;
+    }
+    const list = found.candidates ?? [];
+    const shown = list.find((c) => sameTree(c.state, found.state));
+    candidateStats.value = new Map(
+      list.map((c) => [
+        c.kind,
+        { stats: c === shown ? result.stats : c.stats, checked: c === shown && check !== null },
+      ]),
+    );
+    foundResult.value = list.length > 1 ? found : null;
+    chosenKind.value = list.length > 1 ? (shown?.kind ?? null) : null;
+    choosing.value = false;
+    proposal.value = proposalFor(result, base);
     phase.value = "proposal";
     recordSearch({
       goal: startGoal,
@@ -418,6 +501,46 @@ export function createOptimise(deps: OptimiseDeps): {
       helpers: Math.max(1, (deps.pool()?.size ?? 1) - 1),
       verify: check,
     });
+  };
+
+  /** Shows another proposal of the search; its tree is checked with `setTree` first, one check at a time. */
+  const chooseCandidate = (kind: CandidateKind): void => {
+    const found = foundResult.value;
+    const base = startBase;
+    const c = found?.candidates?.find((x) => x.kind === kind);
+    if (!found || !base || !c || phase.peek() !== "proposal" || choosing.peek() || chosenKind.peek() === kind)
+      return;
+    choosing.value = true;
+    void (async () => {
+      let stats = candidateStats.peek().get(kind)?.stats ?? c.stats;
+      let checked = candidateStats.peek().get(kind)?.checked ?? false;
+      if (!checked) {
+        const calculated = await checkTree(c.state, stats);
+        if (calculated) {
+          stats = calculated.stats;
+          checked = true;
+          addCheck({ seconds: calculated.seconds, differed: calculated.differed });
+        }
+      }
+      // closed, or the build changed, while the check ran
+      if (phase.peek() !== "proposal" || startBase !== base || foundResult.peek() !== found) {
+        choosing.value = false;
+        return;
+      }
+      candidateStats.value = new Map(candidateStats.peek()).set(kind, { stats, checked });
+      chosenKind.value = kind;
+      proposal.value = proposalFor(
+        {
+          ...found,
+          state: c.state,
+          stats,
+          score: c.score,
+          ...(c.requirements && { requirements: c.requirements }),
+        },
+        base,
+      );
+      choosing.value = false;
+    })();
   };
 
   const onRun = (state: RunState): void => {
@@ -472,6 +595,10 @@ export function createOptimise(deps: OptimiseDeps): {
     notice,
     busy,
     order,
+    candidates,
+    chosenKind,
+    choosing,
+    chooseCandidate,
     selectedStep,
     selectedNodes,
     branches,
@@ -529,7 +656,7 @@ export function createOptimise(deps: OptimiseDeps): {
         ...(deps.fixed && { fixed: deps.fixed.peek() }),
         limits: startLimits,
         timeLimitMs: TIME_LIMIT_MS - CHECK_RESERVE_MS,
-        keep: KEEP_OTHER_SIDE,
+        candidates: true,
         meetRequirements: true,
         seed: 1,
       });
