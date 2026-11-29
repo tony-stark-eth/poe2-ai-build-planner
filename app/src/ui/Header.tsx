@@ -161,7 +161,7 @@ export function Header() {
             type="button"
             class="secondary builds-open"
             data-testid="builds-open"
-            title="Builds"
+            title={openEntry.value?.name ?? "Builds"}
             aria-haspopup="dialog"
             onClick={openBuilds}
           >
