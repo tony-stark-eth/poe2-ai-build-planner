@@ -109,6 +109,8 @@ Der Satz des Auftraggebers läuft damit so: `create_build` (Witch, Infernalist, 
 
 ## Reihenfolge der Arbeit
 
+Stand: Schritt 1 ist gebaut (Pull Request 70). Abweichungen und Festlegungen: `ascendancy` im Index ist Text (leer, wenn keiner); `skillName` bleibt leer, bis Schritt 2 den Hauptskill speichert; `changedAt` kommt von einer Uhr, die die Tests festhalten. Die Übernahme schreibt nie über einen vorhandenen `library:`-Schlüssel und setzt `nextId` über jede vorhandene Kennung: Geht der Index verloren, bleibt der neuere Build stehen. Der Engine-Teil gehört jetzt zum Build einer Spielversion; vorher wurde der letzte Import bei jeder Spielversion geladen.
+
 1. **Speicher und Übernahme.** Bibliothek mit Index, Übernahme des einen Builds, Speichern und Start laufen über die Bibliothek. An der Oberfläche ändert sich nichts. Eigener Pull Request, weil hier der Build des Spielers auf dem Spiel steht.
 2. **Liste.** Öffnen, Umbenennen, Kopieren, Löschen; „New build“ und Import legen neue Einträge an; Hauptskill wird gespeichert. APK an den Auftraggeber.
 3. **Schreibender Assistent.** Gespeicherte Stände, Hinweis, die sechs Werkzeuge, Text unter „About“, README (der Satz „It cannot change your build.“ fällt dann weg).
