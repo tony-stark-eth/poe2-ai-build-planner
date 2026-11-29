@@ -19,6 +19,7 @@
 import type { Stats } from "../engine/protocol";
 import type { BuildState } from "../tree/build";
 import type { TreeGraph } from "../tree/model";
+import { rootNodes } from "../tree/path";
 import type { GoalOptions } from "./goal";
 import { type OrderResult, orderPoints } from "./order";
 import type { Candidate, Evaluator } from "./types";
@@ -32,6 +33,13 @@ export interface WholeOrderInput {
   evaluator: Evaluator;
   /** PoB2 ids of nodes the build holds that the state does not (weapon-set nodes, detached nodes); passed through. */
   notOrdered?: readonly number[];
+  /**
+   * The nodes of `notOrdered` that the tree knows, as graph indices. The engine refuses to remove a node while another
+   * node hangs on it ("remove is incomplete"), and a weapon-set node hangs on the nodes of the tree. A held node that the
+   * class start no longer reaches through the prefix is therefore removed along with it, for as long as the prefix lacks
+   * what it hangs on; one that the full tree itself does not connect stays.
+   */
+  held?: readonly number[];
   signal?: AbortSignal;
   onProgress?(done: number, total: number): void;
 }
@@ -51,11 +59,68 @@ export async function orderWholeTree(input: WholeOrderInput): Promise<WholeOrder
     engine: state,
     passiveWithAscendancy: true,
     goal: { ...input.goal, constraints: false },
-    evaluator: input.evaluator,
+    evaluator: input.held?.length
+      ? withHeldNodes(input.evaluator, input.graph, state, input.held)
+      : input.evaluator,
     ...(input.signal && { signal: input.signal }),
     ...(input.onProgress && { onProgress: input.onProgress }),
   });
   return { ...result, notOrdered: [...(input.notOrdered ?? [])] };
+}
+
+/**
+ * Adds to every candidate the held nodes (see `WholeOrderInput.held`) that the prefix leaves without a connection to the
+ * class start, so that the `remove` list is complete. The candidates are differences to `state`.
+ */
+export function withHeldNodes(
+  inner: Evaluator,
+  graph: TreeGraph,
+  state: BuildState,
+  held: readonly number[],
+): Evaluator {
+  const dropped = heldToDrop(graph, state, held);
+  return {
+    async evaluate(candidates, signal) {
+      return inner.evaluate(
+        candidates.map((c) => {
+          const drop = dropped(applyCandidate(state, c).allocated);
+          return drop.length === 0 ? c : { ...c, remove: [...c.remove, ...drop].sort((a, b) => a - b) };
+        }),
+        signal,
+      );
+    },
+  };
+}
+
+/** The held nodes (graph indices, sorted) that a prefix of `state`'s tree leaves without a connection to the class start. */
+export function heldToDrop(
+  graph: TreeGraph,
+  state: BuildState,
+  held: readonly number[],
+): (prefix: ReadonlySet<number>) => number[] {
+  const roots = rootNodes(graph, state.classIndex, state.ascendancyIndex);
+  const reached = (nodes: ReadonlySet<number>): Set<number> => {
+    const seen = new Set<number>(roots);
+    const queue = [...roots];
+    for (let k = 0; k < queue.length; k++) {
+      const u = queue[k] as number;
+      const end = graph.adjStart[u + 1] as number;
+      for (let e = graph.adjStart[u] as number; e < end; e++) {
+        const v = graph.adjTo[e] as number;
+        if (seen.has(v) || !nodes.has(v)) continue;
+        seen.add(v);
+        queue.push(v);
+      }
+    }
+    return seen;
+  };
+  const withHeld = (allocated: ReadonlySet<number>): Set<number> => new Set([...allocated, ...held]);
+  const connected = reached(withHeld(state.allocated));
+  const hanging = held.filter((h) => connected.has(h)).sort((a, b) => a - b);
+  return (prefix) => {
+    const alive = reached(withHeld(prefix));
+    return hanging.filter((h) => !alive.has(h));
+  };
 }
 
 /** The tree a candidate makes of the base it is a difference to. */
@@ -82,7 +147,7 @@ export class FallbackEvaluator implements Evaluator {
   constructor(
     private readonly primary: Evaluator,
     private readonly base: BuildState,
-    private readonly verify: (state: BuildState) => Promise<Stats | null>,
+    private readonly verify: (state: BuildState, candidate: Candidate) => Promise<Stats | null>,
   ) {}
 
   async evaluate(candidates: readonly Candidate[], signal?: AbortSignal): Promise<readonly (Stats | null)[]> {
@@ -91,7 +156,8 @@ export class FallbackEvaluator implements Evaluator {
       if (answers[k] !== null && answers[k] !== undefined) continue;
       if (signal?.aborted) break;
       this.refused++;
-      const stats = await this.verify(applyCandidate(this.base, candidates[k] as Candidate));
+      const candidate = candidates[k] as Candidate;
+      const stats = await this.verify(applyCandidate(this.base, candidate), candidate);
       answers[k] = stats;
       if (stats) this.fallbacks++;
     }
