@@ -88,7 +88,7 @@ Detailplan: `docs/plan/M3-optimierer.md`.
 - [x] Ergebnis als Vorschlag auf dem Baum (neue und entfernte Knoten) mit den Zahlen vorher und nachher; Übernehmen als ein Schritt, der sich rückgängig machen lässt
 - [x] Annehmen und Ablehnen je Ast; Zahl je Ast
 - [x] Reihenfolge der neuen Punkte je Level
-- [ ] Mehrere Kandidaten statt eines „besten" Builds
+- [x] Mehrere Kandidaten statt eines „besten" Builds: eine Suche mit dem ganzen Zeitbudget, ein Archiv hält je Klasse (sicher 100 %, ausgewogen 90 %, mutig 75 % des anderen Werts) den besten Baum; Auswahl im Panel (29. November)
 
 Fertig, wenn: der Optimierer auf drei Vergleichs-Builds in höchstens 60 Sekunden ein besseres Ergebnis liefert als die gierige Wahl nach PoBs Knotenstärke und sich das Ergebnis als PoB-Code in PoB2 nachprüfen lässt. Der Start von null liefert für jede Klasse einen gültigen Baum.
 
