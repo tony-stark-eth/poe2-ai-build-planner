@@ -186,6 +186,60 @@ describe("takeover of the build of today's app", () => {
   });
 });
 
+describe("a takeover never overwrites library data", () => {
+  async function lostIndex(replacement?: unknown) {
+    const s = createMemoryStore();
+    await s.put("build:current:0.5.5", tree(80));
+    const first = await openLibrary(s, deps());
+    await first.writeTree("0.5.5", tree(99, "Monk"));
+    if (replacement === undefined) await s.delete(INDEX_KEY);
+    else await s.put(INDEX_KEY, replacement);
+    return s;
+  }
+
+  for (const [name, replacement] of [
+    ["deleted", undefined],
+    ["not an index", { version: 7, junk: true }],
+  ] as const) {
+    it(`keeps the changed tree when the index is ${name}, and the index names it`, async () => {
+      const s = await lostIndex(replacement);
+      const lib = await openLibrary(s, deps());
+      expect(await lib.readTree("b1")).toEqual(tree(99, "Monk"));
+      expect(lib.activeId("0.5.5")).toBe("b1");
+      expect((await indexOf(s)).entries[0]).toMatchObject({ id: "b1", className: "Monk", level: 99 });
+    });
+  }
+
+  it("does not replace an engine part that is already there", async () => {
+    const s = await lostIndex();
+    await s.put("library:engine:b1", { ...engine, code: "new" });
+    await s.put("engine:last-import", engine);
+    const lib = await openLibrary(s, deps());
+    expect(await lib.readEngine("b1")).toEqual({ ...engine, code: "new" });
+  });
+
+  it("sets nextId above the ids found, and a new entry does not touch them", async () => {
+    const s = createMemoryStore();
+    await s.put("library:tree:b5", tree(40));
+    await s.put("library:engine:b7", engine);
+    const lib = await openLibrary(s, deps());
+    expect((await indexOf(s)).nextId).toBe(8);
+    await lib.writeTree("1.0.0", tree(1, "Monk"));
+    expect(lib.activeId("1.0.0")).toBe("b8");
+    expect(await s.get("library:tree:b5")).toEqual(tree(40));
+    expect(await s.get("library:engine:b7")).toEqual(engine);
+  });
+
+  it("keeps ids low when nothing is in the store, and the same after a stop", async () => {
+    const s = createMemoryStore();
+    await s.put("build:current:0.5.5", tree(80));
+    await s.put("library:tree:b1", tree(80));
+    const lib = await openLibrary(s, deps());
+    expect(lib.activeId("0.5.5")).toBe("b1");
+    expect((await indexOf(s)).nextId).toBe(2);
+  });
+});
+
 describe("writing", () => {
   it("creates an entry for a version without an open build, and the index names it", async () => {
     const { store, puts } = spyStore();

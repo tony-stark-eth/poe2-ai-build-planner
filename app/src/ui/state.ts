@@ -582,7 +582,6 @@ export async function load(): Promise<void> {
   try {
     const chosen = await appStore().get(VERSION_CHOICE_KEY);
     const picked = pickSource(availableSources(), chosen);
-    const library = await openAppLibrary(picked.version);
     source.value = picked;
     const { data, state } = await loadTree({ source: picked });
     // Without a network the loader may hand out a stored export of another version: the build and the numbers follow the tree on screen.
@@ -592,6 +591,7 @@ export async function load(): Promise<void> {
     const g = buildGraph(data);
     const hiddenIds = new Set<number>();
     for (const [key, n] of Object.entries(data.nodes)) if (n.hideConnection) hiddenIds.add(Number(key));
+    const library = await openAppLibrary(source.peek().version);
     const openId = library.activeId(source.peek().version);
     const stored = openId === null ? undefined : await library.readTree(openId);
     const saved = restoreBuild(g, stored);

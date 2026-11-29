@@ -27,22 +27,10 @@ export function engineKnowsTree(source: TreeSource, manifest: ManifestPaths): bo
 
 /** The version a build stored before builds were kept per version belongs to. */
 export const LEGACY_BUILD_VERSION = "0.5.5";
-const LEGACY_BUILD_KEY = "build:current";
 
 /** Storage key of the build for a data version. */
 export function buildKey(version: string): string {
   return `build:current:${version}`;
-}
-
-export interface ReadStore {
-  get<T>(key: string): Promise<T | undefined>;
-}
-
-/** The stored build of a version; a build from before the per-version keys counts as the legacy version's. */
-export async function readStoredBuild(store: ReadStore, version: string): Promise<unknown> {
-  const own = await store.get(buildKey(version));
-  if (own !== undefined) return own;
-  return version === LEGACY_BUILD_VERSION ? store.get(LEGACY_BUILD_KEY) : undefined;
 }
 
 /** Storage key of the player's choice of game version. */
