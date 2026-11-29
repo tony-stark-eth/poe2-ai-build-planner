@@ -163,6 +163,58 @@ describe("checkpoint", { skip: !clone && "POB2_CLONE is not set" }, () => {
     });
   });
 
+  describe("resistance penalty", () => {
+    const at = (extra = {}) => JSON.parse(call("checkpoint", { ...request(15), ...extra }));
+    const fresh = (extra) => {
+      made();
+      return at(extra);
+    };
+
+    it("moves fire, cold and lightning resistance by the difference, chaos stays", () => {
+      const none = fresh({ resistancePenalty: 0 });
+      const endgame = fresh({ resistancePenalty: -60 });
+      assert.equal(none.resistancePenalty, 0);
+      assert.equal(endgame.resistancePenalty, -60);
+      for (const key of ["FireResist", "ColdResist", "LightningResist"]) {
+        assert.equal(none.stats[key] - endgame.stats[key], 60, key);
+      }
+      assert.equal(none.stats.ChaosResist, endgame.stats.ChaosResist);
+      console.log(
+        `level 15 resistances at 0 / -60: fire ${none.stats.FireResist} / ${endgame.stats.FireResist}, cold ${none.stats.ColdResist} / ${endgame.stats.ColdResist}, lightning ${none.stats.LightningResist} / ${endgame.stats.LightningResist}, chaos ${none.stats.ChaosResist} / ${endgame.stats.ChaosResist}`,
+      );
+    });
+
+    it("without the field the answer is the one with PoB2's default (-60)", () => {
+      const plain = fresh();
+      assert.equal(plain.resistancePenalty, -60);
+      assert.deepEqual(plain, fresh({ resistancePenalty: -60 }));
+    });
+
+    it("refuses a value outside PoB2's list and names the allowed ones", () => {
+      made();
+      assert.throws(
+        () => call("checkpoint", { ...request(15), resistancePenalty: -5 }),
+        /one of 0, -10, -20, -30, -40, -50, -60/,
+      );
+      assert.throws(
+        () => call("checkpoint", { ...request(15), resistancePenalty: "0" }),
+        /resistancePenalty must be one of/,
+      );
+    });
+
+    it("a checkpoint without the field after one with it is as on a fresh engine", () => {
+      made();
+      const alone = call("checkpoint", request(15));
+      made();
+      call("checkpoint", { ...request(15), resistancePenalty: 0 });
+      made();
+      assert.equal(call("checkpoint", request(15)), alone);
+      // and without a new createBuild between
+      call("checkpoint", { ...request(15), resistancePenalty: -20 });
+      assert.equal(call("checkpoint", request(15)), alone);
+    });
+  });
+
   describe("on a loaded build", () => {
     it("refuses a build createBuild did not make and leaves its numbers as they were", () => {
       const xml = readFileSync(join(reference, "druid-oracle.xml"), "utf8");
