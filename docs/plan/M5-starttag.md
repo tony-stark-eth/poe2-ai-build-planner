@@ -1,0 +1,83 @@
+# M5 Starttag: was die App wann kann
+
+Stand: 29. November 2026. Auslöser: eine unabhängige Durchsicht des Plans (Fable-Agent, nur lesend) auf Wunsch des
+Auftraggebers. Die Kernbelege sind nachgeprüft. Diese Datei hält fest, was daraus folgt.
+
+## Die Tatsache, die bisher nirgends in einem Satz stand
+
+Am 11. Dezember kann die App für Version 1.0 keinen gerechneten Leitfaden erzeugen. Jede Zahl kommt aus Path of Building 2,
+und Path of Building 2 hat Baum und Gems einer neuen Spielversion erst nach deren Start: bei 0.5 kam der Baum am Starttag
+(29. Mai 2026), die fehlenden Gems sechs Tage später, die Unikate dreizehn Tage später. Bei 0.4 kam der Baum laut Durchsicht
+erst drei Tage nach dem Start. Das Muster „Baum am Starttag“ stützt sich also auf einen einzigen Fall.
+
+Was am 11. Dezember bewiesen sein kann: die Qualität des Leitfadens an der heutigen Spielversion 0.5.5. Was für 1.0 folgt,
+hängt an fremden Terminen.
+
+## Zusagen je Ereignis
+
+| Ereignis | erwartet | Was die App dann kann | Was noch nicht |
+|---|---|---|---|
+| Version 0.1.0 der App | 8. Dezember | Alles für 0.5.5: Baum, Optimise, Leitfaden, bestes Build über Assistent und Knopf | nichts für 1.0 |
+| GGGs Baum-Export für 1.0 (Vorschau) | um 8. Dezember, Schätzung aus einem Fall | Den 1.0-Baum ansehen und Punkte planen, ohne Zahlen (Baum-Modus) | Zahlen, Leitfaden |
+| Start von 1.0, Export endgültig | 11. Dezember | Dasselbe mit dem endgültigen Baum | Zahlen, Leitfaden |
+| PoB2 mit dem 1.0-Baum | 11. bis 14. Dezember | Zahlen auf dem 1.0-Baum. Leitfäden für die bisherigen Klassen, gerechnet mit den Gem-Daten aus 0.5.5 und in jeder Ausgabe so gekennzeichnet | die neuen Klassen und Skills |
+| PoB2 mit den 1.0-Gems | um 17. Dezember | Volle Leitfäden und die Rangliste für alle Klassen, auch die neuen | Unikate (die angenommene Ausrüstung nutzt ohnehin keine) |
+| Fakten zur Kampagne mit sechs Akten | einige Tage nach dem Start, sobald gespielt | Leitfaden nach Akten für 1.0 | bis dahin Stufen je zehn Level und Aufstiegspunkte ohne Akt-Bezug |
+| Hotfix des Baums durch GGG | in den ersten zwei Wochen wahrscheinlich (bei 0.5 nach sechs Tagen) | Neue Veröffentlichung mit dem neuen Stand | |
+
+Jede dieser Zeilen ist eine neue Version der App, die jeder Nutzer von Hand installiert. Nach dem Muster von 0.5 sind es
+zwischen dem 11. und dem 24. Dezember vier bis sechs.
+
+## Was vor dem Start gebaut wird
+
+1. **Probe des Versionswechsels mit echter Geschichte.** Den Start von 0.5 nachspielen: Baum-Export vor und nach den
+   Vorschau-Ständen, PoB2 beim Stand „Baum ohne Gems“, „mit Gems“, „mit Unikaten“. Messen, wie lange der Ablauf dauert, was in
+   `api.lua` und `tree-format.ts` bricht und was die App bei „Baum ohne Gems“ zeigt. Nichts davon kommt ins Repository.
+2. **Vorwarnung.** Der Abgleich des Forks (`sync-pob2-fork.yml`) lässt bisher nur PoB2s eigene Tests unter LuaJIT laufen. Er
+   bekommt den Schritt, den die Risikotabelle schon behauptet hat: die Engine-Tests und ein neuer Build je Klasse in
+   WebAssembly gegen den Kopf von `dev`, mit einem Issue bei Fehler.
+3. **Baum gegen Baum.** Beim Start der Engine wird die Knotenmenge des Exports mit dem Baum verglichen, mit dem PoB2 rechnet;
+   Abweichungen werden angezeigt. PoB2 hat bei 0.5 Fehler des Exports mit eigenen Daten überdeckt, und Hotfixes landen im
+   selben Ordner.
+4. **Wächter des Exports.** Er liest den festgelegten Commit mit einem Muster, das jede `commit`-Zeile trifft. Sobald zwei
+   Spielversionen in `TREE_SOURCES` stehen, fällt er aus. Er wird auf den ersten Eintrag begrenzt.
+5. **Kennzeichnung.** Leitfaden, Rangliste und Build-Antworten nennen die Spielversion des Baums und die der Gem-Daten,
+   solange sie verschieden sind. Dazu kommen die Version der App und eine Prüfsumme der eigenen Lua-Dateien in jede Ausgabe,
+   damit zwei Ausgaben mit gleichen Kennungen wirklich gleich gerechnet sind.
+6. **Jeder festgelegte PoB2-Commit bekommt ein Tag im Fork**, damit ihn der nächste Abgleich nicht verwaisen lässt.
+7. **Ablauf ohne Agenten.** Der Ablauf des Versionswechsels steht als Liste von Befehlen im Repository und ist von Hand
+   ausführbar, falls am Starttag das Modell-Budget leer ist.
+
+## Reihenfolge der Veröffentlichungen
+
+- **Einfrieren am 6. Dezember abends.** Danach nur noch Fehler.
+- **Freigabekandidat am 6. und 7. Dezember** auf Windows und auf dem Telefon des Auftraggebers.
+- **Version 0.1.0 am 8. Dezember für 0.5.5**, mit echtem Tag, endgültigem Android-Schlüssel und Freischalten durch den
+  Auftraggeber. Vor dem Veröffentlichen wird der Auftraggeber gefragt.
+- **Der Starttag ist nur noch eine Daten-Veröffentlichung** (0.1.1 und folgende). Der Update-Hinweis ist dann schon einmal
+  echt gelaufen, und am Starttag fällt nur eine Unbekannte an statt zwei.
+
+## Aufgaben des Auftraggebers, mit Datum
+
+| bis | Aufgabe | Wozu |
+|---|---|---|
+| 2. Dezember | Windows-Installer starten, Server unter „About“ einschalten, Claude Desktop den Satz stellen, einmal mit verkleinertem Planer-Fenster | Die wörtliche Abnahme lief bisher nur im Container mit Claude Code |
+| 3. Dezember | Akt 1 auf 0.5.5 mit einem erzeugten Leitfaden spielen und jede Stelle notieren, die falsch, unklar oder nicht befolgbar ist | Der einzige Test, der „macht einem Gelegenheitsspieler Spaß“ misst |
+| 3. Dezember | Zwei Guides auf Mobalytics als Vergleich nennen | Die Seite verweigert automatisches Lesen; den Maßstab kennt nur er |
+| 4. Dezember | Der Ablauf auf dem Telefon mit der dann aktuellen Vorschau (neuer Build, Stufe wechseln, Optimise, Leitfaden), Zeiten notieren | Sechs Zellen der Tabelle „Measured“ sind für das Telefon leer |
+| 5. Dezember | Endgültigen Android-Schlüssel festlegen und verwahren | Ein Wechsel nach 0.1 erzwingt bei jedem Nutzer die Neuinstallation und löscht seine Build-Liste |
+| 6. und 7. Dezember | Freigabekandidat auf Windows und Telefon | |
+| 8. Dezember | Veröffentlichung 0.1.0 freischalten | |
+
+## Modell-Budget
+
+Das Wochenkontingent ist knapp. Die am wenigsten planbare Arbeit liegt zwischen dem 8. und dem 17. Dezember. Deshalb: ab
+dem 7. Dezember keine neuen Funktionen, höchstens ein Agent zur selben Zeit, und der Ablauf des Versionswechsels ist von
+Hand ausführbar (Punkt 7 oben).
+
+## Hinter den Start gelegt
+
+Was von Hand für 0.5.5 gepflegt wird, ist am 11. Dezember überholt; was zur Laufzeit aus PoB2 kommt, bleibt. Deshalb nach
+dem Start: der Weg zur Ausrüstung mit der Faktendatei zu den Crafting-Währungen und dem Link zu Craft of Exile, „What changes
+here“ je Stufe, der Test der `.build`-Datei im Spiel (der Knopf bleibt mit Hinweis), die Kurzform der Skill-Regeln, die zweite
+Runde in `checkpoint`, ein nachladbares Verzeichnis der Datenstände, macOS.

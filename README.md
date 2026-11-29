@@ -10,7 +10,7 @@ Every number comes from the calculation engine of [Path of Building 2](https://g
 [![CI](https://github.com/tony-stark-eth/poe2-ai-build-planner/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tony-stark-eth/poe2-ai-build-planner/actions/workflows/ci.yml?query=branch%3Amain)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 ![Platforms: Windows, Linux, Android](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20Android-informational)
-![Target: PoE2 1.0 on 11 December 2026](https://img.shields.io/badge/first%20release-11%20Dec%202026-orange)
+![First release planned for 8 December 2026](https://img.shields.io/badge/first%20release-8%20Dec%202026-orange)
 
 *A fan project. Not affiliated with or endorsed by Grinding Gear Games.*
 
@@ -21,7 +21,7 @@ Every number comes from the calculation engine of [Path of Building 2](https://g
 </div>
 
 > [!NOTE]
-> **In development, no release yet.** The first version is planned for the launch of Path of Exile 2 1.0 on 11 December 2026. This page is updated with every merge, so you can follow the progress here.
+> **In development, no release yet.** The first version is planned for 8 December 2026, for the current game version; the data of Path of Exile 2 1.0 (out on 11 December) follows as soon as it exists (see [What comes next](#what-comes-next)). This page is updated with every merge, so you can follow the progress here.
 
 ## For players
 
@@ -69,11 +69,13 @@ The details of each feature are under [Recent changes](#recent-changes).
 
 ### What comes next
 
-For the first release on 11 December the leveling guide is the main work. The aim: a guide the planner calculates for your build that tells you what a good hand-written guide tells you.
+The leveling guide is the main work until the first release. The aim: a guide the planner calculates for your build that tells you what a good hand-written guide tells you.
+
+What to expect around the launch of Path of Exile 2 1.0 on 11 December: every number comes from Path of Building 2, and Path of Building 2 gets the data of a new game version only after that version is out. So the plan is: version 0.1 of the planner a few days before the launch, for the current game version; the 1.0 passive tree without numbers as soon as Grinding Gear Games publishes it; numbers on the 1.0 tree when Path of Building 2 has the tree (at the last big patch that was on launch day); full guides for 1.0, including the new classes, when Path of Building 2 has the 1.0 skill gems (at the last big patch six days after the launch). Until then every guide says which game version its skill data comes from.
 
 - Planned: gear in the guide. Which slot to improve first, which stats matter most on each slot, and how to get them.
 - In progress: "make the best build for my class". The parts are there (the assistant measures all skills, builds and optimises the best ones, and reads the guide); next we check its result against good public guides and close the gaps.
-- The 1.0 passive tree as soon as Grinding Gear Games publishes it.
+- Planned: "best build for my class" as a button in the app, without an assistant, also on the phone, with the same result on every device.
 - After the launch: plan backwards from a skill you want to play, a chat inside the app, a faster engine on the desktop.
 
 ### Try it
@@ -85,7 +87,7 @@ The Windows installer is not signed yet, so Windows may show a blue "Windows pro
 ## Progress
 
 <!-- status:start -->
-**First release (M0 to M5): 52 of 66 tasks done** `███████░░░`
+**First release (M0 to M5): 52 of 74 tasks done** `███████░░░`
 
 | | Milestone | Target (2026) | Tasks | State |
 |---|---|---|---|---|
@@ -94,8 +96,8 @@ The Windows installer is not signed yet, so Windows may show a blue "Windows pro
 | M2 | Calculation engine | 5 Dec | `██████████` 11/11 | ✅ done |
 | M3 | Optimizer: best build for a class from a given level | 8 Dec | `██████████` 12/12 | ✅ done |
 | M4 | 1.0 data and packaging | 10 Dec | `██████░░░░` 5/8 | 🚧 in progress |
-| M4b | Leveling guide and AI assistant | 10 Dec | `██████░░░░` 12/19 | 🚧 in progress |
-| M5 | Launch day, version 0.1 | 11 Dec | `░░░░░░░░░░` 0/3 | ⏳ planned |
+| M4b | Leveling guide and AI assistant | 10 Dec | `█████░░░░░` 12/24 | 🚧 in progress |
+| M5 | Launch day, version 0.1 | 11 Dec | `░░░░░░░░░░` 0/6 | ⏳ planned |
 | M6 | After launch: plan backwards from a skill, chat in the app, faster engine | about 24 Dec | `░░░░░░░░░░` 0/6 | ⏳ planned |
 | M7 | Android polish | open | `░░░░░░░░░░` 0/3 | ⏳ planned |
 <!-- status:end -->
