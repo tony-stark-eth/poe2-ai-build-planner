@@ -191,6 +191,10 @@ export interface RequestMap {
   listSkills: Record<string, never>;
   /** The ids (default: all of listSkills) of the skills that give a damage figure. Leaves the worker without the build it held. */
   usableSkills: { ids?: string[] };
+  /** The rules PoB2 holds, as JSON text (api.lua `rules`); the same text every time. No change to the build. */
+  rules: Record<string, never>;
+  /** The level and support rules of one skill (api.lua `skillRules`). No change to the build. */
+  skillRules: { skill: string };
   /** Replaces the build in the worker by a new one made from the request. */
   createBuild: CreateBuildRequest;
   /** Replaces the gear that createBuild made by the gear of another tier; tree, skills and support gems stay. */
@@ -248,6 +252,8 @@ export interface ResultMap {
   loadBuild: Measure & { build: BuildInfo };
   listSkills: Measure & { skills: SkillInfo[] };
   usableSkills: Measure & { ids: string[] };
+  rules: Measure & { text: string };
+  skillRules: Measure & { text: string };
   createBuild: Measure & { build: NewBuildInfo };
   setGearTier: Measure & { build: NewBuildInfo };
   setSupports: Measure & { build: NewBuildInfo };

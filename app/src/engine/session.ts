@@ -49,6 +49,10 @@ export interface PoolLike {
   verifyTree?(tree: TreeSpec): Promise<Outcome<Stats>>;
   /** The ids of the skills that give a damage figure. */
   usableSkills?(): Promise<string[]>;
+  /** The rules PoB2 holds as the engine's JSON text; no change to the build. */
+  rules?(): Promise<string>;
+  /** The level and support rules of one skill as the engine's JSON text; no change to the build. */
+  skillRules?(skill: string): Promise<string>;
   /** The lines of the build on screen that PoB2 did not (fully) understand. */
   uncounted?(): Promise<Outcome<UncountedLine[]>>;
   /** A build made from nothing, as a PoB code. */
@@ -560,6 +564,34 @@ export function createSession(deps: SessionDeps) {
     }
   }
 
+  /** The rules of PoB2 as text, from the engine (started when it is not running); an error text when it cannot say. */
+  async function rulesText(): Promise<{ text: string } | { error: string }> {
+    try {
+      const p = await ensurePool();
+      settle();
+      if (!p.rules) return { error: "This engine cannot say the rules." };
+      return { text: await p.rules() };
+    } catch (e) {
+      settle();
+      return { error: shownText("rules", e, "The rules could not be read from the engine.") };
+    }
+  }
+
+  /** The rules of one skill as text, from the engine; an error text for an unknown skill or when it cannot say. */
+  async function skillRulesText(skill: string): Promise<{ text: string } | { error: string }> {
+    try {
+      const p = await ensurePool();
+      settle();
+      if (!p.skillRules) return { error: "This engine cannot say the rules of a skill." };
+      return { text: await p.skillRules(skill) };
+    } catch (e) {
+      settle();
+      return {
+        error: shownText("skill rules", e, "The rules of this skill could not be read from the engine."),
+      };
+    }
+  }
+
   /** The ids of the skills that can be a main skill; an error text when the engine cannot say. */
   async function usableSkills(): Promise<{ ids: Set<string> } | { error: string }> {
     try {
@@ -935,6 +967,8 @@ export function createSession(deps: SessionDeps) {
     importCode,
     skills,
     usableSkills,
+    rulesText,
+    skillRulesText,
     createBuild,
     setGearTier,
     setSupports,

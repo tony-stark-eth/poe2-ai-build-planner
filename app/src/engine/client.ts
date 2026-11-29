@@ -80,6 +80,14 @@ export class EngineClient {
     return this.request("usableSkills", ids ? { ids } : {});
   }
 
+  rules() {
+    return this.request("rules", {});
+  }
+
+  skillRules(skill: string) {
+    return this.request("skillRules", { skill });
+  }
+
   createBuild(request: CreateBuildRequest) {
     return this.request("createBuild", request);
   }
