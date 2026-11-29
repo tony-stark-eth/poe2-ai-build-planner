@@ -163,6 +163,36 @@ Die hübsche Fassung für den PC (eigene Schrift, Farben, Baum-Ausschnitte) komm
 
 Stand (Pull Request 69): Der Schreiber ist gebaut, noch ohne Knopf in der App. `guideBlocks` (`blocks.ts`) ist die gemeinsame Liste für Markdown und PDF; das Markdown ist Byte für Byte gleich geblieben. Die Zeichenbreiten stammen aus Adobes AFM-Dateien (aus dem npm-Paket `pdfkit` 0.13.0 in einem Container geholt, per Skript in `pdf-widths.ts` geschrieben; geprüft: Leerzeichen 278, „A“ 667 und 722). Der echte Leitfaden (Witch, Infernalist, Raging Spirits, Level 100) ergibt 10 Seiten und 41 KB. `qpdf --check` und poppler lesen die Datei ohne Warnung; sie trägt kein Datum. Abweichungen vom Plan: Tabulator und Zeilenwechsel in einem Text werden zum Leerzeichen (PoB2 schreibt sie in Quest-Belohnungen), das Listenzeichen ist der Punkt aus WinAnsi, der Titel in den Dateiangaben steht bei Sonderzeichen in UTF-16. Offen: Speichern-Knopf (kommt mit der Ansicht), Prüfung aller Knoten- und Support-Gem-Namen des gepinnten PoB2 gegen WinAnsi, und der Text selbst (Kopf mit technischen Angaben zuerst, „Act 1: Act 1.“ doppelt, Zeilenwechsel in Quest-Belohnungen im Markdown).
 
+## Detailplan Schritt 6: die Ansicht „Guide“ und `get_guide`
+
+Stand: Der Unterbau ist gebaut (Pull Request 71): `pool.checkpoints` verteilt auf alle Helfer, `app/src/engine/guide-session.ts` und `guide-deps.ts`, MCP-Tool `get_guide`. Gemessen im Live-Test (echte Engine im Browser auf dem Entwicklungsrechner, neuer Witch-Build auf Level 60 nach einem Optimise-Vorschlag): Leitfaden in 11,2 Sekunden, davon etwa 5,6 Sekunden für die Stützpunkte. Abweichung vom Entwurf: Der Knopf „Optimise“ ist während eines Leitfaden-Laufs noch nicht gesperrt (nur das Tool `optimise` lehnt ab); das kommt mit der Ansicht. Offen: die Ansicht.
+
+### Zwei Pull Requests
+
+1. **Unterbau, ohne Oberfläche.** `makeGuide` läuft in der App-Sitzung mit dem Pool; MCP-Werkzeug `get_guide`.
+2. **Ansicht.** Blatt „Leveling guide“ mit Fortschritt, Abschnitten, „Copy as text“ und „Save as PDF“. Gestaltung entscheide ich an Bildschirmfotos; danach APK an den Auftraggeber.
+
+### Unterbau
+
+- `pool.checkpoints` verteilt die Stützpunkte auf alle Helfer (gemeinsame Warteschlange wie `evaluateMany`, Antworten an ihrem Platz in der Liste). Jeder Helfer wird einmal auf den Stand gebracht und gilt danach als unbekannt. Abbruch: Antwort enthält nur den lückenlosen Anfang der Liste. Erwartung: 10 bis 12 s statt 30 bis 35 s bei drei Helfern; am Telefon (ein Helfer) bleibt es bei der Reihe.
+- Sitzung: Signal `guide` mit `idle | running {phase, done, total} | ready {guide, text, madeFor} | failed {message} | superseded`. `makeGuideNow()` und `cancelGuide()`. `madeFor` ist ein Abdruck des Builds (gespeicherter Baum, Hauptskill, Annahmen); weicht der Build auf dem Bildschirm ab, zeigt die Ansicht „The build changed since this guide was made“ mit „Make again“. Der Leitfaden bleibt nur im Arbeitsspeicher.
+- Leitfaden und Optimise nutzen dieselben Helfer: Läuft eines, lehnt das andere ab („busy“). Eine Änderung am Baum während des Laufs beendet ihn als „superseded“; nie ein halber Leitfaden.
+- `get_guide` nach dem Muster von `optimise`: startet den Lauf oder meldet den Fortschritt; fertig gibt es den Leitfaden als Daten und als Markdown. Es ändert den Build nicht. Importierte Builds bekommen die Reihenfolge ohne Zahlen je Stützpunkt, wie `makeGuide` es heute liefert.
+
+### Ansicht
+
+- Zugang: Knopf „Leveling guide“ in der Leiste neben Optimise (PC), im Blatt „More“ (Telefon). Nur wenn die Engine einen Build hält.
+- Leer: ein Satz („A step-by-step plan from level 1 to 100: which passive nodes to take in which order, and how your character stands after each act. Takes about a minute.“) und „Make guide“.
+- Lauf: Balken mit Text („Ordering the passive tree“, „Calculating level 45 (3 of 9)“) und „Cancel“.
+- Fertig: Kopfzeile (Klasse, Aufstieg, Skill, Spielversion), darunter je Stützpunkt ein aufklappbarer Abschnitt („Level 15 · end of Act 1“), der erste offen: Knoten in Reihenfolge (Notables hervorgehoben), Zahlen der Engine, Belohnungen der Kampagne, Hinweise. Annahmen stehen einklappbar am Ende. Oben „Copy as text“ und „Save as PDF“ (über die vorhandenen Speicherwege von `game-file.ts`).
+- Später: Tipp auf einen Knoten zeigt ihn im Baum; Ausrüstungs-Reihenfolge je Stützpunkt (Schritt 5).
+
+### Tests
+
+- Pool: Verteilung, Reihenfolge der Antworten, Abbruch, „superseded“, ein Helfer.
+- Sitzung: Zustände, „busy“ gegen Optimise, Abdruck und „Make again“.
+- e2e: Leitfaden mit der Test-Engine machen, Abschnitte aufklappen, Text kopieren, PDF speichern (Bytes beginnen mit `%PDF-1.4`), Telefon-Format.
+
 ## Neue Spielversion oder Saison (1.0 und jede spätere)
 
 Auflage des Auftraggebers: deterministisch und wiederholbar, für 0.5.5 jetzt, für 1.0 und für jede spätere Saison. Der Ablauf ist deshalb fest, und ein Test erzwingt ihn.
