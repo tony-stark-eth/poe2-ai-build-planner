@@ -117,6 +117,8 @@ export function copyBuild(id: string): Promise<void> {
     const entry = library.index().entries.find((e) => e.id === id);
     if (!entry) return;
     const suffix = " (copy)";
+    // the copy is made from what is stored: bring the last changes of the open build there first
+    await flushSave();
     await library.copy(id, `${entry.name.slice(0, MAX_NAME - suffix.length)}${suffix}`);
     publishIndex(library);
   });

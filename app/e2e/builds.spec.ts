@@ -331,10 +331,10 @@ for (const size of [
       await expect(rows(page)).toHaveCount(4);
       await expect.poll(async () => (await entries(page)).length).toBe(4);
 
-      // delete the last copy: the row stays as "Deleted. Undo"
+      // delete the last copy: the row stays as "Deleted: name" with Undo
       await rows(page).nth(3).getByTestId("build-delete").click();
       await expect(page.getByTestId("build-row-deleted")).toHaveCount(1);
-      await expect(page.getByTestId("build-row-deleted")).toContainText("Deleted.");
+      await expect(page.getByTestId("build-row-deleted")).toContainText("Deleted: ");
       await shot(page, `builds-${size.name}.png`);
       await page.getByTestId("build-undo").click();
       await expect(page.getByTestId("build-row-deleted")).toHaveCount(0);
