@@ -112,3 +112,18 @@ export function pointsLineText(line: { used: number; limit: number; over: number
     ? `${pointsWord(line.over)} too many. Switch off an added branch or let one more old branch go.`
     : `${line.used} of ${line.limit} points used`;
 }
+
+/** `+10 % damage, +1 % defence` for a proposal of a damage goal (the goal first); `…` while a figure is missing. */
+export function candidateFigureText(
+  goal: RunGoal,
+  row: { goal: number | null; other: number | null },
+): string {
+  if (row.goal === null || row.other === null) return "…";
+  const whole = (p: number): string => `${p >= 0 ? "+" : "-"}${Math.round(Math.abs(p))} %`;
+  const own = goal === "defence" ? "defence" : "damage";
+  const side = goal === "defence" ? "damage" : "defence";
+  return `${whole(row.goal)} ${own}, ${whole(row.other)} ${side}`;
+}
+
+/** The names of the three proposals. */
+export const CANDIDATE_LABEL = { safe: "Safe", balanced: "Balanced", bold: "Bold" } as const;

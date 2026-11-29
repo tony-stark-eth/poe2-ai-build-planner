@@ -3,6 +3,8 @@ import { attributeGaps, type RunGoal, type RunState } from "../optimizer";
 import { GOAL_NOTE, MOVABLE_CHOICES, type Proposal, stepsOf, TIME_LIMIT_MS } from "./optimise";
 import {
   branchFigureText,
+  CANDIDATE_LABEL,
+  candidateFigureText,
   gainText,
   gainTone,
   pointsLabel,
@@ -391,6 +393,40 @@ function BranchList(props: { proposal: Proposal }) {
   );
 }
 
+/** The proposals of the search: a radio group of two or three choices with their two figures each. */
+function CandidateChoice(props: { proposal: Proposal }) {
+  const rows = optimise.candidates.value;
+  const chosen = optimise.chosenKind.value;
+  const busy = optimise.choosing.value;
+  if (!rows) return null;
+  return (
+    <div
+      class="optimise-candidates"
+      role="radiogroup"
+      aria-label="Proposals"
+      data-testid="candidates"
+      aria-busy={busy}
+    >
+      {rows.map((r) => (
+        // biome-ignore lint/a11y/useSemanticElements: a styled button row, not a form control
+        <button
+          key={r.kind}
+          type="button"
+          role="radio"
+          aria-checked={chosen === r.kind}
+          class={chosen === r.kind ? "optimise-candidate on" : "optimise-candidate"}
+          data-testid={`candidate-${r.kind}`}
+          disabled={busy}
+          onClick={() => optimise.chooseCandidate(r.kind)}
+        >
+          <span class="optimise-candidate-name">{CANDIDATE_LABEL[r.kind]}</span>
+          <span class="optimise-candidate-figure">{candidateFigureText(props.proposal.goal, r)}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function ProposalView(props: { proposal: Proposal }) {
   const { proposal } = props;
   if (proposal.empty) {
@@ -426,6 +462,7 @@ function ProposalView(props: { proposal: Proposal }) {
       <p class="optimise-headline" data-testid="optimise-headline">
         {proposalHeadline(shown.added.length, shown.removed.length)}
       </p>
+      <CandidateChoice proposal={proposal} />
       <table
         class="optimise-table"
         data-testid="optimise-table"
