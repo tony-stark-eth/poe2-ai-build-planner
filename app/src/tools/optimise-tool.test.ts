@@ -1,0 +1,182 @@
+import { describe, expect, it } from "vitest";
+import type { SearchResult } from "../optimizer/search";
+import { allocateNodes } from "../tree/build";
+import type { Proposal } from "../ui/optimise";
+import { baseNumbers, fakeDeps, fakeOptimise, idx, toolGraph } from "./fakes";
+import { createTools } from "./index";
+import { expectValidSchema } from "./schema-expect";
+import type { ToolDeps } from "./types";
+
+const optimise = (input: unknown, deps: ToolDeps) => createTools(deps).callTool("optimise", input);
+
+/** A proposal that adds 103 and 104 (a keystone) to the build, or none at all. */
+function proposalFor(deps: ToolDeps, goal: Proposal["goal"], empty = false): Proposal {
+  const graph = toolGraph();
+  const base = deps.build();
+  if (!base) throw new Error("no build");
+  const state = empty
+    ? base
+    : allocateNodes(
+        graph,
+        base,
+        [103, 104].map((id) => idx(graph, id)),
+      );
+  const added = empty ? [] : [103, 104].map((id) => idx(graph, id));
+  return {
+    result: {
+      state,
+      stats: empty ? baseNumbers() : { ...baseNumbers(), TotalDPS: 1300, TotalEHP: 1800 },
+      baseStats: baseNumbers(),
+    } as SearchResult,
+    added,
+    removed: [],
+    empty,
+    goal,
+    base,
+    limits: { passive: 6, ascendancy: 0 },
+  };
+}
+
+describe("optimise", () => {
+  it("has a valid schema", () => {
+    const info = createTools(fakeDeps())
+      .listTools()
+      .find((t) => t.name === "optimise");
+    expectValidSchema(info?.inputSchema ?? {});
+    expect(info?.inputSchema.required).toEqual(["goal"]);
+    expect(info?.inputSchema.properties?.seconds).toBeUndefined();
+  });
+
+  it("starts the search with the goal, waits for it and returns the proposal without applying it", async () => {
+    const fake = fakeOptimise();
+    const deps = fakeDeps({ optimise: fake.handle });
+    fake.hooks.onStart = () => {
+      setTimeout(() => {
+        fake.proposal.value = proposalFor(deps, "damage");
+        fake.phase.value = "proposal";
+      }, 5);
+    };
+    const answer = await optimise({ goal: "damage" }, deps);
+    expect(fake.calls).toEqual(["open", "start:damage"]);
+    expect(answer.ok).toBe(true);
+    const result = answer.ok ? (answer.result as Record<string, unknown>) : {};
+    expect(result).toMatchObject({
+      goal: "damage",
+      found: true,
+      gain: "+30.0 %",
+      applied: false,
+      added: { keystones: ["Omega"], notables: [], small: 1 },
+      removed: { keystones: [], notables: [], small: 0 },
+      points: { passive: { before: 2, after: 4, most: 6 } },
+      source: "Path of Building 2, commit 0123456",
+    });
+    expect((result.before as Record<string, number>).TotalDPS).toBe(1000);
+    expect((result.after as Record<string, number>).TotalDPS).toBe(1300);
+    // the panel still shows it; the build is untouched
+    expect(fake.phase.value).toBe("proposal");
+    expect(deps.build()?.allocated.size).toBe(2);
+  });
+
+  it("maps both to the balanced goal", async () => {
+    const fake = fakeOptimise();
+    const deps = fakeDeps({ optimise: fake.handle });
+    fake.hooks.onStart = () => {
+      fake.proposal.value = proposalFor(deps, "balanced");
+      fake.phase.value = "proposal";
+    };
+    const answer = await optimise({ goal: "both" }, deps);
+    expect(fake.calls).toContain("start:balanced");
+    expect(answer.ok && answer.result).toMatchObject({ goal: "both" });
+  });
+
+  it("keeps the choices of an open setup panel", async () => {
+    const fake = fakeOptimise("setup");
+    const deps = fakeDeps({ optimise: fake.handle });
+    fake.hooks.onStart = () => {
+      fake.proposal.value = proposalFor(deps, "defence");
+      fake.phase.value = "proposal";
+    };
+    await optimise({ goal: "defence" }, deps);
+    expect(fake.calls).toEqual(["start:defence"]);
+  });
+
+  it("says when nothing better was found", async () => {
+    const fake = fakeOptimise();
+    const deps = fakeDeps({ optimise: fake.handle });
+    fake.hooks.onStart = () => {
+      fake.proposal.value = proposalFor(deps, "damage", true);
+      fake.phase.value = "proposal";
+    };
+    const answer = await optimise({ goal: "damage" }, deps);
+    expect(answer.ok && answer.result).toMatchObject({
+      found: false,
+      gainPercent: null,
+      note: "The search found nothing better than the build as it is.",
+    });
+  });
+
+  it("refuses while a search runs and does not start another", async () => {
+    const fake = fakeOptimise("running");
+    const answer = await optimise({ goal: "damage" }, fakeDeps({ optimise: fake.handle }));
+    expect(answer).toEqual({
+      ok: false,
+      error: "A search is already running. Wait until it ends, then ask again.",
+    });
+    expect(fake.calls).toEqual([]);
+  });
+
+  it("refuses when the engine is off or there are no numbers", async () => {
+    const fake = fakeOptimise();
+    expect(await optimise({ goal: "damage" }, fakeDeps({ engineOn: false, optimise: fake.handle }))).toEqual({
+      ok: false,
+      error: expect.stringContaining("engine is off"),
+    });
+    for (const setup of [{ stats: null }, { optimiseAvailable: false }]) {
+      const answer = await optimise({ goal: "damage" }, fakeDeps({ ...setup, optimise: fake.handle }));
+      expect(answer).toEqual({ ok: false, error: expect.stringContaining("no build with numbers") });
+    }
+    expect(fake.calls).toEqual([]);
+  });
+
+  it("gives the reason when the search fails, without Lua text", async () => {
+    const fake = fakeOptimise();
+    fake.hooks.onStart = () => {
+      fake.notice.value =
+        "The search failed: The build changed while candidates were evaluated stack traceback: [C]";
+      fake.phase.value = "notice";
+    };
+    expect(await optimise({ goal: "damage" }, fakeDeps({ optimise: fake.handle }))).toEqual({
+      ok: false,
+      error: "The search failed: The build changed while candidates were evaluated",
+    });
+  });
+
+  it("says when the search was stopped by the player", async () => {
+    const fake = fakeOptimise();
+    fake.hooks.onStart = () => {
+      fake.phase.value = "setup";
+    };
+    expect(await optimise({ goal: "damage" }, fakeDeps({ optimise: fake.handle }))).toEqual({
+      ok: false,
+      error: "The search was stopped before it ended.",
+    });
+  });
+
+  it("stops a search that does not end in time", async () => {
+    const fake = fakeOptimise();
+    const answer = await optimise({ goal: "damage" }, fakeDeps({ optimise: fake.handle, searchWaitMs: 20 }));
+    expect(answer).toEqual({ ok: false, error: "The search took too long and was stopped." });
+    expect(fake.calls).toContain("cancel");
+  });
+
+  it.each([
+    [{}, 'The field "goal" is missing.'],
+    [{ goal: "speed" }, 'The field "goal" must be one of "damage", "defence", "both".'],
+    [{ goal: 1 }, 'The field "goal" must be a string, not a number.'],
+    [{ goal: "damage", seconds: 30 }, 'The field "seconds" is not known to this tool.'],
+  ])("rejects wrong input %j", async (input, error) => {
+    const fake = fakeOptimise();
+    expect(await optimise(input, fakeDeps({ optimise: fake.handle }))).toEqual({ ok: false, error });
+    expect(fake.calls).toEqual([]);
+  });
+});

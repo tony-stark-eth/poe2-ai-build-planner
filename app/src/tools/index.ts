@@ -6,6 +6,7 @@
 import { sentenceOf } from "./common";
 import { evaluateNodesTool } from "./evaluate-nodes";
 import { getBuildTool } from "./get-build";
+import { optimiseTool } from "./optimise-tool";
 import { checkInput, type JsonValue, SCHEMA_DIALECT, type ToolInfo } from "./schema";
 import { searchNodesTool } from "./search-nodes";
 import { type Tool, type ToolAnswer, type ToolDeps, ToolError } from "./types";
@@ -22,6 +23,7 @@ const appTools = (deps: ToolDeps): Tool[] => [
   getBuildTool(deps),
   searchNodesTool(deps),
   evaluateNodesTool(deps),
+  optimiseTool(deps),
 ];
 
 /** The tools over these dependencies. `make` is for tests of the frame; the app uses the four tools. */
