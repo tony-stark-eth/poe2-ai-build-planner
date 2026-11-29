@@ -1,0 +1,218 @@
+{
+  "gameVersion": "0.5.5",
+  "treeVersion": "0_5",
+  "checked": "2026-11-29",
+  "facts": [
+    {
+      "id": "acts.act1",
+      "topic": "acts",
+      "statement": "Act 1 covers area levels 1 to 15.",
+      "values": { "firstAreaLevel": 1, "lastAreaLevel": 15 },
+      "source": "https://metabot.gg/en/path-of-exile-2/campaign/act-1",
+      "sourcePatch": "0.5.5f",
+      "sourceDate": "not shown"
+    },
+    {
+      "id": "acts.act2",
+      "topic": "acts",
+      "statement": "Act 2 covers area levels 16 to 31.",
+      "values": { "firstAreaLevel": 16, "lastAreaLevel": 31 },
+      "source": "https://metabot.gg/en/path-of-exile-2/campaign/act-2",
+      "sourcePatch": "0.5.5f",
+      "sourceDate": "not shown"
+    },
+    {
+      "id": "acts.act3",
+      "topic": "acts",
+      "statement": "Act 3 covers area levels 33 to 45.",
+      "values": { "firstAreaLevel": 33, "lastAreaLevel": 45 },
+      "source": "https://metabot.gg/en/path-of-exile-2/campaign/act-3",
+      "sourcePatch": "0.5.5f",
+      "sourceDate": "not shown"
+    },
+    {
+      "id": "acts.act4",
+      "topic": "acts",
+      "statement": "Act 4 covers area levels 46 to 53.",
+      "values": { "firstAreaLevel": 46, "lastAreaLevel": 53 },
+      "source": "https://metabot.gg/en/path-of-exile-2/campaign/act-4",
+      "sourcePatch": "0.5.5f",
+      "sourceDate": "not shown"
+    },
+    {
+      "id": "acts.order",
+      "topic": "acts",
+      "statement": "The campaign has four acts, then three interludes, then the endgame.",
+      "values": { "acts": 4, "interludes": 3 },
+      "source": "https://poe2db.tw/Act",
+      "sourcePatch": "not stated",
+      "sourceDate": "not shown"
+    },
+    {
+      "id": "ascendancy.chaosrework",
+      "topic": "ascendancy",
+      "statement": "Version 0.5.5 reworked the Trial of Chaos. The announcement does not say which step gives which ascendancy points.",
+      "values": {},
+      "source": "https://www.pathofexile.com/forum/view-thread/3999865",
+      "sourcePatch": "0.5.5",
+      "sourceDate": "2026-08-27"
+    },
+    {
+      "id": "ascendancy.first",
+      "topic": "ascendancy",
+      "statement": "The first completed trial unlocks the ascendancy and gives points 1 and 2. The Trial of the Sekhemas is reachable from Act 2, the Trial of Chaos from Act 3.",
+      "values": { "points": 2, "sekhemasAct": 2, "chaosAct": 3 },
+      "source": "https://maxroll.gg/poe2/getting-started/trials-of-ascendancy",
+      "sourcePatch": "0.5, before the 0.5.5 rework of the Trial of Chaos",
+      "sourceDate": "2026-06-21"
+    },
+    {
+      "id": "ascendancy.sekhemasentrance",
+      "topic": "ascendancy",
+      "statement": "The entrance to the Trial of the Sekhemas is in Act 2 at area level 22. Its key has drop level 24.",
+      "values": { "act": 2, "areaLevel": 22, "keyDropLevel": 24 },
+      "source": "https://poe2db.tw/us/Trial_of_the_Sekhemas",
+      "sourcePatch": "not stated",
+      "sourceDate": "not shown"
+    },
+    {
+      "id": "ascendancy.structure",
+      "topic": "ascendancy",
+      "statement": "A character earns 8 ascendancy points, in 4 steps of 2.",
+      "values": { "steps": 4, "pointsPerStep": 2, "total": 8 },
+      "source": "https://poe2db.tw/Ascendancy_Points",
+      "sourcePatch": "not stated",
+      "sourceDate": "not shown"
+    },
+    {
+      "id": "endgame.waystonetier",
+      "topic": "endgame",
+      "statement": "The endgame starts with tier 1 waystones at area level 65. Each tier adds one area level, up to tier 16 at area level 80.",
+      "values": { "firstTier": 1, "firstAreaLevel": 65, "lastTier": 16, "lastAreaLevel": 80 },
+      "source": "https://poe2db.tw/Maps",
+      "sourcePatch": "not stated",
+      "sourceDate": "not shown"
+    },
+    {
+      "id": "gems.uncutdroplevels",
+      "topic": "gems",
+      "statement": "Uncut skill gems and uncut support gems have drop level 4, uncut spirit gems drop level 12.",
+      "values": { "skillDropLevel": 4, "supportDropLevel": 4, "spiritDropLevel": 12 },
+      "source": "https://poe2db.tw/us/Uncut_Spirit_Gem",
+      "sourcePatch": "not stated",
+      "sourceDate": "not shown"
+    },
+    {
+      "id": "gems.uncutskillrange",
+      "topic": "gems",
+      "statement": "Uncut skill gems exist for levels 1 to 20. One creates a skill gem of its level or raises an existing gem to it.",
+      "values": { "minLevel": 1, "maxLevel": 20 },
+      "source": "https://poe2db.tw/Uncut_Skill_Gems",
+      "sourcePatch": "not stated",
+      "sourceDate": "not shown"
+    },
+    {
+      "id": "spirit.gear",
+      "topic": "spirit",
+      "statement": "Besides quest rewards, Spirit comes from gear. The source lists unique items with up to 100 Spirit and sceptres with increased Spirit; it states no rule per gear slot.",
+      "values": { "highestFlatExample": 100 },
+      "source": "https://poe2db.tw/us/Spirit",
+      "sourcePatch": "not stated",
+      "sourceDate": "not shown"
+    },
+    {
+      "id": "supportsockets.greater",
+      "topic": "supportSockets",
+      "statement": "A Greater Jeweller's Orb sets a skill gem to 4 support sockets. Its drop level is 45.",
+      "values": { "sockets": 4, "dropLevel": 45 },
+      "source": "https://poe2db.tw/us/Greater_Jewellers_Orb",
+      "sourcePatch": "not stated",
+      "sourceDate": "not shown"
+    },
+    {
+      "id": "supportsockets.lesser",
+      "topic": "supportSockets",
+      "statement": "A Lesser Jeweller's Orb sets a skill gem to 3 support sockets. Its drop level is 25.",
+      "values": { "sockets": 3, "dropLevel": 25 },
+      "source": "https://poe2db.tw/us/Lesser_Jewellers_Orb",
+      "sourcePatch": "not stated",
+      "sourceDate": "not shown"
+    },
+    {
+      "id": "supportsockets.perfect",
+      "topic": "supportSockets",
+      "statement": "A Perfect Jeweller's Orb sets a skill gem to 5 support sockets, the highest number. Its drop level is 65.",
+      "values": { "sockets": 5, "dropLevel": 65 },
+      "source": "https://poe2db.tw/us/Perfect_Jewellers_Orb",
+      "sourcePatch": "not stated",
+      "sourceDate": "not shown"
+    },
+    {
+      "id": "supportsockets.start",
+      "topic": "supportSockets",
+      "statement": "A skill gem starts with 2 support sockets.",
+      "values": { "sockets": 2 },
+      "source": "https://poe2db.tw/us/Lesser_Jewellers_Orb",
+      "sourcePatch": "not stated",
+      "sourceDate": "not shown"
+    }
+  ],
+  "unconfirmed": [
+    {
+      "id": "acts.interludes",
+      "topic": "acts",
+      "found": "A guide site gives the three interludes area levels 54 to 56. Path of Building 2's quest data and a database page put them several levels higher.",
+      "why": "The sources disagree. Use the area levels of the quest rewards in the derived rules.",
+      "source": "https://metabot.gg/en/path-of-exile-2/campaign/interlude-3"
+    },
+    {
+      "id": "ascendancy.steps",
+      "topic": "ascendancy",
+      "found": "One guide ties points 3 and 4 to the Act 3 trial, points 5 and 6 to a key of level 60 or 65, and points 7 and 8 to a key of level 75 or a pinnacle fight. A database page counts by floors and trial length instead.",
+      "why": "The sources disagree, and the guide is older than the 0.5.5 rework of the Trial of Chaos.",
+      "source": "https://maxroll.gg/poe2/getting-started/trials-of-ascendancy"
+    },
+    {
+      "id": "endgame.tier16",
+      "topic": "endgame",
+      "found": "One source gives tier 16 a higher area level than 80.",
+      "why": "Seen only as a search snippet; the page could not be read.",
+      "source": "https://www.poe2wiki.net/wiki/Waystone"
+    },
+    {
+      "id": "gems.firstavailable",
+      "topic": "gems",
+      "found": "Quests in Act 1 and Act 2 give uncut skill gems and uncut support gems. No quest reward of an uncut spirit gem was found for those acts.",
+      "why": "The list could not be read word for word, and the page names no patch.",
+      "source": "https://poe2db.tw/us/Quest"
+    },
+    {
+      "id": "gems.uncutlevelrule",
+      "topic": "gems",
+      "found": "The level of a dropped uncut gem follows the area level in steps. The sources give different steps.",
+      "why": "Seen only as search snippets, without a patch.",
+      "source": "https://www.poe2wiki.net/wiki/Uncut_Skill_Gem"
+    },
+    {
+      "id": "itemlevel.rule",
+      "topic": "itemLevel",
+      "found": "Item level follows the area level, with a bonus for stronger monsters. The highest modifier tiers need an item level in the low eighties.",
+      "why": "Unofficial guide and snippets only; the bonus differs between sources.",
+      "source": "https://lootlore-d2ce2.web.app/en/path-of-exile-2/mechanics/poe2-item-level-mod-tiers"
+    },
+    {
+      "id": "spirit.slots",
+      "topic": "spirit",
+      "found": "Body armour and amulets can have flat Spirit, sceptres increased Spirit.",
+      "why": "The guide is from 2025; no page for 0.5 states the rule.",
+      "source": "https://maxroll.gg/poe2/resources/spirit-guide"
+    },
+    {
+      "id": "supportsockets.campaign",
+      "topic": "supportSockets",
+      "found": "The campaign is said to give at least one Lesser Jeweller's Orb as a fixed drop.",
+      "why": "No readable page names the quest.",
+      "source": "https://www.pathofexile.com/forum/view-thread/3932540"
+    }
+  ]
+}
