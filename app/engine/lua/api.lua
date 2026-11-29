@@ -979,20 +979,23 @@ end
 -- The three assumptions about how good a character's gear is. `modLevel` scales the highest modifier level an item of the
 -- character's level can have (level / 0.8); `range` is the roll within each modifier's range ({range:x} of PoB2's item text,
 -- kept as text); at most `prefixes` prefixes and `suffixes` suffixes; `resists` is the number of elemental resistance suffixes on each
--- armour and jewellery piece (they come first and count towards `suffixes`; see RESISTANCE_GROUPS); the last pieces carry one
+-- armour and jewellery piece (they come first and count towards `suffixes`; see RESISTANCE_GROUPS); `picks` is how many of the
+-- free places the choice by measurement may fill (chooseGear; the places left take the template's mods; 6 is all places); the last pieces carry one
 -- more so that fire, cold and lightning come out even (see equipGear). The text of "typical" changed on purpose when the
 -- resistances came in: its gear now carries them.
 -- starter: what is found while levelling; typical: decent rares for the level; strong: well-rolled rares, traded or crafted.
 local GEAR_TIERS = {
-  starter = { modLevel = 0.6, range = "0.25", prefixes = 2, suffixes = 2, resists = 1 },
-  typical = { modLevel = 1, range = "0.5", prefixes = 3, suffixes = 3, resists = 1 },
-  strong = { modLevel = 1, range = "0.9", prefixes = 3, suffixes = 3, resists = 2 },
+  starter = { modLevel = 0.6, range = "0.25", prefixes = 2, suffixes = 2, resists = 1, picks = 1 },
+  typical = { modLevel = 1, range = "0.5", prefixes = 3, suffixes = 3, resists = 1, picks = 2 },
+  strong = { modLevel = 1, range = "0.9", prefixes = 3, suffixes = 3, resists = 1, picks = 6 },
 }
 
 -- The choice of the mods by measurement (chooseGear): a mod group counts only when it raises the damage figure or the total
 -- effective hit points of its piece by at least this ratio (0.01 is one per cent), and the pieces are measured in this order
--- (the slot names of PoB2): weapon, off-hand, helmet, body armour, gloves, boots, amulet, rings, belt.
+-- (the slot names of PoB2): weapon, off-hand, helmet, body armour, gloves, boots, amulet, rings, belt; a piece's ranking holds at
+-- most GEAR_RANKING_MAX groups.
 local GEAR_PICK_MIN = 0.01
+local GEAR_RANKING_MAX = 8
 local GEAR_PIECE_ORDER = { "Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2", "Belt" }
 
 -- The mod groups of the fire, cold and lightning resistance suffixes (PoB2's item mod data), in the order the pieces take them.
@@ -1243,7 +1246,7 @@ end
 -- list, or a best group whose place is full, gives way to the next of its list, and a list with nothing left to the other.
 -- Ties: the lowest mod id. A group is used once. The places still free are filled from the template. Returns the entries of
 -- the piece in the order of the choice.
-local function chooseGear(calcFunc, parts)
+local function chooseGear(calcFunc, parts, choose)
   local slotName, baseName, range = parts.slotName, parts.baseName, parts.tier.range
   local free = { Prefix = parts.limits.Prefix, Suffix = parts.limits.Suffix }
   local used = {}
@@ -1251,7 +1254,7 @@ local function chooseGear(calcFunc, parts)
     free[entry.kind] = free[entry.kind] - 1
     used[entry.group] = true
   end
-  local damageList, defenceList = {}, {}
+  local damageList, defenceList, measured = {}, {}, {}
   if free.Prefix > 0 or free.Suffix > 0 then
     local figure0, ehp0 = measureItem(calcFunc, slotName, assembleRare(slotName, baseName, parts.resist, range))
     for _, group in ipairs(parts.groups) do
@@ -1263,6 +1266,7 @@ local function chooseGear(calcFunc, parts)
           picks[#picks + 1] = entry
           local figure, ehp = measureItem(calcFunc, slotName, assembleRare(slotName, baseName, picks, range))
           entry.damage, entry.ehp = gainOf(figure, figure0), gainOf(ehp, ehp0)
+          measured[#measured + 1] = entry
           if entry.damage >= GEAR_PICK_MIN then damageList[#damageList + 1] = entry end
           if entry.ehp >= GEAR_PICK_MIN then defenceList[#defenceList + 1] = entry end
         end
@@ -1280,8 +1284,8 @@ local function chooseGear(calcFunc, parts)
     end
   end
   local picks = copyList(parts.resist)
-  local turn = "damage"
-  while free.Prefix > 0 or free.Suffix > 0 do
+  local turn, chosen = "damage", 0
+  while choose and chosen < (parts.tier.picks or 0) and (free.Prefix > 0 or free.Suffix > 0) do
     local name = turn
     local entry = take(name)
     if not entry then
@@ -1291,10 +1295,23 @@ local function chooseGear(calcFunc, parts)
     if not entry then break end
     free[entry.kind] = free[entry.kind] - 1
     used[entry.group] = true
+    chosen = chosen + 1
     picks[#picks + 1] = { id = entry.id, kind = entry.kind, group = entry.group, why = name }
     turn = other[name]
   end
-  return fillFromTemplate(parts, picks)
+  -- the ranking of the groups measured alone (the same whatever the tier's `picks`): those that gain at least GEAR_PICK_MIN in
+  -- damage or in hit points, by damage gain, then hit points gain, then id; at most GEAR_RANKING_MAX
+  local ranking = {}
+  for _, entry in ipairs(measured) do
+    if entry.damage >= GEAR_PICK_MIN or entry.ehp >= GEAR_PICK_MIN then ranking[#ranking + 1] = entry end
+  end
+  table.sort(ranking, function(a, b)
+    if a.damage ~= b.damage then return a.damage > b.damage end
+    if a.ehp ~= b.ehp then return a.ehp > b.ehp end
+    return a.id < b.id
+  end)
+  for i = #ranking, GEAR_RANKING_MAX + 1, -1 do ranking[i] = nil end
+  return fillFromTemplate(parts, picks), ranking
 end
 
 -- What `equipGear` records on every item it makes (`plannerPlan`): the entries with the text of each mod and its worth, and the
@@ -1312,7 +1329,11 @@ local function planPiece(calcFunc, piece, figure, ehp)
       damage = gainOf(figure, f), ehp = gainOf(ehp, e) }
   end
   local f, e = measureItem(calcFunc, piece.slot, assembleRare(piece.slot, piece.base, {}, range))
-  piece.item.plannerPlan = { mods = mods, damage = gainOf(figure, f), ehp = gainOf(ehp, e) }
+  local ranking = {}
+  for i, entry in ipairs(piece.ranking or {}) do
+    ranking[i] = { id = entry.id, text = entryText(piece.slot, piece.base, entry, range), kind = entry.kind:lower(), damage = entry.damage, ehp = entry.ehp }
+  end
+  piece.item.plannerPlan = { mods = mods, ranking = ranking, damage = gainOf(figure, f), ehp = gainOf(ehp, e) }
 end
 
 -- Equips typical gear and returns the list of what was put where, plus the base types that had no template. Unless
@@ -1389,24 +1410,24 @@ local function equipGear(level, effect, skillTags, attribute, handsOnly, tier)
   for _, name in ipairs(GEAR_PIECE_ORDER) do
     for _, piece in ipairs(pieceList) do if piece.slot == name then ordered[#ordered + 1] = piece end end
   end
-  if report.figure(main) > 0 then
-    for _, piece in ipairs(ordered) do
-      local picks = withCalcsView(function() return chooseGear(calculator(), piece.parts) end)
-      local same = #picks == #piece.picks
-      for i = 1, same and #picks or 0 do
-        if picks[i].id ~= piece.picks[i].id then same = false end
-      end
-      if not same then
-        local item = assembleRare(piece.slot, piece.base, picks, tier.range)
-        local old = piece.item
-        build.itemsTab:AddItem(item, true)
-        build.itemsTab.slots[piece.slot]:SetSelItemId(item.id)
-        build.itemsTab:DeleteItem(old, true)
-        item.plannerSlot = piece.slot
-        for i, kept in ipairs(items) do if kept == old then items[i] = item end end
-        piece.item, piece.picks = item, picks
-        recalculate()
-      end
+  local choose = report.figure(main) > 0
+  for _, piece in ipairs(ordered) do
+    local picks, ranking = withCalcsView(function() return chooseGear(calculator(), piece.parts, choose) end)
+    piece.ranking = ranking
+    local same = #picks == #piece.picks
+    for i = 1, same and #picks or 0 do
+      if picks[i].id ~= piece.picks[i].id then same = false end
+    end
+    if not same then
+      local item = assembleRare(piece.slot, piece.base, picks, tier.range)
+      local old = piece.item
+      build.itemsTab:AddItem(item, true)
+      build.itemsTab.slots[piece.slot]:SetSelItemId(item.id)
+      build.itemsTab:DeleteItem(old, true)
+      item.plannerSlot = piece.slot
+      for i, kept in ipairs(items) do if kept == old then items[i] = item end end
+      piece.item, piece.picks = item, picks
+      recalculate()
     end
   end
   -- what each piece and each mod is worth, on the build with all pieces chosen
@@ -1824,6 +1845,13 @@ local function gearPlanJson(unordered)
     end
     out[i] = string.format('{"slot":%s,"base":%s,"mods":[%s],"damage":%s,"ehp":%s}', jstr(item.plannerSlot), jstr(item.baseName),
       table.concat(mods, ","), jnum(plan and plan.damage), jnum(plan and plan.ehp))
+    -- the ranking of the groups measured alone, in a step of its own
+    local ranking = {}
+    for j, entry in ipairs(plan and plan.ranking or {}) do
+      ranking[j] = string.format('{"id":%s,"text":%s,"kind":%s,"damage":%s,"ehp":%s}', jstr(entry.id), jstr(entry.text), jstr(entry.kind),
+        jnum(entry.damage), jnum(entry.ehp))
+    end
+    out[i] = out[i]:sub(1, -2) .. ',"ranking":[' .. table.concat(ranking, ",") .. "]}"
   end
   return "[" .. table.concat(out, ",") .. "]"
 end
@@ -2325,7 +2353,7 @@ local function gearTierList()
   local out = {}
   for i, name in ipairs(GEAR_TIER_ORDER) do
     local tier = GEAR_TIERS[name]
-    out[i] = O("name", name, "modLevel", tier.modLevel, "range", tonumber(tier.range), "prefixes", tier.prefixes, "suffixes", tier.suffixes, "resists", tier.resists)
+    out[i] = O("name", name, "modLevel", tier.modLevel, "range", tonumber(tier.range), "prefixes", tier.prefixes, "suffixes", tier.suffixes, "resists", tier.resists, "picks", tier.picks)
   end
   return out
 end
@@ -2354,7 +2382,7 @@ function engine_api.rules()
     "classes", O("source", "TreeData (the newest passive tree)", "ascendancyPoints", NULL, "entries", classList(tree)),
     "assumptions", O("source", "planner assumption", "supportSockets", stepRanges(SUPPORT_SOCKET_STEPS),
       "supportTier", stepRanges(SUPPORT_TIER_STEPS), "gearTiers", gearTierList(), "modLevelDivisor", MOD_LEVEL_DIVISOR,
-      "gearChoice", O("pickMin", GEAR_PICK_MIN, "pieceOrder", GEAR_PIECE_ORDER,
+      "gearChoice", O("pickMin", GEAR_PICK_MIN, "pieceOrder", GEAR_PIECE_ORDER, "rankingMax", GEAR_RANKING_MAX,
         "note", "The mods of each piece are chosen by calculation on the main skill's damage figure and the total effective hit points: resistance suffixes first, then the free places in turns, damage first, each time the best group that gains at least pickMin; the places still free take the template's groups."),
       "companions", companionRules()))
   return jsonText(reply)

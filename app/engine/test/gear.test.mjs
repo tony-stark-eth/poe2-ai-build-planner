@@ -161,6 +161,38 @@ describe("gear chosen by measurement", { skip: !clone && "POB2_CLONE is not set"
       }
     });
 
+    it("fills at most the tier's picks per piece by measurement, the rest from the template", () => {
+      const tier = tierOf("typical");
+      assert.equal(tier.picks, 2);
+      for (const piece of answer.gearPlan) {
+        const measured = piece.mods.filter((m) => m.why === "damage" || m.why === "defence").length;
+        assert.ok(measured <= tier.picks, `${piece.slot} ${measured}`);
+      }
+      assert.ok(answer.gearPlan.some((p) => p.mods.some((m) => m.why === "template")));
+    });
+
+    it("ranks the groups measured alone: sorted, at most the rules' maximum, each worth at least pickMin", () => {
+      const { pickMin, rankingMax } = rules.assumptions.gearChoice;
+      let ranked = 0;
+      for (const piece of answer.gearPlan) {
+        assert.ok(piece.ranking.length <= rankingMax, piece.slot);
+        assert.equal(new Set(piece.ranking.map((r) => r.id)).size, piece.ranking.length, piece.slot);
+        piece.ranking.forEach((r, i) => {
+          assert.ok(r.damage >= pickMin || r.ehp >= pickMin, `${piece.slot} ${r.id}`);
+          assert.ok(r.text.length > 0 && (r.kind === "prefix" || r.kind === "suffix"));
+          const next = piece.ranking[i + 1];
+          if (next) {
+            const ordered =
+              r.damage > next.damage ||
+              (r.damage === next.damage && (r.ehp > next.ehp || (r.ehp === next.ehp && r.id < next.id)));
+            assert.ok(ordered, `${piece.slot} ${r.id} before ${next.id}`);
+          }
+        });
+        ranked += piece.ranking.length;
+      }
+      assert.ok(ranked > 0);
+    });
+
     it("lists the mods of a piece in the order of the choice: resistance first, template last", () => {
       const rank = { resistance: 0, damage: 1, defence: 1, template: 2 };
       for (const piece of answer.gearPlan) {
@@ -211,6 +243,12 @@ describe("gear chosen by measurement", { skip: !clone && "POB2_CLONE is not set"
   it("chooses at level 30 with the starter tier within the tier's limits", () => {
     const starter = create(30, "starter");
     assert.ok(starter.gearPlan.length >= 8);
+    for (const piece of starter.gearPlan) {
+      assert.ok(
+        piece.mods.filter((m) => m.why === "damage" || m.why === "defence").length <= tierOf("starter").picks,
+        piece.slot,
+      );
+    }
     const tier = tierOf("starter");
     for (const piece of facts("starter", 30)) {
       assert.deepEqual(piece.problems, [], piece.slot);
