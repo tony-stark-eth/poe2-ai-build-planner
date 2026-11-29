@@ -102,6 +102,8 @@ Steht auf der Streichliste an erster Stelle. Reihenfolge, damit ein Teil auch al
 
 Stand 29. November: Teil 1 ist eingespielt (Pull Request 56). Das Modul `app/src/tools/` bietet `listTools()` und `callTool(name, eingabe)` mit vier Werkzeugen: `get_build`, `search_nodes`, `evaluate_nodes` (höchstens 40 Knoten, rechnet über die Kandidaten-Bewertung des Pools und ändert das Build nicht) und `optimise` (startet die Suche des Knopfes, wartet auf ihr Ende und gibt den Vorschlag zurück; angewendet wird er nur durch den Klick des Spielers). `callTool` wirft nie; Fehler sind ein Satz ohne Lua-Text. Jedes Ergebnis mit Zahlen nennt den PoB2-Commit. `optimise` hat keine Zeitvorgabe, weil die Suche ihr Zeitlimit als feste Größe führt.
 
+Teil 2 ist eingespielt (Pull Request 57). Das Protokoll (MCP, Revision 2025-11-25, auf Wunsch des Clients auch 2025-06-18 und 2025-03-26) liegt in TypeScript in `app/src/tools/mcp.ts`; Rust reicht nur durch: HTTP auf 127.0.0.1, Prüfung von Origin, Token und Größe (1 MiB), Übergabe an die Seite per Ereignis, Antwort per Kommando, 150 Sekunden Frist. Einstellungen und Token stehen in `mcp.json` im Konfigurationsordner der App (nur für den Besitzer lesbar). `poe2-planner --mcp-stdio` ist die Brücke für Claude Desktop. Der Abschnitt „AI assistants“ unter „About“ schaltet den Server ein und kopiert den Befehl für Claude Code und die Einstellung für Claude Desktop; das Token steht nie als Text auf dem Bildschirm. Die Revision 2026-07-28 (zustandslos, mit Kopfzeilen) ist nicht umgesetzt; sie kommt, wenn Clients sie verlangen. Teil 3 bleibt offen: Am Desktop übernimmt der Assistent das Ziel in Worten und die Erklärung; ein Chat in der App ist die Frage für die Tage bis zum 7. Dezember.
+
 ## Zeitplan
 
 | Tage | Inhalt |
@@ -120,6 +122,7 @@ Es laufen höchstens zwei Aufträge gleichzeitig. Mechanische Arbeit geht an Age
 - Endgültiger Schlüssel für Android. Ein Wechsel des Schlüssels nach der ersten Veröffentlichung erzwingt bei jedem Nutzer eine Neuinstallation. Deshalb muss er vor Version 0.1 feststehen.
 - Ein Test der `.build`-Datei im Spiel, sobald der Export steht.
 - Ein langer Optimise-Lauf auf dem Telefon mit drei Workern (Speicher).
+- Der Server für KI-Assistenten mit Claude Desktop und unter Windows (Schalter unter „About“, Einstellung kopieren, eine Frage zum Build stellen).
 
 ## Risiken
 

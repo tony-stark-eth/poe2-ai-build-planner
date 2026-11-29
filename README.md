@@ -55,6 +55,7 @@ Every number comes from the calculation engine of [Path of Building 2](https://g
 - **Ready for a new game version.** When Path of Building does not know a new passive tree yet, the app is a tree planner without numbers and says so.
 - **Honest about gaps.** When Path of Building cannot calculate an effect of your build yet, the app says so and lists it.
 - **About and updates.** "About" shows the app version and where its data comes from; once a day the app looks for a newer version and shows a link.
+- **Ask an AI assistant (desktop).** Switch it on under "About", and an assistant on the same computer, such as Claude, can read your build, look up nodes, ask what a change is worth and start Optimise. It cannot change your build.
 - **Numbers you can trust.** All of them come from the Path of Building 2 engine, equal to the last digit on three ladder builds.
 
 The details of each feature are under [Recent changes](#recent-changes).
@@ -77,7 +78,7 @@ The Windows installer is not signed yet, so Windows may show a blue "Windows pro
 ## Progress
 
 <!-- status:start -->
-**First release (M0 to M5): 39 of 47 tasks done** `████████░░`
+**First release (M0 to M5): 40 of 48 tasks done** `████████░░`
 
 | | Milestone | Target (2026) | Tasks | State |
 |---|---|---|---|---|
@@ -85,7 +86,7 @@ The Windows installer is not signed yet, so Windows may show a blue "Windows pro
 | M1 | Passive tree | 2 Dec | `██████████` 6/6 | ✅ done |
 | M2 | Calculation engine | 5 Dec | `██████████` 11/11 | ✅ done |
 | M3 | Optimizer: best build for a class from a given level | 8 Dec | `██████████` 12/12 | ✅ done |
-| M4 | 1.0 data and packaging | 10 Dec | `█████░░░░░` 4/8 | 🚧 in progress |
+| M4 | 1.0 data and packaging | 10 Dec | `█████░░░░░` 5/9 | 🚧 in progress |
 | M5 | Launch day, version 0.1 | 11 Dec | `░░░░░░░░░░` 0/3 | ⏳ planned |
 | M6 | After launch: make a chosen skill work, chat, faster engine | about 24 Dec | `░░░░░░░░░░` 0/5 | ⏳ planned |
 | M7 | Android polish | open | `░░░░░░░░░░` 0/3 | ⏳ planned |
@@ -95,6 +96,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
+- **29 Nov** · AI assistants on the desktop. "About" has a switch, off by default. When it is on, an assistant on the same computer (Claude Code, Claude Desktop or another MCP client) can read the build on screen, search nodes, ask Path of Building what adding or removing nodes is worth and start the Optimise search. Every number still comes from the engine; a proposal is shown and waits for your click. The server listens on this computer only and asks for an access token. Tested with Claude Code; Claude Desktop and Windows are not tested yet ([#57](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/57)).
 - **29 Nov** · Polish for Optimise and the tree. A proposal that turns out no better than your build when it is calculated in full is not shown. While the search runs with the goal "Both", the line names damage and defence apart. After "Apply" the levelling order stays one tap away. A Life of 1 or a Mana of 0 is explained by the keystones of the build, the nodes a proposal adds are easy to see with the whole tree on screen, and an engine error is one plain sentence ([#55](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/55)).
 - **29 Nov** · Less memory in a long search. Each calculation worker now settles at 476 to 667 MB instead of 763 to 859 MB, for a few percent more time per tree. How much a worker may take follows the device's memory and the number of workers, which matters most on a phone ([#54](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/54)).
 - **29 Nov** · "Export for the game" also works in tree mode. In the days when Path of Building does not know a new passive tree yet, the app writes the file itself, with your ascendancy and passives ([#53](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/53)).
@@ -102,7 +104,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **29 Nov** · Rehearsal for the 1.0 passive tree. On launch day the tree data may look different from today's. The reader now ignores fields it does not know, falls back to a plain node for values it does not understand, and lists what it ignored in the Debug panel. When something it truly needs is broken, the app names the exact place instead of showing a blank page ([#51](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/51)).
 - **29 Nov** · More tree on a phone. The header is one row now (class, ascendancy, points and a "More" button for level and reset), Search, Undo and Redo float over the lower left corner of the tree, and the footer is one line. On a small phone (360 x 740) the tree gets 82 % of the screen instead of 60 % ([#50](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/50)).
 - **29 Nov** · From the planner into the game. Path of Exile 2 has a build planner in the game that reads `.build` files. The new button "Export for the game" writes such a file with your passive tree, skills and items, using Path of Building's own exporter. On a computer you choose where to save it; put it into `Documents/My Games/Path of Exile 2/BuildPlanner`. Whether the game accepts every part of the file is still to be tested in the game ([#49](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/49)).
-- **29 Nov** · Tree mode, for the days after a game update. Grinding Gear Games publishes a new passive tree before Path of Building can calculate with it. In those days the app shows the new tree with search, paths, targets and point counters, and one sentence where the numbers would be: "Numbers arrive when Path of Building supports this version." One tap takes you back to the older version with numbers; each game version keeps its own build. Today there is one version, so nothing changes yet ([#48](https://github.com/tony-stark-eth/poe2-ai-build-planner/pull/48)).
 
 ## For developers
 
@@ -134,7 +135,7 @@ flowchart LR
 - **Path of Building 2 runs unchanged.** Lua 5.2.4 is compiled to WebAssembly (383 KB) and runs PoB2 in Web Workers. PoB2 uses syntax that only its own LuaJIT accepts (`+=`, `?.`, `continue`, `|a| -> expr`); a token-based translator rewrites it at load time and is tested against all 1,082 Lua files of the pinned commit.
 - **Pinned and comparable.** The app pins one commit of the fork [`tony-stark-eth/PathOfBuilding-PoE2`](https://github.com/tony-stark-eth/PathOfBuilding-PoE2). CI compares the WebAssembly engine with PoB2 under LuaJIT on the reference builds, to the last digit.
 - **No game data in this repository.** The tree export and the PoB2 files are downloaded at run time, checked against their SHA-256 and cached.
-- **The language model never calculates.** It translates goals and explains results through a tool interface (`app/src/tools/`): four tools that read the build on screen, search nodes, ask the engine what a change is worth and start the Optimise search, each calling the same functions as the interface. A proposal is shown, never applied. Planned ways in: an MCP server on the desktop and a chat in the app with your own key.
+- **The language model never calculates.** It translates goals and explains results through a tool interface (`app/src/tools/`): four tools that read the build on screen, search nodes, ask the engine what a change is worth and start the Optimise search, each calling the same functions as the interface. A proposal is shown, never applied. On the desktop an MCP server puts them in front of an assistant on the same computer: off by default, bound to 127.0.0.1, with an access token and an Origin check; the protocol is TypeScript in the page (`app/src/tools/mcp.ts`), the Rust shell only carries the messages, and `poe2-planner --mcp-stdio` is a bridge for clients that start programs. Planned: a chat in the app with your own key.
 
 ### Measured
 
@@ -170,6 +171,7 @@ Everything runs in Docker; nothing is installed on the host.
 app/build.sh lint      # Biome and tsc
 app/build.sh test      # Vitest
 app/build.sh e2e       # Playwright in headless Chromium, fixed specs and live specs
+app/build.sh rust-test # cargo test for the desktop shell (the local server for AI assistants)
 app/build.sh web       # also: linux, android
 app/build.sh engine    # Lua 5.2.4 as WebAssembly into app/public/engine
 app/build.sh readme    # rewrite the progress table above from task_plan.md
