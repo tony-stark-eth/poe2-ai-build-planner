@@ -32,6 +32,10 @@ interface FakeOptions {
   ward?: number;
   /** The Energy Shield the fake build has; default 150. */
   energyShield?: number;
+  /** What the fake engine says the damage figure is; default: nothing (an older answer). */
+  damageKind?: "hit" | "damage over time" | "per minion";
+  /** PoB2's limit of active minions, with `damageKind: "per minion"`. */
+  minionLimit?: number;
   /** The lines PoB2 did not count (api.lua uncounted); default none. */
   uncounted?: Array<{ source: string; name: string; line: string; part?: string }>;
 }
@@ -57,6 +61,7 @@ async function fakeEngine(page: Page, options: FakeOptions = {}): Promise<void> 
       Str: 0,
       Dex: 0,
       Int: 0,
+      ...(o.damageKind ? { DamageKind: o.damageKind, MinionLimit: o.minionLimit ?? null } : {}),
       Ward: o.ward ?? 0,
       ReqStr: 0,
       ReqDex: 0,
@@ -862,4 +867,43 @@ async function copied(page: Page): Promise<string> {
     .catch(() => {});
   if (await box.count()) return box.inputValue();
   return page.evaluate(() => navigator.clipboard.readText());
+}
+
+// The damage figure of a minion skill is one minion's: the stat line says so, in one line, on desktop and phone.
+for (const [name, size] of [
+  ["desktop", { width: 1280, height: 800 }],
+  ["phone", { width: 390, height: 780 }],
+] as const) {
+  test.describe(`damage kind, ${name}`, () => {
+    test.use({ viewport: size });
+
+    test("a minion skill says per minion beside the damage figure, in one line", async ({ page }) => {
+      await open(page, { damageKind: "per minion", minionLimit: 9 });
+      await importCode(page);
+      const label = page.getByTestId("stat-TotalDPS-label");
+      await expect(label).toHaveText("DPS per minion");
+      await expect(page.getByTestId("stat-TotalDPS")).toHaveAttribute("data-kind", "per minion");
+      await expect(value(page, "TotalDPS")).toHaveText("1,234,567");
+      const lineHeight = await label.evaluate(
+        (el) => Number.parseFloat(getComputedStyle(el).lineHeight) || 0,
+      );
+      const box = await label.boundingBox();
+      expect(box?.height ?? 999, "one line").toBeLessThan((lineHeight || 20) * 1.6);
+      const tile = await page.getByTestId("stat-TotalDPS").boundingBox();
+      expect((tile?.x ?? -1) >= 0 && (tile?.x ?? 0) + (tile?.width ?? 0) <= size.width, "in view").toBe(true);
+      if (out) {
+        mkdirSync(out, { recursive: true });
+        await page.screenshot({ path: join(out, `damage-per-minion-${name}.png`) });
+      }
+    });
+
+    for (const kind of ["hit", "damage over time"] as const) {
+      test(`${kind} keeps the plain label`, async ({ page }) => {
+        await open(page, { damageKind: kind });
+        await importCode(page);
+        await expect(page.getByTestId("stat-TotalDPS-label")).toHaveText("DPS");
+        await expect(page.getByTestId("stat-TotalDPS")).not.toHaveAttribute("data-kind", /.+/);
+      });
+    }
+  });
 }
