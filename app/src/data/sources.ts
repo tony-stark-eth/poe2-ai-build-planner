@@ -12,11 +12,17 @@ export interface TreeSource {
   readonly baseUrl: string;
 }
 
-export const TREE_SOURCE: TreeSource = {
-  version: "0.5.5",
-  commit: "bd87e6512c92b868542eddfb1ba4ea8b6dc2da36",
-  baseUrl: "https://raw.githubusercontent.com/grindinggear/poe2-skilltree-export",
-};
+/** The exports the app offers, newest first. The player may choose another than the newest (see tree-version.ts). */
+export const TREE_SOURCES: readonly TreeSource[] = [
+  {
+    version: "0.5.5",
+    commit: "bd87e6512c92b868542eddfb1ba4ea8b6dc2da36",
+    baseUrl: "https://raw.githubusercontent.com/grindinggear/poe2-skilltree-export",
+  },
+];
+
+/** The newest export: the default for callers that need one. */
+export const TREE_SOURCE: TreeSource = TREE_SOURCES[0] as TreeSource;
 
 export function dataUrl(source: TreeSource = TREE_SOURCE): string {
   return `${source.baseUrl}/${source.commit}/data.json`;
