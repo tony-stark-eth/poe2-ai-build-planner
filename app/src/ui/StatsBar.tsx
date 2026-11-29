@@ -7,6 +7,7 @@ import { startText, startTextWidth } from "./progress-text";
 import { missingAttributes, requirementText } from "./requirements";
 import { formatNumber, PAIRS } from "./stat-pairs";
 import { chooseVersion, engineOn, extraPoints, numbersSource } from "./state";
+import { exportTreeForGame, treeBuildHasNodes } from "./tree-game-export";
 import { uncountedOpen } from "./UncountedSheet";
 import { uncountedLabel } from "./uncounted";
 
@@ -58,27 +59,65 @@ function NewBuildButton(props: { secondary?: boolean }) {
   );
 }
 
+/** What was done with the game file: where it went, or that it could not be made. */
+function GameFileNotices() {
+  const gameFile = session.gameFileState.value;
+  return (
+    <>
+      {gameFile === "saved" && (
+        <p class="stats-notice" role="status" data-testid="export-game-done">
+          Saved. Put the file into Documents/My Games/Path of Exile 2/BuildPlanner, then open the build
+          planner in the game.
+        </p>
+      )}
+      {gameFile === "copied" && (
+        <p class="stats-notice" role="status" data-testid="export-game-copied">
+          The file could not be saved, so it is on your clipboard. Paste it into a text file named
+          something.build in Documents/My Games/Path of Exile 2/BuildPlanner.
+        </p>
+      )}
+      {gameFile === "failed" && (
+        <p class="stats-notice" role="status" data-testid="export-game-failed">
+          The file could not be made. Try again.
+        </p>
+      )}
+    </>
+  );
+}
+
 /** In tree mode (Path of Building does not know this tree yet) one sentence stands where the numbers would be. */
 function TreeModeBar() {
   const other = numbersSource.value;
   return (
-    <div class="stats-wrap" data-more="false">
-      <section class="stats-bar" data-testid="stats-bar" data-state="off" aria-label="Build numbers">
-        <p class="stats-note" data-testid="tree-mode">
-          Numbers arrive when Path of Building supports this version.
-        </p>
-        {other && (
+    <>
+      <div class="stats-wrap" data-more="false">
+        <section class="stats-bar" data-testid="stats-bar" data-state="off" aria-label="Build numbers">
+          <p class="stats-note" data-testid="tree-mode">
+            Numbers arrive when Path of Building supports this version.
+          </p>
+          {other && (
+            <button
+              type="button"
+              class="secondary"
+              data-testid="tree-mode-switch"
+              onClick={() => void chooseVersion(other.version)}
+            >
+              {`Use ${other.version} with numbers`}
+            </button>
+          )}
           <button
             type="button"
             class="secondary"
-            data-testid="tree-mode-switch"
-            onClick={() => void chooseVersion(other.version)}
+            data-testid="export-game"
+            disabled={!treeBuildHasNodes() || session.gameFileState.value === "working"}
+            onClick={() => void exportTreeForGame()}
           >
-            {`Use ${other.version} with numbers`}
+            Export for the game
           </button>
-        )}
-      </section>
-    </div>
+        </section>
+      </div>
+      <GameFileNotices />
+    </>
   );
 }
 
@@ -210,7 +249,6 @@ function StatsBarWithNumbers() {
 
   const notice = session.notice.value;
   const fallback = session.fallbackCode.value;
-  const gameFile = session.gameFileState.value;
   const assumed = session.assumedGear.value;
   const extraNote = extraPointsNote(extraPoints.value);
   const requirement = requirementText(missingAttributes(stats));
@@ -249,23 +287,7 @@ function StatsBarWithNumbers() {
           {notice}
         </p>
       )}
-      {gameFile === "saved" && (
-        <p class="stats-notice" role="status" data-testid="export-game-done">
-          Saved. Put the file into Documents/My Games/Path of Exile 2/BuildPlanner, then open the build
-          planner in the game.
-        </p>
-      )}
-      {gameFile === "copied" && (
-        <p class="stats-notice" role="status" data-testid="export-game-copied">
-          The file could not be saved, so it is on your clipboard. Paste it into a text file named
-          something.build in Documents/My Games/Path of Exile 2/BuildPlanner.
-        </p>
-      )}
-      {gameFile === "failed" && (
-        <p class="stats-notice" role="status" data-testid="export-game-failed">
-          The file could not be made. Try again.
-        </p>
-      )}
+      <GameFileNotices />
       {assumed && (
         <p class="stats-notice gear-note" data-testid="gear-note">
           {`Numbers assume typical rare gear for level ${assumed.level}.`}

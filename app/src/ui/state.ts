@@ -2,7 +2,7 @@ import { computed, effect, signal } from "@preact/signals";
 import { appStore } from "../data/kv";
 import { type DataState, loadTree } from "../data/loader";
 import { TREE_SOURCE, TREE_SOURCES, type TreeSource } from "../data/sources";
-import { countTree, type TreeCounts } from "../data/tree-format";
+import { countTree, type TreeCounts, type TreeExport } from "../data/tree-format";
 import {
   buildKey,
   engineKnowsTree,
@@ -61,6 +61,8 @@ export type Status =
       graph: TreeGraph;
       /** Skill ids of nodes whose connections are not drawn. */
       hiddenIds: ReadonlySet<number>;
+      /** The export as read, for what needs the text ids of nodes (the game file in tree mode). */
+      tree?: TreeExport;
       /** What the reader ignored or replaced in the export (see `TreeExport.warnings`). */
       notes?: readonly string[];
     }
@@ -603,6 +605,7 @@ export async function load(): Promise<void> {
       data: state,
       graph: g,
       hiddenIds,
+      tree: data,
       notes: data.warnings ?? [],
     };
   } catch (e) {
