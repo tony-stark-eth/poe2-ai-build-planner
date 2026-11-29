@@ -1133,7 +1133,8 @@ end
 -- calculates every candidate with PoB2's misc calculator, the way the gem drop-down sorts by damage (GemSelectControl.lua
 -- CalcOutputWithThisGem: the candidate is appended to the group's list for one call), and keeps the one with the highest
 -- damage figure (ties: the lowest id); a round whose best does not raise the figure ends the choice. A skill with no damage
--- figure gets none. `excluded` (optional, a set of gem ids) names gems that are never candidates. Returns the gems chosen in order, as {id, name, tier}. The group is left processed but not calculated.
+-- figure gets none. `excluded` (optional, a set of gem ids) names gems that are never candidates. Returns the gems chosen in
+-- order, as {id, name, tier}. The group is left processed but not calculated.
 local function chooseSupports(group, level, count, tierCap, excluded)
   local picked = {}
   local active = group.displaySkillList and group.displaySkillList[group.mainActiveSkill or 1]

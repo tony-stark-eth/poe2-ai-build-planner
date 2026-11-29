@@ -658,7 +658,9 @@ test.describe("gear row on a 360 px phone", () => {
     await shot(page, "gear-row-360.png");
   });
 
-  test("with support gems the sentence follows on a second line of the same block", async ({ page }) => {
+  test("with support gems one more line of the same block names them, and a tap opens the buttons", async ({
+    page,
+  }) => {
     await open(page);
     await setFake(page, {
       supports: [
@@ -667,16 +669,19 @@ test.describe("gear row on a 360 px phone", () => {
       ],
     });
     await makeBuild(page, "Zeta Bolt");
-    await expect(page.getByTestId("gear-supports")).toContainText("Support gems");
-    await expect(page.getByTestId("support-SupportAlpha")).toHaveText("Alpha Support");
-    await expect(page.getByTestId("support-SupportBeta")).toHaveText("Beta Support");
+    const toggle = page.getByTestId("supports-toggle");
+    await expect(toggle).toContainText("Support gems: Alpha Support and Beta Support");
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByTestId("gear-supports")).toHaveCount(0);
     await expectOneLine(page);
     const row = await page.getByTestId("gear-note").boundingBox();
-    const supports = await page.getByTestId("gear-supports").boundingBox();
-    expect(supports?.y ?? 0).toBeGreaterThan((await page.getByTestId("gear-tier").boundingBox())?.y ?? 0);
-    expect((supports?.y ?? 0) + (supports?.height ?? 0)).toBeLessThanOrEqual(
-      (row?.y ?? 0) + (row?.height ?? 0),
-    );
+    const line = await toggle.boundingBox();
+    expect(line?.y ?? 0).toBeGreaterThan((await page.getByTestId("gear-tier").boundingBox())?.y ?? 0);
+    expect((line?.y ?? 0) + (line?.height ?? 0)).toBeLessThanOrEqual((row?.y ?? 0) + (row?.height ?? 0));
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByTestId("support-SupportAlpha")).toHaveText("Alpha Support");
+    await expect(page.getByTestId("support-SupportBeta")).toHaveText("Beta Support");
     await shot(page, "gear-row-supports-360.png");
   });
 });
@@ -699,6 +704,10 @@ test.describe("leaving out support gems", () => {
     await expect(page.getByTestId("newbuild-dialog")).toBeHidden();
     await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready");
   };
+  const openToggle = async (page: Page) => {
+    await page.getByTestId("supports-toggle").click();
+    await expect(page.getByTestId("supports-toggle")).toHaveAttribute("aria-expanded", "true");
+  };
   const excludes = (page: Page) =>
     page.evaluate(() => (window as unknown as { __fake: FakeHook }).__fake.excludes);
   const noSidewaysScroll = async (page: Page) => {
@@ -708,6 +717,11 @@ test.describe("leaving out support gems", () => {
 
   test("a tap leaves a gem out, the engine chooses again, and a tap takes it back", async ({ page }) => {
     await makeBuild(page);
+    const toggle = page.getByTestId("supports-toggle");
+    await expect(toggle).toHaveText("Support gems: Alpha Support, Beta Support and Gamma SupportChange");
+    await expect(page.getByTestId("support-SupportAlpha")).toHaveCount(0);
+    await openToggle(page);
+    await expect(toggle).toContainText("Done");
     const buttons = page.getByTestId("gear-supports").locator("button");
     await expect(buttons).toHaveText(["Alpha Support", "Beta Support", "Gamma Support"]);
     await expect(page.getByTestId("support-SupportAlpha")).toHaveAttribute(
@@ -730,17 +744,27 @@ test.describe("leaving out support gems", () => {
       "Use Alpha Support again",
     );
     await expect(page.getByTestId("gear-tier-typical")).toBeChecked();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
     await noSidewaysScroll(page);
-    await shot(page, "supports-360.png");
+    await shot(page, "supports-open-360.png");
 
-    // a second gem out: both stay listed
+    // a second gem out: both stay listed, the buttons stay open
     await page.getByTestId("support-SupportBeta").click();
     await expect(page.getByTestId("support-back-SupportBeta")).toBeVisible();
     expect((await excludes(page)).at(-1)).toEqual(["SupportAlpha", "SupportBeta"]);
+    await expect(toggle).toContainText("2 left out");
 
-    // a reload keeps the line
+    // closed again: one line that says what is left out
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByTestId("gear-supports")).toHaveCount(0);
+
+    // a reload keeps the list, closed
     await page.reload();
     await ready(page);
+    await expect(page.getByTestId("support-back-SupportAlpha")).toHaveCount(0);
+    await expect(page.getByTestId("supports-toggle")).toContainText("2 left out");
+    await openToggle(page);
     await expect(page.getByTestId("support-back-SupportAlpha")).toBeVisible();
     await expect(page.getByTestId("support-back-SupportBeta")).toBeVisible();
 
@@ -753,6 +777,7 @@ test.describe("leaving out support gems", () => {
 
   test("an engine error shows as text and keeps the list", async ({ page }) => {
     await makeBuild(page);
+    await openToggle(page);
     await page.evaluate(() => {
       (window as unknown as { __fake: FakeHook }).__fake.gearTierError =
         "The support gems could not be chosen.";
@@ -780,9 +805,37 @@ test.describe("leaving out support gems", () => {
     await page.evaluate(() => {
       (window as unknown as { __fake: FakeHook }).__fake.supports = [];
     });
+    await openToggle(page);
     await page.getByTestId("support-SupportAlpha").click();
     await expect(page.getByTestId("gear-supports")).toHaveCount(0);
+    await expect(page.getByTestId("supports-toggle")).toHaveText("Support gems: none · 1 left outDone");
     await expect(page.getByTestId("support-back-SupportAlpha")).toBeVisible();
+  });
+
+  test("collapsed, long names stay on one line and nothing sticks out sideways", async ({ page }) => {
+    await open(page);
+    await setFake(page, {
+      supports: [
+        { id: "SupportA", name: "Extraordinarily Long Support Gem Name One", tier: 1 },
+        { id: "SupportB", name: "Extraordinarily Long Support Gem Name Two", tier: 2 },
+        { id: "SupportC", name: "Extraordinarily Long Support Gem Name Three", tier: 1 },
+      ],
+    });
+    await openDialog(page);
+    await skill(page, "Zeta Bolt").click();
+    await page.getByTestId("newbuild-create").click();
+    await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready");
+    const toggle = page.getByTestId("supports-toggle");
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect((await toggle.boundingBox())?.height ?? 999).toBeLessThan(40);
+    await noSidewaysScroll(page);
+    await openToggle(page);
+    await noSidewaysScroll(page);
+    await page.getByTestId("support-SupportA").click();
+    await expect(page.getByTestId("support-back-SupportA")).toBeVisible();
+    await toggle.click();
+    expect((await toggle.boundingBox())?.height ?? 999).toBeLessThan(40);
+    await shot(page, "supports-360.png");
   });
 });
 
@@ -884,6 +937,10 @@ for (const size of [
       await expect(page.getByTestId("newbuild-dialog")).toBeHidden();
       await expect(page.getByTestId("gear-note")).toContainText("for level 20");
       await expect(page.getByTestId("gear-tier-typical")).toBeChecked();
+      await expect(page.getByTestId("supports-toggle")).toContainText(
+        "Support gems: Alpha Support, Beta Support and Gamma Support",
+      );
+      await page.getByTestId("supports-toggle").click();
       await expect(page.getByTestId("gear-supports")).toContainText(
         "Picked by calculated damage. Some only pay off under conditions the calculation does not check. Tap one to leave it out.",
       );
@@ -902,6 +959,7 @@ for (const size of [
       await expect(page.getByTestId("optimise-panel")).toBeVisible();
       await page.reload();
       await ready(page);
+      await page.getByTestId("supports-toggle").click();
       await expect(page.getByTestId("gear-supports").locator("button")).toHaveText([
         "Alpha Support",
         "Beta Support",
