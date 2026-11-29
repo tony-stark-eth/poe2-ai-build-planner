@@ -559,6 +559,20 @@ for (const size of [
       await page.getByTestId("optimise-apply").click();
       await expect(page.getByTestId("optimise-panel")).toHaveCount(0);
       await expect(used(page)).toHaveText(String(before + added));
+
+      // the order of the applied proposal stays reachable as a collapsed line, until the build changes again
+      const kept = page.getByTestId("optimise-kept");
+      await expect(kept).toBeVisible();
+      await expect(page.getByTestId("optimise-order-list")).toHaveCount(0);
+      await page.getByTestId("optimise-kept-toggle").click();
+      await expect(page.getByTestId("optimise-order-list")).toBeVisible();
+      await expect(page.getByTestId("optimise-order-step")).toHaveCount(count);
+      await shot(page, `order-kept-${size.width}.png`);
+      await page.getByTestId("optimise-kept-toggle").click();
+      await expect(page.getByTestId("optimise-order-list")).toHaveCount(0);
+      await openMore(page);
+      await page.getByTestId("reset").click();
+      await expect(kept).toHaveCount(0);
     });
 
     test("Discard drops the order with the proposal", async ({ page }) => {

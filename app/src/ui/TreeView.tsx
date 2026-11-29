@@ -12,7 +12,7 @@ import { formatTour } from "../tree/render/tour";
 import { FloatActions } from "./FloatActions";
 import { HeatControl } from "./HeatControl";
 import { SelectionBar, TargetBar, Tooltip } from "./NodeDetails";
-import { OptimisePanel } from "./OptimisePanel";
+import { KeptOrderCard, OptimisePanel } from "./OptimisePanel";
 import { isPhone } from "./phone";
 import { pins } from "./pins";
 import {
@@ -333,6 +333,7 @@ export function TreeView() {
           )
         : info && touchSelection && !panelOpen && <SelectionBar info={info} />}
       {panelOpen ? <OptimisePanel /> : <TargetBar />}
+      {!panelOpen && <KeptOrderCard />}
     </div>
   );
 }

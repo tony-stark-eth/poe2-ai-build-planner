@@ -1007,6 +1007,30 @@ button[data-testid="export-game"] {
 .optimise-order {
   margin-bottom: 0.7rem;
 }
+.optimise-kept {
+  position: absolute;
+  top: 3.9rem;
+  left: 0.5rem;
+  width: min(360px, calc(100% - 1rem));
+  max-height: calc(100% - 4.4rem);
+  overflow-y: auto;
+  padding: 0.3rem;
+  background: rgba(16, 18, 23, 0.97);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  z-index: 3;
+}
+.optimise-kept-toggle {
+  width: 100%;
+  min-height: 44px;
+  text-align: left;
+}
+.optimise-kept .optimise-order {
+  margin: 0.4rem 0.3rem 0.2rem;
+}
+div.optimise-step {
+  cursor: default;
+}
 .optimise-order-list {
   max-height: 40vh;
   overflow-y: auto;
