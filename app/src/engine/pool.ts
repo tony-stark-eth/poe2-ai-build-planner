@@ -616,7 +616,10 @@ export class EnginePool {
     this.assertOpen();
     if (this.desired.loadToken === null) throw new EngineError("No build is loaded");
     const version = this.desired.version;
-    const slots = this.evaluationSlots();
+    // no more slots than checkpoints: a slot that gets none would reload its build afterwards for nothing
+    const slots = [...this.evaluationSlots()]
+      .sort((a, b) => a.load - b.load)
+      .slice(0, Math.max(1, list.length));
     const results: (CheckpointInfo | undefined)[] = new Array(list.length).fill(undefined);
     let next = 0;
     let finished = 0;
