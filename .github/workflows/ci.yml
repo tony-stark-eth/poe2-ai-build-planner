@@ -90,8 +90,39 @@ jobs:
           path: app/test-results
           if-no-files-found: ignore
 
-  # Translator tests and the LuaJIT against WebAssembly comparison, on the pinned PoB2 commit of the manifest.
+  # Translator tests on the pinned PoB2 commit of the manifest. The test files build every skill several times and one
+  # runner needed 54 minutes for all of them, so four runners take every fourth file each (in the order of the names).
   engine:
+    needs: changes
+    if: needs.changes.outputs.engine == 'true'
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Clone PoB2 at the pinned commit
+        working-directory: .
+        run: |
+          commit=$(node -p "require('./app/src/engine/pob-manifest.json').commit")
+          repo=$(node -p "require('./app/src/engine/pob-manifest.json').repo")
+          git init -q "$RUNNER_TEMP/pob2"
+          git -C "$RUNNER_TEMP/pob2" fetch -q --depth 1 "https://github.com/$repo" "$commit"
+          git -C "$RUNNER_TEMP/pob2" checkout -q FETCH_HEAD
+          echo "POB2_CLONE=$RUNNER_TEMP/pob2" >> "$GITHUB_ENV"
+      - name: Translator tests (WebAssembly engine under Node), every fourth file
+        run: |
+          files=$(ls engine/test/*.test.mjs | awk -v shard=${{ matrix.shard }} '(NR - 1) % 4 == shard')
+          echo "$files"
+          test -n "$files"
+          POB2_CLONE="$POB2_CLONE" node --stack-size=4000 --test $files
+
+  # The LuaJIT against WebAssembly comparison on the reference builds, and the committed engine build.
+  engine-compare:
     needs: changes
     if: needs.changes.outputs.engine == 'true'
     runs-on: ubuntu-24.04
@@ -109,8 +140,6 @@ jobs:
           git -C "$RUNNER_TEMP/pob2" fetch -q --depth 1 "https://github.com/$repo" "$commit"
           git -C "$RUNNER_TEMP/pob2" checkout -q FETCH_HEAD
           echo "POB2_CLONE=$RUNNER_TEMP/pob2" >> "$GITHUB_ENV"
-      - name: Translator tests (WebAssembly engine under Node)
-        run: POB2_CLONE="$POB2_CLONE" node --stack-size=4000 --test "engine/test/*.test.mjs"
       - name: Pull the PoB2 test image (LuaJIT)
         run: docker pull ghcr.io/pathofbuildingcommunity/pathofbuilding-tests:latest
       - name: Compare LuaJIT and WebAssembly on the reference builds
