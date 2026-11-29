@@ -514,7 +514,9 @@ describe("a build from nothing", { skip: !clone && "POB2_CLONE is not set" }, ()
       const r = base();
       const made = Object.fromEntries(TIERS.map((tier) => [tier, create({ ...r, gear: tier })]));
       const figures = TIERS.map((tier) => damage(made[tier]));
-      console.log(`gear tiers (${r.className}, level ${r.level}): ${TIERS.map((t, i) => `${t} ${figures[i].toFixed(1)}`).join(", ")}`);
+      console.log(
+        `gear tiers (${r.className}, level ${r.level}): ${TIERS.map((t, i) => `${t} ${figures[i].toFixed(1)}`).join(", ")}`,
+      );
       assert.ok(figures[0] <= figures[1] && figures[1] <= figures[2], figures.join(" "));
       assert.ok(figures[0] < figures[2], figures.join(" "));
       for (const tier of TIERS) assert.equal(made[tier].gearTier, tier);
@@ -525,7 +527,10 @@ describe("a build from nothing", { skip: !clone && "POB2_CLONE is not set" }, ()
         assert.deepEqual(same.stats, made.typical.stats);
       }
       // the three tiers differ in the items, not in the slots
-      assert.deepEqual(made.starter.gear.map((g) => g.slot), made.strong.gear.map((g) => g.slot));
+      assert.deepEqual(
+        made.starter.gear.map((g) => g.slot),
+        made.strong.gear.map((g) => g.slot),
+      );
       assert.notDeepEqual(made.starter.gear, made.strong.gear);
     });
 
@@ -535,7 +540,10 @@ describe("a build from nothing", { skip: !clone && "POB2_CLONE is not set" }, ()
       const before = create({ ...r, gear: "strong" });
       assert.throws(() => create({ ...r, gear: "legendary" }), /gear must be/);
       assert.throws(() => create({ ...r, gear: 3 }), /gear must be/);
-      assert.deepEqual(JSON.parse(pob.engine.call("loadBuild", pob.engine.call("exportBuild"))).stats, before.stats);
+      assert.deepEqual(
+        JSON.parse(pob.engine.call("loadBuild", pob.engine.call("exportBuild"))).stats,
+        before.stats,
+      );
     });
 
     it("setGearTier keeps the tree and equals a build made with that tier and the same tree", () => {
@@ -549,7 +557,11 @@ describe("a build from nothing", { skip: !clone && "POB2_CLONE is not set" }, ()
         nodes: [...new Set([...b.nodes, ...path])],
         attributeChoices: {},
       });
-      for (const [from, to] of [["typical", "strong"], ["strong", "starter"], ["starter", "typical"]]) {
+      for (const [from, to] of [
+        ["typical", "strong"],
+        ["strong", "starter"],
+        ["starter", "typical"],
+      ]) {
         const first = create({ ...r, gear: from });
         call("setTree", treeOf(first));
         // the page imports the exported build: the switch has to work on a reloaded one

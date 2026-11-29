@@ -245,11 +245,34 @@ class FakeWorker implements WorkerLike {
           stats: statsOf(this.nodes * 100 + this.index),
           points: { extra: 0, freeNodes: [] },
           gear: [{ slot: "Weapon 1", name: "Gear", base: "Base", mods: ["a mod"] }],
+          gearTier: "typical" as const,
           supports: [{ name: "Support", tier: 1 }],
           skillDisabled: null,
           untemplated: [],
         };
         reply({ id: m.id, ok: true, type: "createBuild", result: { ...measure, build } });
+        break;
+      }
+      case "setGearTier": {
+        // the worker keeps its tree; the answer is the build with the other tier's gear
+        const build = {
+          className: "Witch",
+          ascendancyName: "",
+          level: 50,
+          nodes: [1],
+          weaponSetNodes: {},
+          attributeChoices: {},
+          skillGroups: [],
+          mainSkillGroup: 1,
+          stats: statsOf(this.nodes * 100 + this.index),
+          points: { extra: 0, freeNodes: [] },
+          gear: [{ slot: "Weapon 1", name: "Gear", base: "Base", mods: [`a ${m.tier} mod`] }],
+          gearTier: m.tier,
+          supports: [{ name: "Support", tier: 1 }],
+          skillDisabled: null,
+          untemplated: [],
+        };
+        reply({ id: m.id, ok: true, type: "setGearTier", result: { ...measure, build } });
         break;
       }
       case "powerGroups":
@@ -1158,6 +1181,36 @@ describe("EnginePool", () => {
       expect(made.skillDisabled).toBeNull();
       expect(pool.version).toBe(version);
       expect((workers[0] as FakeWorker).types().slice(-2)).toEqual(["createBuild", "exportBuild"]);
+      pool.dispose();
+    });
+
+    it("changes the gear tier on the state on screen and returns the build as a code", async () => {
+      const { workers, start } = setup();
+      const pool = await start();
+      await pool.loadBuild("<x/>");
+      await pool.setTree(tree(7));
+      const version = pool.version;
+      const made = ok(await pool.setGearTierCode("strong"));
+      // the tree on screen is in the worker when the gear changes, and the code carries it
+      expect(await decodePobCode(made.code)).toBe('<build nodes="7"/>');
+      expect(made.gearTier).toBe("strong");
+      expect(made.gear[0]?.mods).toEqual(["a strong mod"]);
+      expect(made.supports).toEqual([{ name: "Support", tier: 1 }]);
+      expect(pool.version).toBe(version);
+      expect((workers[0] as FakeWorker).types().slice(-2)).toEqual(["setGearTier", "exportBuild"]);
+      pool.dispose();
+    });
+
+    it("asks for no gear change before a build is loaded, passes an engine error on and restores the state", async () => {
+      const { workers, start } = setup();
+      const pool = await start();
+      await expect(pool.setGearTierCode("starter")).rejects.toThrow(/No build is loaded/);
+      await pool.loadBuild("<x/>");
+      await pool.setTree(tree(7));
+      (workers[0] as FakeWorker).failTypes.add("setGearTier");
+      await expect(pool.setGearTierCode("starter")).rejects.toThrow(/fake setGearTier failed/);
+      (workers[0] as FakeWorker).failTypes.clear();
+      expect(await pool.exportBuild()).toBe('<build nodes="7"/>');
       pool.dispose();
     });
 

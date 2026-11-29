@@ -885,6 +885,75 @@ button[data-testid="export-game"] {
 .gear-note {
   border-left-color: var(--line);
 }
+.gear-tier-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.6rem;
+  border-left-color: var(--line);
+}
+.gear-tier-error {
+  flex-basis: 100%;
+  color: var(--error);
+}
+.gear-tier-choice {
+  display: flex;
+  gap: 0.3rem;
+}
+.gear-tier-option {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.1rem;
+  padding: 0.3rem 0.5rem;
+  background: var(--panel-2);
+  color: var(--fg);
+  border: 1px solid var(--line);
+  text-align: left;
+  font: inherit;
+}
+.gear-tier-input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+.gear-tier-option {
+  position: relative;
+  min-height: 36px;
+  border-radius: 4px;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+.gear-tier-option:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.gear-tier-option[data-disabled="true"] {
+  opacity: 0.6;
+  cursor: default;
+}
+.gear-tier-option[data-checked="true"] {
+  background: #ffe08a;
+  color: #14161b;
+  border-color: #ffe08a;
+}
+.gear-tier-line {
+  font-size: 0.7rem;
+  line-height: 1.2;
+  color: var(--muted);
+}
+.gear-tier-option[data-checked="true"] .gear-tier-line {
+  color: #3a3520;
+}
+.gear-tier-row .gear-tier-option {
+  flex: none;
+  min-height: 30px;
+  justify-content: center;
+  padding: 0.2rem 0.6rem;
+}
 .newbuild-dialog {
   width: min(40rem, calc(100vw - 1.5rem));
   padding: 1rem;

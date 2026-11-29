@@ -115,6 +115,13 @@ async function handle(req: Request): Promise<Reply> {
         result: measured((p) => ({ build: p.createBuild(request) })),
       };
     }
+    case "setGearTier":
+      return {
+        id: req.id,
+        ok: true,
+        type: "setGearTier",
+        result: measured((p) => ({ build: p.setGearTier(req.tier) })),
+      };
     case "setTree":
       return { id: req.id, ok: true, type: "setTree", result: measured((p) => p.setTree(req.tree)) };
     case "setMainSkill":

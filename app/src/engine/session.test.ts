@@ -11,6 +11,7 @@ import type { NewBuildCode, Outcome } from "./pool";
 import {
   type BuildInfo,
   type CreateBuildRequest,
+  type GearTier,
   type PointsInfo,
   type SkillInfo,
   STAT_KEYS,
@@ -138,6 +139,28 @@ class FakePool implements PoolLike {
       value: {
         code: await this.newCode,
         gear: [],
+        gearTier:
+          request.gear === false
+            ? null
+            : request.gear === undefined || request.gear === true
+              ? "typical"
+              : request.gear,
+        supports: this.supports,
+        skillDisabled: this.skillDisabled,
+      },
+    };
+  }
+  tiers: GearTier[] = [];
+  gearTierError: string | null = null;
+  async setGearTierCode(tier: GearTier): Promise<Outcome<NewBuildCode>> {
+    this.tiers.push(tier);
+    if (this.gearTierError) throw new Error(this.gearTierError);
+    return {
+      status: "ok",
+      value: {
+        code: await encodePobCode(`<PathOfBuilding2><Build created="1" tier="${tier}"/></PathOfBuilding2>`),
+        gear: [],
+        gearTier: tier,
         supports: this.supports,
         skillDisabled: this.skillDisabled,
       },
@@ -694,7 +717,7 @@ describe("new build", () => {
     expect(t.pool.loads).toEqual([`<PathOfBuilding2><Build created="1"/></PathOfBuilding2>`]);
     expect(t.session.newBuildOpen.value).toBe(false);
     expect(t.session.hasBuild.value).toBe(true);
-    expect(t.session.assumedGear.value).toEqual({ level: 42, supports: [] });
+    expect(t.session.assumedGear.value).toEqual({ level: 42, tier: "typical", supports: [] });
     expect(await t.store.get(LAST_IMPORT_KEY)).toMatchObject({ assumed: { level: 42 } });
   });
 
@@ -708,11 +731,76 @@ describe("new build", () => {
     await next.session.resume();
     expect(next.session.assumedGear.value).toEqual({
       level: 42,
+      tier: "typical",
       supports: [{ name: "Alpha Support", tier: 1 }],
     });
     await (await next.session.importCode(await code())).done;
     expect(next.session.assumedGear.value).toBeNull();
     expect(await next.store.get(LAST_IMPORT_KEY)).not.toHaveProperty("assumed");
+  });
+
+  it("assumes the tier the request asked for, and keeps it over a resume", async () => {
+    const first = setup();
+    await (await first.session.createBuild({ ...request, gear: "strong" })).done;
+    expect(first.pool.created).toEqual([{ ...request, gear: "strong" }]);
+    expect(first.session.assumedGear.value).toMatchObject({ tier: "strong" });
+    const next = setup();
+    await next.store.put(LAST_IMPORT_KEY, await first.store.get(LAST_IMPORT_KEY));
+    await next.session.resume();
+    expect(next.session.assumedGear.value).toMatchObject({ tier: "strong" });
+  });
+
+  it("reads a build saved before the tiers existed as typical", async () => {
+    const t = setup();
+    await t.store.put(LAST_IMPORT_KEY, {
+      version: 1,
+      xml: XML,
+      code: await code(),
+      assumed: { level: 30, supports: [] },
+    });
+    await t.session.resume();
+    expect(t.session.assumedGear.value).toEqual({ level: 30, tier: "typical", supports: [] });
+  });
+
+  it("switches the gear tier: imports the answer, keeps the tree and remembers the tier", async () => {
+    const t = setup();
+    await (await t.session.createBuild(request)).done;
+    edit(t.history, IDS.a);
+    const tree = present(t.history);
+    const loads = t.pool.loads.length;
+    const result = await t.session.setGearTier("strong");
+    expect(result).toEqual({ error: null });
+    expect(t.pool.tiers).toEqual(["strong"]);
+    expect(t.pool.loads).toHaveLength(loads + 1);
+    expect(t.pool.loads.at(-1)).toContain('tier="strong"');
+    expect(t.session.assumedGear.value).toEqual({ level: 42, tier: "strong", supports: [] });
+    expect(await t.store.get(LAST_IMPORT_KEY)).toMatchObject({ assumed: { level: 42, tier: "strong" } });
+    // the undo history and the tree on screen stay
+    expect(present(t.history)).toBe(tree);
+    expect((t.history.value as History<BuildState>).past.length).toBeGreaterThan(0);
+    expect(t.session.engine.value.kind).toBe("ready");
+    // the tier it already has asks nothing
+    await t.session.setGearTier("strong");
+    expect(t.pool.tiers).toEqual(["strong"]);
+  });
+
+  it("says what the engine refused and keeps the tier", async () => {
+    const t = setup();
+    await (await t.session.createBuild(request)).done;
+    t.pool.gearTierError =
+      "This build has its own items; only the gear that was assumed for a new build can be changed.";
+    const result = await t.session.setGearTier("starter");
+    expect(result.error).toMatch(/own items/);
+    expect(t.session.assumedGear.value).toMatchObject({ tier: "typical" });
+    expect(t.session.engine.value.kind).toBe("ready");
+  });
+
+  it("changes no gear on a build that was not made by New build", async () => {
+    const t = setup();
+    await (await t.session.importCode(await code())).done;
+    const result = await t.session.setGearTier("strong");
+    expect(result.error).toMatch(/no assumed gear/);
+    expect(t.pool.tiers).toEqual([]);
   });
 
   it("reports an engine error and imports nothing", async () => {

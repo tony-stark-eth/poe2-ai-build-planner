@@ -1,7 +1,9 @@
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { session } from "../engine/app-session";
-import type { Stats } from "../engine/protocol";
+import type { GearTier, Stats } from "../engine/protocol";
 import { extraPointsNote } from "../tree/rules";
+import { GearTierChoice } from "./GearTierChoice";
+import { gearNoteText } from "./gear-tiers";
 import { listNames } from "./list-names";
 import { keystoneNames, oddValueNotes } from "./odd-values";
 import { startText, startTextWidth } from "./progress-text";
@@ -53,6 +55,37 @@ function NewBuildButton(props: { secondary?: boolean }) {
     >
       New build
     </button>
+  );
+}
+
+/** The gear the numbers of a made build assume, with the switch to another tier; the numbers follow the answer. */
+function GearTierRow(props: { tier: GearTier }) {
+  const [error, setError] = useState("");
+  const [asked, setAsked] = useState<GearTier | null>(null);
+  const ready = session.engine.value.kind === "ready";
+  const choose = async (tier: GearTier) => {
+    if (asked !== null || tier === props.tier) return;
+    setError("");
+    setAsked(tier);
+    const result = await session.setGearTier(tier);
+    setAsked(null);
+    if (result.error) setError(result.error);
+  };
+  return (
+    <div class="stats-notice gear-tier-row">
+      <span class="gear-tier-label">Gear</span>
+      <GearTierChoice
+        value={asked ?? props.tier}
+        onChange={(tier) => void choose(tier)}
+        testid="gear-tier"
+        disabled={!ready || asked !== null}
+      />
+      {error !== "" && (
+        <span class="gear-tier-error" role="alert" data-testid="gear-tier-error">
+          {error}
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -290,11 +323,12 @@ function StatsBarWithNumbers() {
       <GameFileNotices />
       {assumed && (
         <p class="stats-notice gear-note" data-testid="gear-note">
-          {`Numbers assume typical rare gear for level ${assumed.level}.`}
+          {gearNoteText(assumed.tier, assumed.level)}
           {assumed.supports.length > 0 &&
             ` Support gems: ${listNames(assumed.supports.map((s) => s.name))}. They are picked by calculated damage. Some only pay off under conditions the calculation does not check.`}
         </p>
       )}
+      {assumed && <GearTierRow tier={assumed.tier} />}
       {extraNote && (
         <p class="stats-notice" role="status" data-testid="extra-points-note">
           {extraNote}
