@@ -100,6 +100,12 @@ export interface GearItem {
   mods: string[];
 }
 
+/** The build as a file for the game's build planner: the JSON text and the file name PoB2 suggests (no directory). */
+export interface GameFile {
+  json: string;
+  fileName: string;
+}
+
 /** A line of the build that Path of Building 2 did not count (fully), as api.lua `uncounted` reports it. */
 export interface UncountedLine {
   /** Where the line comes from: a passive node, an equipped item or a gem. */
@@ -183,6 +189,8 @@ export interface RequestMap {
   exportBuild: Record<string, never>;
   /** No calculation: the lines of the allocated nodes and equipped items that PoB2 did not (fully) understand. */
   uncounted: Record<string, never>;
+  /** No calculation: the .build file for the game's build planner, from PoB2's own exporter. */
+  exportGameFile: { name?: string };
   evaluate: NodeChange;
   evaluateMany: { candidates: NodeChange[] };
   /** Default node list: every unallocated node of the normal tree and of the build's own ascendancy. */
@@ -232,6 +240,7 @@ export interface ResultMap {
   setMainSkill: Measure & { stats: Stats };
   exportBuild: Measure & { xml: string };
   uncounted: Measure & { lines: UncountedLine[] };
+  exportGameFile: Measure & GameFile;
   evaluate: Measure & { stats: Stats };
   /** `results[i]` is null where `errors` has an entry with `index` i. */
   evaluateMany: Measure & { results: (Stats | null)[]; errors: EvaluationError[] };

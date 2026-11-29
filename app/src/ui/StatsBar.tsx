@@ -192,6 +192,15 @@ function StatsBarWithNumbers() {
           >
             {session.copyState.value === "copied" ? "Copied" : "Copy code"}
           </button>
+          <button
+            type="button"
+            class="secondary"
+            data-testid="export-game"
+            disabled={session.gameFileState.value === "working"}
+            onClick={() => void session.exportForGame()}
+          >
+            Export for the game
+          </button>
           <NewBuildButton secondary />
           <ImportButton label="Import" secondary />
         </div>
@@ -201,6 +210,7 @@ function StatsBarWithNumbers() {
 
   const notice = session.notice.value;
   const fallback = session.fallbackCode.value;
+  const gameFile = session.gameFileState.value;
   const assumed = session.assumedGear.value;
   const extraNote = extraPointsNote(extraPoints.value);
   const requirement = requirementText(missingAttributes(stats));
@@ -237,6 +247,23 @@ function StatsBarWithNumbers() {
       {notice !== "" && (
         <p class="stats-notice" data-testid="stats-notice" role="status">
           {notice}
+        </p>
+      )}
+      {gameFile === "saved" && (
+        <p class="stats-notice" role="status" data-testid="export-game-done">
+          Saved. Put the file into Documents/My Games/Path of Exile 2/BuildPlanner, then open the build
+          planner in the game.
+        </p>
+      )}
+      {gameFile === "copied" && (
+        <p class="stats-notice" role="status" data-testid="export-game-copied">
+          The file could not be saved, so it is on your clipboard. Paste it into a text file named
+          something.build in Documents/My Games/Path of Exile 2/BuildPlanner.
+        </p>
+      )}
+      {gameFile === "failed" && (
+        <p class="stats-notice" role="status" data-testid="export-game-failed">
+          The file could not be made. Try again.
         </p>
       )}
       {assumed && (

@@ -128,6 +128,13 @@ async function fakeEngine(page: Page, options: FakeOptions = {}): Promise<void> 
         fake.asked++;
         return { status: "ok", value: o.uncounted ?? [] };
       },
+      async exportGameFile() {
+        fake.calls.push("exportGameFile");
+        return {
+          json: '{\n  "name": "Tester build",\n  "passives": []\n}',
+          fileName: "Tester build [0.5].build",
+        };
+      },
       async exportBuild() {
         fake.calls.push("exportBuild");
         return '<PathOfBuilding2><Build className="Tester" level="60" exported="yes"/></PathOfBuilding2>';
@@ -581,6 +588,39 @@ test.describe("stats bar, desktop", () => {
       await page.screenshot({ path: join(out, "stats-bar-fake-1280.png") });
     }
   });
+});
+
+const GAME_JSON = '{\n  "name": "Tester build",\n  "passives": []\n}';
+
+test.describe("export for the game", () => {
+  for (const size of [
+    { width: 448, height: 900 },
+    { width: 1280, height: 800 },
+  ]) {
+    test(`a download with the file name, and the sentence about where it goes (${size.width} px)`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(size);
+      await open(page);
+      await importCode(page);
+      const button = page.getByTestId("export-game");
+      await expect(button).toHaveText("Export for the game");
+      expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+      await expect(page.getByTestId("export-game-done")).toHaveCount(0);
+      const download = page.waitForEvent("download");
+      await button.click();
+      const file = await download;
+      expect(file.suggestedFilename()).toBe("Tester build [0.5].build");
+      expect(readFileSync((await file.path()) as string, "utf8")).toBe(GAME_JSON);
+      await expect(page.getByTestId("export-game-done")).toHaveText(
+        "Saved. Put the file into Documents/My Games/Path of Exile 2/BuildPlanner, then open the build planner in the game.",
+      );
+      if (out) {
+        mkdirSync(join(out), { recursive: true });
+        await page.screenshot({ path: join(out, `export-game-${size.width}.png`) });
+      }
+    });
+  }
 });
 
 test.describe("stats bar, narrow phone (448 px)", () => {

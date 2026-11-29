@@ -4,6 +4,7 @@ import { heldKeystones } from "../optimizer/anchors";
 import { type EvaluationPool, PoolEvaluator } from "../optimizer/pool-evaluator";
 import { record } from "../tree/history";
 import type { TreeGraph } from "../tree/model";
+import { browserWays } from "../ui/game-file";
 import { createHeat, type PowerSource } from "../ui/heat";
 import { createOptimise } from "../ui/optimise";
 import { NO_PINS, pins } from "../ui/pins";
@@ -94,6 +95,7 @@ export const session = createSession({
   detachedActive,
   points: enginePoints,
   extraPoints,
+  saveWays: browserWays(),
   clipboard: typeof navigator === "undefined" ? undefined : navigator.clipboard,
   onBuildCreated: () => {
     if (optimiseAvailable.peek()) optimise.open();

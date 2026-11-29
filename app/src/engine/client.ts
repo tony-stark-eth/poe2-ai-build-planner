@@ -111,6 +111,10 @@ export class EngineClient {
     return this.request("uncounted", {});
   }
 
+  exportGameFile(name?: string) {
+    return this.request("exportGameFile", name === undefined ? {} : { name });
+  }
+
   powerGroups() {
     return this.request("powerGroups", {});
   }

@@ -9,6 +9,7 @@ import type {
   BuildInfo,
   ChosenSupport,
   CreateBuildRequest,
+  GameFile,
   GearItem,
   NodeChange,
   PowerStat,
@@ -278,6 +279,24 @@ export class EnginePool {
       await this.catchUp(slot, true);
       await this.ensureWorker(slot);
       return (await this.call(slot, "exportBuild", {}, this.opts.calcTimeoutMs)).xml;
+    });
+  }
+
+  /** The .build file for the game's build planner for the build on screen (api.lua `exportGameFile`); nothing is calculated. */
+  async exportGameFile(name?: string): Promise<GameFile> {
+    this.assertOpen();
+    if (this.desired.loadToken === null) throw new EngineError("No build is loaded");
+    const slot = this.slots[0] as Slot;
+    return this.exclusive(slot, async () => {
+      await this.catchUp(slot, true);
+      await this.ensureWorker(slot);
+      const { json, fileName } = await this.call(
+        slot,
+        "exportGameFile",
+        name === undefined ? {} : { name },
+        this.opts.calcTimeoutMs,
+      );
+      return { json, fileName };
     });
   }
 
