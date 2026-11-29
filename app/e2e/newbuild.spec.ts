@@ -125,6 +125,7 @@ async function fakeEngine(page: Page): Promise<void> {
       skill("Test Minion", "Minion", ["Minion"]),
     ];
     let current = { className: "Tester", level: 60, tier: "typical" };
+    let lastFit: { exclude: string[]; companions: string[] } = { exclude: [], companions: [] };
 
     const pool = {
       size: 2,
@@ -185,49 +186,49 @@ async function fakeEngine(page: Page): Promise<void> {
           },
         };
       },
-      async setCompanionsCode(exclude: string[]) {
-        fake.companionExcludes.push(exclude);
+      // The fit (the engine's checkpoint). The fake notes what changed against the last fit: a tier, the Support Gems or the
+      // helper skills left out, so that the specs read one entry per change the player made.
+      async fitCode(request: {
+        tier: string;
+        exclude: string[];
+        companions?: { exclude: string[] } | boolean;
+      }) {
+        const left = typeof request.companions === "object" ? request.companions.exclude : [];
+        const same = (a: string[], b: string[]) => a.join() === b.join();
+        if (request.tier !== current.tier) fake.tiers.push(request.tier);
+        if (!same(request.exclude, lastFit.exclude)) fake.excludes.push(request.exclude);
+        if (typeof request.companions === "object" && !same(left, lastFit.companions))
+          fake.companionExcludes.push(left);
+        lastFit = { exclude: request.exclude, companions: left };
         await new Promise((r) => setTimeout(r, 150));
         if (fake.gearTierError) throw new Error(fake.gearTierError);
-        const all = fake.companions ?? [];
+        current = { ...current, tier: request.tier };
+        sessionStorage.setItem("fakeCurrent", JSON.stringify(current));
+        // the engine picks as many Support Gems as before from the chosen ones and one more gem it had not picked
+        const all = [...fake.supports, { id: "SupportDelta", name: "Delta Support", tier: 1 }];
+        const supports =
+          request.exclude.length === 0
+            ? fake.supports
+            : all.filter((x) => !request.exclude.includes(x.id)).slice(0, fake.supports.length);
+        const companions = fake.companions ?? [];
         return {
           status: "ok",
           value: {
             code: created,
             gear: [],
-            gearTier: null,
-            supports: fake.supports,
-            companions: all.filter((c) => !exclude.includes(c.id)),
-            companionsRejected: fake.rejected,
-            companionsExcluded: exclude.map((id) => ({
-              id,
-              name: all.find((c) => c.id === id)?.name ?? id,
-            })),
+            gearTier: request.tier,
+            supports,
+            ...(typeof request.companions === "object" &&
+              fake.companions !== null && {
+                companions: companions.filter((c) => !left.includes(c.id)),
+                companionsRejected: fake.rejected,
+                companionsExcluded: left.map((id) => ({
+                  id,
+                  name: companions.find((c) => c.id === id)?.name ?? id,
+                })),
+              }),
             skillDisabled: null,
           },
-        };
-      },
-      async setSupportsCode(exclude: string[]) {
-        fake.excludes.push(exclude);
-        await new Promise((r) => setTimeout(r, 150));
-        if (fake.gearTierError) throw new Error(fake.gearTierError);
-        // the engine picks as many as before from the chosen ones and one more gem it had not picked
-        const all = [...fake.supports, { id: "SupportDelta", name: "Delta Support", tier: 1 }];
-        const supports = all.filter((x) => !exclude.includes(x.id)).slice(0, fake.supports.length);
-        return {
-          status: "ok",
-          value: { code: created, gear: [], gearTier: null, supports, skillDisabled: null },
-        };
-      },
-      async setGearTierCode(tier: string) {
-        fake.tiers.push(tier);
-        await new Promise((r) => setTimeout(r, 150));
-        if (fake.gearTierError) throw new Error(fake.gearTierError);
-        current = { ...current, tier };
-        sessionStorage.setItem("fakeCurrent", JSON.stringify(current));
-        return {
-          status: "ok",
-          value: { code: created, gear: [], gearTier: tier, supports: fake.supports, skillDisabled: null },
         };
       },
       async setTree() {

@@ -113,22 +113,15 @@ async function fakeEngine(page: Page, needStr = 0): Promise<void> {
             value: { code, gear: [], gearTier: "typical", supports, skillDisabled: null },
           };
         },
-        async setSupportsCode(exclude: string[], options?: { onlyIfBetter?: boolean }) {
-          fake.repicks.push({ exclude, onlyIfBetter: options?.onlyIfBetter === true });
+        // the fit: the first one is the one a new build gets; the ones after it come with an applied tree
+        async fitCode(request: { exclude: string[] }) {
+          fake.repicks.push({ exclude: request.exclude, onlyIfBetter: false });
           await new Promise((r) => setTimeout(r, 150));
-          const changed = fake.repickChanged;
-          if (changed)
+          if (fake.repicks.length > 1 && fake.repickChanged)
             supports = [{ id: "SupportDelta", name: "Delta Support", tier: 1 }, ...supports.slice(0, 2)];
           return {
             status: "ok",
-            value: {
-              code,
-              gear: [],
-              gearTier: null,
-              supports,
-              ...(options?.onlyIfBetter && { changed }),
-              skillDisabled: null,
-            },
+            value: { code, gear: [], gearTier: "typical", level: 60, supports, skillDisabled: null },
           };
         },
         async loadBuild() {
@@ -742,39 +735,44 @@ test.describe("support gems after an applied proposal, 360 px", () => {
     expect(await page.getByTestId("gear-note").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   };
 
-  test("other gems after Apply show the marker; the line stays one line; Undo leaves the gems", async ({
+  test("Apply fits gems to the new tree; the line stays one line; Undo leaves the gems and offers Choose again", async ({
     page,
   }) => {
     await makeBuild(page);
     const toggle = page.getByTestId("supports-toggle");
     await expect(toggle).toContainText("Support gems: Alpha Support, Beta Support and Gamma Support");
-    await expect(page.getByTestId("supports-repicked")).toHaveCount(0);
+    // the new build was fitted once, on its own tree
+    expect(await repicks(page)).toHaveLength(1);
+    await expect(page.getByTestId("gear-not-fitted")).toHaveCount(0);
     await applyProposal(page);
     await expect(toggle).toContainText("Delta Support");
-    const marker = page.getByTestId("supports-repicked");
-    await expect(marker).toBeVisible();
-    await expect(marker).toHaveAttribute("title", "Picked again for the new tree");
-    expect(await repicks(page)).toEqual([{ exclude: [], onlyIfBetter: true }]);
+    expect(await repicks(page)).toEqual([
+      { exclude: [], onlyIfBetter: false },
+      { exclude: [], onlyIfBetter: false },
+    ]);
+    await expect(page.getByTestId("gear-not-fitted")).toHaveCount(0);
     await oneLine(page);
     await shot(page, "supports-repicked-360.png");
 
-    // Undo brings the tree back; the gems stay as they are and the marker goes
+    // Undo brings the tree back; the gems stay as they are, and the strip says they were chosen for another tree
     await page.getByTestId("undo").click();
-    await expect(page.getByTestId("supports-repicked")).toHaveCount(0);
     await expect(toggle).toContainText("Delta Support");
-    expect(await repicks(page)).toHaveLength(1);
+    await expect(page.getByTestId("gear-not-fitted")).toContainText(
+      "Gear and gems were chosen for an earlier tree.",
+    );
+    await expect(page.getByTestId("gear-choose-again")).toBeVisible();
+    expect(await repicks(page)).toHaveLength(2);
   });
 
-  test("when the engine says nothing is better, nothing changes and there is no marker", async ({ page }) => {
+  test("when the fit chooses the same gems, nothing changes", async ({ page }) => {
     await makeBuild(page);
     await page.evaluate(() => {
       (window as unknown as { __fake: FakeHook }).__fake.repickChanged = false;
     });
     await applyProposal(page);
-    await expect.poll(() => repicks(page)).toHaveLength(1);
+    await expect.poll(() => repicks(page)).toHaveLength(2);
     const toggle = page.getByTestId("supports-toggle");
     await expect(toggle).toContainText("Support gems: Alpha Support, Beta Support and Gamma Support");
-    await expect(page.getByTestId("supports-repicked")).toHaveCount(0);
     await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready");
     await oneLine(page);
   });
