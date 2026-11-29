@@ -1312,16 +1312,18 @@ end
 
 -- The piece of a line the parser left over when it understood only part of it, or nil when it understood nothing or
 -- the whole line is what is left.
+-- It is sent only when it is a piece of the line itself: when PoB2 parsed several lines together, the rest holds text of
+-- the other lines.
 local function leftOver(line, extra)
   if type(extra) ~= "string" then return nil end
   local part = extra:gsub("^%s+", ""):gsub("%s+$", "")
-  if part == "" or part == line then return nil end
+  if part == "" or part == line or not line:find(part, 1, true) then return nil end
   return part
 end
 
 -- The lines of the build that PoB2's parser did not understand fully, as {"lines":[{source,name,line,part?}]}. Reads the
 -- marks PoB2 itself sets while it parses (node.mods[i].extra / .list, item modLine.extra) and calculates nothing: only
--- allocated nodes and equipped items, each line once.
+-- allocated nodes (not jewel sockets) and equipped items (not flasks and charms), each line once.
 function engine_api.uncounted()
   local found, seen = {}, {}
   local function add(source, name, line, extra)
@@ -1335,7 +1337,8 @@ function engine_api.uncounted()
   for _, id in ipairs(sortedKeys(build.spec.allocNodes)) do
     local node = build.spec.allocNodes[id]
     local mods = node.mods
-    if mods and node.sd and (node.extra or node.unknown) then
+    -- a jewel socket node only names the socket (PoB2 sets type "Socket" from isJewelSocket)
+    if mods and node.sd and node.type ~= "Socket" and (node.extra or node.unknown) then
       for i, line in ipairs(node.sd) do
         local mod = mods[i]
         if line ~= " " and mod and not mod.combined and (mod.extra or not mod.list) then
@@ -1348,7 +1351,9 @@ function engine_api.uncounted()
   for _, slotName in ipairs(sortedKeys(items.slots)) do
     local slot = items.slots[slotName]
     local item = items.items[slot.selItemId]
-    local live = item and not (slot.nodeId and not build.spec.allocNodes[slot.nodeId])
+    -- Flasks and charms: what they do when used is never part of the numbers by design (PoB2: base.flask / base.charm)
+    local live = item and not (item.base and (item.base.flask or item.base.charm))
+      and not (slot.nodeId and not build.spec.allocNodes[slot.nodeId])
     if live then
       for _, key in ipairs({ "implicitModLines", "explicitModLines", "enchantModLines", "runeModLines" }) do
         for _, modLine in ipairs(item[key] or {}) do
