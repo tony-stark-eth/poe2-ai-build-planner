@@ -1,14 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { exactAnswers, input } from "../guide/fixtures";
 import { assembleGuide } from "../guide/guide";
+import { guideText } from "../guide/text";
 import { fakeDeps, fakeGuide, fakeOptimise } from "./fakes";
+import { GUIDE_WAIT_SECONDS } from "./get-guide";
 import { createTools } from "./index";
 import { expectValidSchema } from "./schema-expect";
 import type { ToolDeps } from "./types";
 
-const guideTool = (deps: ToolDeps, args: unknown = {}) => createTools(deps).callTool("get_guide", args);
+const guideTool = (deps: ToolDeps, args: Record<string, unknown> = {}) =>
+  createTools(deps).callTool("get_guide", { wait: false, ...args });
+const waiting = (deps: ToolDeps, args: Record<string, unknown> = {}) =>
+  createTools(deps).callTool("get_guide", args);
 const guide = () => assembleGuide(input({ answers: exactAnswers() }));
-const ready = () => ({ kind: "ready" as const, guide: guide(), text: "# Guide\n", madeFor: "x" });
+const text = () => guideText(guide());
+const ready = () => ({ kind: "ready" as const, guide: guide(), text: text(), madeFor: "x" });
+type Answer = { ok: true; result: Record<string, unknown> };
 
 describe("get_guide", () => {
   it("has a valid schema with one optional flag", () => {
@@ -17,32 +24,40 @@ describe("get_guide", () => {
       .find((t) => t.name === "get_guide");
     expectValidSchema(info?.inputSchema ?? {});
     expect(info?.inputSchema.required).toBeUndefined();
-    expect(Object.keys(info?.inputSchema.properties ?? {})).toEqual(["restart"]);
+    expect(Object.keys(info?.inputSchema.properties ?? {})).toEqual([
+      "restart",
+      "wait",
+      "checkpoint",
+      "page",
+    ]);
     expect(info?.description).toMatch(/about a minute/);
+    expect(info?.description).toMatch(/100 seconds/);
+    expect(info?.description).not.toMatch(/some wait in between/);
     expect(info?.description).toMatch(/Path of Building/);
   });
 
   it("starts the run when there is no guide and answers its progress, then the progress again", async () => {
     const fake = fakeGuide();
     const deps = fakeDeps({ guide: fake.handle });
-    expect(await guideTool(deps)).toEqual({
+    expect(await guideTool(deps, { wait: false })).toEqual({
       ok: true,
       result: { status: "running", phase: "order", done: 0, total: 0 },
     });
     expect(fake.calls).toEqual(["make"]);
     fake.state.value = { kind: "running", phase: "checkpoints", done: 4, total: 9 };
-    expect(await guideTool(deps)).toEqual({
+    expect(await guideTool(deps, { wait: false })).toEqual({
       ok: true,
       result: { status: "running", phase: "checkpoints", done: 4, total: 9 },
     });
     expect(fake.calls).toEqual(["make"]);
   });
 
-  it("answers the guide and its Markdown when ready and fresh, without starting a run", async () => {
+  it("answers the short form when ready and fresh, without starting a run", async () => {
     const fake = fakeGuide(ready());
     const answer = await guideTool(fakeDeps({ guide: fake.handle }));
     expect(answer.ok && (answer.result as { status: string }).status).toBe("ready");
-    expect(answer.ok && (answer.result as { text: string }).text).toBe("# Guide\n");
+    expect(answer.ok && Object.keys(answer.result as object).sort()).toEqual(["parts", "status", "summary"]);
+    expect(answer.ok && (answer.result as { parts: unknown }).parts).toEqual({ checkpoints: 3, pages: 1 });
     expect(answer.ok && JSON.parse(JSON.stringify(answer.result))).toEqual(answer.ok && answer.result);
     expect(fake.calls).toEqual([]);
   });
@@ -121,5 +136,98 @@ describe("get_guide", () => {
     });
     expect(answer).toMatchObject({ ok: false });
     expect(!answer.ok && answer.error).toMatch(/guide/);
+  });
+
+  it("answers one checkpoint in full, or one page of the text, never both, and names the valid range", async () => {
+    const fake = fakeGuide(ready());
+    const deps = fakeDeps({ guide: fake.handle });
+    const one = (await guideTool(deps, { checkpoint: 2 })) as Answer;
+    expect(Object.keys(one.result).sort()).toEqual(["checkpoint", "status"]);
+    expect(one.result.checkpoint).toMatchObject({ checkpoint: 2, of: 3, level: 12 });
+    const pageOne = (await guideTool(deps, { page: 1 })) as Answer;
+    expect(pageOne.result).toEqual({ status: "ready", page: 1, pages: 1, text: text() });
+    expect(await guideTool(deps, { checkpoint: 1, page: 1 })).toMatchObject({ ok: false });
+    const bad = await guideTool(deps, { checkpoint: 4 });
+    expect(!bad.ok && bad.error).toMatch(/1 to 3/);
+    const badPage = await guideTool(deps, { page: 2 });
+    expect(!badPage.ok && badPage.error).toMatch(/1 to 1/);
+    expect(await guideTool(deps, { checkpoint: 0 })).toMatchObject({ ok: false });
+  });
+
+  describe("waiting", () => {
+    it("returns when the run is ready, without waiting for the time", async () => {
+      const fake = fakeGuide();
+      let slept = 0;
+      fake.hooks.onMake = () => {
+        queueMicrotask(() => {
+          fake.state.value = ready();
+        });
+      };
+      const deps = fakeDeps({
+        guide: fake.handle,
+        sleep: () => {
+          slept++;
+          return new Promise(() => {});
+        },
+      });
+      const answer = (await waiting(deps)) as Answer;
+      expect(answer.result.status).toBe("ready");
+      expect(answer.result.summary).toBeDefined();
+      expect(fake.calls).toEqual(["make"]);
+      expect(slept).toBe(1);
+    });
+
+    it("waits for 100 seconds at most and then answers the progress", async () => {
+      const fake = fakeGuide({ kind: "running", phase: "checkpoints", done: 2, total: 9 });
+      const waited: number[] = [];
+      const deps = fakeDeps({
+        guide: fake.handle,
+        sleep: async (ms) => {
+          waited.push(ms);
+        },
+      });
+      expect(await waiting(deps)).toEqual({
+        ok: true,
+        result: { status: "running", phase: "checkpoints", done: 2, total: 9 },
+      });
+      expect(waited).toEqual([GUIDE_WAIT_SECONDS * 1000]);
+      expect(GUIDE_WAIT_SECONDS).toBe(100);
+      expect(fake.calls).toEqual([]);
+    });
+
+    it("answers at once with wait: false, without sleeping", async () => {
+      const fake = fakeGuide({ kind: "running", phase: "order", done: 0, total: 0 });
+      const deps = fakeDeps({
+        guide: fake.handle,
+        sleep: () => {
+          throw new Error("must not sleep");
+        },
+      });
+      expect(await waiting(deps, { wait: false })).toMatchObject({ ok: true, result: { status: "running" } });
+    });
+
+    it("answers failed and superseded that end the wait, and a checkpoint after a wait", async () => {
+      const failing = fakeGuide();
+      failing.hooks.onMake = () => {
+        queueMicrotask(() => {
+          failing.state.value = { kind: "failed", message: "It broke." };
+        });
+      };
+      const never = () => new Promise<void>(() => {});
+      expect(await waiting(fakeDeps({ guide: failing.handle, sleep: never }))).toEqual({
+        ok: true,
+        result: { status: "failed", message: "It broke." },
+      });
+      const fake = fakeGuide();
+      fake.hooks.onMake = () => {
+        queueMicrotask(() => {
+          fake.state.value = ready();
+        });
+      };
+      const answer = (await waiting(fakeDeps({ guide: fake.handle, sleep: never }), {
+        checkpoint: 3,
+      })) as Answer;
+      expect(answer.result.checkpoint).toMatchObject({ checkpoint: 3 });
+    });
   });
 });

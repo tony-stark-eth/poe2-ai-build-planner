@@ -28,8 +28,17 @@ export const STAT_KEYS = [
 
 export type StatKey = (typeof STAT_KEYS)[number];
 
-/** PoB2 output values; null where PoB2 gave none. */
-export type Stats = Record<StatKey, number | null>;
+/** What the damage figure (TotalDPS and CombinedDPS) is: one hit's damage per second, damage over time, or one minion's. */
+export type DamageKind = "hit" | "damage over time" | "per minion";
+
+/**
+ * PoB2 output values; null where PoB2 gave none. `DamageKind` and `MinionLimit` come from the engine beside the numbers
+ * (absent in an answer of an older cache): the kind of the damage figure, and for a minion skill PoB2's `ActiveMinionLimit`.
+ */
+export interface Stats extends Record<StatKey, number | null> {
+  DamageKind?: DamageKind | null;
+  MinionLimit?: number | null;
+}
 
 export type Attribute = "strength" | "dexterity" | "intelligence";
 

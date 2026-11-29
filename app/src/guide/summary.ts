@@ -1,0 +1,142 @@
+import type { StatKey } from "../engine/protocol";
+import type { Guide, GuideSection, OrderNode } from "./guide";
+
+/** Plain JSON, the same shape the tools answer with. */
+type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+
+/** The numbers a summary names per checkpoint, under the engine's own keys. */
+const SUMMARY_STATS: readonly StatKey[] = [
+  "TotalDPS",
+  "Life",
+  "EnergyShield",
+  "Spirit",
+  "TotalEHP",
+  "FireResist",
+  "ColdResist",
+  "LightningResist",
+  "ChaosResist",
+];
+
+/** The longest page of the guide's text, in characters. */
+export const PAGE_CHARS = 12000;
+
+/** The names of the nodes that are not small, in click order: what the guide's "On the way" lines are built from. */
+const bigNames = (nodes: readonly OrderNode[]): string[] =>
+  nodes.filter((n) => n.kind !== "small").map((n) => n.name);
+
+function numbersOf(s: GuideSection): { [key: string]: number | null } | null {
+  const a = s.answer;
+  if (a === null) return null;
+  const out: { [key: string]: number | null } = {};
+  for (const key of SUMMARY_STATS) {
+    if (key === "TotalDPS" && !a.skillUsable) continue;
+    const v = a.stats[key];
+    if (key === "EnergyShield" && !(v !== null && v > 0)) continue;
+    // whole numbers: the summary is read, not calculated with; the full figures are in `checkpoint: n`
+    out[key] = v === null ? null : Math.round(v);
+  }
+  return out;
+}
+
+/** One checkpoint in short: level, label, points, the big nodes by name, Support Gems, helper skills, the numbers. */
+function checkpointSummary(sections: readonly GuideSection[], index: number): Json {
+  const s = sections[index] as GuideSection;
+  // The Support Gems are named in full at the first checkpoint with numbers and after that only where they change.
+  const a = s.answer;
+  const first = !sections.slice(0, index).some((x) => x.answer !== null);
+  return {
+    checkpoint: index + 1,
+    level: s.level,
+    label: s.label,
+    points: { passive: s.points.passive, ascendancy: s.points.ascendancy },
+    ...((s.spent.passive < s.points.passive || s.spent.ascendancy < s.points.ascendancy) && {
+      spent: { passive: s.spent.passive, ascendancy: s.spent.ascendancy },
+    }),
+    nodes: bigNames(s.passiveNodes),
+    ascendancyNodes: bigNames(s.ascendancyNodes),
+    smallPassives: s.passiveNodes.filter((n) => n.kind === "small").length,
+    ...(a && {
+      gemLevel: a.gemLevel,
+      ...(first && { supportGems: a.supports.map((g) => g.name) }),
+      ...(!first && a.supportsAdded.length > 0 && { supportGemsNew: a.supportsAdded.map((g) => g.name) }),
+      ...(a.supportsRemoved.length > 0 && { supportGemsGone: a.supportsRemoved.map((g) => g.name) }),
+      ...(a.helpersNew.length > 0 && { helperSkillsNew: a.helpersNew.map((h) => h.name) }),
+      ...(a.helpersGone.length > 0 && { helperSkillsGone: a.helpersGone.map((h) => h.name) }),
+      damageKind: a.stats.DamageKind ?? null,
+      numbers: numbersOf(s),
+    }),
+  };
+}
+
+/**
+ * The guide in short, for a model to tell the player in its own words: the build, per checkpoint what to take and what
+ * the numbers are, the helper skills of the last checkpoint with their first appearance, how to play and the assumptions.
+ */
+export function guideSummary(guide: Guide): { [key: string]: Json } {
+  const h = guide.header;
+  const last = [...guide.sections].reverse().find((s) => s.answer !== null)?.answer ?? null;
+  return {
+    build: {
+      class: h.className,
+      ascendancy: h.ascendancyName === "" ? null : h.ascendancyName,
+      skill: h.skill?.name ?? null,
+      level: h.level,
+      gearTier: h.gearTier,
+    },
+    damageKind: last?.stats.DamageKind ?? null,
+    ...(last?.stats.DamageKind === "per minion" &&
+      typeof last.stats.MinionLimit === "number" && { minionLimit: last.stats.MinionLimit }),
+    supportGemsAtEnd: last?.supports.map((g) => g.name) ?? [],
+    checkpoints: guide.sections.map((_, i) => checkpointSummary(guide.sections, i)),
+    ...(guide.howToPlay !== null && {
+      howToPlay: guide.howToPlay.map((step) => ({
+        skill: step.name,
+        role: step.role,
+        ...(step.spirit > 0 && { spirit: step.spirit }),
+        sentence: step.sentence,
+      })),
+    }),
+    assumptions: guide.assumptions,
+  };
+}
+
+/** One checkpoint of the guide in full: the section as the guide holds it (nodes, Support Gems, numbers, gear, quest rewards). */
+export function checkpointData(guide: Guide, n: number): Json {
+  const s = guide.sections[n - 1];
+  if (!s) return null;
+  return JSON.parse(JSON.stringify({ checkpoint: n, of: guide.sections.length, ...s })) as Json;
+}
+
+/**
+ * The guide's Markdown in pages of at most `PAGE_CHARS` characters, cut before a heading of the second level (a checkpoint
+ * starts one); a part that is longer than a page alone is cut at a line. The pages joined give the text again.
+ */
+export function guidePages(text: string): string[] {
+  const parts = text.split(/(?=^## )/m);
+  const pages: string[] = [];
+  let page = "";
+  const flush = () => {
+    if (page !== "") pages.push(page);
+    page = "";
+  };
+  for (const part of parts) {
+    if (page.length + part.length <= PAGE_CHARS) {
+      page += part;
+      continue;
+    }
+    flush();
+    if (part.length <= PAGE_CHARS) {
+      page = part;
+      continue;
+    }
+    for (const line of part.split(/(?<=\n)/)) {
+      if (page.length + line.length > PAGE_CHARS) flush();
+      for (let at = 0; at < line.length; at += PAGE_CHARS) {
+        if (page.length + Math.min(PAGE_CHARS, line.length - at) > PAGE_CHARS) flush();
+        page += line.slice(at, at + PAGE_CHARS);
+      }
+    }
+  }
+  flush();
+  return pages.length > 0 ? pages : [""];
+}

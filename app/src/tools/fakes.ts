@@ -73,6 +73,7 @@ export interface FakeSetup {
   guide?: GuideHandle;
   optimiseAvailable?: boolean;
   searchWaitMs?: number;
+  sleep?: ToolDeps["sleep"];
   rules?: ToolDeps["rules"];
   skillRules?: ToolDeps["skillRules"];
   made?: ToolDeps["made"] extends () => infer M ? M : never;
@@ -146,6 +147,7 @@ export function fakeDeps(setup: FakeSetup = {}): ToolDeps {
     rules: setup.rules ?? (async () => fakeRulesPack()),
     skillRules: setup.skillRules ?? fakeSkillRules,
     ...(setup.searchWaitMs !== undefined && { searchWaitMs: setup.searchWaitMs }),
+    ...(setup.sleep && { sleep: setup.sleep }),
     ...(setup.assistant && { assistant: setup.assistant.handle }),
   };
 }

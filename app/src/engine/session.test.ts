@@ -27,7 +27,7 @@ import { createSession, mapBuildInfo, type NewEntry, type PoolLike, treeSpecOf }
 
 const graph = makeWorld();
 const statsOf = (dps: number): Stats =>
-  Object.fromEntries(STAT_KEYS.map((k) => [k, k === "TotalDPS" ? dps : 0])) as Stats;
+  Object.fromEntries(STAT_KEYS.map((k) => [k, k === "TotalDPS" ? dps : 0])) as unknown as Stats;
 
 const info = (over: Partial<BuildInfo> = {}): BuildInfo => ({
   className: "Alpha",

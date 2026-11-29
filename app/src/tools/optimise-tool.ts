@@ -2,7 +2,7 @@ import type { RunGoal } from "../optimizer";
 import { points } from "../tree/build";
 import { type Proposal, plainMessage } from "../ui/optimise";
 import { gainText, stepGain } from "../ui/order-rows";
-import { barNumbers, describeNodes, sourceLine } from "./common";
+import { barNumbers, damageFields, describeNodes, KIND_SENTENCE, sourceLine } from "./common";
 import type { JsonValue } from "./schema";
 import { type Tool, type ToolDeps, ToolError } from "./types";
 
@@ -40,7 +40,8 @@ export function optimiseTool(deps: ToolDeps): Tool {
       '"both". The proposal is shown on screen and is NOT applied by this tool: call apply_proposal to apply it (with its ' +
       "proposalId, or one of the other proposals listed), or tell the player it is waiting for a click. " +
       "Fails with a sentence when a search or the making of the leveling guide (get_guide) already runs, or when the engine is off or no build with numbers is loaded. " +
-      "How many passive points a level has, and from which level a skill and its supports can be used, is in get_rules and get_skill_rules.",
+      "How many passive points a level has, and from which level a skill and its supports can be used, is in get_rules and get_skill_rules. " +
+      KIND_SENTENCE,
     inputSchema: {
       type: "object",
       properties: {
@@ -103,6 +104,7 @@ function describeProposal(deps: ToolDeps, p: Proposal): JsonValue {
     ...(p.empty && { note: "The search found nothing better than the build as it is." }),
     gainPercent: gain,
     gain: gain === null ? null : gainText(gain),
+    ...damageFields(baseStats),
     before: barNumbers(baseStats),
     after: barNumbers(stats),
     added: describeNodes(graph, p.added),

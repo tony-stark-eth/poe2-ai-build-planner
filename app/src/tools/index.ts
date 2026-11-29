@@ -25,6 +25,9 @@ import {
 export type { JsonSchema, JsonValue, ToolInfo } from "./schema";
 export type { GuideHandle, OptimiseHandle, ToolAnswer, ToolDeps } from "./types";
 
+/** The most characters of JSON one tool answer may have; a bigger one is an error that names a smaller request. */
+export const MAX_ANSWER_CHARS = 20000;
+
 export interface Tools {
   listTools(): ToolInfo[];
   callTool(name: string, input: unknown): Promise<ToolAnswer>;
@@ -66,6 +69,12 @@ export function createTools(deps: ToolDeps, make: (deps: ToolDeps) => Tool[] = a
         const problem = checkInput(tool.inputSchema, fields);
         if (problem) return { ok: false, error: problem };
         const result: JsonValue = await tool.run(fields as Record<string, unknown>);
+        const size = JSON.stringify(result).length;
+        if (size > MAX_ANSWER_CHARS)
+          return {
+            ok: false,
+            error: `The answer of ${name} would be ${size} characters, more than the limit of ${MAX_ANSWER_CHARS}. Ask for less: a smaller request such as fewer nodes, one checkpoint or one page.`,
+          };
         return { ok: true, result };
       } catch (e) {
         if (e instanceof ToolError) return { ok: false, error: e.message };
