@@ -1379,3 +1379,27 @@ function engine_api.uncounted()
   end
   return '{"lines":[' .. table.concat(out, ",") .. "]}"
 end
+
+-- ---- the build as a file for the game's build planner ----
+
+-- The .build file (JSON) of the active tree, skill set and item set, made by PoB2's own exporter, and the file name PoB2
+-- suggests for it (without a directory). Nothing is calculated and the build stays as it is.
+-- The optional text is the name of the build in the file; without it the file is named after the ascendancy (or the class).
+function engine_api.exportGameFile(text)
+  local exporter = require("Modules.BuildExportPoE2")
+  local spec = build.spec
+  local name = text and text ~= "" and text or nil
+  if not name then
+    local ascendancy = spec.curAscendClassName
+    name = ((ascendancy and ascendancy ~= "None" and ascendancy) or spec.curClassName or "Path of Exile 2") .. " build"
+  end
+  local selection = {
+    specIndex = build.treeTab.activeSpec,
+    skillSetId = build.skillsTab.activeSkillSetId,
+    itemSetId = build.itemsTab.activeItemSetId,
+  }
+  local json, err = exporter.Export(build, { name = name }, selection)
+  if not json then error(err or "The export failed", 0) end
+  local fileName = exporter.BuildPath(name, spec.treeVersion, "")
+  return '{"json":' .. jstr(json) .. ',"fileName":' .. jstr(fileName) .. "}"
+end
