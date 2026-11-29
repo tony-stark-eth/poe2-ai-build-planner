@@ -38,7 +38,7 @@ export function optimiseTool(deps: ToolDeps): Tool {
       "panel shows: the gain for the goal in per cent, the numbers before and after, the keystones and notables it adds and " +
       'removes by name (small passives only counted) and the passive points it uses. The goal is "damage", "defence" or ' +
       '"both". The proposal is shown on screen and is NOT applied; the player applies it with a click, so tell them it is waiting. ' +
-      "Fails with a sentence when a search already runs, or when the engine is off or no build with numbers is loaded. " +
+      "Fails with a sentence when a search or the making of the leveling guide (get_guide) already runs, or when the engine is off or no build with numbers is loaded. " +
       "How many passive points a level has, and from which level a skill and its supports can be used, is in get_rules and get_skill_rules.",
     inputSchema: {
       type: "object",
@@ -62,6 +62,8 @@ export function optimiseTool(deps: ToolDeps): Tool {
       const optimise = deps.optimise;
       if (optimise.phase.peek() === "running")
         throw new ToolError("A search is already running. Wait until it ends, then ask again.");
+      if (deps.guide.state.peek().kind === "running")
+        throw new ToolError("The leveling guide is being made. Wait until it is ready, then ask again.");
       if (!deps.stats() || !deps.optimiseAvailable())
         throw new ToolError(
           "There is no build with numbers yet; the player has to import a build or make a new one first.",

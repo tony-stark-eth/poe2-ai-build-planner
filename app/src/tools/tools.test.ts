@@ -11,9 +11,10 @@ const INPUTS: Record<string, unknown> = {
   optimise: { goal: "damage" },
   get_rules: {},
   get_skill_rules: { skill: "known" },
+  get_guide: {},
 };
 
-describe("the six tools", () => {
+describe("the seven tools", () => {
   it("are listed with a description and a valid schema", () => {
     const list = createTools(fakeDeps()).listTools();
     expect(list.map((t) => t.name)).toEqual([
@@ -23,6 +24,7 @@ describe("the six tools", () => {
       "optimise",
       "get_rules",
       "get_skill_rules",
+      "get_guide",
     ]);
     for (const tool of list) {
       expect(tool.description.length).toBeGreaterThan(80);
@@ -74,7 +76,7 @@ describe("the six tools", () => {
     for (const name of Object.keys(INPUTS)) {
       for (const bad of [null as unknown, 42, "x", [1], { nonsense: true }]) {
         const answer = await tools.callTool(name, bad);
-        if ((name === "get_build" || name === "get_rules") && bad === null) continue;
+        if ((name === "get_build" || name === "get_rules" || name === "get_guide") && bad === null) continue;
         expect(answer.ok).toBe(false);
       }
     }

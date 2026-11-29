@@ -1,0 +1,130 @@
+import type { GuideBuild } from "../guide/guide";
+import type { GuideDeps } from "../guide/make";
+import { type EvaluationPool, PoolEvaluator } from "../optimizer/pool-evaluator";
+import { type BuildState, defaultAttribute } from "../tree/build";
+import type { TreeGraph } from "../tree/model";
+import { skillGroupName } from "../ui/skill-name";
+import { POB_MANIFEST } from "./manifest";
+import type { Outcome } from "./pool";
+import type { CheckpointInfo, CheckpointRequest } from "./protocol";
+import { type createSession, type PoolLike, treeSpecOf } from "./session";
+
+type Session = ReturnType<typeof createSession>;
+
+/** What the guide reads from the screen's state besides the session. */
+export interface GuideScreen {
+  graph(): TreeGraph | null;
+  build(): BuildState | null;
+  /** The pool as the search uses it; null when the pool cannot evaluate candidates. */
+  searchPool(): EvaluationPool | null;
+  weaponSets(): readonly ReadonlySet<number>[];
+  /** Graph indices of the nodes held without a connection. */
+  detached(): ReadonlySet<number>;
+}
+
+type CheckpointPool = PoolLike & {
+  checkpoints?(
+    list: readonly CheckpointRequest[],
+    options?: { signal?: AbortSignal; onProgress?: (done: number, total: number) => void },
+  ): Promise<Outcome<CheckpointInfo[]>>;
+};
+
+/** The main skill as the guide names it: the gem's id when the engine knows the name, else the name (the rules take both). */
+async function mainSkillOf(session: Session): Promise<GuideBuild["skill"]> {
+  const group = session.skillGroups.peek().find((g) => g.index === session.mainSkill.peek());
+  if (!group) return null;
+  const names = [skillGroupName(group), ...group.skills];
+  const listed = await session.skills();
+  if ("skills" in listed)
+    for (const name of names) {
+      const found = listed.skills.find((s) => s.name === name);
+      if (found) return { id: found.id, name: found.name };
+    }
+  return { id: names[0] as string, name: names[0] as string };
+}
+
+/**
+ * The inputs of `makeGuide` for the build on screen, built the way the measurement builds them (`make-guide-measure.test.ts`):
+ * the evaluator over the pool's helpers, `verify` through `verifyTree` with the held nodes the candidate removes taken out,
+ * the nodes the state lacks as `notOrdered` and `held`, the goal, the pin. A sentence when there is nothing to make it for.
+ */
+export async function buildGuideDeps(
+  session: Session,
+  screen: GuideScreen,
+): Promise<{ deps: GuideDeps } | { error: string }> {
+  const graph = screen.graph();
+  const full = screen.build();
+  const stats = session.stats.peek();
+  const evaluationPool = screen.searchPool();
+  const pool = session.evaluationPool() as CheckpointPool | null;
+  if (!graph || !full || !stats || !evaluationPool || !pool)
+    return { error: "There is no build with numbers yet." };
+  const assumed = session.assumedGear.peek();
+  if (assumed && !pool.checkpoints) return { error: "This engine cannot calculate the checkpoints." };
+  if (!pool.verifyTree) return { error: "This engine cannot check a whole tree." };
+  const skill = await mainSkillOf(session);
+  const sets = session.weaponSetNodes.peek();
+  const weaponIds = Object.values(sets).flat();
+  // as in the measurements: the weapon-set nodes are not part of the state; the engine holds them and the order passes them through
+  const inSets = new Set(screen.weaponSets().flatMap((s) => [...s]));
+  const allocated = new Set([...full.allocated].filter((i) => !inSets.has(i)));
+  const state: BuildState = {
+    ...full,
+    allocated,
+    attributes: new Map([...full.attributes].filter(([i]) => allocated.has(i))),
+  };
+  const extras = [...new Set([...session.extraNodes.peek(), ...weaponIds])];
+  const held = [...screen.weaponSets().map((s) => [...s]), [...screen.detached()]].filter(
+    (g) => g.length > 0,
+  );
+  const build: GuideBuild = {
+    className: graph.classes[state.classIndex]?.name ?? "",
+    ascendancyName: graph.ascendancies[state.ascendancyIndex]?.name ?? "",
+    level: state.level,
+    skill,
+    gearTier: assumed?.tier ?? null,
+    exclude: (assumed?.excluded ?? []).map((x) => x.id),
+    goal: "Damage",
+  };
+  const verifyTree = pool.verifyTree.bind(pool);
+  return {
+    deps: {
+      graph,
+      state,
+      build,
+      goal: { kind: "damage", damageKey: stats.CombinedDPS ? "CombinedDPS" : "TotalDPS" },
+      pin: POB_MANIFEST,
+      notOrdered: extras,
+      held,
+      evaluator: new PoolEvaluator(evaluationPool, graph, defaultAttribute(graph, state.classIndex)),
+      verify: async (tree, candidate) => {
+        const gone = new Set(candidate.remove.map((i) => graph.nodes[i]?.id));
+        const kept = extras.filter((id) => !gone.has(id));
+        const spec = { ...treeSpecOf(graph, tree, kept), level: tree.level };
+        const present = new Set(spec.nodes);
+        const weaponSetNodes = Object.fromEntries(
+          Object.entries(sets).map(([key, ids]) => [key, ids.filter((id) => present.has(id))]),
+        );
+        const outcome = await verifyTree({
+          ...spec,
+          ...(Object.keys(weaponSetNodes).length > 0 && { weaponSetNodes }),
+        });
+        return outcome.status === "ok" ? outcome.value : null;
+      },
+      rules: async () => {
+        const answer = await session.rulesText();
+        if ("error" in answer) throw new Error(answer.error);
+        return answer.text;
+      },
+      skillRules: async (id) => {
+        const answer = await session.skillRulesText(id);
+        if ("error" in answer) throw new Error(answer.error);
+        return answer.text;
+      },
+      checkpoints: (list, options) =>
+        pool.checkpoints
+          ? pool.checkpoints(list, options)
+          : Promise.reject(new Error("This engine cannot calculate the checkpoints.")),
+    },
+  };
+}
