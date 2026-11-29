@@ -301,23 +301,24 @@ afterEach(() => {
 
 describe("memoryLimitFor", () => {
   const MiB = 1024 * 1024;
-  it("is half of the device's memory shared between the workers, from 572 MiB to 1 GiB", () => {
+  it("is half of the device's memory shared between the workers, from 763 MiB to 1 GiB", () => {
     expect(memoryLimitFor(8, 3)).toBe(1024 * MiB); // 1,365 MiB each, capped
     expect(memoryLimitFor(8, 4)).toBe(1024 * MiB);
     expect(memoryLimitFor(4, 1)).toBe(1024 * MiB);
-    expect(memoryLimitFor(4, 3)).toBe(Math.round((4 * 1024 * MiB * 0.5) / 3)); // half of 4 GB over 3 workers
-    expect(memoryLimitFor(4, 4)).toBe(572 * MiB); // 512 MiB each, raised to the plateau
-    expect(memoryLimitFor(0.5, 1)).toBe(572 * MiB);
+    expect(memoryLimitFor(8, 5)).toBe(Math.round((8 * 1024 * MiB * 0.5) / 5)); // half of 8 GB over 5 workers
+    expect(memoryLimitFor(4, 3)).toBe(763 * MiB); // 683 MiB each, raised to the floor
+    expect(memoryLimitFor(4, 4)).toBe(763 * MiB);
+    expect(memoryLimitFor(0.5, 1)).toBe(763 * MiB);
   });
 
   it("treats an unknown device memory as 2 GB, and never leaves the range", () => {
     expect(memoryLimitFor(undefined, 1)).toBe(1024 * MiB);
-    expect(memoryLimitFor(undefined, 2)).toBe(572 * MiB);
-    expect(memoryLimitFor(undefined, 4)).toBe(572 * MiB);
+    expect(memoryLimitFor(undefined, 2)).toBe(763 * MiB);
+    expect(memoryLimitFor(undefined, 4)).toBe(763 * MiB);
     for (const gb of [undefined, 0, 1, 2, 4, 8, 64])
       for (const workers of [0, 1, 2, 3, 4, 16]) {
         const limit = memoryLimitFor(gb, workers);
-        expect(limit).toBeGreaterThanOrEqual(572 * MiB);
+        expect(limit).toBeGreaterThanOrEqual(763 * MiB);
         expect(limit).toBeLessThanOrEqual(1024 * MiB);
       }
   });

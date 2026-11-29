@@ -210,7 +210,8 @@ end
 -- PoB2 starts with a garbage-collector pause of 400 (a new cycle when the heap is four times its live size). Every
 -- calculation leaves garbage (about half a MiB per candidate, much more per setTree), so the heap swings up to four times
 -- the live data and the WebAssembly memory, which never shrinks, settles high: 859 MB on mercenary-gemling-1 and 763 MB on
--- druid-oracle after 200 setTree calls and 2,000 candidates. With a pause of 150 it settles at 476 MB on both; a pause of 100
+-- druid-oracle after 200 setTree calls and 2,000 candidates. With a pause of 150 it settles at 476 MB on the mercenary builds and at 476 to 667 MB on druid-oracle (where it lands
+-- depends on when the collector happens to run); a pause of 100
 -- gives 571 to 667 MB and a full collection after every setTree 571 MB, at 15 to 20 percent more time per setTree (measured
 -- on a loaded machine, so +-5 percent of that is noise); 150 costs 4 to 13 percent per setTree and about 1 to 3 percent per
 -- candidate. The pause is set once, when the first build is loaded or created.
