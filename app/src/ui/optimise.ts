@@ -79,6 +79,8 @@ export const stepsOf = (result: OrderResult) => [...result.passive, ...result.as
 
 /** How long a run may take, from the tap to the proposal: the node values it starts from and the search itself. */
 export const TIME_LIMIT_MS = 45_000;
+/** Kept free of the limit for the check of the proposal with `setTree` (about 1.2 s on a phone, 0.5 s on a desktop). */
+const CHECK_RESERVE_MS = 1500;
 /** Share of the other side (defence for damage, damage for defence) a proposal must keep. */
 export const KEEP_OTHER_SIDE = 0.9;
 /** The one quiet line under the goal choice, per goal. */
@@ -522,7 +524,7 @@ export function createOptimise(deps: OptimiseDeps): {
         ...(deps.outsideGroups && { lockedGroups: deps.outsideGroups.peek() }),
         ...(deps.fixed && { fixed: deps.fixed.peek() }),
         limits: startLimits,
-        timeLimitMs: TIME_LIMIT_MS,
+        timeLimitMs: TIME_LIMIT_MS - CHECK_RESERVE_MS,
         keep: KEEP_OTHER_SIDE,
         meetRequirements: true,
         seed: 1,
