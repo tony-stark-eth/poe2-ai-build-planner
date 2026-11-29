@@ -179,7 +179,7 @@ describe("helper skills", { skip: !clone && "POB2_CLONE is not set" }, () => {
       /unknown/,
     );
     assert.throws(
-      () => call("createBuild", { supports: 0, ...request, level: 10, companions: [] }),
+      () => call("createBuild", { supports: 0, ...request, level: 10, companions: ["x"] }),
       /companions/,
     );
     assert.deepEqual(JSON.parse(call("setCompanions", { exclude: [] })).companions, plain.companions);
