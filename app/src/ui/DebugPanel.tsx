@@ -28,6 +28,7 @@ function timingsText(): string {
           seconds: (start.readMs + start.totalMs) / 1000,
           fromCache: start.files.total > 0 && start.files.cached === start.files.total,
           workers: start.workers,
+          memory: start.memory(),
         }
       : null,
   });

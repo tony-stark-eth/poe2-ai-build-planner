@@ -57,14 +57,52 @@ export function poolSize(device: {
   return Math.min(4, Math.max(1, Math.floor(device.cores) - 1));
 }
 
-/** poolSize for the browser the code runs in. */
-export function detectPoolSize(): number {
+const MiB = 1024 * 1024;
+/**
+ * What a worker's WebAssembly memory reaches while it works, measured on the three reference builds under Node: 397 MB
+ * after the start, 476 to 571 MB after loading a build, then steps of 96 MB while `setTree` leaves garbage behind
+ * (763 to 859 MB after 20 to 60 calls), and then nothing: 600 `setTree` calls, 2,000 candidates, 5 `nodePower` calls and
+ * 20 more loads stay on the same figure, because the Lua garbage collector reuses the pages (WebAssembly memory never
+ * shrinks). A limit below the plateau would restart the worker for ever, so the floor is the largest plateau plus one step.
+ */
+const MEMORY_FLOOR = 960 * MiB;
+/** The most a worker may hold before it is replaced. */
+const MEMORY_CEILING = 1024 * MiB;
+/** The share of the device's memory the engine workers together may take. The rest is for the page, the tree and the system. */
+const MEMORY_SHARE = 0.5;
+/** Device memory assumed when the browser does not say (a small device). */
+const MEMORY_UNKNOWN_GB = 2;
+/** How far a worker that is over the limit right after its restart may grow before it is restarted again, bytes. */
+const MEMORY_GROWTH_ALLOWED = 256 * MiB;
+
+/**
+ * The WebAssembly memory above which a worker is replaced: half of the device's memory shared between the workers, from
+ * the measured plateau up to 1 GiB. Unknown device memory counts as 2 GB. The result is the ceiling on every device
+ * that can start three workers; on a small one it keeps to the plateau, since a worker has to be able to hold one build.
+ */
+export function memoryLimitFor(deviceMemoryGb: number | undefined, workers: number): number {
+  const gb = deviceMemoryGb && deviceMemoryGb > 0 ? deviceMemoryGb : MEMORY_UNKNOWN_GB;
+  const share = (gb * 1024 * MiB * MEMORY_SHARE) / Math.max(1, Math.floor(workers));
+  return Math.round(Math.min(MEMORY_CEILING, Math.max(MEMORY_FLOOR, share)));
+}
+
+function detectDevice() {
   const nav = globalThis.navigator as (Navigator & { deviceMemory?: number }) | undefined;
-  return poolSize({
+  return {
     cores: nav?.hardwareConcurrency ?? 2,
     deviceMemoryGb: nav?.deviceMemory,
     coarsePointer: globalThis.matchMedia?.("(pointer: coarse)").matches ?? false,
-  });
+  };
+}
+
+/** poolSize for the browser the code runs in. */
+export function detectPoolSize(): number {
+  return poolSize(detectDevice());
+}
+
+/** memoryLimitFor for the browser the code runs in and a pool of `workers`. */
+export function detectMemoryLimit(workers: number): number {
+  return memoryLimitFor(detectDevice().deviceMemoryGb, workers);
 }
 
 /** The answer to a request on the display worker: its result, or a note that a newer request replaced it. */
@@ -98,7 +136,7 @@ export interface PoolOptions {
   candidateWeight?: number;
   /** Where the answer of `usableSkills` is kept between runs: a store and a key (the pinned PoB2 commit). Default: memory only. */
   usableCache?: { store: KeyValueStore; key: string };
-  /** A worker is replaced when its WebAssembly memory is larger than this, bytes. Default 1 GiB. */
+  /** A worker is replaced when its WebAssembly memory is larger than this, bytes. Default `detectMemoryLimit(size)`. */
   memoryLimitBytes?: number;
 }
 
@@ -139,6 +177,12 @@ interface Slot {
   applied: State;
   calcs: number;
   memoryBytes: number;
+  /** The most `memoryBytes` was, over all the workers this slot has had. */
+  peakMemoryBytes: number;
+  /** Memory above which this worker is replaced; larger than the pool's limit for a worker that started over it. */
+  memoryAllowed: number;
+  /** The worker was started to replace one over the limit and has not answered yet. */
+  freshFromMemory: boolean;
   recycling: boolean;
   /** Serialises the work on this worker. */
   lock: Promise<unknown>;
@@ -153,10 +197,18 @@ export interface SlotStatus {
   version: number;
   calcs: number;
   memoryBytes: number;
+  peakMemoryBytes: number;
   /** How the start-up of the worker went (phases in ms). */
   startInfo?: ResultMap["init"];
   /** Measure of the first loadBuild the worker did. */
   firstLoad?: Omit<ResultMap["loadBuild"], "build">;
+}
+
+/** How the memory of the workers has gone: the limit, the peak of any worker and the replacements by reason. */
+export interface MemoryReport {
+  limitBytes: number;
+  peakBytes: number;
+  restarts: { count: number; memory: number };
 }
 
 /** Skills per `usableSkills` request (about a second of work on a desktop). */
@@ -178,8 +230,10 @@ export class EnginePool {
   private usable: Promise<string[]> | null = null;
   private uncountedAnswer: { version: number; lines: Promise<Outcome<UncountedLine[]>> } | null = null;
   private readonly usableCache: PoolOptions["usableCache"];
+  private readonly restarts = { count: 0, memory: 0 };
 
   private constructor(options: PoolOptions) {
+    const size = Math.max(1, Math.floor(options.size ?? detectPoolSize()));
     this.opts = {
       createWorker: options.createWorker,
       files: options.files,
@@ -189,10 +243,9 @@ export class EnginePool {
       perItemTimeoutMs: options.perItemTimeoutMs ?? 300,
       recycleAfter: options.recycleAfter ?? 300,
       candidateWeight: options.candidateWeight ?? 0.01,
-      memoryLimitBytes: options.memoryLimitBytes ?? 1024 * 1024 * 1024,
+      memoryLimitBytes: options.memoryLimitBytes ?? detectMemoryLimit(size),
     };
     this.usableCache = options.usableCache;
-    const size = Math.max(1, Math.floor(options.size ?? detectPoolSize()));
     for (let i = 0; i < size; i++) {
       this.slots.push({
         index: i,
@@ -200,6 +253,9 @@ export class EnginePool {
         applied: emptyState(),
         calcs: 0,
         memoryBytes: 0,
+        peakMemoryBytes: 0,
+        memoryAllowed: this.opts.memoryLimitBytes,
+        freshFromMemory: false,
         recycling: false,
         lock: Promise.resolve(),
         load: 0,
@@ -238,9 +294,18 @@ export class EnginePool {
       version: s.applied.version,
       calcs: s.calcs,
       memoryBytes: s.memoryBytes,
+      peakMemoryBytes: s.peakMemoryBytes,
       startInfo: s.client?.startInfo,
       firstLoad: s.client?.firstLoad,
     }));
+  }
+
+  memoryReport(): MemoryReport {
+    return {
+      limitBytes: this.opts.memoryLimitBytes,
+      peakBytes: Math.max(0, ...this.slots.map((s) => s.peakMemoryBytes)),
+      restarts: { ...this.restarts },
+    };
   }
 
   // ---- the display worker ----
@@ -832,6 +897,13 @@ export class EnginePool {
       ]);
       slot.calcs += weight;
       slot.memoryBytes = (result as { memoryBytes?: number }).memoryBytes ?? slot.memoryBytes;
+      slot.peakMemoryBytes = Math.max(slot.peakMemoryBytes, slot.memoryBytes);
+      if (slot.freshFromMemory) {
+        // A replacement that is over the limit at once would be replaced again by an equal one: it may only grow further.
+        slot.freshFromMemory = false;
+        if (slot.memoryBytes > slot.memoryAllowed)
+          slot.memoryAllowed = slot.memoryBytes + MEMORY_GROWTH_ALLOWED;
+      }
       this.maybeRecycle(slot);
       return result;
     } catch (e) {
@@ -853,6 +925,8 @@ export class EnginePool {
     slot.applied = emptyState();
     slot.calcs = 0;
     slot.memoryBytes = 0;
+    slot.memoryAllowed = this.opts.memoryLimitBytes;
+    slot.freshFromMemory = false;
   }
 
   /** After a worker was lost: starts a new one and brings it to the current state, without waiting for a request. */
@@ -882,6 +956,8 @@ export class EnginePool {
     slot.applied = emptyState();
     slot.calcs = 0;
     slot.memoryBytes = 0;
+    slot.memoryAllowed = this.opts.memoryLimitBytes;
+    slot.freshFromMemory = false;
   }
 
   /** A new worker that has started PoB2. */
@@ -912,9 +988,10 @@ export class EnginePool {
 
   private maybeRecycle(slot: Slot): void {
     if (slot.recycling || this.disposed) return;
-    if (slot.calcs < this.opts.recycleAfter && slot.memoryBytes <= this.opts.memoryLimitBytes) return;
+    const overMemory = slot.memoryBytes > slot.memoryAllowed;
+    if (slot.calcs < this.opts.recycleAfter && !overMemory) return;
     slot.recycling = true;
-    void this.recycle(slot)
+    void this.recycle(slot, overMemory)
       .catch(() => {})
       .finally(() => {
         slot.recycling = false;
@@ -925,7 +1002,7 @@ export class EnginePool {
    * Replaces the worker of a slot. The new worker starts and is brought to the state the old one has while the old
    * one keeps working; the old one ends only after the new one has taken its place.
    */
-  private async recycle(slot: Slot): Promise<void> {
+  private async recycle(slot: Slot, forMemory: boolean): Promise<void> {
     const old = slot.client;
     if (!old) return;
     const snapshot = { ...slot.applied };
@@ -962,6 +1039,9 @@ export class EnginePool {
       slot.applied = next;
       slot.calcs = 0;
       slot.memoryBytes = 0;
+      slot.memoryAllowed = this.opts.memoryLimitBytes;
+      slot.freshFromMemory = forMemory;
+      this.restarts[forMemory ? "memory" : "count"]++;
       old.terminate();
     });
   }
