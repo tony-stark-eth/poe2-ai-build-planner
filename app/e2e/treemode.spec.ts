@@ -93,6 +93,10 @@ const starts = (page: Page) =>
   page.evaluate(() => (window as unknown as { __engineStarts: number }).__engineStarts);
 
 async function clickNode(page: Page, id: number) {
+  // Let the layout settle (a notice row above the tree moves the canvas) before the point is read.
+  await page.evaluate(
+    () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+  );
   const p = await nodePoint(page, id);
   await page.mouse.click(p.x, p.y);
 }
