@@ -153,7 +153,10 @@ function Row(props: { entry: LibraryEntry; open: boolean }) {
             type="button"
             class="secondary build-restore"
             data-testid="build-restore"
-            onClick={() => void restoreBeforeAssistant(entry.id)}
+            onClick={() => {
+              closeBuilds();
+              void restoreBeforeAssistant(entry.id);
+            }}
           >
             Restore the version before
           </button>
