@@ -99,4 +99,59 @@ describe("get_build", () => {
     const answer = await call(deps);
     expect(answer.ok).toBe(false);
   });
+
+  it("says nothing of a made build for a build that was not made by New build", async () => {
+    const answer = await call();
+    expect(answer.ok && answer.result).toMatchObject({
+      gearTier: null,
+      mainSkillGemLevel: null,
+      mainSkillSupports: null,
+      helperSkills: null,
+      helperSkillsRejected: [],
+      helperSkillsLeftOut: [],
+    });
+  });
+
+  it("gives the gems, the gear tier and the helper skills of a made build", async () => {
+    const made = {
+      gearTier: "typical",
+      gemLevel: 12,
+      supports: [{ name: "Alpha Support", tier: 1 }],
+      companions: [
+        { name: "Vulnerability", role: "curse", gemLevel: 5, spirit: 0, gain: 0.18 },
+        { name: "Herald", role: "buff", gemLevel: 5, spirit: 60, gain: null },
+      ],
+      companionsRejected: [{ name: "Mark", role: "mark", gain: 0.1, reason: "limit" }],
+      companionsExcluded: [{ name: "Enfeeble" }],
+    };
+    const answer = await call(fakeDeps({ made }));
+    expect(answer.ok && answer.result).toMatchObject({
+      gearTier: "typical",
+      mainSkillGemLevel: 12,
+      mainSkillSupports: [{ name: "Alpha Support", tier: 1 }],
+      helperSkills: made.companions,
+      helperSkillsRejected: made.companionsRejected,
+      helperSkillsLeftOut: ["Enfeeble"],
+    });
+  });
+
+  it("answers an empty list for a build made with helper skills where none was chosen", async () => {
+    const made = {
+      gearTier: "strong",
+      gemLevel: null,
+      supports: null,
+      companions: [],
+      companionsRejected: [],
+      companionsExcluded: [],
+    };
+    const answer = await call(fakeDeps({ made }));
+    expect(answer.ok && answer.result).toMatchObject({ helperSkills: [], mainSkillGemLevel: null });
+  });
+
+  it("mentions the helper skills in its description", () => {
+    const info = createTools(fakeDeps())
+      .listTools()
+      .find((t) => t.name === "get_build");
+    expect(info?.description).toContain("helper skills");
+  });
 });

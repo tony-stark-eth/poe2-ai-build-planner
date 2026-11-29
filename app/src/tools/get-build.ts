@@ -25,7 +25,10 @@ export function getBuildTool(deps: ToolDeps): Tool {
       "Reads the build on screen: class, ascendancy, level, passive and ascendancy points used and still free, the main skill, " +
       "the numbers of the stats bar (damage, life, mana, energy shield, spirit, effective hit points, armour, evasion, resistances) " +
       "as Path of Building 2 calculated them, the keystones and notables the build holds by name (small passives only as a count), " +
-      "the game version of the tree and the pinned Path of Building 2 commit. The numbers are null, with a sentence saying why, " +
+      "the game version of the tree and the pinned Path of Building 2 commit. For a build made by New build it also says the gear " +
+      "tier, the main skill's gem level and support gems, the helper skills the planner chose (name, role, gem level, Spirit, gain " +
+      "as a fraction of the damage figure) and the ones it rejected with the reason; these are null or empty for any other build. " +
+      "The numbers are null, with a sentence saying why, " +
       "when the engine is off or no build with numbers is loaded. Takes no input. Read this first; never estimate numbers yourself. " +
       "For what a level gives (points, quest rewards, gem and support requirements) ask get_rules, not your memory.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
@@ -37,6 +40,7 @@ export function getBuildTool(deps: ToolDeps): Tool {
       const free = (used: number, max: number) => Math.max(0, max - used);
       const stats = deps.stats();
       const held = describeNodes(graph, build.allocated);
+      const made = deps.made();
       const result: JsonValue = {
         class: graph.classes[build.classIndex]?.name ?? null,
         ascendancy: graph.ascendancies[build.ascendancyIndex]?.name ?? null,
@@ -54,6 +58,12 @@ export function getBuildTool(deps: ToolDeps): Tool {
             }
           : null,
         mainSkill: deps.mainSkill(),
+        gearTier: made?.gearTier ?? null,
+        mainSkillGemLevel: made?.gemLevel ?? null,
+        mainSkillSupports: made?.supports ?? null,
+        helperSkills: made?.companions ?? null,
+        helperSkillsRejected: made?.companionsRejected ?? [],
+        helperSkillsLeftOut: made?.companionsExcluded.map((x) => x.name) ?? [],
         numbers: stats ? barNumbers(stats) : null,
         numbersMissing: stats ? null : whyNoNumbers(deps),
         keystones: held.keystones,

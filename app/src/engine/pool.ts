@@ -9,13 +9,16 @@ import type {
   BuildInfo,
   CheckpointInfo,
   CheckpointRequest,
+  ChosenCompanion,
   ChosenSupport,
   CreateBuildRequest,
   GameFile,
   GearItem,
   GearTier,
+  NewBuildInfo,
   NodeChange,
   PowerStat,
+  RejectedCompanion,
   RequestMap,
   ResultMap,
   SkillInfo,
@@ -27,6 +30,17 @@ import type {
 
 /** Answer of `nodePower`: see ResultMap["nodePower"]. */
 export type NodePowerResult = Pick<ResultMap["nodePower"], "base" | "power" | "attributes">;
+
+/** The helper-skill fields of an engine answer, only those it sent. */
+function companionsOf(
+  build: NewBuildInfo,
+): Pick<NewBuildCode, "companions" | "companionsRejected" | "companionsExcluded"> {
+  return {
+    ...(build.companions !== undefined && { companions: build.companions }),
+    ...(build.companionsRejected !== undefined && { companionsRejected: build.companionsRejected }),
+    ...(build.companionsExcluded !== undefined && { companionsExcluded: build.companionsExcluded }),
+  };
+}
 
 /** A build made from nothing, as a PoB code that is imported like a pasted one. */
 export interface NewBuildCode {
@@ -40,6 +54,12 @@ export interface NewBuildCode {
   changed?: boolean;
   /** The support gems chosen by calculation. */
   supports?: ChosenSupport[];
+  /** The helper skills chosen (createBuild with `companions`, setCompanions); absent when the engine did not say. */
+  companions?: ChosenCompanion[];
+  /** The candidates that reached the threshold but were not chosen. */
+  companionsRejected?: RejectedCompanion[];
+  /** The skills the request left out. */
+  companionsExcluded?: { id: string; name: string }[];
   skillDisabled: string | null;
 }
 
@@ -536,6 +556,7 @@ export class EnginePool {
           gear: build.gear,
           gearTier: build.gearTier,
           supports: build.supports,
+          ...companionsOf(build),
           skillDisabled: build.skillDisabled,
         };
         return { status: "ok", value } as const;
@@ -564,7 +585,15 @@ export class EnginePool {
     return this.changeMade("setSupports", { exclude, ...(options?.onlyIfBetter && { onlyIfBetter: true }) });
   }
 
-  private async changeMade<K extends "setGearTier" | "setSupports">(
+  /**
+   * The build on screen with its helper skills chosen again without the skills (ids) left out (api.lua `setCompanions`), as a
+   * PoB code, the way `setSupportsCode` answers. The support gems of the main skill stay.
+   */
+  setCompanionsCode(exclude: string[]): Promise<Outcome<NewBuildCode>> {
+    return this.changeMade("setCompanions", { exclude });
+  }
+
+  private async changeMade<K extends "setGearTier" | "setSupports" | "setCompanions">(
     kind: K,
     request: RequestMap[K],
   ): Promise<Outcome<NewBuildCode>> {
@@ -578,7 +607,7 @@ export class EnginePool {
       await this.ensureWorker(slot);
       try {
         // choosing support gems calculates every candidate: as long as a new build
-        const timeout = kind === "setSupports" ? this.opts.loadTimeoutMs : this.opts.calcTimeoutMs;
+        const timeout = kind !== "setGearTier" ? this.opts.loadTimeoutMs : this.opts.calcTimeoutMs;
         const { build } = await this.call(slot, kind, request, timeout);
         const { xml } = await this.call(slot, "exportBuild", {}, this.opts.calcTimeoutMs);
         const value = {
@@ -588,6 +617,7 @@ export class EnginePool {
           level: build.level,
           ...(build.changed !== undefined && { changed: build.changed }),
           supports: build.supports,
+          ...companionsOf(build),
           skillDisabled: build.skillDisabled,
         };
         return { status: "ok", value } as const;

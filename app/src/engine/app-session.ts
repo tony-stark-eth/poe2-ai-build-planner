@@ -353,7 +353,7 @@ export const optimise = createOptimise({
     if (h) history.value = record(h, state);
   },
   afterApply() {
-    void session.repickSupports();
+    void session.repickSupports().then(() => session.repickCompanions());
   },
   blocked: () =>
     guideSession.guide.peek().kind === "running"
@@ -382,7 +382,14 @@ const guideFingerprint = computed(() => {
     saveBuild(g, b),
     session.mainSkill.value,
     main ? skillGroupName(main) : null,
-    a && [a.tier, a.level, a.supports.map((x) => x.id || x.name), a.excluded.map((x) => x.id)],
+    a && [
+      a.tier,
+      a.level,
+      a.supports.map((x) => x.id || x.name),
+      a.excluded.map((x) => x.id),
+      a.companions?.map((x) => x.id) ?? null,
+      a.companionsExcluded?.map((x) => x.id) ?? null,
+    ],
   ]);
 });
 
@@ -433,6 +440,19 @@ export const tools = createTools({
   mainSkill: () => {
     const main = session.skillGroups.peek().find((g) => g.index === session.mainSkill.peek());
     return main ? skillGroupName(main) : null;
+  },
+  made: () => {
+    const a = session.assumedGear.peek();
+    if (!a) return null;
+    const main = session.skillGroups.peek().find((g) => g.index === session.mainSkill.peek());
+    return {
+      gearTier: a.tier,
+      gemLevel: main?.gemLevel ?? null,
+      supports: main?.supports?.map((s) => ({ name: s.name, tier: s.tier })) ?? null,
+      companions: a.companions ?? null,
+      companionsRejected: a.companionsRejected ?? [],
+      companionsExcluded: a.companionsExcluded ?? [],
+    };
   },
   treeVersion: () => source.peek().version,
   pobCommit: POB_MANIFEST.commit,
