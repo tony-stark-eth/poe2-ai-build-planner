@@ -5,7 +5,7 @@ import { deflateSync } from "node:zlib";
 import { expect, type Page, test } from "@playwright/test";
 import { allocatedIds, ready } from "./support";
 
-// The four tools of the AI assistant interface on the real tree and the real engine, asked the way the desktop shell asks:
+// The tools of the AI assistant interface on the real tree and the real engine, asked the way the desktop shell asks:
 // request bodies pushed into the page, answers read from what the page replies. Needs the network, like the other @live tests.
 const here = dirname(fileURLToPath(import.meta.url));
 const xml = readFileSync(resolve(here, "../engine/reference/druid-oracle.xml"), "utf8");
@@ -81,7 +81,7 @@ const used = async (page: Page) => (await page.getByTestId("points-passive-used"
 test.describe("tools on the real engine", () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
-  test("get_build, search_nodes and evaluate_nodes agree with the screen and leave the build alone", {
+  test("get_build, search_nodes, evaluate_nodes and get_rules agree with the screen and leave the build alone", {
     tag: "@live",
   }, async ({ page }) => {
     test.setTimeout(8 * 60_000);
@@ -124,6 +124,22 @@ test.describe("tools on the real engine", () => {
     expect(evaluated?.source).toMatch(/commit [0-9a-f]{7}/);
     expect(await allocatedIds(page)).toEqual(allocatedBefore);
     expect(await used(page)).toBe(usedBefore);
+    await expect(page.getByTestId("stat-TotalDPS-value")).toHaveText(dps);
+
+    // 4. the rules: the pinned commit, the campaign facts of its tree version, the same ids on a second call
+    const rules = (await callTool(page, "get_rules", {})).structuredContent as Json;
+    expect(rules.pob.commit).toBe(build.pobCommit);
+    expect(rules.rulesId).toMatch(/^[0-9a-f]{16}$/);
+    expect(rules.campaignId).toMatch(/^[0-9a-f]{16}$/);
+    expect(rules.campaign.treeVersion).toBe(rules.rules.gameVersion.latestTreeVersion);
+    expect(rules.rules.levels.maxPassivePoints).toBe(
+      rules.rules.levels.passivePointsAtMaxLevel + rules.rules.levels.maxWeaponSetPoints,
+    );
+    expect(rules.rules.questRewards.entries.length).toBeGreaterThan(0);
+    const again = (await callTool(page, "get_rules", {})).structuredContent as Json;
+    expect([again.rulesId, again.campaignId]).toEqual([rules.rulesId, rules.campaignId]);
+    expect((await callTool(page, "get_skill_rules", { skill: "no such skill" })).isError).toBe(true);
+    expect(await allocatedIds(page)).toEqual(allocatedBefore);
     await expect(page.getByTestId("stat-TotalDPS-value")).toHaveText(dps);
   });
 
