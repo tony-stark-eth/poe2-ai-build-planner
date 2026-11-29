@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { IDS, ix, makeWorld } from "../../tests/helpers/world";
 import { allocate, createBuild, setAscendancy } from "./build";
-import { extraPointsNote, extraPointsOf, pointsOf, QUEST_POINTS } from "./rules";
+import { extraPointsNote, extraPointsOf, levelPoints, pointsOf, QUEST_POINTS, setLevelPoints } from "./rules";
 
 const graph = makeWorld();
 const take = (...ids: number[]) =>
@@ -96,5 +96,45 @@ describe("points beyond the maximum of an imported build", () => {
     expect(extraPointsNote({ passive: 2, ascendancy: 1 })).toBe(
       "This character has 2 passive points and 1 ascendancy point more than Path of Building counts. The planner keeps them.",
     );
+  });
+});
+
+describe("points by level", () => {
+  // what a character has at a level, as the guide counts it: one passive point per level and the quests reached; ascendancy steps
+  const provider = (level: number) => ({
+    passive: level - 1 + (level >= 30 ? 6 : 0),
+    ascendancy: level >= 30 ? 4 : 0,
+    quest: level >= 30 ? 6 : 0,
+  });
+
+  it("counts one point per level plus all quest points and 8 ascendancy points until the rules are loaded", () => {
+    expect(levelPoints.value).toBeNull();
+    const p = pointsOf(graph, { ...createBuild(0, 60) });
+    expect(p.passive.max).toBe(59 + QUEST_POINTS);
+    expect(p.ascendancy.max).toBe(8);
+  });
+
+  it("counts what a character has at the build's level once the rules are loaded, and keeps extra points on top", () => {
+    setLevelPoints(provider);
+    try {
+      const p = pointsOf(graph, { ...createBuild(0, 60) });
+      expect(p.passive.max).toBe(59 + 6);
+      expect(p.ascendancy.max).toBe(4);
+      expect(pointsOf(graph, { ...createBuild(0, 20) }).ascendancy.max).toBe(0);
+      const extra = pointsOf(graph, { ...createBuild(0, 60) }, [], new Set(), undefined, {
+        passive: 3,
+        ascendancy: 1,
+      });
+      expect(extra.passive).toMatchObject({ max: 59 + 6 + 3, extra: 3 });
+      expect(extra.ascendancy.max).toBe(5);
+      // the note names the level once the rules are known
+      expect(extraPointsNote({ passive: 1, ascendancy: 0 }, 60)).toBe(
+        "This character has 1 passive point more than a character has at level 60. The planner keeps it.",
+      );
+    } finally {
+      setLevelPoints(null);
+    }
+    expect(levelPoints.value).toBeNull();
+    expect(extraPointsNote({ passive: 1, ascendancy: 0 }, 60)).toContain("more than Path of Building counts");
   });
 });

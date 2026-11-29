@@ -181,6 +181,8 @@ export function treeSpecOf(graph: TreeGraph, state: BuildState, extra: readonly 
 export interface SessionDeps {
   graph: ReadonlySignal<TreeGraph | null>;
   history: Signal<History<BuildState> | null>;
+  /** Resolves when the point rules by level are known (or cannot be); an import waits for it so that its extra points are counted by them. */
+  pointRules?: () => Promise<void>;
   /** Downloads PoB2 and starts the workers. */
   startPool: (onProgress: (p: StartProgress) => void) => Promise<PoolLike>;
   /** The engine part of the open build (what the last import or "New build" left): read on start, written after an import. */
@@ -538,6 +540,8 @@ export function createSession(deps: SessionDeps) {
       engine.value = { kind: "calculating" };
       const outcome = await p.loadBuild(next.xml);
       if (outcome.status !== "ok" || mine !== seq) return;
+      await deps.pointRules?.();
+      if (mine !== seq) return;
       const info = outcome.value;
       const mapped = mapBuildInfo(g, info);
       if ("error" in mapped) throw new Error(mapped.error);

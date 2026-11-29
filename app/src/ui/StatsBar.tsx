@@ -324,7 +324,7 @@ function StatsBarWithNumbers() {
   const notice = session.notice.value;
   const fallback = session.fallbackCode.value;
   const assumed = session.assumedGear.value;
-  const extraNote = extraPointsNote(extraPoints.value);
+  const extraNote = extraPointsNote(extraPoints.value, build.value?.level);
   const requirement = requirementText(missingAttributes(stats));
   const g = graph.value;
   const b = build.value;
