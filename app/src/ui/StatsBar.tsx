@@ -71,15 +71,12 @@ function NewBuildButton(props: { secondary?: boolean }) {
 function GearTierRow(props: { tier: GearTier; level: number }) {
   const [error, setError] = useState("");
   const [asked, setAsked] = useState<GearTier | null>(null);
-  const [fitting, setFitting] = useState(false);
   const ready = session.engine.value.kind === "ready";
-  const busy = asked !== null || fitting;
+  const busy = asked !== null || session.fitting.value;
   const chooseAgain = async () => {
     if (busy) return;
     setError("");
-    setFitting(true);
     const result = await session.fit();
-    setFitting(false);
     if (result.error) setError(result.error);
   };
   const choose = async (tier: GearTier) => {

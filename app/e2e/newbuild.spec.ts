@@ -125,7 +125,10 @@ async function fakeEngine(page: Page): Promise<void> {
       skill("Test Minion", "Minion", ["Minion"]),
     ];
     let current = { className: "Tester", level: 60, tier: "typical" };
-    let lastFit: { exclude: string[]; companions: string[] } = { exclude: [], companions: [] };
+    // what the last fit left out; kept over a reload like the build itself
+    let lastFit: { exclude: string[]; companions: string[] } = JSON.parse(
+      sessionStorage.getItem("fakeLastFit") ?? '{"exclude":[],"companions":[]}',
+    );
 
     const pool = {
       size: 2,
@@ -200,6 +203,7 @@ async function fakeEngine(page: Page): Promise<void> {
         if (typeof request.companions === "object" && !same(left, lastFit.companions))
           fake.companionExcludes.push(left);
         lastFit = { exclude: request.exclude, companions: left };
+        sessionStorage.setItem("fakeLastFit", JSON.stringify(lastFit));
         await new Promise((r) => setTimeout(r, 150));
         if (fake.gearTierError) throw new Error(fake.gearTierError);
         current = { ...current, tier: request.tier };
@@ -600,6 +604,8 @@ for (const size of [
       await expect(page.getByTestId("gear-tier-typical")).toBeChecked();
       await expect(damage(page)).toHaveText("1,000");
 
+      // the new build is fitted once on its own tree first
+      await expect(page.getByTestId("gear-tier-starter")).toBeEnabled();
       await page.getByTestId("gear-tier-starter").check({ force: true });
       // while the engine chooses, the buttons are disabled and a text says so
       await expect(page.getByTestId("gear-tier-busy")).toHaveText("Choosing gear and gems…");
@@ -638,6 +644,7 @@ for (const size of [
         (window as unknown as { __fake: FakeHook }).__fake.gearTierError =
           "This build has its own items; only the gear that was assumed for a new build can be changed.";
       });
+      await expect(page.getByTestId("gear-tier-strong")).toBeEnabled();
       await page.getByTestId("gear-tier-strong").check({ force: true });
       await expect(page.getByTestId("gear-tier-error")).toContainText("has its own items");
       await expect(page.getByTestId("gear-tier-typical")).toBeChecked();
@@ -913,6 +920,8 @@ test.describe("requirement line and gear note together", () => {
     await page.getByTestId("newbuild-create").click();
     await expect(page.getByTestId("requirement-note")).toBeVisible();
     await expect(page.getByTestId("gear-note")).toBeVisible();
+    // the lines are counted once the gear is chosen: the text while it is being chosen is longer
+    await expect(page.getByTestId("gear-tier-busy")).toHaveCount(0);
     const lines = await page.evaluate(() => {
       const count = (id: string) => {
         const el = document.querySelector(`[data-testid="${id}"]`) as HTMLElement;

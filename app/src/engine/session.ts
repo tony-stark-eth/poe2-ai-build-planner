@@ -428,6 +428,10 @@ export function createSession(deps: SessionDeps) {
   let flushing: Promise<void> = Promise.resolve();
 
   const hasBuild = computed(() => stats.value !== null);
+  /** True while gear, gems and helper skills are being chosen (a fit); the strip says so. */
+  const fitting = signal(false);
+  /** False when the engine in use cannot fit (an older engine): nothing is then offered or done about it. */
+  const canFit = signal(true);
   /** Fits calculated for proposals (`verify`), by their request, until a proposal is applied. */
   const fits = new Map<string, NewBuildCode>();
   /** The tree (`specKey`) gear, gems and helper skills were last chosen for; null while that is not known. */
@@ -450,7 +454,9 @@ export function createSession(deps: SessionDeps) {
    */
   const notFitted = computed(() => {
     const a = assumedGear.value;
-    return a !== null && hasBuild.value && (a.fitted !== true || specKey.value !== fittedFor.value);
+    return (
+      canFit.value && a !== null && hasBuild.value && (a.fitted !== true || specKey.value !== fittedFor.value)
+    );
   });
 
   /** One line under the strip, empty when there is nothing to say. */
@@ -501,6 +507,7 @@ export function createSession(deps: SessionDeps) {
         })
         .then((p) => {
           pool = p;
+          canFit.value = p.fitCode !== undefined;
           return p;
         })
         .catch((e) => {
@@ -1081,6 +1088,7 @@ export function createSession(deps: SessionDeps) {
     if (!assumedGear.peek() || !imported) return { error: "This build has no assumed gear to change." };
     const endgame = await endgamePenalty();
     let key = "";
+    fitting.value = true;
     const result = await changeAssumed(
       {
         problem: "gear and gems",
@@ -1101,6 +1109,7 @@ export function createSession(deps: SessionDeps) {
         }),
       (made, base) => assumedAfterFit(made, base, change),
     );
+    fitting.value = false;
     if (result.error === null && key !== "") fittedFor.value = key;
     return result;
   }
@@ -1376,6 +1385,7 @@ export function createSession(deps: SessionDeps) {
     setSupports,
     setCompanions,
     fit: fitBuild,
+    fitting,
     applyFit,
     fitRequestFor,
     endgamePenalty,
