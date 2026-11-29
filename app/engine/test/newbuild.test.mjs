@@ -725,18 +725,17 @@ describe("a build from nothing", { skip: !clone && "POB2_CLONE is not set" }, ()
       assert.deepEqual(again.stats, better.stats);
     });
 
-    it("with onlyIfBetter puts the gems back exactly, also when the choice is forced to lose", () => {
+    it("with onlyIfBetter never puts back a gem that is left out, whatever the figures say", () => {
       const r = request();
       const made = create(r);
-      // leave out every gem the choice made: the best of the rest cannot beat it
+      // leave out every gem the choice made: the best of the rest cannot beat it, and still none of them may come back
       const exclude = made.supports.map((x) => x.id);
       const forced = call("setSupports", { exclude, onlyIfBetter: true });
-      assert.equal(forced.changed, false);
-      assert.deepEqual(forced.supports, made.supports);
-      assert.deepEqual(forced.stats, made.stats);
-      // without the option it does choose other gems
+      assert.equal(forced.changed, true);
+      assert.ok(!forced.supports.some((x) => exclude.includes(x.id)));
+      // without the option the choice is the same
       const other = call("setSupports", { exclude });
-      assert.ok(!other.supports.some((x) => exclude.includes(x.id)));
+      assert.deepEqual(other.supports, forced.supports);
       assert.ok(!("changed" in other));
     });
 
