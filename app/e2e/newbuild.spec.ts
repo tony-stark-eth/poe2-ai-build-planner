@@ -600,7 +600,11 @@ for (const size of [
       await expect(damage(page)).toHaveText("1,000");
 
       await page.getByTestId("gear-tier-starter").check({ force: true });
+      // while the engine chooses, the buttons are disabled and a text says so
+      await expect(page.getByTestId("gear-tier-busy")).toHaveText("Choosing gear…");
+      await expect(page.getByTestId("gear-tier-strong")).toBeDisabled();
       await expect(damage(page)).toHaveText("100");
+      await expect(page.getByTestId("gear-tier-busy")).toHaveCount(0);
       await expect(page.getByTestId("gear-tier-starter")).toBeChecked();
       await shot(page, `gear-switch-${size.width}.png`);
 
@@ -636,6 +640,8 @@ for (const size of [
       await page.getByTestId("gear-tier-strong").check({ force: true });
       await expect(page.getByTestId("gear-tier-error")).toContainText("has its own items");
       await expect(page.getByTestId("gear-tier-typical")).toBeChecked();
+      await expect(page.getByTestId("gear-tier-busy")).toHaveCount(0);
+      await expect(page.getByTestId("gear-tier-typical")).toBeEnabled();
       await expect(damage(page)).toHaveText("1,000");
     });
   });

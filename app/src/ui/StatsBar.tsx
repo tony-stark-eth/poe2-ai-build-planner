@@ -3,7 +3,7 @@ import { session } from "../engine/app-session";
 import type { GearTier, Stats } from "../engine/protocol";
 import { extraPointsNote } from "../tree/rules";
 import { GearTierChoice } from "./GearTierChoice";
-import { GEAR_LABEL, gearLevelText } from "./gear-tiers";
+import { GEAR_BUSY_TEXT, GEAR_LABEL, gearLevelText } from "./gear-tiers";
 import { HelperSkills } from "./HelperSkills";
 import { keystoneNames, oddValueNotes } from "./odd-values";
 import { startText, startTextWidth } from "./progress-text";
@@ -89,9 +89,15 @@ function GearTierRow(props: { tier: GearTier; level: number }) {
         testid="gear-tier"
         disabled={!ready || asked !== null}
       />
-      <span class="gear-tier-level" data-testid="gear-level">
-        {gearLevelText(props.level)}
-      </span>
+      {asked !== null ? (
+        <span class="gear-tier-level" role="status" data-testid="gear-tier-busy">
+          {GEAR_BUSY_TEXT}
+        </span>
+      ) : (
+        <span class="gear-tier-level" data-testid="gear-level">
+          {gearLevelText(props.level)}
+        </span>
+      )}
       <SupportGems />
       <HelperSkills />
       {error !== "" && (

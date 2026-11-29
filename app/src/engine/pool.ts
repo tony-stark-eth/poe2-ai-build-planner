@@ -625,9 +625,9 @@ export class EnginePool {
       await this.catchUp(slot, true);
       await this.ensureWorker(slot);
       try {
-        // choosing support gems calculates every candidate: as long as a new build
-        const timeout = kind !== "setGearTier" ? this.opts.loadTimeoutMs : this.opts.calcTimeoutMs;
-        const { build } = await this.call(slot, kind, request, timeout);
+        // choosing gear, support gems or helper skills calculates every candidate: as long as a new build (the gear
+        // takes about 2 s on a desktop and more on a phone, so the calculation limit of 5 s is too short)
+        const { build } = await this.call(slot, kind, request, this.opts.loadTimeoutMs);
         const { xml } = await this.call(slot, "exportBuild", {}, this.opts.calcTimeoutMs);
         const value = {
           code: await encodePobCode(xml),
