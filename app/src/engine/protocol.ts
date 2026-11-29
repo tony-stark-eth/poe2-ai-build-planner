@@ -143,6 +143,34 @@ export interface NewBuildInfo extends BuildInfo {
   untemplated: string[];
 }
 
+/** PoB2's own point count of a build: what CountAllocNodes gives, plus the extra points and the most it may spend. */
+export interface CountedPoints {
+  used: number;
+  ascendancyUsed: number;
+  weaponSet1: number;
+  weaponSet2: number;
+  extra: number;
+  max: number;
+}
+
+/** A made build as it would be at a character level with a partial tree (answer of api.lua `checkpoint`). */
+export interface CheckpointInfo extends NewBuildInfo {
+  /** The gem level the main skill got at the character level. */
+  gemLevel: number;
+  /** Node ids of the tree that PoB2's tree does not have. */
+  unknownNodes: number[];
+  counted: CountedPoints;
+}
+
+/** The request of `checkpoint`: the tree is what `setTree` takes; its own level is replaced by `level`. */
+export interface CheckpointRequest {
+  level: number;
+  tree: TreeSpec;
+  tier: GearTier;
+  /** Support gem ids that are never chosen. */
+  exclude: string[];
+}
+
 /** The passive tree to put into the loaded build (items, skills and configuration stay). */
 export interface TreeSpec {
   className: string;
@@ -201,6 +229,8 @@ export interface RequestMap {
   setGearTier: { tier: GearTier };
   /** Chooses the support gems of a made build again, without the gems (ids) left out. */
   setSupports: { exclude: string[]; onlyIfBetter?: boolean };
+  /** The made build at a character level with a partial tree; the worker's build is changed. */
+  checkpoint: CheckpointRequest;
   setTree: { tree: TreeSpec };
   setMainSkill: { index: number };
   exportBuild: Record<string, never>;
@@ -257,6 +287,7 @@ export interface ResultMap {
   createBuild: Measure & { build: NewBuildInfo };
   setGearTier: Measure & { build: NewBuildInfo };
   setSupports: Measure & { build: NewBuildInfo };
+  checkpoint: Measure & { build: CheckpointInfo };
   setTree: Measure & TreeResult;
   setMainSkill: Measure & { stats: Stats };
   exportBuild: Measure & { xml: string };
