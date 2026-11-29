@@ -24,16 +24,31 @@ Technik: neues Lua-Kommando `setSupports {exclude}` nach dem Muster von `setGear
 
 Nicht in diesem Schritt: ein bestimmtes Support Gem von Hand hinzufügen (braucht eine Auswahlliste mit über hundert Einträgen).
 
-### 2. Klassen zum Skill vergleichen (größer, erst messen)
+### 2. Klassen zum Skill vergleichen (gemessen am 29. November, vorerst nicht gebaut)
 
-Frage des Spielers: „Mit welcher Klasse spiele ich diesen Skill am besten?“ Eine ehrliche Antwort braucht je Klasse einen Baum, also einen Optimise-Lauf je Klasse. Ohne Baum unterscheiden sich die Klassen kaum.
+Frage des Spielers: „Mit welcher Klasse spiele ich diesen Skill am besten?“ Eine ehrliche Antwort braucht je Klasse einen Baum, also einen Optimise-Lauf je Klasse.
 
-Vor dem Bau messen (Auftrag für einen Sonnet-Agenten, noch nicht vergeben):
+Messung (`app/src/optimizer/class-measure.test.ts`, nur mit Schalter `MEASURE_CLASSES=1`): Fireball, Lightning Arrow und Boneshatter; Level 60, Stufe Typical, jede Klasse ohne Aufstieg; Zeitlimits 10, 20 und 40 Sekunden; dazu Wiederholungen mit anderem Startwert und die Aufstiege der zwei besten Klassen. 177 Messzeilen.
 
-- Wie lange muss ein Lauf je Klasse dauern, damit die Rangfolge stabil ist? Messen mit drei Skills (Zauber, Bogen, Nahkampf), Level 60, Stufe Typical, Zeitlimits 10, 20 und 40 Sekunden.
-- Reicht die Grundklasse ohne Aufstieg für die Rangfolge?
+Ergebnis:
 
-Entscheidung danach: Wenn 10 bis 20 Sekunden je Klasse reichen, kommt „Compare classes“ in den Dialog „New build“ (Desktop zuerst, mit Fortschritt und Abbruch). Wenn nicht, bleibt es bei der Wahl von Hand.
+- Acht Klassen lassen sich bauen. `createBuild` kostet 1,5 bis 2,0 Sekunden je Klasse.
+- Die beste Klasse ist bei 10 und 40 Sekunden dieselbe für Fireball (Druid) und Lightning Arrow (Ranger). Bei Boneshatter führt bis 20 Sekunden Warrior, bei 40 Sekunden liegt Monk 0,2 Prozent davor; Monk steigt von 27 153 über 28 169 auf 35 746.
+- Abstand zwischen Rang 1 und Rang 2 bei 40 Sekunden: 7,5 Prozent (Fireball), 1,4 Prozent (Lightning Arrow), 0,2 Prozent (Boneshatter). Zwischen Rang 1 und dem letzten Rang liegen 51 bis 97 Prozent.
+- Streuung: Drei Läufe mit 10 Sekunden (Fireball) ergeben dieselbe Spitze, aber Warrior schwankt um 27 Prozent und Mercenary um 37 Prozent.
+- Der Aufstieg bewegt mehr als die Klasse: Warrior Titan liegt 36 Prozent über Warrior ohne Aufstieg. Manche Läufe mit Aufstieg enden nach zwei bis vier Sekunden von selbst und liegen unter der Grundklasse.
+
+Entscheidung: Eine Rangliste der Klassen wird vorerst nicht gebaut. Die Abstände an der Spitze sind kleiner als die Streuung eines einzelnen Laufs und kleiner als die Wirkung des Aufstiegs. Ehrlich wären alle Aufstiege mit je 40 Sekunden, also rund 13 Minuten am Desktop. Stabil ist nur die grobe Einteilung (passt gut, passt schlecht); die kennt der Spieler meist schon. Neu messen, wenn die Suche ruhiger geworden ist (siehe 2a).
+
+Die Messung brachte zwei Funde, die dem Spieler direkt nützen:
+
+#### 2a. Suche endet zu früh (in Arbeit)
+
+Bei Builds mit Aufstieg endet „Optimise“ oft nach wenigen Sekunden, obwohl noch Zeit ist, und liegt dann bis zu 25 Prozent unter einem Baum, den dieselbe Suche später findet. Auftrag: Ursache finden (Verdacht: Neustarts, die nicht möglich sind, zählen trotzdem als Versuch), die Restzeit nutzen, vorher und nachher messen.
+
+#### 2b. Support Gems nach „Optimise“ neu wählen (in Arbeit)
+
+`createBuild` wählt die Support Gems, solange der Baum leer ist. Auf dem fertigen Baum neu gewählt, ändern sie sich in zwei von drei Fällen: plus 5,3 Prozent Schaden (Fireball) und plus 7,7 Prozent (Lightning Arrow). Die App wählt deshalb nach dem Übernehmen eines Vorschlags einmal neu und behält die neue Wahl nur, wenn die Rechnung mehr Schaden zeigt. Eine Markierung in der Zeile der Support Gems sagt das.
 
 ### 3. Level-Zeitstrahl (später)
 
