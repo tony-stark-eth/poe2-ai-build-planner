@@ -43,6 +43,7 @@ export function DebugPanel(props: { onClose: () => void }) {
   const timingsField = useRef<HTMLTextAreaElement>(null);
   if (!scene) return null;
   const timingsValue = timingsText();
+  const formatNotes = status.value.kind === "ready" ? (status.value.notes ?? []) : [];
   const copyTimings = async () => {
     try {
       await navigator.clipboard.writeText(timingsValue);
@@ -106,6 +107,16 @@ export function DebugPanel(props: { onClose: () => void }) {
         </button>
       </div>
       <textarea readOnly data-testid="tour-result" value={report || info.join("\n")} rows={9} />
+      {formatNotes.length > 0 && (
+        <div data-testid="format-notes">
+          <h3 class="debug-heading">Format notes</h3>
+          <ul>
+            {formatNotes.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       {engineOn.value ? (
         <EngineDebug />
       ) : (

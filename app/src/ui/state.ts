@@ -61,6 +61,8 @@ export type Status =
       graph: TreeGraph;
       /** Skill ids of nodes whose connections are not drawn. */
       hiddenIds: ReadonlySet<number>;
+      /** What the reader ignored or replaced in the export (see `TreeExport.warnings`). */
+      notes?: readonly string[];
     }
   | { kind: "error"; message: string };
 
@@ -595,7 +597,14 @@ export async function load(): Promise<void> {
     hovered.value = -1;
     selected.value = -1;
     targets.value = [];
-    status.value = { kind: "ready", counts: countTree(data), data: state, graph: g, hiddenIds };
+    status.value = {
+      kind: "ready",
+      counts: countTree(data),
+      data: state,
+      graph: g,
+      hiddenIds,
+      notes: data.warnings ?? [],
+    };
   } catch (e) {
     status.value = { kind: "error", message: e instanceof Error ? e.message : String(e) };
   }

@@ -22,6 +22,13 @@ describe("engineKnowsTree", () => {
     expect(pobTreeFolder("1.0")).toBe("1_0");
     expect(pobTreeFolder("beta")).toBeNull();
   });
+  it("takes the first two numbers of the version, and no other shape", () => {
+    expect(pobTreeFolder("1.0.0")).toBe("1_0");
+    expect(pobTreeFolder("1.0")).toBe("1_0");
+    expect(pobTreeFolder("10.2.1")).toBe("10_2");
+    // A suffix is not part of the rule: the tree is not matched to a folder, so it opens in tree mode.
+    expect(pobTreeFolder("1.0.0b")).toBeNull();
+  });
   it("knows a tree the manifest lists", () => {
     expect(engineKnowsTree(source("0.5.5"), manifest)).toBe(true);
     expect(engineKnowsTree(source("0.4.0"), manifest)).toBe(true);
