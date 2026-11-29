@@ -126,3 +126,98 @@ test.describe("the update notice", () => {
     await expect(page.getByTestId("update-notice")).toHaveCount(0);
   });
 });
+
+test.describe("AI assistants in About", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  /** A fake of the desktop shell: the server switches on and off, requests can be fired, replies are kept. */
+  async function fakeShell(page: Page) {
+    await page.addInitScript(() => {
+      const w = window as unknown as Record<string, unknown>;
+      const off = {
+        available: true,
+        enabled: false,
+        running: false,
+        port: 0,
+        token: "",
+        binary: "/opt/poe2-planner",
+      };
+      let status = { ...off };
+      const replies: [number, string | null][] = [];
+      let fire: (r: { id: number; body: string }) => void = () => undefined;
+      w.__mcpReplies = replies;
+      w.__mcpFire = (r: { id: number; body: string }) => fire(r);
+      w.__plannerMcp = {
+        status: async () => ({ ...status }),
+        setEnabled: async (on: boolean) => {
+          status = on
+            ? { ...off, enabled: true, running: true, port: 47821, token: "secret-token" }
+            : { ...off };
+          return { ...status };
+        },
+        reply: async (id: number, body: string | null) => {
+          replies.push([id, body]);
+        },
+        onRequest: async (h: typeof fire) => {
+          fire = h;
+          return () => undefined;
+        },
+      };
+    });
+  }
+
+  test("a plain browser has no such section", async ({ page }) => {
+    await open(page);
+    await page.getByTestId("about-open").click();
+    await expect(page.getByTestId("about")).toBeVisible();
+    await expect(page.getByTestId("mcp-settings")).toHaveCount(0);
+  });
+
+  test("the checkbox switches the server, shows the address and copies both texts", async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await fakeShell(page);
+    await open(page);
+    await page.getByTestId("about-open").click();
+    const section = page.getByTestId("mcp-settings");
+    await expect(section).toContainText("AI assistants");
+    await expect(section).toContainText("It cannot change your build. Off unless you switch it on.");
+    const box = page.getByTestId("mcp-enabled");
+    await expect(box).not.toBeChecked();
+    await expect(page.getByTestId("mcp-address")).toHaveCount(0);
+
+    await box.check();
+    await expect(box).toBeChecked();
+    await expect(page.getByTestId("mcp-address")).toHaveText("http://127.0.0.1:47821/mcp");
+    await page.getByTestId("mcp-copy-code").click();
+    await expect(page.getByTestId("mcp-copy-code")).toHaveText("Copied");
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+      'claude mcp add --transport http poe2-planner http://127.0.0.1:47821/mcp --header "Authorization: Bearer secret-token"',
+    );
+    await page.getByTestId("mcp-copy-desktop").click();
+    await expect(page.getByTestId("mcp-copy-desktop")).toHaveText("Copied");
+    expect(JSON.parse(await page.evaluate(() => navigator.clipboard.readText()))).toEqual({
+      mcpServers: { "poe2-planner": { command: "/opt/poe2-planner", args: ["--mcp-stdio"] } },
+    });
+    expect(await page.getByTestId("about").innerText()).not.toContain("secret-token");
+
+    // a request from the shell is answered through reply
+    await page.evaluate(() =>
+      (window as unknown as { __mcpFire: (r: unknown) => void }).__mcpFire({
+        id: 7,
+        body: '{"jsonrpc":"2.0","id":1,"method":"tools/list"}',
+      }),
+    );
+    await expect
+      .poll(() =>
+        page.evaluate(() => (window as unknown as { __mcpReplies: unknown[][] }).__mcpReplies[0]?.[0]),
+      )
+      .toBe(7);
+
+    await box.uncheck();
+    await expect(box).not.toBeChecked();
+    await expect(page.getByTestId("mcp-address")).toHaveCount(0);
+  });
+});
