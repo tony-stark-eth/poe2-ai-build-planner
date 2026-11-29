@@ -37,7 +37,8 @@ export function optimiseTool(deps: ToolDeps): Tool {
       "Starts the same search as the Optimise button, waits until it ends (up to about 45 seconds) and returns the proposal the " +
       "panel shows: the gain for the goal in per cent, the numbers before and after, the keystones and notables it adds and " +
       'removes by name (small passives only counted) and the passive points it uses. The goal is "damage", "defence" or ' +
-      '"both". The proposal is shown on screen and is NOT applied; the player applies it with a click, so tell them it is waiting. ' +
+      '"both". The proposal is shown on screen and is NOT applied by this tool: call apply_proposal to apply it (with its ' +
+      "proposalId, or one of the other proposals listed), or tell the player it is waiting for a click. " +
       "Fails with a sentence when a search or the making of the leveling guide (get_guide) already runs, or when the engine is off or no build with numbers is loaded. " +
       "How many passive points a level has, and from which level a skill and its supports can be used, is in get_rules and get_skill_rules.",
     inputSchema: {
@@ -92,6 +93,8 @@ function describeProposal(deps: ToolDeps, p: Proposal): JsonValue {
   const { baseStats, stats } = p.result;
   const damageKey = baseStats.CombinedDPS ? "CombinedDPS" : "TotalDPS";
   const gain = p.empty ? null : stepGain(p.goal, baseStats, stats, damageKey);
+  const rows = deps.optimise.candidates.peek();
+  const shownId = deps.optimise.chosenKind.peek() ?? "only";
   const used = points(graph, p.base);
   const usedAfter = points(graph, p.result.state);
   return {
@@ -112,9 +115,19 @@ function describeProposal(deps: ToolDeps, p: Proposal): JsonValue {
         most: p.limits.ascendancy,
       },
     },
+    proposalId: shownId,
+    ...(rows && {
+      proposals: rows.map((r, i) => ({
+        id: r.kind,
+        index: i + 1,
+        shown: r.kind === shownId,
+        gainForGoalPercent: r.goal,
+        gainForTheOtherPercent: r.other,
+      })),
+    }),
     applied: false,
     status:
-      "The proposal is shown on screen. The player applies it with a click; nothing has changed in the build yet.",
+      "The proposal is shown on screen; nothing has changed in the build yet. apply_proposal applies it, or the player does with a click.",
     source: sourceLine(deps),
   };
 }

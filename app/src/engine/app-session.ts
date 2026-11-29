@@ -5,11 +5,8 @@ import { DEFAULT_BUILD_NAME, proposeName } from "../library/library";
 import { publishIndex } from "../library/library-state";
 import { heldKeystones } from "../optimizer/anchors";
 import { type EvaluationPool, PoolEvaluator } from "../optimizer/pool-evaluator";
-import { createTools } from "../tools";
-import { defaultAttribute } from "../tree/build";
 import { record } from "../tree/history";
 import type { TreeGraph } from "../tree/model";
-import { searchNodes } from "../tree/search";
 import { browserWays } from "../ui/game-file";
 import { createHeat, type PowerSource } from "../ui/heat";
 import { createOptimise } from "../ui/optimise";
@@ -22,7 +19,6 @@ import {
   clearTargets,
   detachedActive,
   detachedIndices,
-  engineOn,
   enginePoints,
   extraPoints,
   flushSave,
@@ -30,12 +26,9 @@ import {
   graph,
   history,
   importedDetached,
-  nodeInfo,
-  orderHits,
   points,
   proposalPreview,
   reach,
-  searchIndex,
   selected,
   source,
   weaponSetIndices,
@@ -53,7 +46,6 @@ import {
   type SlotStatus,
 } from "./pool";
 import type { PowerStat } from "./protocol";
-import { rulesPack, skillRulesPack } from "./rules-pack";
 import { createSession, type NewEntry, type PoolLike, type StartProgress } from "./session";
 import { spawnEngineWorker } from "./spawn";
 
@@ -114,6 +106,24 @@ async function startRealPool(onProgress: (p: StartProgress) => void): Promise<Po
   return pool;
 }
 
+/** True when the open build is still untouched: nothing allocated, the name it started with, no engine part. */
+export async function openBuildIsUntouched(): Promise<boolean> {
+  const library = await appLibrary();
+  const open = library.index().entries.find((e) => e.id === library.activeId(source.peek().version));
+  return (
+    open !== undefined &&
+    open.name === DEFAULT_BUILD_NAME &&
+    (build.peek()?.allocated.size ?? 0) === 0 &&
+    (await library.readEngine(open.id)) === undefined
+  );
+}
+
+/**
+ * The library entry whose engine part the session holds: set when the session reads an entry's engine part or an import
+ * becomes an entry, and the one `engineKeep` writes to, so a late write never lands in another entry than its own.
+ */
+export const heldEntryId: Signal<string | null> = signal(null);
+
 /**
  * An import or a build made from nothing gets its own entry and becomes the open build. The tree of the build that was open
  * is written first. An open build that is still untouched (nothing allocated, no engine part, the name it started with)
@@ -130,15 +140,10 @@ async function openNewEntry(entry: NewEntry): Promise<void> {
   const name = proposeName(library.index().entries, version, className, ascendancy, entry.skillName);
   const tree = saveBuild(g, entry.state);
   const openId = library.activeId(version);
-  const open = library.index().entries.find((e) => e.id === openId);
-  const untouched =
-    open !== undefined &&
-    open.name === DEFAULT_BUILD_NAME &&
-    (build.peek()?.allocated.size ?? 0) === 0 &&
-    (await library.readEngine(open.id)) === undefined;
+  const untouched = await openBuildIsUntouched();
   let id: string;
-  if (untouched) {
-    id = open.id;
+  if (untouched && openId !== null) {
+    id = openId;
     await library.retake(id, { name, origin: entry.origin });
     await library.writeTree(version, tree);
     await library.writeEngine(version, entry.engine);
@@ -146,6 +151,7 @@ async function openNewEntry(entry: NewEntry): Promise<void> {
     id = await library.create(version, { name, origin: entry.origin, tree, engine: entry.engine });
   }
   await library.setSkillName(id, entry.skillName);
+  heldEntryId.value = id;
   publishIndex(library);
 }
 
@@ -157,14 +163,17 @@ export const session = createSession({
     async read() {
       const library = await appLibrary();
       const id = library.activeId(source.peek().version);
+      heldEntryId.value = id;
       return id === null ? undefined : library.readEngine(id);
     },
     async write(value, skillName) {
       const library = await appLibrary();
       const version = source.peek().version;
-      await library.writeEngine(version, value);
-      const id = library.activeId(version);
-      if (id !== null && skillName !== undefined) await library.setSkillName(id, skillName);
+      // the entry the engine's build belongs to; the open one only before any entry was bound
+      const id = heldEntryId.peek() ?? library.activeId(version);
+      if (id === null) return;
+      await library.writeEngineOf(id, value);
+      if (skillName !== undefined) await library.setSkillName(id, skillName);
       publishIndex(library);
     },
   }),
@@ -266,7 +275,7 @@ const powerSource: PowerSource = {
 };
 
 /** The pool when it can evaluate candidates and name node powers (the real pool; the fakes of some tests cannot). */
-function searchPool(): EvaluationPool | null {
+export function searchPool(): EvaluationPool | null {
   const pool = powerPool();
   return pool && typeof pool.nodePower === "function" && "evaluateMany" in pool && "powerGroups" in pool
     ? (pool as unknown as EvaluationPool)
@@ -336,6 +345,10 @@ const avoidedNodes = computed<ReadonlySet<number>>(() => {
   return new Set(g ? indicesOf(g, pins.value.avoided) : []);
 });
 
+/** The re-pick of support gems and helper skills that follows an applied proposal; resolves when it is done. */
+let repicking: Promise<void> = Promise.resolve();
+export const whenRepicked = (): Promise<void> => repicking;
+
 /** The optimiser: the choices, the search on the real pool and the proposal. */
 export const optimise = createOptimise({
   graph,
@@ -353,7 +366,7 @@ export const optimise = createOptimise({
     if (h) history.value = record(h, state);
   },
   afterApply() {
-    void session.repickSupports().then(() => session.repickCompanions());
+    repicking = session.repickSupports().then(() => session.repickCompanions());
   },
   blocked: () =>
     guideSession.guide.peek().kind === "running"
@@ -421,77 +434,4 @@ export const heat = createHeat({
     return kind === "calculating" || kind === "starting" || optimise.busy.value;
   }),
   source: powerSource,
-});
-
-/**
- * The tool interface for a language model (see `src/tools`): the same session, optimiser, tree and search the interface
- * uses, so a tool's numbers are the ones the screen shows.
- */
-const ENGINE_OFF_FOR_RULES =
-  "The calculation engine is off for this game version, so there are no rules from it.";
-
-export const tools = createTools({
-  graph: () => graph.peek(),
-  build: () => build.peek(),
-  points: () => points.peek(),
-  stats: () => session.stats.peek(),
-  engineOn: () => engineOn.peek(),
-  engineKind: () => session.engine.peek().kind,
-  mainSkill: () => {
-    const main = session.skillGroups.peek().find((g) => g.index === session.mainSkill.peek());
-    return main ? skillGroupName(main) : null;
-  },
-  made: () => {
-    const a = session.assumedGear.peek();
-    if (!a) return null;
-    const main = session.skillGroups.peek().find((g) => g.index === session.mainSkill.peek());
-    return {
-      gearTier: a.tier,
-      gemLevel: main?.gemLevel ?? null,
-      supports: main?.supports?.map((s) => ({ name: s.name, tier: s.tier })) ?? null,
-      companions: a.companions ?? null,
-      companionsRejected: a.companionsRejected ?? [],
-      companionsExcluded: a.companionsExcluded ?? [],
-    };
-  },
-  treeVersion: () => source.peek().version,
-  pobCommit: POB_MANIFEST.commit,
-  search: (query) => {
-    const g = graph.peek();
-    const index = searchIndex.peek();
-    if (!g || !index || query.trim() === "") return [];
-    return orderHits(g, build.peek()?.ascendancyIndex ?? -1, searchNodes(index, query).hits);
-  },
-  describe: (i) => {
-    const g = graph.peek();
-    const b = build.peek();
-    return g && b ? nodeInfo(g, b, reach.peek(), i, undefined, detachedIndices.peek()) : null;
-  },
-  evaluator: () => {
-    const pool = searchPool();
-    const g = graph.peek();
-    const b = build.peek();
-    if (!pool || !g || !b) return null;
-    const evaluate = new PoolEvaluator(pool, g, defaultAttribute(g, b.classIndex));
-    return async (candidate) => (await evaluate.evaluate([candidate]))[0] ?? null;
-  },
-  optimiseAvailable: () => optimiseAvailable.peek(),
-  optimise,
-  guide: {
-    state: guideSession.guide,
-    stale: guideSession.guideStale,
-    make: guideSession.makeGuideNow,
-    cancel: guideSession.cancelGuide,
-    forgetOutcome: guideSession.forgetOutcome,
-  },
-  rules: async () => {
-    if (!engineOn.peek()) return { error: ENGINE_OFF_FOR_RULES };
-    const answer = await session.rulesText();
-    return "error" in answer ? answer : { pack: await rulesPack(answer.text, POB_MANIFEST) };
-  },
-  skillRules: async (skill) => {
-    if (!engineOn.peek()) return { error: ENGINE_OFF_FOR_RULES };
-    const answer = await session.skillRulesText(skill);
-    return "error" in answer ? answer : { pack: skillRulesPack(answer.text, POB_MANIFEST) };
-  },
 });

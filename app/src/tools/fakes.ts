@@ -11,7 +11,14 @@ import { computeReach } from "../tree/path";
 import { pointsOf } from "../tree/rules";
 import type { OptimisePhase, Proposal } from "../ui/optimise";
 import { nodeInfo } from "../ui/state";
-import type { GuideHandle, OptimiseHandle, ToolDeps } from "./types";
+import type {
+  AssistantChange,
+  AssistantDeps,
+  AssistantEntry,
+  GuideHandle,
+  OptimiseHandle,
+  ToolDeps,
+} from "./types";
 
 /**
  * Start 1, an arm 101 - 102 (notable Alpha) - 103 - 104 (keystone Omega), a second arm 201 - 202 (notable Beta), and an
@@ -69,6 +76,8 @@ export interface FakeSetup {
   rules?: ToolDeps["rules"];
   skillRules?: ToolDeps["skillRules"];
   made?: ToolDeps["made"] extends () => infer M ? M : never;
+  /** The writing tools' access; absent: none. Made by `fakeAssistant`, which also changes the build `fakeDeps` holds. */
+  assistant?: ReturnType<typeof fakeAssistant>;
 }
 
 const FAKE_PIN = {
@@ -102,7 +111,8 @@ export const fakeSkillRules: ToolDeps["skillRules"] = async (skill) =>
 /** Dependencies over the invented tree: the build holds 101 and 102. */
 export function fakeDeps(setup: FakeSetup = {}): ToolDeps {
   const graph = setup.graph ?? toolGraph();
-  const build = setup.build ?? allocateNodes(graph, createBuild(0, 40), [idx(graph, 101), idx(graph, 102)]);
+  let build = setup.build ?? allocateNodes(graph, createBuild(0, 40), [idx(graph, 101), idx(graph, 102)]);
+  if (setup.assistant) setup.assistant.hooks.applied = (state) => (build = state);
   const stats = setup.stats === undefined ? baseNumbers() : setup.stats;
   return {
     graph: () => graph,
@@ -136,7 +146,125 @@ export function fakeDeps(setup: FakeSetup = {}): ToolDeps {
     rules: setup.rules ?? (async () => fakeRulesPack()),
     skillRules: setup.skillRules ?? fakeSkillRules,
     ...(setup.searchWaitMs !== undefined && { searchWaitMs: setup.searchWaitMs }),
+    ...(setup.assistant && { assistant: setup.assistant.handle }),
   };
+}
+
+const fakeEntry = (id: string, name: string, open: boolean): AssistantEntry => ({
+  id,
+  name,
+  className: "Tester",
+  ascendancy: "",
+  level: 40,
+  skill: "Test Skill",
+  gameVersion: "9.9.9",
+  open,
+  changedByAssistant: false,
+});
+
+/** The library and session as the writing tools see them, in memory: every call is written to `calls`. */
+export function fakeAssistant() {
+  const calls: string[] = [];
+  const entries: AssistantEntry[] = [
+    fakeEntry("b1", "Test build", true),
+    fakeEntry("b2", "Other build", false),
+  ];
+  const versions: { id: string; n: number }[] = [];
+  const notices: AssistantChange[] = [];
+  const requests: unknown[] = [];
+  const hooks: {
+    busy: string | null;
+    ready: boolean;
+    /** A sentence the next engine part (level, skill, gear, gems, helpers) refuses with. */
+    refuse: string | null;
+    /** The engine refuses the next tree with this sentence. */
+    verifyError: string | null;
+    makeError: string | null;
+    numbers: boolean;
+    applied: (state: Parameters<AssistantDeps["applyTree"]>[0]) => void;
+  } = {
+    busy: null,
+    ready: true,
+    refuse: null,
+    verifyError: null,
+    makeError: null,
+    numbers: true,
+    applied: () => {},
+  };
+  let nextVersion = 1;
+  const engine = async (what: string): Promise<{ error: string | null }> => {
+    calls.push(what);
+    return { error: hooks.refuse };
+  };
+  const handle: AssistantDeps = {
+    entries: () => entries.map((e) => ({ ...e })),
+    openId: () => entries.find((e) => e.open)?.id ?? null,
+    ready: () => hooks.ready,
+    busy: () => hooks.busy,
+    choices: async () => ({
+      classes: ["Tester"],
+      ascendancies: [{ className: "Tester", name: "Ascender" }],
+    }),
+    skills: async () => [
+      { id: "known", name: "Known Skill" },
+      { id: "other", name: "Other Skill" },
+    ],
+    saveVersion: async (id) => {
+      calls.push(`save:${id}`);
+      const n = nextVersion++;
+      versions.push({ id, n });
+      return n;
+    },
+    open: async (id) => {
+      calls.push(`open:${id}`);
+      for (const e of entries) e.open = e.id === id;
+      return { numbers: hooks.numbers };
+    },
+    make: async (request) => {
+      calls.push("make");
+      requests.push(request);
+      if (hooks.makeError) return { error: hooks.makeError };
+      const previousId = entries.find((e) => e.open)?.id ?? null;
+      for (const e of entries) e.open = false;
+      entries.push(fakeEntry("b3", `${request.className}, ${request.skillId}`, true));
+      return { id: "b3", name: `${request.className}, ${request.skillId}`, previousId, rev: null };
+    },
+    copy: async (id, name) => {
+      calls.push(`copy:${id}`);
+      const from = entries.find((e) => e.id === id);
+      const copyName = name ?? `${from?.name} (copy)`;
+      entries.push(fakeEntry("b4", copyName, false));
+      return { id: "b4", name: copyName };
+    },
+    rename: async (id, name) => {
+      calls.push(`rename:${id}`);
+      const e = entries.find((x) => x.id === id);
+      if (e) e.name = name.trim();
+      return e !== undefined;
+    },
+    applyTree: (state) => {
+      calls.push("applyTree");
+      hooks.applied(state);
+    },
+    verify: async () => {
+      calls.push("verify");
+      if (hooks.verifyError) throw new Error(hooks.verifyError);
+      return null;
+    },
+    settle: async () => {
+      calls.push("settle");
+    },
+    setLevel: (level) => engine(`setLevel:${level}`),
+    setSkill: (id) => engine(`setSkill:${id}`),
+    setGearTier: (tier) => engine(`setGearTier:${tier}`),
+    setSupports: (exclude) => engine(`setSupports:${exclude.join(",")}`),
+    setCompanions: (exclude) => engine(`setCompanions:${exclude.join(",")}`),
+    announce: async (change) => {
+      calls.push(`announce:${change.kind}`);
+      notices.push(change);
+    },
+  };
+  return { handle, calls, entries, versions, notices, requests, hooks };
 }
 
 /** An optimiser whose Start does what a script says: `onStart` runs when the search starts. */
@@ -145,13 +273,28 @@ export function fakeOptimise(initial: OptimisePhase = "closed") {
   const goal = signal<"damage" | "defence" | "balanced">("damage");
   const proposal = signal<Proposal | null>(null);
   const notice = signal("");
+  const candidates = signal<OptimiseHandle["candidates"]["value"]>(null);
+  const chosenKind = signal<OptimiseHandle["chosenKind"]["value"]>(null);
+  const choosing = signal(false);
   const calls: string[] = [];
-  const hooks: { onStart: () => void } = { onStart: () => {} };
+  const hooks: { onStart: () => void; onApply: () => void } = { onStart: () => {}, onApply: () => {} };
   const handle = {
     phase,
     goal,
     proposal,
     notice,
+    candidates,
+    chosenKind,
+    choosing,
+    chooseCandidate: (kind: string) => {
+      calls.push(`choose:${kind}`);
+      chosenKind.value = kind as never;
+    },
+    applyProposal: () => {
+      calls.push("apply");
+      phase.value = "closed";
+      hooks.onApply();
+    },
     open: () => {
       calls.push("open");
       proposal.value = null;
@@ -167,7 +310,7 @@ export function fakeOptimise(initial: OptimisePhase = "closed") {
       phase.value = "setup";
     },
   } as unknown as OptimiseHandle;
-  return { handle, phase, goal, proposal, notice, calls, hooks };
+  return { handle, phase, goal, proposal, notice, candidates, chosenKind, calls, hooks };
 }
 
 /** A guide handle whose `make` does what a script says: `onMake` runs when a run starts. */

@@ -18,6 +18,50 @@ function whyNoNumbers(deps: ToolDeps): string {
   }
 }
 
+/** What `get_build` answers for the build on screen; the writing tools answer the same after a change. */
+export function buildSummary(deps: ToolDeps): JsonValue {
+  const graph = deps.graph();
+  const build = deps.build();
+  if (!graph || !build) throw new ToolError("The passive tree is not loaded yet.");
+  const points = deps.points();
+  const free = (used: number, max: number) => Math.max(0, max - used);
+  const stats = deps.stats();
+  const held = describeNodes(graph, build.allocated);
+  const made = deps.made();
+  return {
+    class: graph.classes[build.classIndex]?.name ?? null,
+    ascendancy: graph.ascendancies[build.ascendancyIndex]?.name ?? null,
+    level: build.level,
+    points: points
+      ? {
+          passive: {
+            used: points.passive.used,
+            available: free(points.passive.used, points.passive.max),
+          },
+          ascendancy: {
+            used: points.ascendancy.used,
+            available: free(points.ascendancy.used, points.ascendancy.max),
+          },
+        }
+      : null,
+    mainSkill: deps.mainSkill(),
+    gearTier: made?.gearTier ?? null,
+    mainSkillGemLevel: made?.gemLevel ?? null,
+    mainSkillSupports: made?.supports ?? null,
+    helperSkills: made?.companions ?? null,
+    helperSkillsRejected: made?.companionsRejected ?? [],
+    helperSkillsLeftOut: made?.companionsExcluded.map((x) => x.name) ?? [],
+    numbers: stats ? barNumbers(stats) : null,
+    numbersMissing: stats ? null : whyNoNumbers(deps),
+    keystones: held.keystones,
+    notables: held.notables,
+    smallPassives: held.small,
+    treeVersion: deps.treeVersion(),
+    pobCommit: deps.pobCommit,
+    source: sourceLine(deps),
+  };
+}
+
 export function getBuildTool(deps: ToolDeps): Tool {
   return {
     name: "get_build",
@@ -33,47 +77,7 @@ export function getBuildTool(deps: ToolDeps): Tool {
       "For what a level gives (points, quest rewards, gem and support requirements) ask get_rules, not your memory.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     async run() {
-      const graph = deps.graph();
-      const build = deps.build();
-      if (!graph || !build) throw new ToolError("The passive tree is not loaded yet.");
-      const points = deps.points();
-      const free = (used: number, max: number) => Math.max(0, max - used);
-      const stats = deps.stats();
-      const held = describeNodes(graph, build.allocated);
-      const made = deps.made();
-      const result: JsonValue = {
-        class: graph.classes[build.classIndex]?.name ?? null,
-        ascendancy: graph.ascendancies[build.ascendancyIndex]?.name ?? null,
-        level: build.level,
-        points: points
-          ? {
-              passive: {
-                used: points.passive.used,
-                available: free(points.passive.used, points.passive.max),
-              },
-              ascendancy: {
-                used: points.ascendancy.used,
-                available: free(points.ascendancy.used, points.ascendancy.max),
-              },
-            }
-          : null,
-        mainSkill: deps.mainSkill(),
-        gearTier: made?.gearTier ?? null,
-        mainSkillGemLevel: made?.gemLevel ?? null,
-        mainSkillSupports: made?.supports ?? null,
-        helperSkills: made?.companions ?? null,
-        helperSkillsRejected: made?.companionsRejected ?? [],
-        helperSkillsLeftOut: made?.companionsExcluded.map((x) => x.name) ?? [],
-        numbers: stats ? barNumbers(stats) : null,
-        numbersMissing: stats ? null : whyNoNumbers(deps),
-        keystones: held.keystones,
-        notables: held.notables,
-        smallPassives: held.small,
-        treeVersion: deps.treeVersion(),
-        pobCommit: deps.pobCommit,
-        source: sourceLine(deps),
-      };
-      return result;
+      return buildSummary(deps);
     },
   };
 }
