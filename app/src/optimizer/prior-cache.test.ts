@@ -52,6 +52,20 @@ describe("PriorCache", () => {
     expect(cache.coverage("t1", ["CombinedDPS"], [1, 2, 3, 4])).toEqual({ fresh: 3, stale: 0, missing: 1 });
   });
 
+  it("remembers a node the engine gave no power for, for that tree only", () => {
+    const cache = new PriorCache();
+    cache.useBuild("b");
+    cache.put("t1", "CombinedDPS", 100, power([1, 1]), null, [1, 2]);
+    expect(cache.noPowerFor("CombinedDPS", 2, "t1")).toBe(true);
+    expect(cache.settled("CombinedDPS", 2, "t1")).toBe(true);
+    expect(cache.noPowerFor("CombinedDPS", 2, "t2")).toBe(false);
+    expect(cache.coverage("t1", ["CombinedDPS"], [1, 2])).toEqual({ fresh: 2, stale: 0, missing: 0 });
+    cache.put("t2", "CombinedDPS", 100, power([3, 1]), null, [3]);
+    expect(cache.noPowerFor("CombinedDPS", 2, "t1")).toBe(false);
+    cache.put("t2", "CombinedDPS", 100, power([2, 1]), null, [2]);
+    expect(cache.noPowerFor("CombinedDPS", 2, "t2")).toBe(false);
+  });
+
   it("stays within its limit and drops stale values first", () => {
     const cache = new PriorCache(5);
     cache.useBuild("b");

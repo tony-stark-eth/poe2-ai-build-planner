@@ -66,6 +66,8 @@ export interface PriorJobDeps {
   partMs?: number;
   /** Called after each part. */
   onPart?(): void;
+  /** Called when a part failed (the build changed, or the engine failed); the job tries again after a pause. */
+  onError?(error: unknown): void;
 }
 
 const FIRST_PART = 4;
@@ -117,7 +119,7 @@ export function createPriorJob(deps: PriorJobDeps): {
   /** One part for the first figure that still lacks fresh values; false when everything is fresh. */
   async function part(): Promise<boolean> {
     for (const stat of statsOf()) {
-      const todo = nodes.filter((n) => !deps.cache.lookup(stat, n, key)?.fresh);
+      const todo = nodes.filter((n) => !deps.cache.settled(stat, n, key));
       if (todo.length === 0) continue;
       const slice = todo.slice(0, sizes.get(stat) ?? FIRST_PART);
       const attributes = !attributesAsked.has(stat);
@@ -127,7 +129,14 @@ export function createPriorJob(deps: PriorJobDeps): {
       const took = Math.max(1, now() - started);
       spent += took;
       if (!answer) return true;
-      deps.cache.put(key, stat, answer.base[stat], answer.power, attributes ? answer.attributes : null);
+      deps.cache.put(
+        key,
+        stat,
+        answer.base[stat],
+        answer.power,
+        attributes ? answer.attributes : null,
+        slice,
+      );
       sizes.set(stat, Math.max(FIRST_PART, Math.min(MAX_PART, Math.round(partMs / (took / slice.length)))));
       return true;
     }
@@ -170,8 +179,9 @@ export function createPriorJob(deps: PriorJobDeps): {
         deps.onPart?.();
         // let other requests and the page in between two parts
         await wait(did ? 0 : 1000);
-      } catch {
+      } catch (error) {
         // the build changed during a part, or the engine failed: look again after a pause
+        deps.onError?.(error);
         await wait(1500);
       }
     }

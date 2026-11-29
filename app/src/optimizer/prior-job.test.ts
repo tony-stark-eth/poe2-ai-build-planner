@@ -14,6 +14,8 @@ interface Setup {
   visible: boolean;
   key: string;
   ready: boolean;
+  /** Nodes the fake engine gives no power for. */
+  noPower: Set<number>;
   cache: PriorCache;
   job: ReturnType<typeof createPriorJob>;
 }
@@ -29,6 +31,7 @@ function setup(): Setup {
     visible: true,
     key: "t1",
     ready: true,
+    noPower: new Set(),
     cache: new PriorCache(),
     job: undefined as never,
   };
@@ -48,7 +51,7 @@ function setup(): Setup {
     async power(stat, indices, options) {
       t.calls.push({ stat, indices: [...indices], attributes: options.attributes });
       clock += 20;
-      const power = new Map(indices.map((i) => [i, 1]));
+      const power = new Map(indices.filter((i) => !t.noPower.has(i)).map((i) => [i, 1]));
       const stats = statsOf({ CombinedDPS: 100, TotalEHP: 200 }) as Stats;
       return {
         base: stats,
@@ -92,6 +95,18 @@ describe("prior job", () => {
     // the attribute power is asked once per figure
     expect(t.calls.filter((c) => c.attributes)).toHaveLength(2);
     expect(t.cache.lookup("TotalEHP", nodes[0] as number, "t1")?.fresh).toBe(true);
+  });
+
+  it("counts a node the engine gives no power for as done, and does not ask for it again", async () => {
+    const t = setup();
+    const nodes = priorNodes(graph, base);
+    t.noPower = new Set([nodes[0] as number, nodes[3] as number]);
+    t.job.start();
+    await waitFor(() => t.job.status.value !== null && t.job.status.value.done === t.job.status.value.total);
+    const askedFirst = t.calls.filter((c) => c.stat === "CombinedDPS").flatMap((c) => c.indices);
+    expect(askedFirst.filter((i) => i === nodes[0])).toHaveLength(1);
+    expect(t.cache.lookup("CombinedDPS", nodes[0] as number, "t1")).toBeUndefined();
+    expect(t.cache.noPowerFor("CombinedDPS", nodes[0] as number, "t1")).toBe(true);
   });
 
   it("does nothing while another request waits, while the page is hidden or the engine is not ready", async () => {

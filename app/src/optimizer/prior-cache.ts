@@ -49,6 +49,8 @@ export class PriorCache {
   private readonly values = new Map<PriorStat, Map<number, PriorValue>>();
   private readonly bases = new Map<PriorStat, { base: number | null; tree: string }>();
   private readonly attributes = new Map<PriorStat, AttributePower>();
+  /** Nodes the engine gave no power for (no mods, granted, unavailable), per figure and for one tree; asking again is pointless. */
+  private readonly noPower = new Map<PriorStat, { tree: string; nodes: Set<number> }>();
 
   constructor(private readonly limit: number = DEFAULT_PRIOR_LIMIT) {}
 
@@ -59,6 +61,7 @@ export class PriorCache {
     this.values.clear();
     this.bases.clear();
     this.attributes.clear();
+    this.noPower.clear();
   }
 
   get buildId(): string {
@@ -79,6 +82,7 @@ export class PriorCache {
     base: number | null,
     power: ReadonlyMap<number, number>,
     attributes: Record<Attribute, number | null> | null = null,
+    asked: readonly number[] = [],
   ): void {
     const held = this.values.get(stat) ?? new Map<number, PriorValue>();
     this.values.set(stat, held);
@@ -87,6 +91,13 @@ export class PriorCache {
       held.set(node, { value, base, tree });
     }
     this.bases.set(stat, { base, tree });
+    let none = this.noPower.get(stat);
+    if (!none || none.tree !== tree) {
+      none = { tree, nodes: new Set() };
+      this.noPower.set(stat, none);
+    }
+    for (const node of asked) if (!power.has(node)) none.nodes.add(node);
+    for (const node of power.keys()) none.nodes.delete(node);
     if (attributes) this.attributes.set(stat, { powers: attributes, base, tree });
     this.trim(tree);
   }
@@ -96,6 +107,17 @@ export class PriorCache {
     const v = this.values.get(stat)?.get(node);
     if (!v) return undefined;
     return { relative: v.base === null || v.base === 0 ? 0 : v.value / v.base, fresh: v.tree === tree };
+  }
+
+  /** True when the engine was asked for the node's power for this tree and gave none. */
+  noPowerFor(stat: PriorStat, node: number, tree: string): boolean {
+    const none = this.noPower.get(stat);
+    return none?.tree === tree && none.nodes.has(node);
+  }
+
+  /** True when there is nothing more to ask for the node: a fresh value, or the engine's answer that there is none. */
+  settled(stat: PriorStat, node: number, tree: string): boolean {
+    return this.lookup(stat, node, tree)?.fresh === true || this.noPowerFor(stat, node, tree);
   }
 
   /** The figure of the tree the values were calculated for, fresh or stale. */
@@ -120,6 +142,7 @@ export class PriorCache {
       let all = true;
       let fresh = true;
       for (const stat of stats) {
+        if (this.noPowerFor(stat, node, tree)) continue;
         const l = this.lookup(stat, node, tree);
         if (!l) all = false;
         else if (!l.fresh) fresh = false;

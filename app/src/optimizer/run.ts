@@ -243,7 +243,8 @@ export function createOptimiserRun(deps: RunDeps): {
             ? [damageKey]
             : [damageKey, "TotalEHP"];
       const priorUse = cache.coverage(treeKey, goalStats(), order);
-      const missingOf = (stat: PriorStat): number[] => order.filter((i) => !cache.lookup(stat, i, treeKey));
+      const missingOf = (stat: PriorStat): number[] =>
+        order.filter((i) => !cache.lookup(stat, i, treeKey) && !cache.noPowerFor(stat, i, treeKey));
       const todo = new Map<PriorStat, number[]>();
       for (const stat of goalStats()) todo.set(stat, missingOf(stat));
       let size = FIRST_PRIOR_PART;
