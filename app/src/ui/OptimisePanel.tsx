@@ -414,7 +414,7 @@ function CandidateChoice(props: { proposal: Proposal }) {
           type="button"
           role="radio"
           aria-checked={chosen === r.kind}
-          class={chosen === r.kind ? "optimise-candidate on" : "optimise-candidate"}
+          class={chosen === r.kind ? "optimise-candidate on" : "optimise-candidate secondary"}
           data-testid={`candidate-${r.kind}`}
           disabled={busy}
           onClick={() => optimise.chooseCandidate(r.kind)}
