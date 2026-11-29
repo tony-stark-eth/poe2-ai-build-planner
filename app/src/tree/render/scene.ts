@@ -32,7 +32,7 @@ import {
   visibleWorld,
   worldToScreen,
 } from "./camera";
-import { buildEdgeMesh, type EdgeMesh, paintEdge } from "./edges";
+import { buildEdgeMesh, centerOf, type EdgeMesh, edgePolyline, paintEdge } from "./edges";
 import { heatAlpha, heatLook, heatNodes, heatStrength, heatTint, topHeatNodes } from "./heat";
 import { createHitGrid, type HitGrid, hitTest } from "./hit-grid";
 import { chooseLabels, LABEL_FONT_PX, type LabelCandidate, labelRank, labelWidth } from "./labels";
@@ -138,6 +138,8 @@ export class TreeScene {
   private atlasScale = new Map<string, number>();
   private fallback = new Map<Shape, Texture>();
   private marks: { hover: number; selected: number } = { hover: -1, selected: -1 };
+  /** Indices of the connections whose look is add or remove. */
+  private changeEdges: number[] = [];
   private targetNodes: readonly number[] = [];
   /** Nodes the player marked as kept (a lock) or avoided (a strike-through) for the search. */
   private pinKept: readonly number[] = [];
@@ -361,6 +363,11 @@ export class TreeScene {
   setLooks(looks: Looks): void {
     const previous = this.looks;
     this.looks = looks;
+    this.changeEdges = [];
+    for (let e = 0; e < looks.edges.length; e++) {
+      const look = lookOf(looks.edges[e] as number);
+      if (look === EdgeLook.add || look === EdgeLook.remove) this.changeEdges.push(e);
+    }
     let edgesChanged = false;
     for (let e = 0; e < looks.edges.length; e++) {
       const look = looks.edges[e] as number;
@@ -370,6 +377,7 @@ export class TreeScene {
     if (edgesChanged) this.colorBuffer.update();
     const ownedChanged = this.paintNodes(looks, previous);
     if (this.heat && ownedChanged) this.refreshHeat();
+    this.drawMarks();
     this.labelsDirty = true;
     this.requestRender();
   }
@@ -400,11 +408,13 @@ export class TreeScene {
         s.baseWidth = s.baseHeight = RADIUS[s.shape] * 2;
         s.frame.tint = SHAPE_COLORS[frameLook];
       }
-      s.emphasis = hit
-        ? Emphasis.marked
-        : look === NodeLook.allocated || look === NodeLook.remove || look === NodeLook.add
-          ? Emphasis.owned
-          : Emphasis.none;
+      // Nodes a click or a proposal would add or remove are drawn as large as a search hit, so they show in the overview.
+      s.emphasis =
+        hit || look === NodeLook.add || look === NodeLook.remove
+          ? Emphasis.marked
+          : look === NodeLook.allocated
+            ? Emphasis.owned
+            : Emphasis.none;
       s.boost = 0;
       this.sizeNode(s, this.camera.scale);
       // Dimmed by the search: owned nodes stay easier to see than the rest.
@@ -523,6 +533,23 @@ export class TreeScene {
     this.boosted = this.boosted || needed;
   }
 
+  /** The connections a preview or a proposal adds or removes, drawn over the thin mesh lines at least this wide on screen. */
+  private drawChangedEdges(g: Graphics, px: number): void {
+    const edges = this.looks?.edges;
+    if (!edges) return;
+    for (const e of this.changeEdges) {
+      const edge = this.graph.edges[e];
+      const a = edge && this.graph.nodes[edge.from];
+      const b = edge && this.graph.nodes[edge.to];
+      if (!edge || !a || !b) continue;
+      const adding = lookOf(edges[e] as number) === EdgeLook.add;
+      const line = edgePolyline(a.x, a.y, b.x, b.y, centerOf(edge));
+      g.moveTo(line[0] as number, line[1] as number);
+      for (let k = 2; k < line.length; k += 2) g.lineTo(line[k] as number, line[k + 1] as number);
+      g.stroke({ width: Math.max(14, 3 * px), color: adding ? 0x7cc4ff : 0xe0685a, alpha: 0.95 });
+    }
+  }
+
   /** Rings around the hovered and the selected node. */
   setMarks(hover: number, selected: number): void {
     if (hover === this.marks.hover && selected === this.marks.selected) return;
@@ -594,6 +621,7 @@ export class TreeScene {
     const g = this.highlight;
     g.clear();
     const px = 1 / this.camera.scale;
+    this.drawChangedEdges(g, px);
     this.drawPins(g, px);
     for (const i of this.targetNodes) {
       const node = this.graph.nodes[i];
