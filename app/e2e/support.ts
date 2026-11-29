@@ -344,3 +344,39 @@ export function storedValue(page: Page, key: string): Promise<unknown> {
     key,
   );
 }
+
+/** The tree and the engine part the library holds for the open build of a game version (both undefined when there is none). */
+export function libraryBuild(
+  page: Page,
+  gameVersion = "0.5.5",
+): Promise<{ id: string | null; tree: unknown; engine: unknown }> {
+  return page.evaluate(
+    (version) =>
+      new Promise<{ id: string | null; tree: unknown; engine: unknown }>((resolve, reject) => {
+        const open = indexedDB.open("poe2planner-app");
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const store = open.result.transaction("kv", "readonly").objectStore("kv");
+          const read = (key: string) =>
+            new Promise<unknown>((res, rej) => {
+              const get = store.get(key);
+              get.onsuccess = () => res(get.result);
+              get.onerror = () => rej(get.error);
+            });
+          read("library:index")
+            .then(async (index) => {
+              const id =
+                (index as { active?: Record<string, string> } | undefined)?.active?.[version] ?? null;
+              if (id === null) return resolve({ id, tree: undefined, engine: undefined });
+              resolve({
+                id,
+                tree: await read(`library:tree:${id}`),
+                engine: await read(`library:engine:${id}`),
+              });
+            })
+            .catch(reject);
+        };
+      }),
+    gameVersion,
+  );
+}

@@ -287,10 +287,18 @@ test.describe("tree mode", () => {
             const db = open.result;
             const tx = db.transaction("kv", "readwrite");
             const store = tx.objectStore("kv");
-            const get = store.get("build:current:0.5.5");
-            get.onsuccess = () => {
-              store.put(get.result, "build:current");
-              store.delete("build:current:0.5.5");
+            // The library holds the build now: take it back to the old key and drop the library, so that the takeover runs.
+            const index = store.get("library:index");
+            index.onsuccess = () => {
+              const id = (index.result as { active: Record<string, string> }).active["0.5.5"];
+              const get = store.get(`library:tree:${id}`);
+              get.onsuccess = () => {
+                store.put(get.result, "build:current");
+                const keys = store.getAllKeys();
+                keys.onsuccess = () => {
+                  for (const k of keys.result) if (String(k).startsWith("library:")) store.delete(k);
+                };
+              };
             };
             tx.oncomplete = () => resolve();
             tx.onerror = () => reject(tx.error);

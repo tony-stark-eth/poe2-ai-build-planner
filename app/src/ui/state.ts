@@ -3,15 +3,10 @@ import { appStore } from "../data/kv";
 import { type DataState, loadTree } from "../data/loader";
 import { TREE_SOURCE, TREE_SOURCES, type TreeSource } from "../data/sources";
 import { countTree, type TreeCounts, type TreeExport } from "../data/tree-format";
-import {
-  buildKey,
-  engineKnowsTree,
-  pickSource,
-  readStoredBuild,
-  VERSION_CHOICE_KEY,
-} from "../data/tree-version";
+import { engineKnowsTree, pickSource, VERSION_CHOICE_KEY } from "../data/tree-version";
 import { POB_MANIFEST } from "../engine/manifest";
 import type { PointsInfo } from "../engine/protocol";
+import { appLibrary, openAppLibrary } from "../library/app-library";
 import {
   type Attribute,
   allocate,
@@ -50,7 +45,7 @@ import {
   requestFor,
 } from "../tree/targets";
 import { applyPin, type PinAction, pinAction, pins, prune } from "./pins";
-import { restoreBuild, restorePins, saveBuild } from "./saved-build";
+import { restoreBuild, restorePins, type SavedBuild, saveBuild } from "./saved-build";
 
 export type Status =
   | { kind: "loading" }
@@ -98,8 +93,6 @@ export const numbersSource = computed(() => {
   if (engineOn.value) return null;
   return availableSources().find((s) => engineKnowsTree(s, POB_MANIFEST)) ?? null;
 });
-
-const currentBuildKey = () => buildKey(source.peek().version);
 
 export const graph = computed(() => {
   const s = status.value;
@@ -546,8 +539,8 @@ effect(() => {
   const marks = pins.value;
   if (!g || !b) return;
   clearTimeout(saving);
-  const key = currentBuildKey();
-  saving = setTimeout(() => void appStore().put(key, saveBuild(g, b, marks)), 150);
+  const version = source.peek().version;
+  saving = setTimeout(() => void writeBuild(version, saveBuild(g, b, marks)), 150);
 });
 
 /** Marks follow the build: a kept node that is gone and an avoided node that was taken by hand are released. */
@@ -564,7 +557,16 @@ export async function flushSave(): Promise<void> {
   const g = graph.value;
   const b = build.value;
   clearTimeout(saving);
-  if (g && b) await appStore().put(currentBuildKey(), saveBuild(g, b, pins.peek()));
+  if (g && b) await writeBuild(source.peek().version, saveBuild(g, b, pins.peek()));
+}
+
+/** Stores the tree of the open build of a game version; waits for the library, which `load` opens. */
+async function writeBuild(version: string, saved: SavedBuild): Promise<void> {
+  try {
+    await (await appLibrary()).writeTree(version, saved);
+  } catch {
+    // the build stays on screen; the next change tries again
+  }
 }
 
 /** Stores the choice of game version and reloads the page, which loads that tree and starts or leaves out the engine. */
@@ -580,6 +582,7 @@ export async function load(): Promise<void> {
   try {
     const chosen = await appStore().get(VERSION_CHOICE_KEY);
     const picked = pickSource(availableSources(), chosen);
+    const library = await openAppLibrary(picked.version);
     source.value = picked;
     const { data, state } = await loadTree({ source: picked });
     // Without a network the loader may hand out a stored export of another version: the build and the numbers follow the tree on screen.
@@ -589,7 +592,8 @@ export async function load(): Promise<void> {
     const g = buildGraph(data);
     const hiddenIds = new Set<number>();
     for (const [key, n] of Object.entries(data.nodes)) if (n.hideConnection) hiddenIds.add(Number(key));
-    const stored = await readStoredBuild(appStore(), source.peek().version);
+    const openId = library.activeId(source.peek().version);
+    const stored = openId === null ? undefined : await library.readTree(openId);
     const saved = restoreBuild(g, stored);
     pins.value = saved ? restorePins(g, stored) : pins.peek();
     const firstClass = Math.max(

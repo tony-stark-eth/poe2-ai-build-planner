@@ -21,7 +21,7 @@ import {
   type TreeSpec,
   type UncountedLine,
 } from "./protocol";
-import { createSession, LAST_IMPORT_KEY, mapBuildInfo, type PoolLike, treeSpecOf } from "./session";
+import { createSession, mapBuildInfo, type PoolLike, treeSpecOf } from "./session";
 
 const graph = makeWorld();
 const statsOf = (dps: number): Stats =>
@@ -197,6 +197,8 @@ class FakePool implements PoolLike {
   }
 }
 
+/** Where the test harness keeps the engine part (the library keys are the app's business). */
+const LAST_IMPORT_KEY = "test:engine-keep";
 const XML = "<PathOfBuilding2><Build/></PathOfBuilding2>";
 
 function setup(
@@ -222,7 +224,10 @@ function setup(
     graph: signal(graph),
     history,
     startPool,
-    store: () => store,
+    engineKeep: () => ({
+      read: () => store.get(LAST_IMPORT_KEY),
+      write: (value) => store.put(LAST_IMPORT_KEY, value),
+    }),
     weaponSets,
     detached,
     detachedActive,
