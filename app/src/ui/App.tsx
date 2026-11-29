@@ -1,5 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { session } from "../engine/app-session";
+import { AboutDialog, aboutOpen } from "./AboutDialog";
 import { DataLine, DataVersion, VersionSetting } from "./DataLine";
 import { DebugPanel } from "./DebugPanel";
 import { Header } from "./Header";
@@ -21,6 +22,8 @@ import {
 } from "./state";
 import { sceneSignal, TreeView } from "./TreeView";
 import { UncountedSheet } from "./UncountedSheet";
+import { UpdateNotice } from "./UpdateNotice";
+import { startUpdateCheck } from "./update";
 
 function Content() {
   const s = status.value;
@@ -58,6 +61,7 @@ export function App() {
   useEffect(() => {
     void load().then(() => {
       if (engineOn.peek()) void session.resume();
+      startUpdateCheck();
     });
   }, []);
 
@@ -90,6 +94,8 @@ export function App() {
     <div class="app">
       <Content />
       {debug && <DebugPanel onClose={() => setDebug(false)} />}
+      <AboutDialog />
+      <UpdateNotice />
       <footer>
         <p data-testid="disclaimer">Not affiliated with or endorsed by Grinding Gear Games.</p>
         {isPhone.value ? (
@@ -99,6 +105,16 @@ export function App() {
             <DataLine />
             <VersionSetting />
           </>
+        )}
+        {!isPhone.value && (
+          <button
+            type="button"
+            class="link"
+            data-testid="about-open"
+            onClick={() => (aboutOpen.value = true)}
+          >
+            About
+          </button>
         )}
         {sceneSignal.value && (
           <button type="button" class="link" data-testid="debug-toggle" onClick={() => setDebug((d) => !d)}>

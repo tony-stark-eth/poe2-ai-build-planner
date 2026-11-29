@@ -13,7 +13,15 @@ export default defineConfig({
     baseURL: "http://127.0.0.1:4173",
     browserName: "chromium",
     // headless Chromium has no GPU; PixiJS falls back to software rendering
-    launchOptions: { args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] },
+    // api.github.com (the update check) is unreachable unless a spec routes it itself: no spec reaches GitHub for it
+    launchOptions: {
+      args: [
+        "--use-gl=angle",
+        "--use-angle=swiftshader",
+        "--enable-unsafe-swiftshader",
+        "--host-resolver-rules=MAP api.github.com 127.0.0.1:9",
+      ],
+    },
   },
   webServer: {
     command: "npm run preview",
