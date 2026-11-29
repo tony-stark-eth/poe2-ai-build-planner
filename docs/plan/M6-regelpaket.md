@@ -298,7 +298,9 @@ gepflegte Liste je Spielversion wäre eine neue Ausnahme und bräuchte die Freig
 4. **Werkzeug „was wäre wenn“.** Einen Skill oder ein Support Gem dazulegen, tauschen oder entfernen und die Zahlen
    vergleichen, ohne den Build zu ändern.
 
-Offen: ob PoB2s Zahl für Raging Spirits alle Geister oder einen zählt; Support Gems für Begleit-Skills; Schadens-Skills,
+Stand (Pull Request 77): Teil 1 ist gebaut. Geklärt: PoB2s Zahl für Raging Spirits gilt für einen Geist; das Limit (10) geht nur in Werte „je Diener“ ein. Die App zeigt die Zahl bisher ohne diesen Hinweis (offen). Eine Auswahl kostet etwa 3 Sekunden. Ein Begleit-Skill läuft auf dem höchsten Gem-Level, das die vorhandenen Attribute tragen: Der Mercenary bekommt deshalb keinen Fluch (Vulnerability bräuchte 157 Intelligenz, er hat 71).
+
+Offen: Support Gems für Begleit-Skills; Schadens-Skills,
 die dem Haupt-Skill helfen (Frost Bomb); Offerings für Builds ohne eigene Diener.
 
 ## Zielbild des Leitfadens und Reihenfolge
@@ -314,11 +316,11 @@ dann in die Umsetzung. Ein laufendes Stück wird vorher fertig.
 |---|---|
 | Reihenfolge der Punkte im Baum | fertig (Format 2) |
 | Haupt-Skill, Gem-Level, Support Gems | fertig; offen: Reihenfolge der Support Gems nach Gewinn, ihre Attribut-Anforderungen |
-| Begleit-Skills (Fluch, Mark, Dauer-Buff, Offering) | Schritt 8, Engine-Teil in Arbeit |
+| Begleit-Skills (Fluch, Mark, Dauer-Buff, Offering) | Schritt 8, Engine-Teil fertig (Pull Request 77), Anzeige offen |
 | Spielweise: welche Skills in welcher Reihenfolge | Schritt 8, Teil 3 |
-| Ausrüstung: welcher Platz zuerst | Schritt 5 A, geplant |
-| Ausrüstung: welche Werte auf dem Platz, in Reihenfolge | Schritt 5 B, geplant |
-| Ausrüstung: wie man an diese Werte kommt | Schritt 9, neu, erst klären |
+| Ausrüstung: welcher Platz zuerst | Schritt 5, gemessen, Detailplan steht |
+| Ausrüstung: welche Werte auf dem Platz, in Reihenfolge | Schritt 5, gemessen, Detailplan steht |
+| Ausrüstung: wie man an diese Werte kommt | Schritt 9, geklärt: ohne Prozentzahlen |
 | „What changes here“ je Stufe | geplant, klein |
 | Stufen nach der Kampagne (Starter, Typical, Strong) | Stufen gibt es; der Leitfaden nutzt bisher eine |
 
@@ -368,3 +370,130 @@ echten Gewichte da sind.
 Maßstab des Auftraggebers für den 11. Dezember: ein erzeugter Leitfaden, der den besten öffentlichen Guides entspricht
 und einem Gelegenheitsspieler Spaß macht. Dafür müssen die Punkte 1 bis 4 stehen, Punkt 4 mindestens in der Fassung ohne
 Gewichte. Abnahme: denselben Build als Leitfaden erzeugen und Block für Block gegen einen guten öffentlichen Guide legen.
+
+## Detailplan Schritt 8, Teil 2: Begleit-Skills in App und Assistent
+
+Stand: 29. November 2026. Voraussetzung: Teil 1 (Engine wählt Begleit-Skills, Schalter `companions`, Standard aus).
+
+### Was der Spieler sieht
+
+- **Zeile unter den Support Gems.** Gleiche Form wie die Zeile „Support gems“: `Helper skills: Vulnerability, Sniper's Mark`
+  mit „Change“. Aufgeklappt je Skill ein Knopf mit Rolle und Gewinn („Curse · +18 %“; bei Dauer-Buffs dazu „Spirit 60“),
+  ein Tipp lässt ihn weg; darunter „Left out“ mit Knöpfen zum Zurückholen. Ein Satz erklärt die Auswahl: „Picked by
+  calculated damage, within the curse, mark and Spirit limits.“ Kein Skill gewählt: `Helper skills: none` und, wenn die
+  Engine Gründe nennt, der häufigste Grund („nothing raises the damage by 5 percent“).
+- **„New build“.** Ein Haken „Add helper skills (curses, marks, buffs)“, an als Standard. Die Zusammenfassung nach dem
+  Erzeugen nennt sie in einem Satz.
+- **Nach „Apply“ eines Vorschlags** wählt die Engine erneut, wie bei den Support Gems („picked again“).
+- **Gespeicherte Builds** ohne die Angabe zeigen die Zeile nicht; ein gespeicherter Build mit Begleit-Skills kommt mit
+  denselben wieder (die Liste und die Weggelassenen stehen im Eintrag).
+- **Telefon:** dieselbe Zeile, einzeilig mit Auslassung; aufgeklappt umbrechen die Knöpfe.
+
+### Engine-Erweiterung (klein, vor der App)
+
+- `companions` nimmt neben `true` eine Liste `exclude` (Ids), wie `setSupports`; ein Befehl `setCompanions(exclude)` wählt
+  neu und antwortet wie `createBuild` (gewählt, abgelehnt, Zahlen).
+- Die Wahl der Support Gems des Haupt-Skills läuft vor den Begleit-Skills und danach nicht noch einmal (feste Reihenfolge,
+  wiederholbar).
+
+### Assistent
+
+- `get_build` nennt zusätzlich: Support Gems des Haupt-Skills, Gem-Level, Ausrüstungs-Stufe, Begleit-Skills (Name, Rolle,
+  Gem-Level, Spirit, Gewinn) und die abgelehnten mit Grund. Ohne erzeugten Build (Import) nennt es alle Skill-Gruppen, die
+  PoB2 im Build findet, ohne Gewinn.
+- `get_skill_rules` nennt die Rolle eines Skills.
+
+### Tests
+
+- Vitest: die Zeile (Namen, Zähler, „none“), die Knöpfe, Speichern und Laden; `get_build` mit und ohne Begleit-Skills.
+- Playwright: neuer Build mit Haken, Zeile sichtbar, einen weglassen, zurückholen; Telefon-Breite.
+- Engine: `setCompanions` zweimal gleich; ein weggelassener Skill kommt nicht wieder; Zahlen wie nach `createBuild` mit
+  derselben Liste.
+
+### Reihenfolge der Aufträge
+
+1. Engine: `exclude` und `setCompanions`, Standard von `companions` in `createBuild` bleibt aus.
+2. App und Assistent wie oben; die App schaltet `companions` ein. Erst damit ändern sich die Zahlen neuer Builds.
+3. Teil 3 (Leitfaden) danach: Begleit-Skills je Stützpunkt, „How to play“, Format 3.
+
+## Detailplan Schritt 5: Ausrüstung nach Messung
+
+Stand: 29. November 2026. Grundlage: Messung an drei Builds (Arc, Raging Spirits, Mercenary mit Armbrust) bei Level 30, 60
+und 100, dazu ein Fall mit echtem Baum.
+
+### Was die Messung ergab
+
+- PoB2s Vergleichs-Rechner mit ersetztem Teil (wie der Item-Tooltip) liefert dieselben Zahlen wie die volle Neuberechnung,
+  bis zur letzten Stelle, in 4 bis 6 Millisekunden je Platz und etwa 10 je Wert. Alle Werte aller Plätze eines Builds: 2
+  bis 3 Sekunden (220 bis 250 Wert-Gruppen).
+- Der Wechsel auf die nächste Stufe bringt über Level 60 fast nichts (Waffe 3 bis 12 Prozent, alles andere 0). Die Frage
+  „welcher Platz zuerst“ ist in Wahrheit „welcher Wert fehlt“.
+- Die angenommene Ausrüstung trägt außerhalb der Waffe fast keine Schadens-Werte. Amulett, Ringe, Handschuhe und Helm
+  lassen damit viel liegen (Arc: Amulett bis 47 Prozent, Ring 18; Mercenary: Handschuhe 20, Amulett 27). Auch auf der
+  Waffe fehlen bei Arc drei der fünf besten Werte.
+- Unter dem Limit bringt ein Widerstand viel (5 Prozent EHP je Suffix), am Limit nichts; dann zählt Chaos-Widerstand.
+- Die Reihenfolge der Werte ändert sich mit dem Level (Ring bei 30, 60, 100 verschieden), mit einem echten Baum kaum.
+- Raging Spirits: Nur Level von Minion-Skills bewegen die Zahl (Helm, Amulett); die Waffe ist wertlos.
+
+### Entscheidung: ein Mechanismus für drei Dinge
+
+Die Engine misst je Teil, was jeder mögliche Wert bringt, und wählt danach die Werte der angenommenen Ausrüstung. Daraus
+folgen zugleich: realistischere Zahlen eines neuen Builds, die Reihenfolge der Werte je Platz im Leitfaden und die
+Reihenfolge der Plätze. Was der Leitfaden empfiehlt, ist genau das, womit gerechnet wurde.
+
+### Regel der Auswahl (fest, wiederholbar)
+
+1. Teile in fester Reihenfolge (Waffe, Zweithand, Helm, Körper, Handschuhe, Stiefel, Amulett, Ringe, Gürtel). Jedes Teil
+   wird gemessen, während die Teile davor schon gewählt sind und die danach noch die Vorlage tragen.
+2. Widerstände zuerst, wie bisher (Anzahl je Stufe, reihum, gleichmäßig).
+3. Für das Teil mit nur seinen Widerständen: jede Wert-Gruppe, die auf der Basis entstehen kann (höchste Stufe, die das
+   Level erlaubt), einzeln einsetzen und rechnen: Gewinn der Schadens-Zahl und Gewinn an EHP.
+4. Die freien Präfixe und Suffixe abwechselnd füllen: bester Schadens-Wert, bester Verteidigungs-Wert, und so weiter. Ein
+   Wert zählt nur, wenn er mindestens 1 Prozent bringt. Ist eine Liste leer oder ihr Platz (Präfix, Suffix) voll, kommt
+   die andere zum Zug. Gleichstand: kleinste Kennung. Bleibt etwas frei, füllt die bisherige Vorlage auf.
+5. Die Stufen bleiben, was sie sind: Anzahl der Werte, Höhe des Wurfs, erlaubte Stufe der Werte.
+6. Schwellen und Reihenfolge stehen im Regelpaket; die Regel-Kennung ändert sich, und jede Zahl eines neuen Builds.
+
+Offen, bei der Umsetzung zu messen: Kosten je `createBuild` und je Stützpunkt (erwartet 3 Sekunden); ob ein zweiter
+Durchgang über die Teile die Wahl ändert (wenn ja: bei einem Durchgang bleiben und es sagen); Zusammenspiel mit den
+Attribut-Anforderungen der Support Gems.
+
+### Antwort der Engine
+
+Je Platz: Basis, die gewählten Werte in der Reihenfolge der Wahl (Text des Werts aus PoB2 mit der Zahl dieser Stufe, Art,
+Gewinn Schaden, Gewinn EHP) und der Gewinn des ganzen Teils gegen das leere Teil. Dazu eine Prüfzeile: die drei
+Widerstände und ob sie am Limit stehen.
+
+### Leitfaden
+
+Je Stützpunkt ein Block „Gear“: die Plätze nach Gewinn geordnet, je Platz die Werte in Reihenfolge („Wand: Lightning
+Damage, Spell Damage, Cast Speed“), mit den Zahlen der Stufe als Zielwert. Ändert sich die Liste gegen den vorigen
+Stützpunkt nicht, steht nur „Gear: as before“. Die Prüfzeile sagt, ob die Widerstände am Limit stehen und was sonst
+zuerst zu tun ist.
+
+### Reihenfolge der Aufträge
+
+1. Engine: messen und wählen, Antwort, Regeln, Tests (nach den Begleit-Skills, weil beide `createBuild` ändern).
+2. Leitfaden: Block „Gear“ und die Prüfzeile.
+3. Assistent: `get_build` nennt die Ausrüstung je Platz. App: ein Blatt „Gear“ (klein, danach).
+4. Schritt 9 baut darauf: je empfohlenem Wert die Basen, das nötige Item-Level und die Zahl der Mitbewerber.
+
+## Schritt 9: Ergebnis der Klärung (29. November 2026)
+
+- **Keine Wahrscheinlichkeiten, weil es keine gibt.** poe2db zeigt für PoE2 in seinen Tabellen überall das Gewicht 1
+  und sagt selbst, dass sich die Gewichte aus den Spieldateien nicht holen lassen (Seiten „Bows“, „Wands“, „weightings“).
+  Es verweist auf eine Schätzung der Community, gemessen mit dem Recombinator, den es seit 0.5.0 nicht mehr gibt; Zahlen
+  stehen dort nicht. Der Auftraggeber hat am 29. November entschieden, poe2db zu nutzen und in den Credits zu nennen
+  (Inhalte unter CC BY-NC-SA 3.0); das gilt, sobald es dort etwas gibt, das PoB2 nicht hat. Geprüft am selben Tag: Die Tabelle der
+  Community liegt in einem Discord-Kanal, ohne Nutzungsbedingungen; auch Craft of Exile schreibt, die Gewichte stünden
+  nicht mehr im Client und seien geschätzt. Entscheidung: Der Leitfaden nennt keine Prozentzahl, bis GGG Gewichte
+  veröffentlicht.
+- **Was der Leitfaden stattdessen sagt** (alles aus PoB2s Daten und der Faktendatei): je empfohlenem Wert die Basen, die
+  ihn tragen; das Item-Level, ab dem die empfohlene Stufe des Werts möglich ist; mit wie vielen anderen Präfixen oder
+  Suffixen er um den Platz konkurriert; und in einem festen Absatz, was die Crafting-Währungen tun.
+- **Faktendatei zu den Währungen.** Ein Entwurf für 0.5.5 liegt vor (18 belegte Fakten, 11 offene Punkte; Quellen: GGGs
+  Patch-Notizen zu 0.5.0 und 0.5.5 und zwei Guide-Seiten). Das Community-Wiki und Mobalytics waren wegen einer Bot-Sperre
+  nicht lesbar; die Sperre wird nicht umgangen. Vor der Übernahme wird jeder Satz gegen seine Quelle gelesen; was nur eine
+  Guide-Seite stützt oder sich widerspricht, bleibt unter `unconfirmed` und erscheint nicht im Leitfaden. Die Datei ist die
+  vierte Ausnahme von der Regel „keine Spieldaten im Repository“ (freigegeben am 29. November) und folgt denselben Regeln
+  wie die Kampagnen-Fakten: eigene Worte, Quelle, Patch und Datum je Zeile, eine Datei je Spielversion.
