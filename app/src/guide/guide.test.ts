@@ -115,6 +115,7 @@ describe("guideRequests", () => {
     expect(reqs[0]?.exclude).toEqual(["sup.p", "sup.q"]);
     expect(reqs[1]?.tree.level).toBe(12);
     expect(reqs[1]?.tree.className).toBe("Class X");
+    expect(reqs.map((r) => r.resistancePenalty)).toEqual([0, -10, -60]);
   });
 
   it("gives none for a build without assumed gear", () => {
@@ -207,20 +208,35 @@ describe("assembleGuide", () => {
     });
   });
 
-  it("names the resistance penalty at an act end only", () => {
-    const sections = assembleGuide(input()).sections;
-    expect(sections.map((s) => s.resistancePenalty)).toEqual([
+  it("names the resistance penalty of the act, and the list's last one after the campaign", () => {
+    const guide = assembleGuide(input());
+    expect(guide.sections.map((s) => s.resistancePenalty)).toEqual([
       { label: "Act 1 (0%)", penalty: 0 },
       { label: "Act 2 (-10%)", penalty: -10 },
-      null,
+      { label: "Endgame (-60%)", penalty: -60 },
     ]);
+    expect(guide.assumptions).toContain(
+      "Levels after the campaign are calculated with the last resistance penalty of the list: Endgame (-60%).",
+    );
+    const notes = guide.sections.flatMap((s) => s.notes);
+    expect(notes.filter((n) => n.includes("resistance penalty"))).toEqual([]);
+  });
+
+  it("says when the engine calculated with another resistance penalty", () => {
+    const answers = exactAnswers();
+    answers[0] = answer({ ...answers[0], resistancePenalty: -60 });
+    const { sections } = assembleGuide(input({ answers }));
+    expect(sections[0]?.notes).toContain(
+      "The engine calculated with a resistance penalty of -60, this guide expects 0.",
+    );
   });
 
   it("names every assumption once, in order of first appearance", () => {
     const { assumptions } = assembleGuide(input());
-    expect(assumptions).toHaveLength(3);
+    expect(assumptions).toHaveLength(4);
     expect(assumptions[0]).toContain("typical-tier gear");
-    expect(assumptions.slice(1)).toEqual(["Assumption P.", "Assumption Q."]);
+    expect(assumptions.slice(1, 3)).toEqual(["Assumption P.", "Assumption Q."]);
+    expect(assumptions[3]).toContain("Levels after the campaign");
   });
 
   it("says so without a campaign file", () => {

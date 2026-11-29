@@ -31,6 +31,7 @@ describe("guideText", () => {
         points: [{ passive: 2, ascendancy: 0, assumed: ["Assumption P."] }],
         answers: [
           answer({
+            resistancePenalty: 0,
             gemLevel: 2,
             supports: [{ id: "sup.a", name: "Support A", tier: 1 }],
             counted: { used: 3, ascendancyUsed: 0, weaponSet1: 0, weaponSet2: 0, extra: 0, max: 99 },
@@ -119,7 +120,7 @@ Take these with the last checkpoint, in any order that stays connected.
   });
 
   it("leaves the damage out when the skill cannot be used and says from when", () => {
-    const answers = [answer({ skillDisabled: "No fitting weapon" })];
+    const answers = [answer({ skillDisabled: "No fitting weapon", resistancePenalty: 0 })];
     const text = guideText(
       assembleGuide(
         input({

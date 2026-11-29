@@ -169,18 +169,20 @@ export function treeAtLevel(order: GuideOrder, points: PointsAtLevel, isLast: bo
 /** What `guideRequests` needs: the input without the engine's answers and without the id they feed. */
 export type GuideRequestInput = Pick<GuideInput, "order" | "checkpoints" | "points"> & {
   build: Pick<GuideBuild, "className" | "ascendancyName" | "gearTier" | "exclude">;
+  pack: { rules: Pick<GuideRules, "resistancePenalty"> };
 };
 
 /**
- * The requests for the pool, one per checkpoint, node ids ascending. Empty for a build without assumed gear (an imported
- * build with its own items has no numbers to ask for).
+ * The requests for the pool, one per checkpoint, node ids ascending, each with the resistance penalty of its act
+ * (`penaltyOf`). Empty for a build without assumed gear (an imported build with its own items has no numbers to ask for).
  */
 export function guideRequests(input: GuideRequestInput): CheckpointRequest[] {
-  const { build, order, checkpoints, points } = input;
+  const { build, order, checkpoints, points, pack } = input;
   if (build.gearTier === null) return [];
   const exclude = [...build.exclude].sort();
   return checkpoints.map((cp, i) => {
     const tree = treeAtLevel(order, points[i] as PointsAtLevel, i === checkpoints.length - 1);
+    const penalty = penaltyOf(pack.rules, cp);
     return {
       level: cp.level,
       tree: {
@@ -192,6 +194,7 @@ export function guideRequests(input: GuideRequestInput): CheckpointRequest[] {
       },
       tier: build.gearTier as GearTier,
       exclude,
+      ...(penalty && { resistancePenalty: penalty.penalty }),
     };
   });
 }
@@ -266,6 +269,24 @@ function penaltyAct(label: string): number | null {
   const m = /^Act (\d+)/i.exec(label);
   return m ? Number(m[1]) : null;
 }
+
+/**
+ * The elemental resistance penalty a checkpoint is calculated with: the entry of its act, and for a checkpoint after the
+ * campaign the last entry of PoB2's list (the endgame penalty, PoB2's own default). Null when the rules hold no list or no
+ * entry for the act.
+ */
+export function penaltyOf(
+  rules: Pick<GuideRules, "resistancePenalty">,
+  checkpoint: Pick<Checkpoint, "act">,
+): { label: string; penalty: number } | null {
+  const entries = rules.resistancePenalty?.entries ?? [];
+  const act = checkpoint.act ?? null;
+  const entry = act === null ? entries[entries.length - 1] : entries.find((e) => penaltyAct(e.label) === act);
+  return entry ? { label: entry.label, penalty: entry.penalty } : null;
+}
+
+const afterCampaignSentence = (label: string) =>
+  `Levels after the campaign are calculated with the last resistance penalty of the list: ${label}.`;
 
 function gearSentence(tier: GearTier): string {
   return `The gear is assumed, not yours: the planner makes ${tier}-tier gear for each level and chooses the Support Gems by calculation.`;
@@ -373,11 +394,12 @@ export function assembleGuide(input: GuideInput): Guide {
         gear: answer.gear,
       };
     }
-    const act = cp.act ?? null;
-    const penalty =
-      act === null
-        ? undefined
-        : pack.rules.resistancePenalty?.entries.find((e) => penaltyAct(e.label) === act);
+    const penalty = penaltyOf(pack.rules, cp);
+    if (penalty && (cp.act ?? null) === null && !imported) assume(afterCampaignSentence(penalty.label));
+    if (penalty && answer !== null && answer.resistancePenalty !== penalty.penalty)
+      notes.push(
+        `The engine calculated with a resistance penalty of ${answer.resistancePenalty}, this guide expects ${penalty.penalty}.`,
+      );
     sections.push({
       label: cp.label,
       level: cp.level,
@@ -396,7 +418,7 @@ export function assembleGuide(input: GuideInput): Guide {
           options: e.options ?? [],
           weaponSetPoints: e.weaponSetPoints,
         })),
-      resistancePenalty: penalty ? { label: penalty.label, penalty: penalty.penalty } : null,
+      resistancePenalty: penalty,
       notes,
     });
     previous = {
