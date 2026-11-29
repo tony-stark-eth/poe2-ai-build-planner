@@ -199,6 +199,8 @@ export interface PobEngine {
   checkpoint(request: CheckpointRequest): CheckpointInfo;
   /** Chooses the support gems again without the gems (ids) left out (api.lua `setSupports`); refuses a build with its own items. */
   setSupports(exclude: string[], onlyIfBetter?: boolean): NewBuildInfo;
+  /** Chooses the helper skills again without the skills (ids) left out (api.lua `setCompanions`); refuses a build with its own items. */
+  setCompanions(exclude: string[]): NewBuildInfo;
   /** Puts a passive tree into the loaded build and calculates. */
   setTree(tree: TreeSpec): TreeResult;
   /** Chooses the skill group (1-based) the numbers refer to. */
@@ -262,6 +264,8 @@ export function startPob(engine: LuaEngine): PobEngine {
       JSON.parse(
         engine.call("setSupports", JSON.stringify({ exclude, ...(onlyIfBetter && { onlyIfBetter }) })),
       ) as NewBuildInfo,
+    setCompanions: (exclude) =>
+      JSON.parse(engine.call("setCompanions", JSON.stringify({ exclude }))) as NewBuildInfo,
     setTree: (tree) => JSON.parse(engine.call("setTree", JSON.stringify(tree))) as TreeResult,
     setMainSkill: (index) =>
       (JSON.parse(engine.call("setMainSkill", String(index))) as { stats: Stats }).stats,

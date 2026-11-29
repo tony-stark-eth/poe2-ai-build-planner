@@ -111,7 +111,9 @@ describe("helper skills", { skip: !clone && "POB2_CLONE is not set" }, () => {
       const figure = (x) => Math.max(x.stats.TotalDPS ?? 0, x.stats.CombinedDPS ?? 0);
       if (b.companions.length > 0) assert.ok(figure(b) >= figure(plain) || figure(plain) === 0);
       for (const r of b.companionsRejected) {
-        assert.ok(r.gain >= THRESHOLD[r.role] && r.reason.length > 0, r.name);
+        assert.ok(r.reason.length > 0, r.name);
+        // the gain of the last round it was calculated in: below the threshold only when that is why it fell out
+        if (r.reason !== "gain") assert.ok(r.gain >= THRESHOLD[r.role], r.name);
       }
       const gains = b.companionsRejected.map((r) => r.gain);
       assert.deepEqual(
@@ -135,6 +137,75 @@ describe("helper skills", { skip: !clone && "POB2_CLONE is not set" }, () => {
       b.companions.map((c) => c.id),
     );
     assert.equal(after.skillGroups.filter((g) => g.companion).length, b.companions.length);
+  });
+
+  it("leaves out the skills of exclude, in create, setCompanions and checkpoint", () => {
+    const request = requests()[1][1];
+    const plain = JSON.parse(call("createBuild", { supports: 0, ...request, level: 100, companions: true }));
+    assert.ok(plain.companions.length >= 2);
+    const left = plain.companions.slice(0, 2).map((c) => c.id);
+    const created = call("createBuild", {
+      supports: 0,
+      ...request,
+      level: 100,
+      companions: { exclude: left },
+    });
+    const b = JSON.parse(created);
+    for (const id of left)
+      assert.ok(!b.companions.some((c) => c.id === id) && !b.companionsRejected.some((c) => c.id === id));
+    assert.deepEqual(
+      b.companionsExcluded.map((e) => e.id),
+      left,
+    );
+    assert.ok(b.companionsExcluded.every((e) => e.name.length > 0));
+    // setCompanions on a build made with the choice: the same numbers as createBuild with the same list, twice the same text
+    call("createBuild", { supports: 0, ...request, level: 100, companions: true });
+    const first = call("setCompanions", { exclude: left });
+    const again = call("setCompanions", { exclude: left });
+    assert.equal(again, first);
+    const set = JSON.parse(first);
+    assert.deepEqual(set.companions, b.companions);
+    assert.deepEqual(set.companionsRejected, b.companionsRejected);
+    assert.deepEqual(set.companionsExcluded, b.companionsExcluded);
+    assert.deepEqual(set.stats, b.stats);
+    assert.deepEqual(set.supports, b.supports);
+    const none = JSON.parse(call("setCompanions", { exclude: [] }));
+    assert.deepEqual(none.companions, plain.companions);
+    // unknown ids and support gems are refused before anything changes
+    assert.throws(() => call("setCompanions", { exclude: ["no such gem"] }), /unknown/);
+    assert.throws(
+      () =>
+        call("createBuild", { supports: 0, ...request, level: 10, companions: { exclude: ["no such gem"] } }),
+      /unknown/,
+    );
+    assert.throws(
+      () => call("createBuild", { supports: 0, ...request, level: 10, companions: [] }),
+      /companions/,
+    );
+    assert.deepEqual(JSON.parse(call("setCompanions", { exclude: [] })).companions, plain.companions);
+    // checkpoint takes the same object
+    const tree = {
+      className: "Witch",
+      ascendancyName: "",
+      level: 100,
+      nodes: [],
+      weaponSetNodes: {},
+      attributeChoices: {},
+    };
+    const cp = JSON.parse(
+      call("checkpoint", { level: 100, tree, tier: "typical", exclude: [], companions: { exclude: left } }),
+    );
+    for (const id of left) assert.ok(!cp.companions.some((c) => c.id === id));
+    assert.deepEqual(
+      cp.companionsExcluded.map((e) => e.id),
+      left,
+    );
+  });
+
+  it("setCompanions refuses a build with its own items", () => {
+    const request = requests()[1][1];
+    call("createBuild", { supports: 0, ...request, level: 20, gear: false });
+    assert.throws(() => call("setCompanions", { exclude: [] }));
   });
 
   it("checkpoint chooses on its own level and the answer does not depend on an earlier call", () => {
