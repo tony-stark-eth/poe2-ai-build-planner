@@ -52,13 +52,13 @@ describe.skipIf(!enabled)("makeGuide on the real engine", () => {
     const request = {
       className: "Witch",
       ascendancyName: "Infernalist",
-      skill: "Raging Spirits",
+      skill: env.MEASURE_SKILL ?? "Raging Spirits",
       level: 100,
       gear: "typical",
       ...(withHelpers && { companions: true }),
     } as const;
     const made = createMade(graph, pob, request);
-    const skill = { id: made.request.skill, name: "Raging Spirits" };
+    const skill = { id: made.request.skill, name: env.MEASURE_SKILL ?? "Raging Spirits" };
     out({
       what: "skill",
       skill,
@@ -86,6 +86,8 @@ describe.skipIf(!enabled)("makeGuide on the real engine", () => {
 
     const deps = (ledger: {
       answers: CheckpointInfo[];
+      /** The same requests without `questsUpTo`: what the guide gave before quest rewards counted by area level. */
+      without?: CheckpointInfo[];
       checkpointMs: number;
       startedAt: number;
     }): GuideDeps => ({
@@ -127,12 +129,16 @@ describe.skipIf(!enabled)("makeGuide on the real engine", () => {
         const t = performance.now();
         ledger.startedAt = t;
         const value: CheckpointInfo[] = [];
+        const without: CheckpointInfo[] = [];
         for (const r of list) {
           await new Promise((done) => setTimeout(done));
+          const { questsUpTo: _unused, ...plain } = r;
+          without.push(cp.checkpoint(plain));
           value.push(cp.checkpoint(r));
           options.onProgress?.(value.length, list.length);
         }
         ledger.answers = value;
+        ledger.without = without;
         ledger.checkpointMs = performance.now() - t;
         return { status: "ok", value };
       },
@@ -141,7 +147,12 @@ describe.skipIf(!enabled)("makeGuide on the real engine", () => {
     const runs: Array<{ text: string; row: Record<string, unknown> }> = [];
     let firstGuide: Guide | null = null;
     for (const label of ["first", "second"]) {
-      const ledger = { answers: [] as CheckpointInfo[], checkpointMs: 0, startedAt: 0 };
+      const ledger = {
+        answers: [] as CheckpointInfo[],
+        without: undefined as CheckpointInfo[] | undefined,
+        checkpointMs: 0,
+        startedAt: 0,
+      };
       const t0 = performance.now();
       const result = await makeGuide(deps(ledger));
       const total = performance.now() - t0;
@@ -168,6 +179,20 @@ describe.skipIf(!enabled)("makeGuide on the real engine", () => {
           assumptions: guide.assumptions,
           textBytes: text.length,
           notes: guide.sections.flatMap((s) => s.notes.map((n) => ({ level: s.level, note: n }))),
+          questsComparison: guide.sections.map((s, i) => {
+            const part = (a: CheckpointInfo | undefined) =>
+              a && {
+                Spirit: a.stats.Spirit,
+                Fire: a.stats.FireResist,
+                Cold: a.stats.ColdResist,
+                Lightning: a.stats.LightningResist,
+                Life: a.stats.Life,
+                damage: damageOf(a.stats),
+                helpers: (a.companions ?? []).map((c) => c.name),
+                quests: a.quests,
+              };
+            return { level: s.level, before: part(ledger.without?.[i]), after: part(ledger.answers[i]) };
+          }),
           sections: guide.sections.map((s, i) => ({
             level: s.level,
             points: s.points,

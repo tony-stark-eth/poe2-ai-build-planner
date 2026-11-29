@@ -118,6 +118,10 @@ describe("guideRequests", () => {
     expect(reqs.map((r) => r.resistancePenalty)).toEqual([0, -10, -60]);
   });
 
+  it("asks for the quest rewards up to each checkpoint's level", () => {
+    expect(guideRequests(base).map((r) => r.questsUpTo)).toEqual([5, 12, 20]);
+  });
+
   it("gives none for a build without assumed gear", () => {
     expect(guideRequests({ ...base, build: { ...base.build, gearTier: null } })).toEqual([]);
   });
@@ -235,10 +239,11 @@ describe("assembleGuide", () => {
 
   it("names every assumption once, in order of first appearance", () => {
     const { assumptions } = assembleGuide(input());
-    expect(assumptions).toHaveLength(4);
+    expect(assumptions).toHaveLength(5);
     expect(assumptions[0]).toContain("typical-tier gear");
-    expect(assumptions.slice(1, 3)).toEqual(["Assumption P.", "Assumption Q."]);
-    expect(assumptions[3]).toContain("Levels after the campaign");
+    expect(assumptions[1]).toBe("Quest rewards count from the level of their area.");
+    expect(assumptions.slice(2, 4)).toEqual(["Assumption P.", "Assumption Q."]);
+    expect(assumptions[4]).toContain("Levels after the campaign");
   });
 
   it("says so without a campaign file", () => {

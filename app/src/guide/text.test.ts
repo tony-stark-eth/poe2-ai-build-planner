@@ -94,7 +94,7 @@ Take these with the last checkpoint, in any order that stays connected.
 
 ## About this guide
 
-- Format: 3
+- Format: 4
 - Game version: 9.9.9
 - Path of Building 2 commit: pob0000
 - Upstream commit: up00000
@@ -109,6 +109,7 @@ Take these with the last checkpoint, in any order that stays connected.
 ## Assumptions
 
 - The gear is assumed, not yours: the planner makes typical-tier gear with elemental resistances for each level and chooses the Support Gems by calculation.
+- Quest rewards count from the level of their area.
 - Assumption P.
 `;
 
@@ -123,7 +124,7 @@ Take these with the last checkpoint, in any order that stays connected.
   it("puts the technical list after the last section", () => {
     const text = guideText(small());
     expect(text.indexOf("## About this guide")).toBeGreaterThan(text.indexOf("## Not placed in the order"));
-    expect(text.indexOf("- Format: 3")).toBeGreaterThan(text.indexOf("## End of Act 1"));
+    expect(text.indexOf("- Format: 4")).toBeGreaterThan(text.indexOf("## End of Act 1"));
     expect(text.indexOf("## Assumptions")).toBeGreaterThan(text.indexOf("## About this guide"));
   });
 

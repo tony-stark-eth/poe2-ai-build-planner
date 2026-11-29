@@ -1809,6 +1809,52 @@ function engine_api.setCompanions(text)
   return madeReply(items, {}, chosen, nil)
 end
 
+-- The quest reward options of PoB2's configuration (ConfigOptions.lua addQuestModsRewardsConfigOptions): one variable per entry of
+-- data.questRewards that is in the configuration (useConfig ~= false) and has a reward (Stat: a check box, default on) or choices
+-- (Options: a list, default "None"). The variable's name is built there as below. Values this call overwrote, by variable name.
+local questSaved = nil
+
+local function questVars()
+  local out = {}
+  for _, quest in ipairs(data.questRewards) do
+    if quest.useConfig ~= false and (quest.Stat or quest.Options) then
+      out[#out + 1] = { var = "quest" .. quest.Description .. quest.Area .. quest.Info, level = quest.AreaLevel, list = quest.Stat == nil }
+    end
+  end
+  return out
+end
+
+-- Puts back what an earlier `questsUpTo` overwrote, so a request without it sees the configuration the build has.
+local function questRestore()
+  if not questSaved then return end
+  local input = build.configTab.input
+  for var, value in pairs(questSaved.values) do input[var] = value end
+  for var in pairs(questSaved.absent) do input[var] = nil end
+  questSaved = nil
+  build.configTab:BuildModList()
+end
+
+-- Switches the quest rewards by area level: those with an area level up to `upTo` (and those without one) keep the build's value,
+-- the others are off (check boxes) or "None" (lists). ConfigTab:BuildModList turns the input into the configuration's mods, as
+-- its controls do on a change; the calculation after it sees them. Returns how many count and how many come later.
+local function questApply(upTo)
+  local input = build.configTab.input
+  questSaved = { values = {}, absent = {} }
+  local counted, later = 0, 0
+  for _, entry in ipairs(questVars()) do
+    local var = entry.var
+    if input[var] == nil then questSaved.absent[var] = true else questSaved.values[var] = input[var] end
+    if entry.level == nil or entry.level <= upTo then
+      counted = counted + 1
+    else
+      later = later + 1
+      input[var] = entry.list and "None" or false
+    end
+  end
+  build.configTab:BuildModList()
+  return counted, later
+end
+
 -- The values of PoB2's configuration list "Elemental Resistance penalty" (ConfigOptions.lua: var resistancePenalty).
 local function resistancePenaltyValues()
   local control = build.configTab.varControls and build.configTab.varControls.resistancePenalty
@@ -1856,9 +1902,17 @@ function engine_api.checkpoint(text)
     for _, value in ipairs(allowed) do if value == penalty then found = true end end
     if not found then error("resistancePenalty must be one of " .. table.concat(allowed, ", ") .. ": " .. tostring(penalty), 0) end
   end
+  local questsUpTo = req.questsUpTo
+  if questsUpTo ~= nil and (type(questsUpTo) ~= "number" or questsUpTo ~= math.floor(questsUpTo) or questsUpTo < 1) then
+    error("questsUpTo must be a whole number of at least 1: " .. tostring(questsUpTo), 0)
+  end
   local made, group, skillGem, skillEffect = ownGear()
   -- helper skills of an earlier call go: the answer depends on the request alone
   removeCompanions()
+  -- so does the quest configuration: what an earlier questsUpTo changed is put back, then this request's own is applied
+  questRestore()
+  local questsCounted, questsLater
+  if questsUpTo then questsCounted, questsLater = questApply(questsUpTo) end
   -- CalcSetup reads env.configInput.resistancePenalty (= configTab.input, the active config set's input) on every calculation
   local configTab = build.configTab
   configTab.input.resistancePenalty = penalty ~= nil and penalty or configTab.defaultState.resistancePenalty
@@ -1884,8 +1938,9 @@ function engine_api.checkpoint(text)
   local reply = madeReply(items, untemplated, chosen, tierName)
   local usedPenalty = build.calcsTab.mainEnv.configInput.resistancePenalty
   return reply:sub(1, -2) .. string.format(
-    ',"gemLevel":%d,"unknownNodes":%s,"counted":{"used":%d,"ascendancyUsed":%d,"weaponSet1":%d,"weaponSet2":%d,"extra":%s,"max":%s},"resistancePenalty":%d}',
-    gemLevel, jlist(unknown), used, asc, w1, w2, string.format("%.17g", extra), string.format("%.17g", PASSIVE_POINTS_BASE + build.maxWeaponSets + extra), usedPenalty)
+    ',"gemLevel":%d,"unknownNodes":%s,"counted":{"used":%d,"ascendancyUsed":%d,"weaponSet1":%d,"weaponSet2":%d,"extra":%s,"max":%s},"resistancePenalty":%d%s}',
+    gemLevel, jlist(unknown), used, asc, w1, w2, string.format("%.17g", extra), string.format("%.17g", PASSIVE_POINTS_BASE + build.maxWeaponSets + extra), usedPenalty,
+    questsUpTo and string.format(',"quests":{"counted":%d,"later":%d}', questsCounted, questsLater) or "")
 end
 
 -- ---- the rules: rules and skillRules ----
