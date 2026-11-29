@@ -38,8 +38,10 @@ export interface TreeFacts {
 }
 
 export const INDEX_KEY = "library:index";
-export const treeKey = (id: string) => `library:tree:${id}`;
-export const engineKey = (id: string) => `library:engine:${id}`;
+const TREE_KEY_PREFIX = "library:tree:";
+const ENGINE_KEY_PREFIX = "library:engine:";
+export const treeKey = (id: string) => `${TREE_KEY_PREFIX}${id}`;
+export const engineKey = (id: string) => `${ENGINE_KEY_PREFIX}${id}`;
 
 /** Keys of the app before the library (read by the takeover only). */
 const LEGACY_TREE_KEY = "build:current";
@@ -101,6 +103,23 @@ function isIndex(v: unknown): v is LibraryIndex {
   );
 }
 
+/** Writes only where nothing is stored yet: the takeover never replaces library data. */
+async function putIfAbsent(store: KeyValueStore, key: string, value: unknown): Promise<void> {
+  if ((await store.get(key)) === undefined) await store.put(key, value);
+}
+
+/** The highest number among the ids that have a tree or an engine key (0 when none). */
+async function highestId(store: KeyValueStore): Promise<number> {
+  let highest = 0;
+  for (const prefix of [TREE_KEY_PREFIX, ENGINE_KEY_PREFIX]) {
+    for (const key of await store.keys(prefix)) {
+      const match = /^b(\d+)$/.exec(key.slice(prefix.length));
+      if (match) highest = Math.max(highest, Number(match[1]));
+    }
+  }
+  return highest;
+}
+
 /** Builds the index of the app's old keys and writes the copies. The index itself is written by the caller, last. */
 async function takeOver(store: KeyValueStore, deps: LibraryDeps): Promise<LibraryIndex> {
   const listed = (await store.keys(TREE_PREFIX)).map((k) => k.slice(TREE_PREFIX.length));
@@ -115,8 +134,9 @@ async function takeOver(store: KeyValueStore, deps: LibraryDeps): Promise<Librar
     const versioned = await store.get(buildKey(version));
     const raw = versioned !== undefined ? versioned : await store.get(LEGACY_TREE_KEY);
     const id = `b${n++}`;
-    await store.put(treeKey(id), raw);
-    entries.push(newEntry(id, version, raw, deps.now()));
+    await putIfAbsent(store, treeKey(id), raw);
+    // The facts come from what the key holds, which may be newer than the old key.
+    entries.push(newEntry(id, version, await store.get(treeKey(id)), deps.now()));
     active[version] = id;
   }
   const engine = await store.get(LEGACY_ENGINE_KEY);
@@ -127,9 +147,9 @@ async function takeOver(store: KeyValueStore, deps: LibraryDeps): Promise<Librar
       entries.push(newEntry(id, deps.chosenVersion, undefined, deps.now()));
       active[deps.chosenVersion] = id;
     }
-    await store.put(engineKey(id), engine);
+    await putIfAbsent(store, engineKey(id), engine);
   }
-  return { version: 1, nextId: n, active, entries };
+  return { version: 1, nextId: Math.max(n, (await highestId(store)) + 1), active, entries };
 }
 
 export async function openLibrary(store: KeyValueStore, deps: LibraryDeps): Promise<Library> {
