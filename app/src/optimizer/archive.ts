@@ -49,6 +49,8 @@ export class CandidateArchive {
   constructor(
     private readonly goal: "damage" | "defence",
     private readonly damageKey: DamageKey,
+    /** The figures the other side's share is measured against, when not those of the first tree calculated (see `GoalOptions.keepReference`). */
+    private readonly reference?: Stats,
   ) {}
 
   /** The goal's figure as a ratio to the build; null before the build's numbers are known or without a usable figure. */
@@ -63,14 +65,26 @@ export class CandidateArchive {
   }
 
   /** The figures of the goal and of the other side, as ratios to the build; null when the build has no usable figure. */
-  private ratios(stats: Stats): { primary: number; other: number } | null {
+  private ratios(stats: Stats): { primary: number; other: number; onScreen: number } | null {
     const base = this.baseStats;
     if (!base) return null;
     const own = this.goal === "damage" ? this.damageKey : "TotalEHP";
     const side = this.goal === "damage" ? "TotalEHP" : this.damageKey;
-    const [a, b, c, d] = [stats[own], base[own], stats[side], base[side]];
-    if (a === null || c === null || b === null || d === null || !(b > 0) || !(d > 0)) return null;
-    return { primary: a / b, other: c / d };
+    const [a, b, c, d] = [stats[own], base[own], stats[side], (this.reference ?? base)[side]];
+    const own2 = base[side];
+    if (
+      a === null ||
+      c === null ||
+      b === null ||
+      d === null ||
+      own2 === null ||
+      !(b > 0) ||
+      !(d > 0) ||
+      !(own2 > 0)
+    )
+      return null;
+    // `other` against the first tree calculated; `onScreen` against the build on screen when one is given (else the same)
+    return { primary: a / b, other: c / own2, onScreen: c / d };
   }
 
   /** Looks at the answers to a batch the search sent. */
@@ -92,7 +106,8 @@ export class CandidateArchive {
       if (now.str > was.str || now.dex > was.dex || now.int > was.int) return;
       const key = candidateKey(candidate);
       KINDS.forEach((kind, i) => {
-        if (r.other < FLOORS[kind] - 1e-9) return;
+        // a floor never lies above what the round's own start has: the fit may have lowered it below the build on screen's share
+        if (r.onScreen < FLOORS[kind] - 1e-9 && r.other < 1 - 1e-9) return;
         const held = this.bests[i];
         if (!held || r.primary > held.primary) this.bests[i] = { candidate, stats, primary: r.primary, key };
       });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeTree } from "../../tests/helpers/make-tree";
-import { allocateNodes, createBuild, invariantProblems, points } from "../tree/build";
+import { allocateNodes, createBuild, invariantProblems, points, setAscendancy } from "../tree/build";
 import { buildGraph } from "../tree/model";
 import { FakeEvaluator, type FakeModel, indexOf, makeArms } from "./fake";
 import { isValid, type SearchSpace } from "./moves";
@@ -614,5 +614,108 @@ describe("clean-up at the end", () => {
     const aborted = await cleanFrom(model, [301, 302], { signal: stop.signal }).catch(() => null);
     // an aborted run has no use for a clean-up: either it ends without one or it throws before the base is calculated
     expect(aborted === null || aborted.result.cleanup === undefined).toBe(true);
+  });
+});
+
+describe("filling free points", () => {
+  /** Ends at once on its budget from the base build: only the filling works. */
+  async function fillFrom(model: FakeModel, extra: Partial<SearchOptions> = {}, limit = 8) {
+    const evaluator = new FakeEvaluator(graph, base, model);
+    let t = 0;
+    return optimise(graph, base, {
+      evaluator,
+      goal: { kind: "damage" },
+      seed: 1,
+      clock: () => t++,
+      ignoreClock: true,
+      maxEvaluations: 1,
+      fixed,
+      limits: { passive: limit },
+      fillEvaluations: 200,
+      ...extra,
+    });
+  }
+
+  it("gives free points to the take that raises the other figure most per point, while the goal's score holds", async () => {
+    const model: FakeModel = { damage: { 602: -5, 702: -3 }, defence: { 102: 30, 202: 10, 302: 1 } };
+    const r = await fillFrom(model);
+    // 4 free points: the arm with 30 first, then the one with 10; damage did not change
+    expect(ids(r.state.allocated)).toEqual([101, 102, 201, 202, 601, 602, 701, 702]);
+    expect(r.fill).toMatchObject({ spent: 4, figure: "defence" });
+    expect(r.stats.TotalDPS).toBe(92);
+    expect(r.stats.TotalEHP).toBe(140);
+    checkValid(r.state);
+  });
+
+  it("does not take what lowers the goal's score, and leaves points free when nothing raises the other figure", async () => {
+    const model: FakeModel = { damage: { 602: -5, 702: -3, 102: -1 }, defence: { 102: 30, 202: 10 } };
+    const r = await fillFrom(model);
+    expect(ids(r.state.allocated)).toEqual([201, 202, 601, 602, 701, 702]);
+    expect(r.fill?.spent).toBe(2);
+    const none = await fillFrom({ damage: { 602: -5, 702: -3 } });
+    expect(ids(none.state.allocated)).toEqual([601, 602, 701, 702]);
+    expect(none.fill?.spent).toBe(0);
+  });
+
+  it("breaks a tie by node and does nothing for the balanced goal or without a budget", async () => {
+    const tie: FakeModel = { damage: { 602: -5, 702: -3 }, defence: { 102: 10, 202: 10, 302: 10 } };
+    const r = await fillFrom(tie, {}, 6);
+    expect(ids(r.state.allocated)).toEqual([101, 102, 601, 602, 701, 702]);
+    const both = await fillFrom(tie, { goal: { kind: "balanced" } });
+    expect(both.fill).toBeUndefined();
+    const off = await fillFrom(tie, { fillEvaluations: 0 });
+    expect(off.fill).toBeUndefined();
+    expect(ids(off.state.allocated)).toEqual([601, 602, 701, 702]);
+  });
+
+  it("fills a defence goal with the damage figure, counts its own trees and gives the same tree every time", async () => {
+    const model: FakeModel = { damage: { 302: 10, 602: -5, 702: -3 } };
+    const a = await fillFrom(model, { goal: { kind: "defence" } });
+    expect(a.fill).toMatchObject({ figure: "damage" });
+    expect(ids(a.state.allocated)).toContain(302);
+    const b = await fillFrom(model, { goal: { kind: "defence" } });
+    expect(ids(b.state.allocated)).toEqual(ids(a.state.allocated));
+    const small = await fillFrom({ damage: {}, defence: { 102: 30 } }, { fillEvaluations: 2 });
+    expect(small.fill?.evaluations).toBeLessThanOrEqual(2);
+    expect(small.stopReason).toBe("budget");
+  });
+});
+
+describe("filling with a small node of the ascendancy", () => {
+  it("takes a small node on its own when it raises the goal's figure, and counts its point apart", async () => {
+    // a take aims at a notable: 902 leads nowhere and 901 adds nothing, so only the filling can find 902
+    const world = buildGraph(
+      makeTree({
+        classes: [{ name: "Class", ascendancies: [{ id: "asc", name: "Asc" }] }],
+        nodes: [
+          { id: 1, start: [0], name: "START" },
+          { id: 900, asc: "asc", ascStart: true },
+          { id: 901, asc: "asc", kind: "notable" },
+          { id: 902, asc: "asc" },
+        ],
+        edges: [
+          [1, 900],
+          [900, 901],
+          [900, 902],
+        ],
+      }),
+    );
+    const start = setAscendancy(world, createBuild(0, 10), 0);
+    const evaluator = new FakeEvaluator(world, start, { damage: { 902: 10 } });
+    let t = 0;
+    const r = await optimise(world, start, {
+      evaluator,
+      goal: { kind: "damage" },
+      seed: 1,
+      clock: () => t++,
+      ignoreClock: true,
+      maxEvaluations: 1,
+      limits: { passive: 0, ascendancy: 2 },
+      fillEvaluations: 100,
+    });
+    const idsOf = (nodes: Iterable<number>) => [...nodes].map((i) => world.nodes[i]?.id).sort();
+    expect(idsOf(r.state.allocated)).toContain(902);
+    expect(r.stats.TotalDPS).toBe(110);
+    expect(r.fill).toMatchObject({ gained: 1, spent: 0 });
   });
 });
