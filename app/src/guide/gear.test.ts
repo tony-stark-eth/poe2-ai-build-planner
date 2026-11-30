@@ -111,10 +111,19 @@ describe("the gear part of the guide", () => {
   });
 
   it("says what a tier means from the facts of the gear tier, and without them", () => {
-    expect(tierMeaning(gearFacts())).toContain("up to 3 prefixes and 3 suffixes");
-    expect(tierMeaning(gearFacts())).toContain("with a roll at 50 % of its range");
+    expect(tierMeaning(gearFacts(), "typical")).toContain(
+      "Typical: five stats per piece, each two tiers below the best your level allows, average rolls.",
+    );
     expect(tierMeaning(null)).toContain("Tier 1 is the best");
     expect(tierMeaning(null)).not.toContain("prefixes");
-    expect(gearIntro("strong", { prefixes: 3, suffixes: 3, roll: 0.9 })).toContain("a roll at 90 %");
+    const strong = { prefixes: 3, suffixes: 3, roll: 0.8, below: 1, belowPicked: 0, resists: 1, picks: 4 };
+    expect(gearIntro("strong", strong)).toContain(
+      "Strong: six stats per piece, the four that help your build most at the best your level allows, the others one tier below, high rolls. This is what characters at the top of the ladder wear.",
+    );
+    const starter = { prefixes: 2, suffixes: 2, roll: 0.25, below: 3, belowPicked: 3, resists: 1, picks: 1 };
+    expect(tierMeaning(starter, "starter")).toContain(
+      "Starter: four stats per piece, each three tiers below the best your level allows, low rolls.",
+    );
+    expect(tierMeaning({ prefixes: 3, suffixes: 3, roll: 0.5 })).toContain("up to 3 prefixes and 3 suffixes");
   });
 });

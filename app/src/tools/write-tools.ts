@@ -183,7 +183,12 @@ export function createBuildTool(deps: ToolDeps): Tool {
           minLength: 1,
           description: "The main skill by name, for example Raging Spirits.",
         },
-        gearTier: { type: "string", enum: GEAR_TIERS, description: "Assumed gear. Default typical." },
+        gearTier: {
+          type: "string",
+          enum: GEAR_TIERS,
+          description:
+            "Assumed gear. Default typical. starter: what drops while levelling and in the first maps; typical: solid gear after some weeks, bought cheaply or crafted simply; strong: what characters at the top of the ladder wear. A guide or build says what each assumes.",
+        },
         helperSkills: {
           type: "boolean",
           description: "Add helper skills (curses, marks, buffs). Default true.",
@@ -383,7 +388,11 @@ export function updateBuildTool(deps: ToolDeps): Tool {
         name: { type: "string", minLength: 1, description: "A new name, up to 60 characters." },
         level: { type: "integer", minimum: 1, maximum: 100, description: "The character level, 1 to 100." },
         mainSkill: { type: "string", minLength: 1, description: "The main skill by name." },
-        gearTier: { type: "string", enum: GEAR_TIERS, description: "The assumed gear of a made build." },
+        gearTier: {
+          type: "string",
+          enum: GEAR_TIERS,
+          description: "The assumed gear of a made build.",
+        },
         leaveOutSupports: stringList("Support gems the planner must not choose, by name."),
         leaveOutHelperSkills: stringList("Helper skills the planner must not choose, by name."),
         addNodes: { type: "array", items: { type: "integer" }, description: "Skill ids of nodes to add." },

@@ -106,7 +106,12 @@ export function bestBuildTool(deps: ToolDeps): Tool {
       type: "object",
       properties: {
         className: { type: "string", minLength: 1, description: "The class, for example Witch." },
-        gearTier: { type: "string", enum: GEAR_TIERS, description: "Assumed gear. Default typical." },
+        gearTier: {
+          type: "string",
+          enum: GEAR_TIERS,
+          description:
+            "Assumed gear. Default typical. starter: what drops while levelling and in the first maps; typical: solid gear after some weeks, bought cheaply or crafted simply; strong: what characters at the top of the ladder wear. A guide or build says what each assumes.",
+        },
         wait: {
           type: "boolean",
           description: "Wait for a running run (default true). False answers at once with the progress.",
