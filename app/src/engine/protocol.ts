@@ -141,6 +141,12 @@ export interface CreateBuildRequest {
    * set to the limit (the engine sets the count, reads the figure and puts the count back); null for any other skill.
    */
   allMinions?: boolean;
+  /**
+   * Make only the frame of a made build (tree, main skill's gem, the weapons of the tier; no other piece, no Support Gems, no
+   * helper skills) for a caller that fits right after: the fit chooses all of that again from its request alone, so it
+   * comes out the same as after a full build, and the time of choosing once is saved. Needs gear.
+   */
+  skeleton?: boolean;
 }
 
 /** Which helper skills may not be chosen. */
