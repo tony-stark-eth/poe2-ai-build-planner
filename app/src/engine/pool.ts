@@ -4,8 +4,9 @@
 // grown too large, is replaced by one that is ready before the old one ends.
 import type { KeyValueStore } from "../data/kv";
 import { EngineClient, EngineError, EngineWorkerError, type StepInfo, type WorkerLike } from "./client";
+import { choiceKey } from "./fit-choice";
 import { documentVisibility, type LimitKind, type Visibility, withLimits } from "./limits";
-import { encodePobCode } from "./pob-code";
+import { decodePobCode, encodePobCode } from "./pob-code";
 import type {
   BuildInfo,
   CheckpointInfo,
@@ -96,6 +97,8 @@ export interface NewBuildCode {
   /** The skills the request left out. */
   companionsExcluded?: { id: string; name: string }[];
   skillDisabled: string | null;
+  /** What a fit chose (`choiceKey`): equal for two fits exactly when they chose the same gems, helper skills and gear mods. Only the fits (checkpoint) carry it. */
+  choice?: string;
 }
 
 export class EngineTimeoutError extends EngineError {
@@ -303,6 +306,9 @@ const RANK_CHUNK = 4;
 
 const SUPERSEDED: Outcome<never> = { status: "superseded" };
 
+/** The version of a worker that holds a frame: it never equals the version of the wanted state. */
+const FRAMED = -1;
+
 export class EnginePool {
   private readonly opts: Required<Omit<PoolOptions, "size" | "usableCache">>;
   private readonly slots: Slot[] = [];
@@ -314,6 +320,11 @@ export class EnginePool {
   private disposed = false;
   private skillList: Promise<SkillInfo[]> | null = null;
   private newBuildSeq = 0;
+  /**
+   * A build the evaluation workers hold in place of the one on screen (see `setFrame`), or null. It is a build of its own, so a
+   * worker that holds it has a state the pool never wants for the display (`FRAMED`).
+   */
+  private frame: { token: object; xml: string } | null = null;
   /** The slot that runs the command the player waits for (see `onStep`), or null. */
   private stepSlot: Slot | null = null;
   private readonly stepListeners = new Set<(step: StepInfo | null) => void>();
@@ -683,6 +694,7 @@ export class EnginePool {
   private async codeOf(xml: string, build: NewBuildInfo & { changed?: boolean }): Promise<NewBuildCode> {
     return {
       code: await encodePobCode(xml),
+      choice: choiceKey(build),
       gear: build.gear,
       gearTier: build.gearTier,
       level: build.level,
@@ -1000,6 +1012,31 @@ export class EnginePool {
     return { status: "ok", value: { base, power, attributes: attributes ?? null } };
   }
 
+  /**
+   * From now on the evaluation workers (`evaluateMany`, `nodePower`, `powerGroups`, `verifyTree`, `fitOnHelper`) calculate on
+   * this build, a PoB code, and its own tree, instead of the build and tree on screen; candidates are then differences to that
+   * tree. Nothing is loaded until a worker is asked for something. The display worker is not touched in a pool of several; in a
+   * pool of one it is the evaluation worker, and the next display request brings it back to the screen. `null` ends it: every
+   * evaluation worker is brought back to the build on screen behind the answer (the lock of the slot keeps the next job waiting
+   * for that), and the next job finds the screen's build whether or not this has finished. For a search over a tree that is
+   * not the one on screen (the rounds of Optimise): the caller sets the frame, searches, and clears it in every case.
+   */
+  async setFrame(code: string | null): Promise<void> {
+    this.assertOpen();
+    if (code === null) {
+      if (this.frame === null) return;
+      this.frame = null;
+      if (this.desired.loadToken === null) return;
+      await Promise.all(
+        this.evaluationSlots().map((slot) =>
+          this.exclusive(slot, () => this.syncForEvaluation(slot)).catch(() => {}),
+        ),
+      );
+      return;
+    }
+    this.frame = { token: {}, xml: await decodePobCode(code) };
+  }
+
   /** Stops every worker. Pending requests fail. */
   dispose(): void {
     if (this.disposed) return;
@@ -1077,6 +1114,16 @@ export class EnginePool {
    * the display requests do it; a helper through `sync`.
    */
   private async syncForEvaluation(slot: Slot): Promise<void> {
+    const frame = this.frame;
+    if (frame) {
+      await this.ensureWorker(slot);
+      await this.sync(
+        slot,
+        { ...emptyState(), version: FRAMED, loadToken: frame.token, xml: frame.xml },
+        false,
+      );
+      return;
+    }
     if (slot.index === 0) {
       await this.catchUp(slot, true);
       await this.ensureWorker(slot);

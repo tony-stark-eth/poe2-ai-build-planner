@@ -90,6 +90,16 @@ export interface PoolLike {
   fitCode?(request: CheckpointRequest): Promise<Outcome<NewBuildCode>>;
   /** The same for a proposal's tree, calculated beside the display: the build on screen is not changed. */
   fitOnHelper?(request: CheckpointRequest): Promise<Outcome<NewBuildCode>>;
+  /** The evaluation workers calculate on this build (a PoB code) instead of the build on screen until `null` (see `EnginePool.setFrame`). */
+  setFrame?(code: string | null): Promise<void>;
+}
+
+/** What the fit of a proposal's tree gave, for the rounds of Optimise: the numbers, what it chose, and the build as a PoB code. */
+export interface FitAnswer {
+  stats: Stats;
+  /** `choiceKey` of the fit: equal when two fits chose the same gems, helper skills and gear mods. */
+  choice: string;
+  code: string;
 }
 
 /** Progress while the engine starts: files downloaded, or "start" once they are all there. */
@@ -494,6 +504,8 @@ export function createSession(deps: SessionDeps) {
   const fits = new Map<string, NewBuildCode>();
   /** The tree (`specKey`) gear, gems and helper skills were last chosen for; null while that is not known. */
   const fittedFor = signal<string | null>(null);
+  /** What the last fit chose (`choiceKey`) for the build on screen; null when the build came from elsewhere since. */
+  let heldChoice: string | null = null;
 
   const specKey = computed(() => {
     const g = deps.graph.value;
@@ -605,6 +617,7 @@ export function createSession(deps: SessionDeps) {
     const mine = ++seq;
     clearTimeout(timer);
     timer = undefined;
+    heldChoice = null;
     try {
       const p = await ensurePool();
       engine.value = { kind: "calculating" };
@@ -719,20 +732,24 @@ export function createSession(deps: SessionDeps) {
    * a made build that is the fit of the state (the guide's last-step request on a helper), so a proposal shows what applying
    * it gives; the fitted build is kept for `applyFit`. For a build with its own items it is `setTree`.
    */
+  async function fitProposal(state: BuildState): Promise<FitAnswer | null> {
+    const g = deps.graph.peek();
+    if (!pool || !g || !assumedGear.peek() || !pool.fitOnHelper) return null;
+    const request = fitRequestFor(state, await endgamePenalty());
+    if (!request) return null;
+    const outcome = await pool.fitOnHelper(request);
+    if (outcome.status !== "ok" || !outcome.value.stats) return null;
+    fits.set(JSON.stringify(request), outcome.value);
+    // the proposals of up to three rounds are held, a few each
+    if (fits.size > 12) fits.delete(fits.keys().next().value as string);
+    return { stats: outcome.value.stats, choice: outcome.value.choice ?? "", code: outcome.value.code };
+  }
+
   async function verify(state: BuildState): Promise<Stats | null> {
     const g = deps.graph.peek();
     if (!pool || !g) return null;
-    if (assumedGear.peek() && pool.fitOnHelper) {
-      const request = fitRequestFor(state, await endgamePenalty());
-      if (request) {
-        const outcome = await pool.fitOnHelper(request);
-        if (outcome.status !== "ok" || !outcome.value.stats) return null;
-        fits.set(JSON.stringify(request), outcome.value);
-        // a few proposals at most are held
-        if (fits.size > 4) fits.delete(fits.keys().next().value as string);
-        return outcome.value.stats;
-      }
-    }
+    const fitted = await fitProposal(state);
+    if (fitted) return fitted.stats;
     if (!pool.verifyTree) return null;
     const outcome = await pool.verifyTree(specOf(g, state));
     return outcome.status === "ok" ? outcome.value : null;
@@ -1158,6 +1175,7 @@ export function createSession(deps: SessionDeps) {
     if (!assumedGear.peek() || !imported) return { error: "This build has no assumed gear to change." };
     const endgame = await endgamePenalty();
     let key = "";
+    let chose: string | null = null;
     fitting.value = true;
     const result = await changeAssumed(
       {
@@ -1177,10 +1195,17 @@ export function createSession(deps: SessionDeps) {
           if (use) return Promise.resolve({ status: "ok", value: use } as const);
           return (p.fitCode as NonNullable<PoolLike["fitCode"]>)(request);
         }),
-      (made, base) => assumedAfterFit(made, base, change),
+      (made, base) => {
+        chose = made.choice ?? null;
+        return assumedAfterFit(made, base, change);
+      },
     );
     fitting.value = false;
-    if (result.error === null && key !== "") fittedFor.value = key;
+    if (result.error === null && key !== "") {
+      fittedFor.value = key;
+      // set after the import, which forgets the choice of the build it replaces
+      heldChoice = chose;
+    }
     return result;
   }
 
@@ -1479,6 +1504,13 @@ export function createSession(deps: SessionDeps) {
     /** The started pool, null before the engine has started; for work beside the display (node power). */
     evaluationPool: (): PoolLike | null => pool,
     verify,
+    fitProposal,
+    /** What the fit that made the gear, gems and helper skills on screen chose; null when that is not known. */
+    screenChoice: (): string | null => (assumedGear.peek() ? heldChoice : null),
+    /** The evaluation workers calculate on this build until `null`; no effect when the pool cannot. */
+    setFrame: async (code: string | null): Promise<void> => {
+      await pool?.setFrame?.(code);
+    },
     /** Resolves when the newest request to the engine is done (tests). */
     settled: () => flushing,
   };
