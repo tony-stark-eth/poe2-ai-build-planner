@@ -719,3 +719,16 @@ describe("filling with a small node of the ascendancy", () => {
     expect(r.fill).toMatchObject({ gained: 1, spent: 0 });
   });
 });
+
+describe("idle count", () => {
+  it("stops when a count of trees in a row gave no better best tree, and gives the same result every time", async () => {
+    const plain: FakeModel = { damage: { 302: 10, 402: 8, 502: 6, 602: -5, 702: -3 } };
+    const full = await run(plain).result;
+    const short = await run(plain, { idleEvaluations: 3 }).result;
+    expect(short.evaluations).toBeLessThan(full.evaluations);
+    expect(short.stopReason).toBe("budget");
+    const again = await run(plain, { idleEvaluations: 3 }).result;
+    expect(ids(again.state.allocated)).toEqual(ids(short.state.allocated));
+    expect(again.evaluations).toBe(short.evaluations);
+  });
+});

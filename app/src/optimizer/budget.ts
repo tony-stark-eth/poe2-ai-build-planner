@@ -13,6 +13,8 @@ export interface RunBudget {
   secondEvaluations: number;
   /** Trees the clean-up at the end of the main search may try (it takes out leaf nodes that add nothing and spends their points). */
   cleanupEvaluations?: number;
+  /** Stop the main search when this many trees in a row did not improve its best (see `SearchOptions.idleEvaluations`); none when absent. */
+  idleEvaluations?: number;
   /** Trees the filling of free points after the clean-up may try (see `SearchOptions.fillEvaluations`). */
   fillEvaluations?: number;
   /** After this many milliseconds the run ends like a tap on "Finish" and says so. */
