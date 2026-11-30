@@ -57,27 +57,28 @@ describe("checkpoint with preferred Support Gems", { skip: !clone && "POB2_CLONE
     assert.deepEqual(checkpoint(100), plain, "the same request gives the same answer");
   });
 
-  it("places a preferred gem first when it raises the figure, then fills the sockets", () => {
+  const figure = (answer) =>
+    answer.stats.CombinedDPS > 0 ? answer.stats.CombinedDPS : answer.stats.TotalDPS;
+
+  it("with preferWithin 0 a preferred gem wins only on a tie, so gems that do not tie give today's answer", () => {
     const plain = checkpoint(100);
-    const last = plain.supports.at(-1).id;
-    const answer = checkpoint(100, { prefer: [last] });
-    assert.equal(answer.supports[0].id, last);
-    assert.equal(answer.supports.length, plain.supports.length);
-    assert.deepEqual(checkpoint(100, { prefer: [last] }), answer, "the same request gives the same answer");
+    const alternative = ids(checkpoint(100, { exclude: [ids(plain)[0]] }));
+    assert.deepEqual(checkpoint(100, { prefer: alternative, preferWithin: 0 }), plain);
+    assert.deepEqual(checkpoint(100, { prefer: alternative }), plain, "0 is the default");
   });
 
-  it("keeps the order of the list and never places a gem twice", () => {
+  it("with a tolerance the answer stays within it of the greedy figure, and is the same twice", () => {
     const plain = checkpoint(100);
-    const reversed = ids(plain).reverse();
-    const answer = checkpoint(100, { prefer: [...reversed, ...reversed] });
-    assert.equal(new Set(ids(answer)).size, answer.supports.length);
-    const positions = ids(answer)
-      .filter((id) => reversed.includes(id))
-      .map((id) => reversed.indexOf(id));
-    assert.deepEqual(
-      positions,
-      [...positions].sort((a, b) => a - b),
-    );
+    const alternative = ids(checkpoint(100, { exclude: [ids(plain)[0]] }));
+    for (const within of [0.05, 0.5]) {
+      const request = { prefer: alternative, preferWithin: within };
+      const answer = checkpoint(100, request);
+      assert.equal(answer.supports.length, plain.supports.length);
+      assert.equal(new Set(ids(answer)).size, answer.supports.length);
+      const floor = (1 - within) ** plain.supports.length * figure(plain);
+      assert.ok(figure(answer) >= floor, `${figure(answer)} below ${floor}`);
+      assert.deepEqual(checkpoint(100, request), answer, "the same request gives the same answer");
+    }
   });
 
   it("does not place a gem above the level's tier cap or an excluded gem", () => {
@@ -96,11 +97,19 @@ describe("checkpoint with preferred Support Gems", { skip: !clone && "POB2_CLONE
   });
 
   it("refuses an unknown gem or one that is no Support Gem, before anything changes", () => {
+    const ok = ids(checkpoint(31)).slice(0, 1);
     made();
     const before = pob.engine.call("exportBuild");
     assert.throws(() => call("checkpoint", request(31, { prefer: ["NoSuchGem"] })), /unknown support gem/);
     assert.throws(() => call("checkpoint", request(31, { prefer: [skill.id] })), /not a support gem/);
     assert.throws(() => call("checkpoint", request(31, { prefer: "x" })), /prefer must be/);
+    assert.throws(() => call("checkpoint", request(31, { prefer: "x" })), /prefer must be/);
+    for (const bad of [-0.1, 1.5, "x"])
+      assert.throws(
+        () => call("checkpoint", request(31, { prefer: ok, preferWithin: bad })),
+        /preferWithin must be/,
+      );
+    assert.throws(() => call("checkpoint", request(31, { preferWithin: 0.05 })), /preferWithin needs prefer/);
     assert.equal(pob.engine.call("exportBuild"), before);
   });
 });

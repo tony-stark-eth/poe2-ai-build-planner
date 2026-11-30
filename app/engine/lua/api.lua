@@ -1632,10 +1632,11 @@ end
 -- CalcOutputWithThisGem: the candidate is appended to the group's list for one call), and keeps the one with the highest
 -- damage figure (ties: the lowest id); a round whose best does not raise the figure ends the choice. A skill with no damage
 -- figure gets none. `excluded` (optional, a set of gem ids) names gems that are never candidates. `prefer` (optional, a list of
--- gem ids) is gone through first, in its order: while a socket is free, each preferred gem that is a candidate (same conditions,
--- no clash with a family already taken) and raises the figure is placed; the free sockets left are chosen as above. Without
--- `prefer` nothing differs. Returns the gems chosen in order, as {id, name, tier}. The group is left processed but not calculated.
-local function chooseSupports(group, level, count, tierCap, excluded, prefer)
+-- gem ids in order) and `within` (a number from 0 to 1, default 0): in each round, among the candidates in `prefer` whose figure
+-- is above the round's start and at least the round's best figure times (1 - within), the one with the highest figure wins the
+-- round (ties: the earlier in `prefer`); with none of them the round's best wins as above. Without `prefer` nothing differs.
+-- Returns the gems chosen in order, as {id, name, tier}. The group is left processed but not calculated.
+local function chooseSupports(group, level, count, tierCap, excluded, prefer, within)
   local picked = {}
   local active = group.displaySkillList and group.displaySkillList[group.mainActiveSkill or 1]
   if count <= 0 or not active or report.figure(build.calcsTab.mainOutput) <= 0 then return picked end
@@ -1673,35 +1674,34 @@ local function chooseSupports(group, level, count, tierCap, excluded, prefer)
       picked[#picked + 1] = { id = id, name = data.gems[id].name, tier = data.gems[id].Tier }
       best = figure
     end
-    if prefer then
-      local isCandidate = {}
-      for _, id in ipairs(candidates) do isCandidate[id] = true end
-      for _, id in ipairs(prefer) do
-        if #picked >= count then break end
-        if isCandidate[id] then
-          local effect = data.gems[id].grantedEffect
-          local clash = taken[effect]
-          for _, family in ipairs(effect.gemFamily or {}) do clash = clash or taken[family] end
-          if not clash then
-            local figure = figureWith(id)
-            if figure > best then take(id, figure) end
-          end
-        end
-      end
-    end
-    for round = #picked + 1, count do
+    local rank = {}
+    for i, id in ipairs(prefer or {}) do rank[id] = rank[id] or i end
+    for round = 1, count do
       plannerStep("supports", round - 1, count)
       local pick, pickFigure = nil, best
+      local figures = {}
       for _, id in ipairs(candidates) do
         local effect = data.gems[id].grantedEffect
         local clash = taken[effect]
         for _, family in ipairs(effect.gemFamily or {}) do clash = clash or taken[family] end
         if not clash then
           local figure = figureWith(id)
+          figures[id] = figure
           if figure > pickFigure then pick, pickFigure = id, figure end
         end
       end
       if not pick then break end
+      if prefer then
+        local floor = pickFigure * (1 - (within or 0))
+        local liked, likedFigure
+        for id, figure in pairs(figures) do
+          if rank[id] and figure > best and figure >= floor
+            and (not liked or figure > likedFigure or (figure == likedFigure and rank[id] < rank[liked])) then
+            liked, likedFigure = id, figure
+          end
+        end
+        if liked then pick, pickFigure = liked, likedFigure end
+      end
       take(pick, pickFigure)
     end
     plannerStep("supports", count, count)
@@ -2453,6 +2453,13 @@ function engine_api.checkpoint(text)
       prefer[#prefer + 1] = id
     end
   end
+  local preferWithin = req.preferWithin
+  if preferWithin ~= nil then
+    if prefer == nil then error("preferWithin needs prefer", 0) end
+    if type(preferWithin) ~= "number" or preferWithin < 0 or preferWithin > 1 then
+      error("preferWithin must be a number from 0 to 1: " .. tostring(preferWithin), 0)
+    end
+  end
   local wantCompanions = companionsRequest(req.companions)
   local penalty = req.resistancePenalty
   if penalty ~= nil then
@@ -2517,7 +2524,7 @@ function engine_api.checkpoint(text)
     false, GEAR_TIERS[tierName])
   recalculate()
   chooseMainActive(group)
-  local chosen = chooseSupports(group, level, supportSockets(level), supportTierCap(level), excluded, prefer)
+  local chosen = chooseSupports(group, level, supportSockets(level), supportTierCap(level), excluded, prefer, preferWithin)
   recalculate()
   if wantCompanions then chooseCompanions(group, level, wantCompanions) end
 

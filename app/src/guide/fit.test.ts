@@ -38,6 +38,16 @@ describe("fitRequest", () => {
     expect(fitRequest(base)).not.toHaveProperty("companions");
   });
 
+  it("sends the tolerance only with a non-empty prefer list, in the list's order", () => {
+    expect(fitRequest({ ...base, prefer: ["z", "a"], preferWithin: 0.05 })).toMatchObject({
+      prefer: ["z", "a"],
+      preferWithin: 0.05,
+    });
+    expect(fitRequest({ ...base, prefer: [], preferWithin: 0.05 })).not.toHaveProperty("preferWithin");
+    expect(fitRequest({ ...base, preferWithin: 0.05 })).not.toHaveProperty("prefer");
+    expect(fitRequest({ ...base, prefer: ["a"] })).not.toHaveProperty("preferWithin");
+  });
+
   it("names the resistance penalty and the weapon sets only when it has them", () => {
     expect(fitRequest(base)).not.toHaveProperty("resistancePenalty");
     expect(fitRequest({ ...base, resistancePenalty: -60 }).resistancePenalty).toBe(-60);

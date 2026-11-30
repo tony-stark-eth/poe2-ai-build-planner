@@ -17,7 +17,7 @@ import { formatWholeNumber } from "./blocks";
 import type { Checkpoint, PointsAtLevel } from "./checkpoints";
 import { fitRequest } from "./fit";
 import { type GuideGear, gearOf } from "./gear";
-import { preferredSupports } from "./prefer";
+import { preferredSupports, SUPPORT_PREFER_WITHIN } from "./prefer";
 import { MINION_SENTENCE, playRank, roleSentence } from "./roles";
 import { type StandInSpan, standInAt } from "./stand-in";
 
@@ -300,6 +300,7 @@ export function guideRequests(input: GuideRequestInput): CheckpointRequest[] {
       resistancePenalty: penalty?.penalty,
       skill: standInAt(standIns, cp.level)?.id,
       prefer: own ? prefers.get(cp.level) : undefined,
+      preferWithin: own ? SUPPORT_PREFER_WITHIN : undefined,
     });
   });
 }
@@ -409,8 +410,7 @@ function gearSentence(tier: GearTier): string {
 const IMPORTED_SENTENCE =
   "This build has its own items and the planner cannot re-make them at lower levels, so the guide gives the order of the points only, without numbers.";
 const QUEST_SENTENCE = "Quest rewards count from the level of their area.";
-const SUPPORT_SENTENCE =
-  "The steps use the finished build's Support Gems as far as the level allows and fill the free sockets by calculation.";
+const SUPPORT_SENTENCE = `The steps prefer the finished build's Support Gems as far as the level allows: a gem of the finished build is taken over a better one when it loses at most ${Math.round(SUPPORT_PREFER_WITHIN * 100)} percent of the damage figure; the free sockets are filled by calculation.`;
 const NO_CAMPAIGN_SENTENCE =
   "There are no campaign facts for this game version, so the checkpoints are every tenth level, not the ends of the acts.";
 

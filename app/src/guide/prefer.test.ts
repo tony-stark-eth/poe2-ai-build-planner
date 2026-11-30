@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { input } from "./fixtures";
 import { assembleGuide, guideRequests } from "./guide";
-import { preferredSupports } from "./prefer";
+import { preferredSupports, SUPPORT_PREFER_WITHIN } from "./prefer";
 
 // invented step lists: 2 sockets up to level 19, 3 up to 39, 4 from 40; tier cap 1 up to 29, 2 up to 49, 3 from 50
 const rules = {
@@ -101,8 +101,12 @@ describe("the guide's requests with preferred Support Gems", () => {
   it("carries prefer on every step but the last, and not on a step without finished gems", () => {
     const requests = guideRequests(withRules());
     expect(requests.length).toBeGreaterThan(2);
-    for (const r of requests.slice(0, -1)) expect(r.prefer?.length).toBeGreaterThan(0);
+    for (const r of requests.slice(0, -1)) {
+      expect(r.prefer?.length).toBeGreaterThan(0);
+      expect(r.preferWithin).toBe(SUPPORT_PREFER_WITHIN);
+    }
     expect(requests.at(-1)).not.toHaveProperty("prefer");
+    expect(requests.at(-1)).not.toHaveProperty("preferWithin");
     for (const r of guideRequests(input())) expect(r).not.toHaveProperty("prefer");
   });
 
@@ -125,6 +129,7 @@ describe("the guide's requests with preferred Support Gems", () => {
     });
     expect(requests[0]?.skill).toBe("k.stand");
     expect(requests[0]).not.toHaveProperty("prefer");
+    expect(requests[0]).not.toHaveProperty("preferWithin");
     expect(requests[1]?.prefer?.length).toBeGreaterThan(0);
   });
 
@@ -136,6 +141,7 @@ describe("the guide's requests with preferred Support Gems", () => {
       );
     };
     expect(text(finished)).toContain("finished build's Support Gems");
+    expect(text(finished)).toContain(`${Math.round(SUPPORT_PREFER_WITHIN * 100)} percent`);
     expect(text()).not.toContain("finished build's Support Gems");
   });
 });

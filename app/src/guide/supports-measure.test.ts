@@ -5,7 +5,7 @@
  * and every fall of the figure between two steps. Not part of the normal test run.
  *
  *   MEASURE_SUPPORTS=1 TREE_EXPORT=<data.json> POB2_CLONE=<clone> MEASURE_OUT=<file.jsonl> MEASURE_CLASS=Witch MEASURE_ASC=Infernalist \
- *   MEASURE_SKILL=<skill name> [MEASURE_FORCE=17754] [GUIDEM_SEARCH_MS=8000] node --stack-size=4000 node_modules/vitest/vitest.mjs run \
+ *   MEASURE_SKILL=<skill name> [MEASURE_FORCE=17754] [MEASURE_WITHIN=0.03,0.05,0.10] [GUIDEM_SEARCH_MS=8000] node --stack-size=4000 node_modules/vitest/vitest.mjs run \
  *     --pool=forks src/guide/supports-measure.test.ts
  */
 import { appendFileSync, readFileSync } from "node:fs";
@@ -96,7 +96,8 @@ describe.skipIf(!enabled)("prefer on the real engine", () => {
     });
 
     const before: CheckpointInfo[] = [];
-    const after: CheckpointInfo[] = [];
+    const withins = (env.MEASURE_WITHIN ?? "0.05").split(",").map(Number);
+    const afters = new Map<number, CheckpointInfo[]>(withins.map((w) => [w, []]));
     const levels: number[] = [];
     const prefers: (string[] | undefined)[] = [];
     const deps: GuideDeps = {
@@ -139,50 +140,58 @@ describe.skipIf(!enabled)("prefer on the real engine", () => {
       checkpoints: async (list, options) => {
         for (const r of list) {
           await new Promise((done) => setTimeout(done));
-          const { prefer, ...plain } = r;
+          const { prefer, preferWithin: _within, ...plain } = r;
           levels.push(r.level);
           prefers.push(prefer);
           before.push(cp.checkpoint(plain));
-          after.push(cp.checkpoint(r));
-          options.onProgress?.(after.length, list.length);
+          for (const [w, list2] of afters)
+            list2.push(cp.checkpoint(r.prefer ? { ...r, preferWithin: w } : r));
+          options.onProgress?.(before.length, list.length);
         }
-        return { status: "ok", value: after };
+        return { status: "ok", value: afters.get(withins[0] as number) as CheckpointInfo[] };
       },
     };
     const result = await makeGuide(deps);
     expect(result.status).toBe("ok");
 
     const names = (a: CheckpointInfo) => a.supports.map((s) => s.name);
-    const steps = levels.map((level, i) => ({
-      level,
-      prefer: prefers[i]?.length ?? 0,
-      usable:
-        (before[i] as CheckpointInfo).skillDisabled === null ||
-        (before[i] as CheckpointInfo).skillDisabled === undefined,
-      beforeSupports: names(before[i] as CheckpointInfo),
-      beforeFigure: damageOf((before[i] as CheckpointInfo).stats),
-      afterSupports: names(after[i] as CheckpointInfo),
-      afterFigure: damageOf((after[i] as CheckpointInfo).stats),
-    }));
-    const falls = (key: "beforeFigure" | "afterFigure") =>
-      steps.flatMap((s, i) => {
-        const p = steps[i - 1];
-        const a = p?.[key];
-        const b = s[key];
-        return p && a && b && b < a ? [{ from: p.level, to: s.level, was: a, now: b }] : [];
+    const falls = (figures: (number | null)[]) =>
+      figures.flatMap((b, i) => {
+        const a = figures[i - 1];
+        return a && b && b < a ? [{ from: levels[i - 1], to: levels[i], was: a, now: b }] : [];
       });
+    const greedy = before.map((a) => damageOf(a.stats));
     out({
-      what: "result",
+      what: "greedy",
       className,
       skill: skill.name,
-      steps,
-      churnBefore: churn(before.map((a) => a.supports.map((s) => s.id))),
-      churnAfter: churn(after.map((a) => a.supports.map((s) => s.id))),
-      fallsBefore: falls("beforeFigure"),
-      fallsAfter: falls("afterFigure"),
-      lastEqual:
-        JSON.stringify((before.at(-1) as CheckpointInfo).supports) ===
-        JSON.stringify((after.at(-1) as CheckpointInfo).supports),
+      levels,
+      supports: before.map(names),
+      figures: greedy,
+      churn: churn(before.map((a) => a.supports.map((x) => x.id))),
+      falls: falls(greedy),
     });
+    for (const [w, after] of afters) {
+      const figures = after.map((a) => damageOf(a.stats));
+      const below = figures.map((f, i) => {
+        const g = greedy[i];
+        return f && g ? (1 - f / g) * 100 : null;
+      });
+      const counted = below.filter((x): x is number => x !== null);
+      out({
+        what: "result",
+        within: w,
+        className,
+        skill: skill.name,
+        prefers: prefers.map((p) => p?.length ?? 0),
+        supports: after.map(names),
+        figures,
+        percentBelowGreedy: below,
+        maxBelow: Math.max(0, ...counted),
+        meanBelow: counted.reduce((n, x) => n + x, 0) / Math.max(1, counted.length),
+        churn: churn(after.map((a) => a.supports.map((x) => x.id))),
+        falls: falls(figures),
+      });
+    }
   });
 });

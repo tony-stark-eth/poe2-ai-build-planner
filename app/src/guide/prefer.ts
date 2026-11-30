@@ -3,6 +3,12 @@
 // Gems as far as its level allows, and the engine fills the sockets left by calculation. A pure function of the finished build's
 // list, the step levels and the engine's rules text: no clock, no random numbers.
 
+/**
+ * How far below the best figure of a round a preferred Support Gem may be and still win the round: 5 percent. The guide's steps
+ * send it with `prefer` (`preferWithin`), and the assumption sentence names it.
+ */
+export const SUPPORT_PREFER_WITHIN = 0.05;
+
 /** A Support Gem of the finished build: its id and its tier (a gem above a level's tier cap cannot be used at that level). */
 export interface FinishedSupport {
   id: string;
