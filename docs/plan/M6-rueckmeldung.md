@@ -59,11 +59,31 @@ fällt von einem Schritt zum nächsten ohne Erklärung.
 Schneller werden die Befehle dadurch nicht. Die Prüfung des Vorschlags (20 Sekunden auf dem Telefon) ist der nächste
 Kandidat für eine Beschleunigung und steht als offener Punkt im Plan.
 
-## Teil B: Ausrüstung ansehen
+## Teil B: Ausrüstung ansehen und einordnen
 
-Ein Knopf neben den Stufen öffnet die angenommene Ausrüstung: je Platz das Teil, seine Werte, die Anforderungen, und
-woran die Stufe sich bemisst. Die Daten sind dieselben wie im Abschnitt „Gear“ des Leitfadens. Detailplan folgt nach
-Teil A.
+### Befund
+
+- Die Teile und ihre Werte stehen nur im Leitfaden (Abschnitt „Gear“). In der App gibt es nur die drei Stufen-Knöpfe.
+- Der Leitfaden nennt die Werte, aber nicht, **wie gut** sie sind. Die Stufen rechnen so (`GEAR_TIERS` in `api.lua`):
+  „typical“ nimmt auf jedem der zehn Teile drei Präfixe und drei Suffixe, jeden Wert in der höchsten Stufe, die das Level
+  erlaubt, mit mittlerem Wurf. Bei Level 100 ist das überall die beste Stufe (im Beispiel: Zauberstab mit +5 auf alle
+  Feuer-Zauber). Das ist für einen Gelegenheitsspieler kein typischer Fund. Der Auftraggeber kann das heute nicht sehen,
+  und die Schadenszahl hängt daran.
+
+### Entscheidung
+
+**B1, Ansicht (zuerst).** Ein Knopf „View“ in der Zeile „Assumed gear“ öffnet die Ausrüstung: je Platz das Teil, was es
+verlangt (Level, Attribute), und je Wert: Text, wofür er zählt (Schaden, Trefferpunkte, Widerstand), **welche Stufe er
+ist („tier 1 of 8“) und ab welchem Gegenstands-Level es ihn gibt**. Darunter die Widerstände. Die Stufe und das
+Gegenstands-Level liest die Engine zur Laufzeit aus PoB2s Daten (Rang des Werts unter den Werten seiner Gruppe, die das
+Teil tragen kann); nichts davon kommt ins Repository. Dieselben Angaben stehen danach im Abschnitt „Gear“ des Leitfadens
+und in der Kurzform für den Assistenten. Auf dem Telefon ist die Ansicht ein eigenes Blatt.
+
+**B2, Stufen neu einstellen (danach).** Mit der Ansicht wird sichtbar, dass „typical“ zu stark ist. Vorgehen: An den drei
+Ladder-Builds im Repository messen, wie viele Werte ein Teil trägt und in welchen Stufen (das ist die Obergrenze,
+„strong“). „typical“ liegt darunter: weniger gezielte Werte und nicht die beste Stufe. Die Regel bleibt eine feste
+Formel aus Level und Stufe; kein Wert wird von Hand gesetzt. Folge: Alle Schadenszahlen sinken, auch die der festen
+Regel „bestes Build“; README und Messwerte werden im selben Pull Request nachgezogen.
 
 ## Teil C: Qualität des Leitfadens
 
