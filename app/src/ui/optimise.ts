@@ -2,11 +2,13 @@
 // signals. The search itself is `createOptimiserRun`; this adds the choices, the proposal and what ends it.
 import { computed, effect, type ReadonlySignal, type Signal, signal } from "@preact/signals";
 import type { Stats } from "../engine/protocol";
+import type { FitAnswer } from "../engine/session";
 import {
   branchKey,
   type CandidateKind,
   candidateOf,
   composeState,
+  createGoal,
   createOptimiserRun,
   differingStats,
   type EvaluationPool,
@@ -19,14 +21,21 @@ import {
   type ResultCandidate,
   type RunBudget,
   type RunGoal,
+  type RunOptions,
   type RunState,
   type SearchResult,
   splitBranches,
 } from "../optimizer";
-import { addCheck, recordSearch, type SearchTiming, startApply } from "../timings";
+import { addCheck, type RoundTiming, recordSearch, type SearchTiming, startApply } from "../timings";
 import { type BuildState, defaultAttribute, points } from "../tree/build";
 import type { TreeGraph } from "../tree/model";
 import { stepGain } from "./order-rows";
+import type { RoundInfo } from "./progress-text";
+
+/** The most rounds one run searches: after each, the proposal's tree is fitted and, when the fit chose differently, searched again. */
+export const MAX_ROUNDS = 3;
+/** A round must beat the best one before it by more than this (per cent of the goal's figure) to be shown instead. */
+const BETTER_BY = 1e-9;
 
 export type OptimisePhase = "closed" | "setup" | "running" | "proposal" | "notice";
 
@@ -140,6 +149,17 @@ export interface OptimiseDeps {
    * null when it cannot say. The proposal shows these numbers; the search's own are compared with them.
    */
   verify?: (state: BuildState) => Promise<Stats | null>;
+  /**
+   * The fit of a proposal's tree on a helper: the numbers, what it chose (`choiceKey`) and the fitted build as a PoB code; null
+   * when the build is not one the planner made or the engine cannot say. Used in place of `verify` when it answers.
+   */
+  fit?: (state: BuildState) => Promise<FitAnswer | null>;
+  /** True when a run may go in rounds: the build is one the planner made, and the pool can fit on a helper and hold a frame. */
+  canRound?: () => boolean;
+  /** What the fit that made the gear, gems and helper skills on screen chose; null when that is not known. */
+  screenChoice?: () => string | null;
+  /** The helpers calculate on this build (a PoB code) in place of the build on screen until `null`. */
+  setFrame?: (code: string | null) => Promise<void>;
   /** Takes the proposal over as one step of the history. */
   apply(state: BuildState): void;
   /** Called once after a proposal is applied; it is not waited for. */
@@ -201,6 +221,8 @@ export function createOptimise(deps: OptimiseDeps): {
   /** Allocated points the search may move: 0, 5, 10 or 20. */
   movable: Signal<number>;
   run: ReadonlySignal<RunState>;
+  /** The round the run is in (of up to how many); null for a run that cannot go in rounds. */
+  round: ReadonlySignal<RoundInfo | null>;
   proposal: ReadonlySignal<Proposal | null>;
   /** Text for the "notice" phase (build changed, engine error). */
   notice: ReadonlySignal<string>;
@@ -255,6 +277,7 @@ export function createOptimise(deps: OptimiseDeps): {
   const defaultMovable = (): number => (deps.freePoints.peek() > 0 ? 0 : 10);
   const movable = signal(defaultMovable());
   const run = signal<RunState>({ kind: "idle" });
+  const round = signal<RoundInfo | null>(null);
   const proposal = signal<Proposal | null>(null);
   const notice = signal("");
   const order = signal<OrderState>({ phase: "idle" });
@@ -465,6 +488,7 @@ export function createOptimise(deps: OptimiseDeps): {
   } | null = null;
 
   const showNotice = (text: string): void => {
+    void endRounds();
     notice.value = text;
     phase.value = "notice";
   };
@@ -489,45 +513,115 @@ export function createOptimise(deps: OptimiseDeps): {
     };
   };
 
-  /** Calculates a tree with `setTree` beside the display; null when that is not possible or fails. */
+  /**
+   * Calculates a tree beside the display: the fit of the tree when the build is one the planner made (`deps.fit`), else
+   * `setTree` (`deps.verify`); null when that is not possible or fails.
+   */
   const checkTree = async (
     state: BuildState,
     searched: Stats,
-  ): Promise<{ stats: Stats; seconds: number; differed: string[] } | null> => {
-    if (!deps.verify) return null;
+  ): Promise<{ stats: Stats; seconds: number; differed: string[]; fit: FitAnswer | null } | null> => {
+    if (!deps.verify && !deps.fit) return null;
     const t = performance.now();
     try {
-      const calculated = await deps.verify(state);
+      const fit = deps.fit ? await deps.fit(state) : null;
+      const calculated = fit?.stats ?? (deps.verify ? await deps.verify(state) : null);
       if (!calculated) return null;
       const differed = differingStats(searched, calculated);
       if (differed.length > 0)
         console.warn(
           `The proposal's numbers differ from setTree: ${differed.map((k) => `${k} ${searched[k]} against ${calculated[k]}`).join(", ")}`,
         );
-      return { stats: calculated, seconds: (performance.now() - t) / 1000, differed };
+      return { stats: calculated, seconds: (performance.now() - t) / 1000, differed, fit };
     } catch (e) {
       console.warn(`The proposal could not be checked: ${e instanceof Error ? e.message : String(e)}`);
       return null;
     }
   };
 
+  // ---- rounds ----
+  /** What one round came to, once its tree was checked. */
+  interface Checked {
+    found: SearchResult;
+    /** The tree shown for the round and its checked numbers. */
+    result: SearchResult;
+    list: ResultCandidate[];
+    held: Map<CandidateKind, { stats: Stats; checked: boolean }>;
+    check: SearchTiming["verify"];
+    /** The fit of the shown tree; null when it was not fitted. */
+    fit: FitAnswer | null;
+    /** False when no tree of the round held up (the proposal is then empty). */
+    kept: boolean;
+  }
+  interface Round extends Checked {
+    at: number;
+    /** The checked gain of the goal's figure against the build on screen, in per cent. */
+    gain: number | null;
+  }
+  /** The rounds that beat the one before, in order; the last is the best. */
+  let rounds: Round[] = [];
+  let roundLog: RoundTiming[] = [];
+  let roundAt = 1;
+  let roundsOn = false;
+  let roundStarted = 0;
+  /** The tree the running round searches from (round 1: the build on screen). */
+  let roundFrom: BuildState | null = null;
+  /** The numbers of the build on screen the figures are measured against. */
+  let screenStats: Stats | null = null;
+  /** What the fit chose that the running round's candidates were calculated with; null when not known. */
+  let frameChoice: string | null = null;
+  let stopRequested = false;
+  let framed = false;
+  /** Seconds the searches of the run took, without the checks. */
+  let searchSeconds = 0;
+  let runCall: RunOptions | null = null;
+
+  const endRounds = async (): Promise<void> => {
+    if (!framed) return;
+    framed = false;
+    try {
+      await deps.setFrame?.(null);
+    } catch (e) {
+      console.warn(`The helpers could not be set back: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+
+  const damageKeyOf = (stats: Stats): "CombinedDPS" | "TotalDPS" =>
+    stats.CombinedDPS ? "CombinedDPS" : "TotalDPS";
+
+  /** A later round's result with its figures against the build on screen: its own base is the tree of the round before. */
+  const onScreen = (r: SearchResult, screen: Stats): SearchResult => {
+    const goal = createGoal({ kind: startGoal, damageKey: damageKeyOf(screen) }, screen);
+    const rescore = (stats: Stats, was: number): number => goal.score(stats) ?? was;
+    return {
+      ...r,
+      baseStats: screen,
+      score: rescore(r.stats, r.score),
+      ...(r.candidates && {
+        candidates: r.candidates.map((c) => ({ ...c, score: rescore(c.stats, c.score) })),
+      }),
+    };
+  };
+
   /**
-   * The search is done: the tree is calculated once with `setTree` (beside the display), and the proposal shows those numbers.
-   * The timings say whether they differed from the search's own, and the console names the stats that did. With several
-   * proposals the balanced one (or the nearest stricter) is shown first.
+   * The tree of a round is calculated once beside the display (the fit, or `setTree`), and the proposal shows those numbers.
+   * The shown tree first, then the other proposals in their order, until one holds up. "gone" when the run was cancelled or the
+   * build changed while the checks ran.
    */
-  const conclude = async (searched: SearchResult): Promise<void> => {
-    let found = searched;
-    const base = startBase;
-    if (!base) return;
-    const searchSeconds = (performance.now() - runInfo.t0) / 1000;
-    const first = proposalFor(found, base);
+  const checkRound = async (
+    found: SearchResult,
+    at: number,
+    unchanged: boolean,
+  ): Promise<Checked | "gone"> => {
+    const base = startBase as BuildState;
+    const from = roundFrom ?? base;
     let result = found;
     let check: SearchTiming["verify"] = null;
+    let fit: FitAnswer | null = null;
     let list = found.candidates ?? [];
+    let kept: { state: BuildState; stats: Stats; kind?: CandidateKind } | null = null;
     const held = new Map<CandidateKind, { stats: Stats; checked: boolean }>();
-    if (!first.empty) {
-      // The shown tree first, then the other proposals in their order, until one holds up when calculated with `setTree`.
+    if (!unchanged) {
       const shownFirst = list.find((c) => sameTree(c.state, found.state));
       const queue: { state: BuildState; stats: Stats; kind?: CandidateKind }[] = [
         shownFirst
@@ -538,12 +632,11 @@ export function createOptimise(deps: OptimiseDeps): {
           .map((c) => ({ state: c.state, stats: c.stats, kind: c.kind })),
       ];
       const dropped = new Set<CandidateKind>();
-      let kept: (typeof queue)[number] | null = null;
-      for (const [at, item] of queue.entries()) {
-        checking.value = queue.length > 1 ? { at: at + 1, of: queue.length } : null;
+      for (const [index, item] of queue.entries()) {
+        checking.value = queue.length > 1 ? { at: index + 1, of: queue.length } : null;
         const checked = await checkTree(item.state, item.stats);
         // cancelled, or the build changed, while the check ran
-        if (phase.peek() !== "running" || startBase !== base) return;
+        if (phase.peek() !== "running" || startBase !== base || roundAt !== at) return "gone";
         if (checked && worseThan(found, startGoal, checked)) {
           if (item.kind) dropped.add(item.kind);
           continue;
@@ -551,44 +644,160 @@ export function createOptimise(deps: OptimiseDeps): {
         if (item.kind)
           held.set(item.kind, { stats: checked?.stats ?? item.stats, checked: checked !== null });
         kept = { ...item, stats: checked?.stats ?? item.stats };
-        if (checked) check = { seconds: checked.seconds, differed: checked.differed };
+        if (checked) {
+          check = { seconds: checked.seconds, differed: checked.differed };
+          fit = checked.fit;
+        }
         break;
       }
       list = list.filter((c) => !dropped.has(c.kind));
-      if (kept) {
-        result = { ...found, state: kept.state, stats: kept.stats };
-        if (kept.kind) {
-          const c = found.candidates?.find((x) => x.kind === kept?.kind);
-          if (c) result = resultOfCandidate(found, c, kept.stats);
-        }
-      } else {
-        // every proposal came out worse than the build: the panel says nothing better was found
-        result = { ...found, state: base, stats: found.baseStats, score: 1 };
-        list = [];
-      }
     }
-    const shown = list.find((c) => sameTree(c.state, result.state));
+    if (kept) {
+      result = { ...found, state: kept.state, stats: kept.stats };
+      if (kept.kind) {
+        const c = found.candidates?.find((x) => x.kind === kept?.kind);
+        if (c) result = resultOfCandidate(found, c, kept.stats);
+      }
+    } else if (!unchanged) {
+      // every proposal came out worse than the build: the panel says nothing better was found
+      result = { ...found, state: from, stats: found.baseStats, score: 1 };
+      list = [];
+    }
+    return { found, result, list, held, check, fit, kept: kept !== null };
+  };
+
+  /** The proposal of a round, shown in place of the running search. */
+  const present = (c: Checked, base: BuildState): void => {
+    const shown = c.list.find((x) => sameTree(x.state, c.result.state));
     candidateStats.value = new Map(
-      list.map((c) => [c.kind, held.get(c.kind) ?? { stats: c.stats, checked: false }]),
+      c.list.map((x) => [x.kind, c.held.get(x.kind) ?? { stats: x.stats, checked: false }]),
     );
-    found = { ...found, candidates: list };
-    foundResult.value = list.length > 1 ? found : null;
-    chosenKind.value = list.length > 1 ? (shown?.kind ?? null) : null;
+    const found = { ...c.found, candidates: c.list };
+    foundResult.value = c.list.length > 1 ? found : null;
+    chosenKind.value = c.list.length > 1 ? (shown?.kind ?? null) : null;
     choosing.value = false;
     checking.value = null;
-    proposal.value = proposalFor(result, base);
+    proposal.value = proposalFor(c.result, base);
     phase.value = "proposal";
+    const evaluations = roundLog.reduce((sum, r) => sum + r.evaluations, 0);
     recordSearch({
       goal: startGoal,
       move: runInfo.move,
       free: runInfo.free,
       seconds: searchSeconds,
-      evaluations: result.evaluations,
-      stopReason: result.stopReason,
-      gain: Number.isFinite(result.score) ? (result.score - 1) * 100 : null,
+      evaluations: evaluations > 0 ? evaluations : c.result.evaluations,
+      stopReason: c.result.stopReason,
+      gain: Number.isFinite(c.result.score) ? (c.result.score - 1) * 100 : null,
       helpers: Math.max(1, (deps.pool()?.size ?? 1) - 1),
-      verify: check,
+      verify: c.check,
+      ...(roundsOn && { rounds: roundLog }),
     });
+  };
+
+  /** Ends the rounds with the best one (or the empty first round) and shows its proposal. */
+  const conclusion = async (empty: Checked | null, base: BuildState): Promise<void> => {
+    const best = rounds.at(-1) ?? empty;
+    if (!best) return;
+    const at = rounds.length > 0 ? (rounds.at(-1) as Round).at : 1;
+    roundLog = roundLog.map((r) => ({ ...r, shown: r.round === at }));
+    await endRounds();
+    if (phase.peek() !== "running" || startBase !== base) return;
+    present(best, base);
+  };
+
+  /** Searches again from `from`, with every candidate calculated on the build the helpers hold now. */
+  const beginRound = (from: BuildState): boolean => {
+    const g = deps.graph.peek();
+    const pool = deps.pool();
+    if (!g || !pool || !runCall || !startBase) return false;
+    roundFrom = from;
+    roundStarted = performance.now();
+    void runnerFor(pool, g).start(from, { ...runCall, ...(roundAt > 1 && { origin: startBase }) });
+    return true;
+  };
+
+  /**
+   * A round's search is done: its tree is checked, and the run goes on with another round, or ends with the best round. The
+   * checked figure of a round decides which one is shown; ties keep the earlier round.
+   */
+  const conclude = async (searched: SearchResult): Promise<void> => {
+    const base = startBase;
+    if (!base) return;
+    const at = roundAt;
+    searchSeconds += (performance.now() - roundStarted) / 1000;
+    if (at === 1) screenStats = searched.baseStats;
+    const screen = screenStats ?? searched.baseStats;
+    const from = roundFrom ?? base;
+    const found = at === 1 ? searched : onScreen(searched, screen);
+    const cleaned = found.cleanup ? found.cleanup.dropped : null;
+    const row = (gain: number | null, then: string): RoundTiming => ({
+      round: at,
+      evaluations: found.evaluations,
+      seconds: (performance.now() - roundStarted) / 1000,
+      gain,
+      cleaned,
+      next: then,
+      shown: false,
+    });
+    // "Stop" in a later round shows the best checked round so far; the running round is not checked
+    if (stopRequested && rounds.length > 0) {
+      roundLog.push(row(null, "stopped"));
+      await conclusion(null, base);
+      return;
+    }
+    const unchanged = sameTree(found.state, from);
+    const checked: Checked | "gone" = unchanged
+      ? {
+          found,
+          result: found,
+          list: found.candidates ?? [],
+          held: new Map(),
+          check: null,
+          fit: null,
+          kept: false,
+        }
+      : await checkRound(found, at, false);
+    if (checked === "gone") return;
+
+    const key = damageKeyOf(screen);
+    const gain = checked.kept ? stepGain(startGoal, screen, checked.result.stats, key) : null;
+    const before = rounds.at(-1);
+    const better =
+      checked.kept &&
+      (before === undefined || (gain !== null && before.gain !== null && gain > before.gain + BETTER_BY));
+    if (better) rounds.push({ ...checked, at, gain });
+
+    let then: string;
+    if (!roundsOn) then = "single";
+    else if (!better) then = "nothing better";
+    else if (stopRequested) then = "stopped";
+    else if (at >= MAX_ROUNDS) then = "three rounds";
+    else if (found.stoppedEarly) then = "stopped early";
+    else if (!checked.fit || checked.fit.choice === "") then = "no fit";
+    else if (checked.fit.choice === frameChoice) then = "fit repeated";
+    else then = "next round";
+    roundLog.push(row(gain, then));
+
+    if (then === "next round" && checked.fit) {
+      try {
+        await deps.setFrame?.(checked.fit.code);
+        framed = true;
+      } catch (e) {
+        console.warn(
+          `The helpers could not take the fitted build: ${e instanceof Error ? e.message : String(e)}`,
+        );
+        roundLog[roundLog.length - 1] = row(gain, "no fit");
+      }
+      if (phase.peek() !== "running" || startBase !== base || roundAt !== at) return;
+      if (framed) {
+        frameChoice = checked.fit.choice;
+        roundAt = at + 1;
+        round.value = { at: roundAt, of: MAX_ROUNDS };
+        checking.value = null;
+        if (beginRound(checked.result.state)) return;
+      }
+    }
+    await conclusion(checked, base);
   };
 
   /** Shows another proposal of the search; its tree is checked with `setTree` first, one check at a time. */
@@ -639,7 +848,24 @@ export function createOptimise(deps: OptimiseDeps): {
       void conclude(state.result);
     } else if (state.kind === "stopped") {
       if (state.reason === "build-changed") showNotice("The build changed, so the search stopped.");
-      else phase.value = "setup";
+      else if (stopRequested && rounds.length > 0 && startBase) {
+        // "Stop" while a later round prepares: the best checked round so far is shown
+        const row = roundLog.at(-1);
+        if (!row || row.round !== roundAt)
+          roundLog.push({
+            round: roundAt,
+            evaluations: 0,
+            seconds: 0,
+            gain: null,
+            cleaned: null,
+            next: "stopped",
+            shown: false,
+          });
+        void conclusion(null, startBase);
+      } else {
+        void endRounds();
+        phase.value = "setup";
+      }
     } else if (state.kind === "error") {
       showNotice(`The search failed: ${plainMessage(state.message)}`);
     }
@@ -673,6 +899,7 @@ export function createOptimise(deps: OptimiseDeps): {
     if (phase.peek() !== "running") return;
     phase.value = "setup";
     runner?.run.cancel();
+    void endRounds();
   };
 
   return {
@@ -680,6 +907,7 @@ export function createOptimise(deps: OptimiseDeps): {
     goal,
     movable,
     run,
+    round,
     proposal,
     notice,
     busy,
@@ -736,6 +964,15 @@ export function createOptimise(deps: OptimiseDeps): {
       runInfo = { t0: performance.now(), move: movable.peek(), free: deps.freePoints.peek() };
       proposal.value = null;
       checking.value = null;
+      rounds = [];
+      roundLog = [];
+      roundAt = 1;
+      stopRequested = false;
+      searchSeconds = 0;
+      screenStats = null;
+      roundsOn = deps.fit !== undefined && deps.setFrame !== undefined && deps.canRound?.() === true;
+      frameChoice = roundsOn ? (deps.screenChoice?.() ?? null) : null;
+      round.value = roundsOn ? { at: 1, of: MAX_ROUNDS } : null;
       phase.value = "running";
       // The search may spend what the header shows as free: the points of the build state plus those free points.
       const used = points(g, b);
@@ -743,7 +980,7 @@ export function createOptimise(deps: OptimiseDeps): {
         passive: used.passive.used + deps.freePoints.peek(),
         ascendancy: used.ascendancy.used + deps.freeAscendancyPoints.peek(),
       };
-      void runnerFor(pool, g).start(b, {
+      runCall = {
         goal: goal.peek(),
         redistributable: movable.peek(),
         locked: deps.avoided
@@ -756,10 +993,15 @@ export function createOptimise(deps: OptimiseDeps): {
         candidates: true,
         meetRequirements: true,
         seed: 1,
-      });
+      };
+      roundFrom = b;
+      roundStarted = performance.now();
+      void runnerFor(pool, g).start(b, runCall);
     },
     finish() {
-      if (phase.peek() === "running") runner?.run.finish();
+      if (phase.peek() !== "running") return;
+      stopRequested = true;
+      runner?.run.finish();
     },
     cancel,
     applyProposal() {
@@ -839,6 +1081,7 @@ export function createOptimise(deps: OptimiseDeps): {
       runner?.run.cancel();
       runner?.unsubscribe();
       runner = null;
+      void endRounds();
     },
   };
 }

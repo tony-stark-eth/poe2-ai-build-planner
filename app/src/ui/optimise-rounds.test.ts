@@ -1,0 +1,304 @@
+import { signal } from "@preact/signals";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { makeTree } from "../../tests/helpers/make-tree";
+import type { NodePowerResult, Outcome } from "../engine/pool";
+import type { NodeChange, PowerStat, Stats } from "../engine/protocol";
+import type { FitAnswer } from "../engine/session";
+import { statsOf } from "../optimizer/fake";
+import type { EvaluationPool } from "../optimizer/pool-evaluator";
+import { timings } from "../timings";
+import { type BuildState, createBuild } from "../tree/build";
+import { buildGraph } from "../tree/model";
+import { createOptimise, MAX_ROUNDS } from "./optimise";
+
+/** Five arms of an attribute node and a notable behind it; the class start has them all. */
+const arms = [1, 2, 3, 4, 5];
+const graph = buildGraph(
+  makeTree({
+    nodes: [
+      { id: 1, start: [0], name: "START" },
+      ...arms.flatMap((k) => [
+        { id: 100 * k + 1, attribute: true },
+        { id: 100 * k + 2, kind: "notable" as const },
+      ]),
+    ],
+    edges: arms.flatMap((k): [number, number][] => [
+      [1, 100 * k + 1],
+      [100 * k + 1, 100 * k + 2],
+    ]),
+  }),
+);
+
+/**
+ * Nodes are worth their id over ten. Once a fitted build is set as the frame, the node of each frame is worth 500 more: the
+ * first frame's build values 202, the second one's 102 as well. That is what a changed fit does to a tree.
+ */
+class FramedPool implements EvaluationPool {
+  size = 3;
+  frames: (string | null)[] = [];
+  /** While a frame is set, answers wait for this. */
+  gateFramed: Promise<void> | null = null;
+  private frameNo = 0;
+
+  async evaluateMany(candidates: readonly NodeChange[]): Promise<Outcome<(Stats | null)[]>> {
+    if (this.frameNo > 0 && this.gateFramed) await this.gateFramed;
+    const bonus = (id: number): number =>
+      (this.frameNo >= 1 && id === 202) || (this.frameNo >= 2 && id === 102) ? 500 : 0;
+    return {
+      status: "ok",
+      value: candidates.map((c) => {
+        const gain =
+          c.add.reduce((a, b) => a + b / 10 + bonus(b), 0) -
+          c.remove.reduce((a, b) => a + b / 10 + bonus(b), 0);
+        return statsOf({ CombinedDPS: 100 + gain, TotalDPS: 100 + gain, TotalEHP: 100 });
+      }),
+    };
+  }
+
+  async nodePower(_stat: PowerStat, nodeIds?: readonly number[]): Promise<Outcome<NodePowerResult>> {
+    const power: Record<string, number | null> = {};
+    for (const id of nodeIds ?? []) power[String(id)] = id / 100;
+    return {
+      status: "ok",
+      value: {
+        base: statsOf({ CombinedDPS: 100, TotalDPS: 100, TotalEHP: 100 }),
+        power,
+        attributes: { strength: 1, dexterity: 1, intelligence: 1 },
+      },
+    };
+  }
+
+  async powerGroups(): Promise<Outcome<number[][]>> {
+    return { status: "ok", value: [] };
+  }
+
+  setFrame = async (code: string | null): Promise<void> => {
+    this.frames.push(code);
+    if (code !== null) this.frameNo++;
+    else this.frameNo = 0;
+  };
+}
+
+/** The fits in the order they are asked for: the figure the checked tree gets and what the fit chose. */
+interface Script {
+  value: number;
+  choice: string;
+}
+
+function setup(script: Script[], options: { screenChoice?: string | null; canRound?: boolean } = {}) {
+  const pool = new FramedPool();
+  const build = signal<BuildState | null>(createBuild(0, 10));
+  const applied: BuildState[] = [];
+  let asked = 0;
+  const fit = vi.fn(async (_state: BuildState): Promise<FitAnswer | null> => {
+    const step = script[Math.min(asked, script.length - 1)] as Script;
+    asked++;
+    return {
+      stats: statsOf({ CombinedDPS: step.value, TotalDPS: step.value, TotalEHP: 100 }),
+      choice: step.choice,
+      code: `fit-${asked}`,
+    };
+  });
+  const optimise = createOptimise({
+    graph: signal(graph),
+    build,
+    pool: () => pool,
+    freePoints: signal(5),
+    freeAscendancyPoints: signal(0),
+    outside: signal(new Set<number>()),
+    fit,
+    canRound: () => options.canRound ?? true,
+    screenChoice: () => (options.screenChoice === undefined ? "screen" : options.screenChoice),
+    setFrame: pool.setFrame,
+    apply: (state) => {
+      applied.push(state);
+      build.value = state;
+    },
+  });
+  return { optimise, pool, fit, build, applied };
+}
+
+const BUDGET = {
+  evaluations: 300,
+  priorNodes: 20,
+  fallbackEvaluations: 0,
+  secondEvaluations: 0,
+  cleanupEvaluations: 60,
+  safetyMs: 60_000,
+};
+
+const reaches = (o: ReturnType<typeof setup>["optimise"], phase: string) =>
+  vi.waitFor(() => expect(o.phase.value).toBe(phase), { timeout: 8000 });
+
+function begin(t: ReturnType<typeof setup>) {
+  t.optimise.open();
+  // the build has free points, so the player moves none by default; moving the search's own nodes needs the setting
+  t.optimise.movable.value = 10;
+  t.optimise.start({ budget: BUDGET });
+}
+
+describe("optimise in rounds", () => {
+  beforeEach(() => {
+    // the fake fit and the search differ on purpose: the check says so on the console
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+
+  it("is one round when the fit chose what the build on screen has", async () => {
+    const t = setup([{ value: 150, choice: "screen" }]);
+    begin(t);
+    expect(t.optimise.round.value).toEqual({ at: 1, of: MAX_ROUNDS });
+    await reaches(t.optimise, "proposal");
+    expect(t.fit).toHaveBeenCalledTimes(1);
+    expect(t.pool.frames).toEqual([]);
+    expect(timings.value.search?.rounds?.map((r) => [r.round, r.next, r.shown])).toEqual([
+      [1, "fit repeated", true],
+    ]);
+    expect(t.optimise.proposal.value?.result.stats.TotalDPS).toBe(150);
+  });
+
+  it("searches again on the fitted build when the fit chose differently, and stops when the fit repeats", async () => {
+    const t = setup([
+      { value: 150, choice: "B" },
+      { value: 600, choice: "B" },
+    ]);
+    begin(t);
+    await reaches(t.optimise, "proposal");
+    // the second round was calculated with the frame of the first fit and ended when its own fit chose the same
+    expect(t.pool.frames).toEqual(["fit-1", null]);
+    expect(t.fit).toHaveBeenCalledTimes(2);
+    expect(timings.value.search?.rounds?.map((r) => [r.round, r.next, r.shown])).toEqual([
+      [1, "next round", false],
+      [2, "fit repeated", true],
+    ]);
+    const p = t.optimise.proposal.value;
+    expect(p?.result.stats.TotalDPS).toBe(600);
+    // from: the build on screen; to: the checked numbers of the shown round
+    expect(p?.result.baseStats.TotalDPS).toBe(100);
+    expect(p?.base).toBe(t.build.value);
+    expect(p?.added.length).toBeGreaterThan(0);
+    expect(p?.result.state.allocated.has(graph.indexById.get(202) as number)).toBe(true);
+    expect(t.optimise.round.value).toEqual({ at: 2, of: MAX_ROUNDS });
+  });
+
+  it("stops after three rounds", async () => {
+    const t = setup([
+      { value: 150, choice: "B" },
+      { value: 600, choice: "C" },
+      { value: 1100, choice: "D" },
+      { value: 1600, choice: "E" },
+    ]);
+    begin(t);
+    await reaches(t.optimise, "proposal");
+    expect(t.fit).toHaveBeenCalledTimes(3);
+    expect(t.pool.frames).toEqual(["fit-1", "fit-2", null]);
+    expect(timings.value.search?.rounds?.map((r) => r.next)).toEqual([
+      "next round",
+      "next round",
+      "three rounds",
+    ]);
+    expect(t.optimise.proposal.value?.result.stats.TotalDPS).toBe(1100);
+  });
+
+  it("shows the round with the best checked figure, and the earlier one on a tie", async () => {
+    const worse = setup([
+      { value: 300, choice: "B" },
+      { value: 200, choice: "C" },
+    ]);
+    begin(worse);
+    await reaches(worse.optimise, "proposal");
+    expect(worse.optimise.proposal.value?.result.stats.TotalDPS).toBe(300);
+    expect(timings.value.search?.rounds?.map((r) => [r.round, r.next, r.shown])).toEqual([
+      [1, "next round", true],
+      [2, "nothing better", false],
+    ]);
+    expect(worse.pool.frames.at(-1)).toBeNull();
+
+    const tie = setup([
+      { value: 300, choice: "B" },
+      { value: 300, choice: "C" },
+    ]);
+    begin(tie);
+    await reaches(tie.optimise, "proposal");
+    expect(timings.value.search?.rounds?.find((r) => r.shown)?.round).toBe(1);
+  });
+
+  it("goes in one round when the build cannot be fitted", async () => {
+    const t = setup([{ value: 150, choice: "B" }], { canRound: false });
+    begin(t);
+    expect(t.optimise.round.value).toBeNull();
+    await reaches(t.optimise, "proposal");
+    expect(t.fit).toHaveBeenCalledTimes(1);
+    expect(t.pool.frames).toEqual([]);
+    expect(timings.value.search?.rounds).toBeUndefined();
+  });
+
+  it("treats a screen build whose choice is not known as different", async () => {
+    const t = setup(
+      [
+        { value: 150, choice: "B" },
+        { value: 600, choice: "B" },
+      ],
+      { screenChoice: null },
+    );
+    begin(t);
+    await reaches(t.optimise, "proposal");
+    expect(t.fit).toHaveBeenCalledTimes(2);
+  });
+
+  it("cancels in a later round: the helpers go back to the build on screen and no proposal shows", async () => {
+    const t = setup([
+      { value: 150, choice: "B" },
+      { value: 600, choice: "C" },
+    ]);
+    let open: () => void = () => {};
+    t.pool.gateFramed = new Promise<void>((r) => {
+      open = r;
+    });
+    begin(t);
+    await vi.waitFor(() => expect(t.optimise.round.value?.at).toBe(2), { timeout: 8000 });
+    t.optimise.cancel();
+    expect(t.optimise.phase.value).toBe("setup");
+    await vi.waitFor(() => expect(t.pool.frames.at(-1)).toBeNull());
+    open();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(t.optimise.phase.value).toBe("setup");
+    expect(t.optimise.proposal.value).toBeNull();
+    expect(t.build.value).toBe(t.build.peek());
+  });
+
+  it("stops in a later round and shows the best checked round so far", async () => {
+    const t = setup([
+      { value: 150, choice: "B" },
+      { value: 600, choice: "C" },
+    ]);
+    t.pool.gateFramed = new Promise<void>(() => {});
+    begin(t);
+    await vi.waitFor(() => expect(t.optimise.round.value?.at).toBe(2), { timeout: 8000 });
+    t.optimise.finish();
+    await reaches(t.optimise, "proposal");
+    // round 2 was not checked; the proposal is round 1's, checked
+    expect(t.fit).toHaveBeenCalledTimes(1);
+    expect(t.optimise.proposal.value?.result.stats.TotalDPS).toBe(150);
+    expect(t.pool.frames.at(-1)).toBeNull();
+    expect(timings.value.search?.rounds?.map((r) => [r.round, r.next, r.shown]).at(0)).toEqual([
+      1,
+      "next round",
+      true,
+    ]);
+  });
+
+  it("changes nothing on screen before Apply, and Apply takes the shown tree", async () => {
+    const t = setup([
+      { value: 150, choice: "B" },
+      { value: 600, choice: "B" },
+    ]);
+    const before = t.build.value;
+    begin(t);
+    await reaches(t.optimise, "proposal");
+    expect(t.build.value).toBe(before);
+    expect(t.applied).toEqual([]);
+    t.optimise.applyProposal();
+    expect(t.applied).toHaveLength(1);
+    expect(t.applied[0]?.allocated.has(graph.indexById.get(202) as number)).toBe(true);
+  });
+});

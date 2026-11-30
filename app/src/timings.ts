@@ -2,6 +2,22 @@
 // content of a build. The places that know a moment write here with `performance.now()` at start and end.
 import { signal } from "@preact/signals";
 
+/** One round of a search (see `createOptimise`): what it tried, what the check of its tree gave and why the run went on or ended. */
+export interface RoundTiming {
+  round: number;
+  evaluations: number;
+  /** The round's search and the check of its result. */
+  seconds: number;
+  /** The checked gain of the goal's figure against the build on screen, in per cent; null when no tree of the round was kept. */
+  gain: number | null;
+  /** Points the clean-up took out of the tree and gave to takes; null when none ran. */
+  cleaned: number | null;
+  /** Why the run went on to another round, or ended: "next round", "fit repeated", "three rounds", "nothing better", "stopped", "no fit", "stopped early", "single". */
+  next: string;
+  /** True for the round whose tree the proposal shows. */
+  shown: boolean;
+}
+
 export interface SearchTiming {
   goal: string;
   /** Allocated points the search was allowed to move. */
@@ -15,6 +31,8 @@ export interface SearchTiming {
   helpers: number;
   /** The check of the proposal with setTree: how long it took and which stats differed from the search's own; null when none ran. */
   verify: { seconds: number; differed: readonly string[] } | null;
+  /** The rounds of the run, in order; absent for a run of one search with nothing fitted. */
+  rounds?: readonly RoundTiming[];
 }
 
 export interface HeatTiming {
@@ -139,6 +157,11 @@ function runLine(r: SearchTiming): string {
   return `goal ${r.goal}, ${sec(r.seconds)}, ${r.evaluations} evaluations (${rate}), ${r.stopReason}, gain ${percent(r.gain)}`;
 }
 
+function roundLine(r: RoundTiming): string {
+  const cleaned = r.cleaned === null ? "no clean-up" : `clean-up moved ${r.cleaned} points`;
+  return `round ${r.round}: ${r.evaluations} evaluations, ${sec(r.seconds)}, checked gain ${percent(r.gain)}, ${cleaned}, ${r.next}${r.shown ? ", shown" : ""}`;
+}
+
 function verifyLine(v: SearchTiming["verify"]): string {
   if (!v) return NONE;
   return v.differed.length === 0
@@ -169,6 +192,7 @@ export function formatTimings(t: Timings, c: TimingsContext): string {
     }`,
     `verify: ${verifyLine(t.search?.verify ?? null)}`,
   ];
+  for (const r of t.search?.rounds ?? []) lines.push(roundLine(r));
   if (t.history.length === 0) lines.push(`search history: ${NONE}`);
   else for (const [k, r] of t.history.entries()) lines.push(`search history ${k + 1}: ${runLine(r)}`);
   lines.push(
