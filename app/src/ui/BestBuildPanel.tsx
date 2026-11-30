@@ -81,7 +81,10 @@ export function BestBuildPanel(props: { onClose: () => void }) {
         <p data-testid="best-header">
           <strong>{r.buildName}</strong>
           <br />
-          <span data-testid="best-header-damage">
+          <span
+            data-testid="best-header-damage"
+            data-header-dps={w.totalDps === null ? undefined : formatNumber(w.totalDps)}
+          >
             {formatNumber(w.figure)} damage{kindText(w.damageKind)}
           </span>
           {w.ehp !== null && <span>, {formatNumber(w.ehp)} effective hit points</span>}

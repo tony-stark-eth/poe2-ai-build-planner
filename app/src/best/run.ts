@@ -34,6 +34,8 @@ export interface BuildNumbers {
   figure: number;
   damageKind: string | null;
   ehp: number | null;
+  /** The TotalDPS the header shows. */
+  totalDps: number | null;
 }
 
 export type BestOutcome<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -120,6 +122,7 @@ export interface BestResult {
     damageKind: string | null;
     ehp: number | null;
     compare: number;
+    totalDps: number | null;
   } | null;
   buildName: string | null;
   entryId: string | null;
@@ -386,6 +389,7 @@ export async function runBest(
         damageKind: winner.damageKind,
         ehp: winner.ehp,
         compare: winner.compare,
+        totalDps: winner.totalDps ?? null,
       },
       buildName,
       entryId,
@@ -445,6 +449,7 @@ const measureOf = (numbers: BuildNumbers, ratio: number | null) => ({
   compare: ratio !== null ? numbers.figure * ratio : numbers.figure,
   damageKind: numbers.damageKind,
   ehp: numbers.ehp,
+  totalDps: numbers.totalDps,
 });
 
-const NO_MEASURE = { figure: 0, compare: 0, damageKind: null, ehp: null };
+const NO_MEASURE = { figure: 0, compare: 0, damageKind: null, ehp: null, totalDps: null };

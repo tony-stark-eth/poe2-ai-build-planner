@@ -65,7 +65,11 @@ test("the best build for the Witch, cancelled and continued, then asked again @l
     if (m.type() === "error" && !m.location().url.includes("api.github.com")) consoleErrors.push(m.text());
   });
   page.on("pageerror", (e) => consoleErrors.push(`pageerror: ${e.message}`));
-  const known: Record<string, unknown> = { startedAt: new Date().toISOString(), consoleErrors };
+  const logs: string[] = [];
+  page.on("console", (m) => {
+    if (m.text().startsWith("best:")) logs.push(m.text());
+  });
+  const known: Record<string, unknown> = { startedAt: new Date().toISOString(), consoleErrors, logs };
   const runsFile = out ? join(out, "bestbuild.json") : null;
   const earlier: unknown[] =
     runsFile && existsSync(runsFile)
@@ -184,6 +188,9 @@ test("the best build for the Witch, cancelled and continued, then asked again @l
   expect(rows.filter((r) => r.chosen)).toHaveLength(1);
   const headerDamage = await text(page, "best-header-damage");
   known.headerDamage = headerDamage;
+  // the header of the app shows TotalDPS; the figure of the rule is the larger of TotalDPS and CombinedDPS
+  const headerDps = (await page.getByTestId("best-header-damage").getAttribute("data-header-dps")) ?? "";
+  known.headerDps = headerDps;
   expect(headerDamage).toMatch(/^[\d.,]+\s?[kKmM]?\s+damage/);
   known.buildName = await text(page, "best-header");
   await page.getByTestId("best-set-aside").locator("summary").tap();
@@ -199,7 +206,7 @@ test("the best build for the Witch, cancelled and continued, then asked again @l
   dump();
 
   // 4. close: the winner is the open build and the header shows its damage figure
-  const figure = (headerDamage.split(" damage")[0] ?? "").trim();
+  const figure = headerDps !== "" ? headerDps : (headerDamage.split(" damage")[0] ?? "").trim();
   await page.getByTestId("best-close").tap();
   await expect(page.getByTestId("newbuild-dialog")).not.toBeVisible();
   const bar = page.getByTestId("stats-bar");
@@ -213,7 +220,7 @@ test("the best build for the Witch, cancelled and continued, then asked again @l
   // the winner loads into the engine after the dialog closes: wait for its figure
   await expect
     .poll(async () => (await readHeader()).some((v) => digits(v) === digits(figure)), {
-      timeout: 300_000,
+      timeout: 90_000,
       intervals: [1000],
     })
     .toBe(true);

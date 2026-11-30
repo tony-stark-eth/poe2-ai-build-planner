@@ -47,6 +47,7 @@ const result = (setAside = 3): BestResult => ({
     damageKind: "hit",
     ehp: 9000,
     compare: 5000,
+    totalDps: 5000,
   },
   buildName: "Best Tester: Known Skill (Ascender)",
   entryId: "b9",
