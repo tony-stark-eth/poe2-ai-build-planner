@@ -280,4 +280,31 @@ describe("runBest and the published store", () => {
     expect(seen[0]?.text).toBe("Looking for a result calculated in advance…");
     expect(asked).toEqual([[KEY, expectFor]]);
   });
+
+  it("says it opens the build before it places a finished result", async () => {
+    const kv = kvBestStore(createMemoryStore());
+    await kv.keepResult(KEY, resultFor(KEY));
+    await kv.keepSnapshot(KEY, finalKey("skill_a", "Asc One"), fileFor().snapshot);
+    const order: string[] = [];
+    const deps = {
+      identity: async () => ({ rulesId: "rules9", commit: "abc123", appVersion: "0.0.0", factsId: null }),
+      place: async () => {
+        order.push("place");
+        return "b9";
+      },
+    } as unknown as BestDeps;
+    const end = await runBest(
+      deps,
+      { className: "Witch", gearTier: "typical" },
+      kv,
+      new AbortController().signal,
+      (p) => order.push(p.text),
+    );
+    expect(end).toMatchObject({ kind: "done", result: { entryId: "b9" } });
+    expect(order).toEqual([
+      "Looking for a result calculated in advance…",
+      "Opening the best build…",
+      "place",
+    ]);
+  });
 });

@@ -212,6 +212,8 @@ export async function runBest(
     });
     const done = await store.result(key, { className, gearTier, ruleVersion: BEST_RULE_VERSION });
     if (done) {
+      // placing the build (make the entry, load it, fit it) takes about 20 s: say so
+      onProgress({ phase: "ranking", text: "Opening the best build…", done: 0, total: 0, leader: null });
       const snapshot = done.winner
         ? await store.snapshot(key, finalKey(done.winner.id, done.winner.ascendancy))
         : null;

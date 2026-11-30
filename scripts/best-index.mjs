@@ -3,12 +3,14 @@
 // Used by .github/workflows/best-builds.yml; no dependencies, invented data in the test.
 //
 //   node scripts/best-index.mjs plan  --keys keys.json [--index index.json]  -> prints the missing keys as JSON
-//   node scripts/best-index.mjs merge --existing <dir> --new <dir> --out <dir> [--release true] [--keep 30]
+//   node scripts/best-index.mjs merge --existing <dir> --new <dir> --out <dir> [--release true] [--release-keys keys.json] [--keep 30]
 //
 // `keys.json` is what `BEST_EXPORT=keys` writes: [{ className, key, file }]. `existing` holds what Pages has now (an
 // `index.json` and the files it names; both may be missing on the first run). `new` holds the files of this run (`best.*.json`).
 // `out` gets the new `index.json` and the kept files. A set is everything that shares commit, rules and rule version (one
-// state of the game data and of the app's rule, all classes); the newest `keep` sets stay, sets of a release run (tag) never go.
+// state of the game data and of the app's rule, all classes); the newest `keep` sets stay; sets of a release run (tag) never go
+// and do not count towards `keep`. `--release-keys` (a tag run's plan) marks every set that holds one of those keys as release,
+// also when no file is new: the released app asks for exactly those keys. A run without it never removes a mark.
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -58,10 +60,20 @@ export function entryOf(file, name, release) {
  * Puts the entries together: `existing` plus `added` (the same key: the added one wins, a release mark stays), grouped in
  * sets, the newest `keep` sets and every release set kept. Returns { entries, dropped } with the entries newest first.
  */
-export function mergeEntries(existing, added, keep = KEEP_SETS) {
+export function mergeEntries(existing, added, keep = KEEP_SETS, releaseKeys = []) {
   const byKey = new Map();
   for (const e of existing) byKey.set(e.key, e);
   for (const e of added) byKey.set(e.key, { ...e, release: e.release || byKey.get(e.key)?.release === true });
+  // a set that holds one of the release keys is a release set, with all its entries
+  const wanted = new Set(releaseKeys);
+  const marked = new Set([...byKey.values()].filter((e) => wanted.has(e.key)).map(setId));
+  let newlyMarked = 0;
+  for (const [k, e] of byKey) {
+    if (marked.has(setId(e)) && !e.release) {
+      byKey.set(k, { ...e, release: true });
+      newlyMarked++;
+    }
+  }
   const sets = new Map();
   for (const e of byKey.values()) {
     const id = setId(e);
@@ -74,14 +86,16 @@ export function mergeEntries(existing, added, keep = KEEP_SETS) {
   const ordered = [...sets.values()].sort(
     (a, b) => (a.publishedAt < b.publishedAt ? 1 : a.publishedAt > b.publishedAt ? -1 : a.id < b.id ? -1 : 1),
   );
-  const kept = ordered.filter((s, i) => i < keep || s.release);
+  // release sets do not count towards `keep`
+  const plain = ordered.filter((s) => !s.release);
+  const kept = ordered.filter((s) => s.release || plain.indexOf(s) < keep);
   const dropped = ordered.filter((s) => !kept.includes(s)).flatMap((s) => s.entries);
   const entries = kept
     .flatMap((s) => s.entries)
     .sort((a, b) =>
       a.publishedAt < b.publishedAt ? 1 : a.publishedAt > b.publishedAt ? -1 : a.file < b.file ? -1 : 1,
     );
-  return { entries, dropped };
+  return { entries, dropped, newlyMarked };
 }
 
 const readJson = (path) => {
@@ -93,7 +107,7 @@ const readJson = (path) => {
 };
 
 /** The merge on disk. Returns { added, dropped, kept, changed }. Existing entries whose file is missing are left out. */
-export function mergeDirs({ existingDir, newDir, outDir, release = false, keep = KEEP_SETS }) {
+export function mergeDirs({ existingDir, newDir, outDir, release = false, keep = KEEP_SETS, releaseKeys = [] }) {
   const present = readIndex(readJson(join(existingDir, "index.json"))).filter((e) =>
     existsSync(join(existingDir, e.file)),
   );
@@ -109,14 +123,20 @@ export function mergeDirs({ existingDir, newDir, outDir, release = false, keep =
     }
   }
   for (const e of present) if (!sources.has(e.file)) sources.set(e.file, join(existingDir, e.file));
-  const { entries, dropped } = mergeEntries(present, added, keep);
+  const { entries, dropped, newlyMarked } = mergeEntries(present, added, keep, releaseKeys);
   mkdirSync(outDir, { recursive: true });
   for (const e of entries) {
     const from = sources.get(e.file);
     if (from) copyFileSync(from, join(outDir, e.file));
   }
   writeFileSync(join(outDir, "index.json"), `${JSON.stringify({ format: INDEX_FORMAT, files: entries }, null, 2)}\n`);
-  return { added: added.length, dropped: dropped.length, kept: entries.length, changed: added.length > 0 };
+  return {
+    added: added.length,
+    marked: newlyMarked,
+    dropped: dropped.length,
+    kept: entries.length,
+    changed: added.length > 0 || newlyMarked > 0,
+  };
 }
 
 function args(list) {
@@ -146,6 +166,7 @@ function main(argv) {
       outDir: a.out,
       release: a.release === "true",
       keep: a.keep ? Number(a.keep) : KEEP_SETS,
+      releaseKeys: a["release-keys"] ? (readJson(a["release-keys"]) ?? []).map((k) => k.key) : [],
     });
     console.error(JSON.stringify(result));
     if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `changed=${result.changed}\n`);
