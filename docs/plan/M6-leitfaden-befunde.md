@@ -69,6 +69,31 @@ bis alle drei Elemente an der Grenze stehen. Das ist, was jeder Spieler tut, und
 Nicht in P1: Runen in Waffen (sie heben den Schaden; jede Annahme dort verschiebt die Rangfolge der Skills) und andere
 Runen in den Sockeln, die nach dem Füllen leer bleiben.
 
+Stand (1. Dezember, Pull Request 115): gebaut von einem Agenten nach Brief, Diff von `api.lua` selbst gelesen.
+
+- Die Runen allein reichten nicht: Auf den acht Siegern blieb bei drei Klassen ein Element unter der Grenze, weil die
+  Sockel der Stufe „typical“ (fünf) nicht für drei Elemente reichen. Dazu kam der Schritt „ein Suffix für die Grenze“.
+- Fassung 1 des Schritts (vor der Auswahl durch Messung, feste Reihenfolge der Teile) brachte alle acht an die Grenze,
+  kostete aber Lebenspunkte: Der feste Platz nahm der Auswahl einen Platz weg, auch wo es ohne ging (Warrior 12692 →
+  11753 `TotalEHP`). Verworfen. Lehre: Eine feste Reihenfolge, die geraten ist, erst auf den acht Builds messen.
+- Fassung 2 (gebaut): nach der Auswahl durch Messung. Je Element unter der Grenze, das am weitesten entfernte zuerst:
+  Kandidaten sind jedes Teil, das die Resistenz noch nicht trägt, mit jedem seiner Suffixe, das keine Resistenz gegen
+  Feuer, Kälte oder Blitz ist, oder einem freien Suffix-Platz. Jeder Kandidat wird gemessen wie in der Auswahl
+  (Schadenszahl, dann `TotalEHP`, dann Reihenfolge der Teile); die besten drei werden nacheinander wirklich gesetzt und
+  voll gerechnet. Der Tausch bleibt, wenn das Element dann an der Grenze steht und kein anderes dadurch darunter fällt.
+- Gemessen auf den acht Siegern, Stufe „typical“ (`TotalEHP` nur Auswahl / Fassung 1 / Fassung 2, Level 90): Druid
+  9299 / 8512 / 8900, Huntress 8451 / 8812 / 8451, Mercenary 7893 / 7979 / 7893, Monk 8793 / 8811 / 8793, Ranger 8445 /
+  8365 / 8445, Sorceress 11879 / 11337 / 11606, Warrior 12692 / 11753 / 12692, Witch 9848 / 9249 / 9214. Alle acht
+  stehen bei Level 65 und 90 an der Grenze. Die Schadenszahl bei Level 90 ist überall die der reinen Auswahl. Fünf
+  Klassen tauschen nichts; Druid, Sorceress und Witch geben ein Suffix mit Chaos-Resistenz für Blitz her.
+- Preis, bewusst hingenommen: Bei Level 65 tauschen Druid, Sorceress und Witch zwei bis drei Suffixe und verlieren 8
+  bis 9 % `TotalEHP` gegenüber der reinen Auswahl, die dort zwei Punkte unter der Grenze stand (75 von 77 %); die Witch
+  verliert außerdem 5 % Schaden (ein Suffix mit kritischem Schaden geht). Die Regel „an der Grenze“ ist einfach und
+  ist, was jeder Guide sagt; eine Schwelle („zwei Punkte fehlen dürfen“) wäre geraten. Offen für P6.
+- Zeit: 0,0 bis 0,2 s je Stufe; 0,7 s, wo kein Element die Grenze erreichen kann (niedrige Level). Offen: vorab
+  prüfen, ob die Grenze erreichbar ist, und den Schritt dann auslassen.
+- `GUIDE_FORMAT` 17, `BEST_RULE_VERSION` 8.
+
 ## P2: Reihenfolge der Punkte, vorwärts in Stücken
 
 Entscheidung: Ein zweiter Durchgang geht vorwärts. In jedem Schritt wird jeder Knoten des fertigen Baums, der nicht
@@ -126,7 +151,8 @@ rückwärts für Builds mit eigenen Gegenständen. Beide Durchgänge bleiben im 
 
 ## Reihenfolge und Stand
 
-1. P1 und P2 laufen als zwei getrennte Aufträge (30. November abends).
+1. P1 und P2 laufen als zwei getrennte Aufträge (30. November abends). P2 ist fertig (Pull Request 113), P1 ist
+   fertig (Pull Request 115).
 2. Nach jedem Merge, der die Regel ändert: Workflow abwarten, alle acht Ergebnisse lesen, Ablauf des Auftraggebers auf
    zwei Kernen spielen, Vorschau-APK senden.
 3. P3 nach P1, P6 nach dem Lesen der neuen Ergebnisse, P7 nach P3.
