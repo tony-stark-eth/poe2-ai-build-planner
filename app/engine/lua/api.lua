@@ -1025,19 +1025,22 @@ end
 
 -- ---- assumed gear ----
 
--- The three assumptions about how good a character's gear is. `modLevel` scales the highest modifier level an item of the
--- character's level can have (level / 0.8); `range` is the roll within each modifier's range ({range:x} of PoB2's item text,
--- kept as text); at most `prefixes` prefixes and `suffixes` suffixes; `resists` is the number of elemental resistance suffixes on each
--- armour and jewellery piece (they come first and count towards `suffixes`; see RESISTANCE_GROUPS); `picks` is how many of the
--- free places the choice by measurement may fill (chooseGear; the places left take the template's mods; strong leaves two
--- places to the template because a piece with every place at its best is not what a player wears); the last pieces carry one
--- more so that fire, cold and lightning come out even (see equipGear). The text of "typical" changed on purpose when the
--- resistances came in: its gear now carries them.
--- starter: what is found while levelling; typical: decent rares for the level; strong: well-rolled rares, traded or crafted.
+-- The three assumptions about how good a character's gear is. `range` is the roll within each modifier's range ({range:x} of
+-- PoB2's item text, kept as text); at most `prefixes` prefixes and `suffixes` suffixes; `below` is how many tiers below the best
+-- the level allows each ordinary stat is (resistances, template stats), `belowPicked` the same for the stats chosen by
+-- measurement (see rareParts: "the best the level allows" is the highest mod level up to level / MOD_LEVEL_DIVISOR that the
+-- base can spawn; N tiers below is the entry N places further down the list of that group and type by mod level, the last one
+-- when fewer exist); `resists` is the number of elemental resistance suffixes on each armour and jewellery piece (they come
+-- first and count towards `suffixes`; see RESISTANCE_GROUPS); `picks` is how many of the free places the choice by measurement
+-- may fill (chooseGear; the places left take the template's mods); the last pieces carry one more resistance so that fire, cold
+-- and lightning come out even (see equipGear).
+-- starter: what drops while levelling and in the first maps; typical: solid gear after some weeks, bought cheaply or crafted
+-- simply; strong: what level-100 ladder characters wear (measured on three ladder builds on 30 November 2026: six stats per
+-- rare piece, many at the best tier, rolls well above the middle).
 local GEAR_TIERS = {
-  starter = { modLevel = 0.6, range = "0.25", prefixes = 2, suffixes = 2, resists = 1, picks = 1 },
-  typical = { modLevel = 1, range = "0.5", prefixes = 3, suffixes = 3, resists = 1, picks = 2 },
-  strong = { modLevel = 1, range = "0.9", prefixes = 3, suffixes = 3, resists = 1, picks = 4 },
+  starter = { below = 3, belowPicked = 3, range = "0.25", prefixes = 2, suffixes = 2, resists = 1, picks = 1 },
+  typical = { below = 2, belowPicked = 2, range = "0.5", prefixes = 3, suffixes = 2, resists = 1, picks = 2 },
+  strong = { below = 1, belowPicked = 0, range = "0.8", prefixes = 3, suffixes = 3, resists = 1, picks = 4 },
 }
 
 -- The choice of the mods by measurement (chooseGear): a mod group counts only when it raises the damage figure or the total
@@ -1051,7 +1054,7 @@ local GEAR_PIECE_ORDER = { "Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Glo
 -- The mod groups of the fire, cold and lightning resistance suffixes (PoB2's item mod data), in the order the pieces take them.
 local RESISTANCE_GROUPS = { "FireResistance", "ColdResistance", "LightningResistance" }
 
--- The highest modifier level an item of a character level can have is level / MOD_LEVEL_DIVISOR (before the tier scales it).
+-- The highest modifier level an item of a character level can have is level / MOD_LEVEL_DIVISOR.
 local MOD_LEVEL_DIVISOR = 0.8
 
 local ARMOUR_BY_ATTRIBUTE = { str = "Armour", dex = "Evasion", int = "Energy Shield" }
@@ -1153,29 +1156,35 @@ local function templateFor(base, skillTags)
   return best
 end
 
--- The pieces of a rare item for a base at a character level: the affix groups of the matching template, each at its highest
--- tier that an item of this level can have (mod level up to level / 0.8, scaled by the tier) and the base can spawn, rolled
+-- The pieces of a rare item for a base at a character level: the affix groups of the matching template, each the tier's
+-- number of tiers below the best that an item of this level can have (mod level up to level / 0.8) and the base can spawn, rolled
 -- and limited as the tier says. `resist` holds the resistance suffixes (an element the base cannot spawn is skipped, and
 -- never more than the tier's suffix places), `templ` the template's groups in the template's order (no limit applied, a
--- group once), `groups` the sorted names of every group the base can carry and `pickOf(group, type)` the highest tier of a
--- group's mod of that type the level allows and the base can spawn (ties: the lowest id). An entry is
+-- group once), `groups` the sorted names of every group the base can carry and `pickOf(group, type, below)` the mod of a
+-- group and type the level allows and the base can spawn, `below` places under the best (default the tier's `below`; ties: the lowest id). An entry is
 -- {id, kind = "Prefix" | "Suffix", group, why}.
 local function rareParts(slotName, baseName, level, skillTags, tier, resistGroups)
   local base = data.itemBases[baseName]
   local probe = new("Item"):Item("Gear " .. slotName .. "\n" .. baseName .. "\nCrafted: true\n", "RARE", true)
   local template = templateFor(base, skillTags)
-  local maxModLevel = math.floor(level / MOD_LEVEL_DIVISOR * tier.modLevel)
+  local maxModLevel = math.floor(level / MOD_LEVEL_DIVISOR)
   local limits = { Prefix = tier.prefixes, Suffix = tier.suffixes }
-  local function pickOf(group, modType)
-    local pick
+  -- the mods of a group and type the level allows and the base can spawn, the highest mod level first (ties: the lowest id)
+  local function ordered(group, modType)
+    local list = {}
     for _, candidate in ipairs(modsByGroup(probe.affixes)[group] or {}) do
       local m = candidate.mod
-      if m.type == modType and m.level <= maxModLevel and probe:GetModSpawnWeight(m) > 0
-        and (not pick or m.level > pick.mod.level or (m.level == pick.mod.level and candidate.id < pick.id)) then
-        pick = candidate
-      end
+      if m.type == modType and m.level <= maxModLevel and probe:GetModSpawnWeight(m) > 0 then list[#list + 1] = candidate end
     end
-    return pick
+    table.sort(list, function(a, b)
+      if a.mod.level ~= b.mod.level then return a.mod.level > b.mod.level end
+      return a.id < b.id
+    end)
+    return list
+  end
+  local function pickOf(group, modType, below)
+    local list = ordered(group, modType)
+    return list[math.min((below or tier.below) + 1, #list)]
   end
   -- how good a mod is among its kind: tier 1 is the highest mod level of the group and type that the base can spawn (whatever
   -- the character level allows), `tiers` how many there are, and the mod's own level is the item level it exists from
@@ -1339,7 +1348,7 @@ local function chooseGear(calcFunc, parts, choose)
     local figure0, ehp0 = measureItem(calcFunc, slotName, assembleRare(slotName, baseName, parts.resist, range))
     for _, group in ipairs(parts.groups) do
       for _, kind in ipairs({ "Prefix", "Suffix" }) do
-        local pick = not used[group] and free[kind] > 0 and parts.pickOf(group, kind)
+        local pick = not used[group] and free[kind] > 0 and parts.pickOf(group, kind, parts.tier.belowPicked)
         if pick then
           local picks = copyList(parts.resist)
           local entry = { id = pick.id, kind = kind, group = group }
@@ -2076,8 +2085,8 @@ local function madeReply(items, untemplated, chosen, tierName)
   reply = reply:sub(1, -2) .. ',"gearPlan":' .. gearPlanJson(items) .. "}"
   -- the facts of the tier the gear was made at, so that no text has to hold them as a constant
   local used = tierName and GEAR_TIERS[tierName]
-  reply = reply:sub(1, -2) .. ',"gearFacts":' .. (used and string.format('{"prefixes":%d,"suffixes":%d,"roll":%s}', used.prefixes, used.suffixes,
-    jnum(tonumber(used.range))) or "null") .. "}"
+  reply = reply:sub(1, -2) .. ',"gearFacts":' .. (used and string.format('{"prefixes":%d,"suffixes":%d,"roll":%s,"below":%d,"belowPicked":%d,"resists":%d,"picks":%d}', used.prefixes, used.suffixes,
+    jnum(tonumber(used.range)), used.below, used.belowPicked, used.resists, used.picks) or "null") .. "}"
   reply = reply:sub(1, -2) .. ',"gearCheck":' .. gearCheckJson() .. "}"
   plannerStep("numbers", 1, 1)
   return companionFields(reply)
@@ -2595,7 +2604,7 @@ local function gearTierList()
   local out = {}
   for i, name in ipairs(GEAR_TIER_ORDER) do
     local tier = GEAR_TIERS[name]
-    out[i] = O("name", name, "modLevel", tier.modLevel, "range", tonumber(tier.range), "prefixes", tier.prefixes, "suffixes", tier.suffixes, "resists", tier.resists, "picks", tier.picks)
+    out[i] = O("name", name, "below", tier.below, "belowPicked", tier.belowPicked, "range", tonumber(tier.range), "prefixes", tier.prefixes, "suffixes", tier.suffixes, "resists", tier.resists, "picks", tier.picks)
   end
   return out
 end

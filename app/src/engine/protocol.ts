@@ -246,6 +246,14 @@ export interface GearFacts {
   suffixes: number;
   /** The roll of every stat as a share of its range (0.5 is the middle). */
   roll: number;
+  /** How many tiers below the best the level allows an ordinary stat is (optional: saved earlier). */
+  below?: number;
+  /** The same for the stats chosen by measurement. */
+  belowPicked?: number;
+  /** Resistance suffixes per armour and jewellery piece. */
+  resists?: number;
+  /** How many places on a piece the choice by measurement fills. */
+  picks?: number;
 }
 
 /** One elemental resistance of the build, the cap PoB2 gives it and whether it stands at the cap. */

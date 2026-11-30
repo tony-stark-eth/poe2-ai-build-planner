@@ -265,8 +265,12 @@ export const gearPlan = (): NonNullable<CheckpointInfo["gearPlan"]> => [
 /** Invented facts of the gear tier. */
 export const gearFacts = (): NonNullable<CheckpointInfo["gearFacts"]> => ({
   prefixes: 3,
-  suffixes: 3,
+  suffixes: 2,
   roll: 0.5,
+  below: 2,
+  belowPicked: 2,
+  resists: 1,
+  picks: 2,
 });
 
 export const gearCheck = (): NonNullable<CheckpointInfo["gearCheck"]> => [

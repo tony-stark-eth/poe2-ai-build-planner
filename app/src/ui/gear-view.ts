@@ -36,7 +36,7 @@ const TAG: Record<string, string> = {
 export function gearViewOf(tier: GearTier, plan: AssumedGearPlan): GearViewModel {
   const guideGear = { tier, pieces: plan.pieces, check: plan.check, facts: plan.facts };
   return {
-    intro: `Every number of this build assumes this gear (tier ${tier}). Compare it with what you wear or can get. ${tierMeaning(plan.facts)}`,
+    intro: `Every number of this build assumes this gear (tier ${tier}). Compare it with what you wear or can get. ${tierMeaning(plan.facts, tier)}`,
     slots: plan.pieces.map((piece) => {
       const ordered = [
         ...piece.mods.filter((m) => m.why !== "template"),

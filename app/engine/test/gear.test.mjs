@@ -48,20 +48,19 @@ function gearFacts(maxLevel)
 end
 `;
 
-// The highest mod level of the mod's group and type that the equipped item in `slot` can spawn up to `maxLevel`, and how many
-// mods of that group and type the item can spawn: "highest|count".
+// The mod levels (highest first) of the mod's group and type that the equipped item in `slot` can spawn up to `maxLevel`: "levels".
 const TIER_HELPERS = `
 function tierProbe(slot, modId, maxLevel)
   local item = build.itemsTab.items[build.itemsTab.slots[slot].selItemId]
   local mod = item.affixes[modId]
-  local highest, count = -1, 0
+  local levels = {}
   for _, other in pairs(item.affixes) do
-    if other.group == mod.group and other.type == mod.type and item:GetModSpawnWeight(other) > 0 then
-      count = count + 1
-      if other.level <= maxLevel and other.level > highest then highest = other.level end
+    if other.group == mod.group and other.type == mod.type and item:GetModSpawnWeight(other) > 0 and other.level <= maxLevel then
+      levels[#levels + 1] = other.level
     end
   end
-  return highest .. "|" .. count
+  table.sort(levels, function(a, b) return a > b end)
+  return table.concat(levels, ",")
 end
 `;
 
@@ -79,7 +78,7 @@ describe("gear chosen by measurement", { skip: !clone && "POB2_CLONE is not set"
     call("createBuild", { className: cls.name, level, skill: skill.id, gear: tier, supports: 0 });
   const tierOf = (name) => rules.assumptions.gearTiers.find((t) => t.name === name);
   const facts = (tier, level) => {
-    const maxLevel = Math.floor((level / rules.assumptions.modLevelDivisor) * tierOf(tier).modLevel);
+    const maxLevel = Math.floor(level / rules.assumptions.modLevelDivisor);
     return pob.engine
       .run(`return gearFacts(${maxLevel})`, "=facts")
       .split("\n")
@@ -307,46 +306,55 @@ describe("gear chosen by measurement", { skip: !clone && "POB2_CLONE is not set"
     assert.equal(bare.gearCheck.length, 3);
   });
 
-  it("says per mod its tier and item level, and per piece what the base requires", () => {
+  it("follows the rule of each tier: the tiers below the best the level allows, the picks at their own depth, the limits and the roll", () => {
     pob.engine.run(TIER_HELPERS, "=tier-helpers");
-    for (const [tier, level] of [
-      ["starter", 30],
-      ["typical", 60],
-      ["strong", 100],
-    ]) {
-      const answer = create(level, tier);
-      const maxLevel = Math.floor((level / rules.assumptions.modLevelDivisor) * tierOf(tier).modLevel);
-      assert.ok(answer.gearPlan.length > 0);
-      for (const piece of answer.gearPlan) {
-        for (const key of ["level", "str", "dex", "int"]) {
-          assert.ok(
-            piece.requires[key] === null || Number.isFinite(piece.requires[key]),
-            `${piece.slot} ${key}`,
-          );
-        }
-        assert.ok(piece.requires.level <= level, `${piece.slot} requires level ${piece.requires.level}`);
-        for (const mod of piece.mods) {
-          assert.ok(Number.isInteger(mod.tier) && Number.isInteger(mod.tiers), `${piece.slot} ${mod.id}`);
-          assert.ok(mod.tier >= 1 && mod.tier <= mod.tiers, `${piece.slot} tier ${mod.tier} of ${mod.tiers}`);
-          assert.ok(mod.itemLevel <= maxLevel, `${piece.slot} item level ${mod.itemLevel} above ${maxLevel}`);
-          // the chosen mod is the one with the highest level the level allows, and the tier counts the better ones
-          const [highest, count] = pob.engine
-            .run(
-              `return tierProbe(${JSON.stringify(piece.slot)}, ${JSON.stringify(mod.id)}, ${maxLevel})`,
-              "=probe",
-            )
-            .split("|")
-            .map(Number);
-          assert.equal(mod.itemLevel, highest, `${piece.slot} ${mod.id}`);
-          assert.equal(mod.tiers, count, `${piece.slot} ${mod.id}`);
-        }
-      }
-      // the facts of the tier come from the engine's table
+    for (const tier of ["starter", "typical", "strong"]) {
       const used = tierOf(tier);
-      assert.equal(answer.gearFacts.prefixes, used.prefixes);
-      assert.equal(answer.gearFacts.suffixes, used.suffixes);
-      assert.equal(answer.gearFacts.roll, Number(used.range));
+      for (const level of [45, 100]) {
+        const answer = create(level, tier);
+        const maxLevel = Math.floor(level / rules.assumptions.modLevelDivisor);
+        assert.ok(answer.gearPlan.length > 0);
+        for (const piece of answer.gearPlan) {
+          for (const key of ["level", "str", "dex", "int"]) {
+            assert.ok(
+              piece.requires[key] === null || Number.isFinite(piece.requires[key]),
+              `${piece.slot} ${key}`,
+            );
+          }
+          assert.ok(piece.requires.level <= level, `${piece.slot} requires level ${piece.requires.level}`);
+          assert.ok(piece.mods.filter((m) => m.kind === "prefix").length <= used.prefixes, `${tier} ${piece.slot} prefixes`);
+          assert.ok(piece.mods.filter((m) => m.kind === "suffix").length <= used.suffixes, `${tier} ${piece.slot} suffixes`);
+          for (const mod of piece.mods) {
+            assert.ok(Number.isInteger(mod.tier) && Number.isInteger(mod.tiers), `${piece.slot} ${mod.id}`);
+            assert.ok(mod.tier >= 1 && mod.tier <= mod.tiers, `${piece.slot} tier ${mod.tier} of ${mod.tiers}`);
+            const levels = pob.engine
+              .run(`return tierProbe(${JSON.stringify(piece.slot)}, ${JSON.stringify(mod.id)}, ${maxLevel})`, "=probe")
+              .split(",")
+              .map(Number);
+            const below = mod.why === "damage" || mod.why === "defence" ? used.belowPicked : used.below;
+            const expected = levels[Math.min(below, levels.length - 1)];
+            assert.equal(mod.itemLevel, expected, `${tier} ${level} ${piece.slot} ${mod.id} (${mod.why})`);
+          }
+        }
+        // the facts of the tier come from the engine's table
+        assert.equal(answer.gearFacts.prefixes, used.prefixes);
+        assert.equal(answer.gearFacts.suffixes, used.suffixes);
+        assert.equal(answer.gearFacts.roll, Number(used.range));
+        assert.equal(answer.gearFacts.below, used.below);
+        assert.equal(answer.gearFacts.belowPicked, used.belowPicked);
+        assert.equal(answer.gearFacts.picks, used.picks);
+      }
     }
+  });
+
+  it("states the decided table of the tiers in the rules", () => {
+    const row = (name) => {
+      const t = tierOf(name);
+      return [t.prefixes, t.suffixes, t.below, t.belowPicked, t.range, t.picks];
+    };
+    assert.deepEqual(row("starter"), [2, 2, 3, 3, 0.25, 1]);
+    assert.deepEqual(row("typical"), [3, 2, 2, 2, 0.5, 2]);
+    assert.deepEqual(row("strong"), [3, 3, 1, 0, 0.8, 4]);
   });
 
   it("answers no facts for a build without gear", () => {

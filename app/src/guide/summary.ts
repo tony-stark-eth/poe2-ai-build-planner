@@ -112,7 +112,7 @@ export function guideSummary(guide: Guide): { [key: string]: Json } {
         tier: guide.gear.tier,
         priorities: gearPriorities(guide.gear),
         resistances: [...gearCheckLines(guide.gear), ...gearCheckSentences(guide.gear)],
-        meaning: tierMeaning(guide.gear.facts),
+        meaning: tierMeaning(guide.gear.facts, guide.gear.tier),
         slots: guide.gear.pieces.map((p) => ({
           slot: p.slot,
           base: p.base,

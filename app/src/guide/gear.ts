@@ -162,16 +162,52 @@ export function gearCheckSentences(gear: GuideGear): string[] {
     });
 }
 
-/** What a tier of a stat means, in one sentence built from the facts of the gear tier. */
-export function tierMeaning(facts: GearFacts | null): string {
+const NUMBER_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+
+function words(n: number): string {
+  return NUMBER_WORDS[n] ?? String(n);
+}
+
+function tiersBelow(n: number): string {
+  if (n <= 0) return "at the best your level allows";
+  return `${n === 1 ? "one tier" : `${words(n)} tiers`} below the best your level allows`;
+}
+
+function rollWords(roll: number): string {
+  if (roll < 0.4) return "low rolls";
+  if (roll < 0.65) return "average rolls";
+  return "high rolls";
+}
+
+/**
+ * One plain sentence about what a gear tier assumes, built from the engine's facts (no constants of its own). Facts saved
+ * before the tiers were measured carry no `below`: then only the counts and the roll are named.
+ */
+export function tierSentence(tier: GearTier | null, facts: GearFacts): string {
+  const name = tier === null ? "" : `${capital(tier)}: `;
+  const stats = facts.prefixes + facts.suffixes;
+  const roll = rollWords(facts.roll);
+  if (facts.below === undefined) {
+    return `${name}up to ${facts.prefixes} prefixes and ${facts.suffixes} suffixes per piece, ${roll}.`;
+  }
+  const picked = facts.belowPicked ?? facts.below;
+  const spread =
+    picked < facts.below && (facts.picks ?? 0) > 0
+      ? `the ${words(facts.picks ?? 0)} that help your build most ${tiersBelow(picked)}, the others ${tiersBelow(facts.below).replace(" the best your level allows", "")}`
+      : `each ${tiersBelow(facts.below)}`;
+  const ladder = tier === "strong" ? " This is what characters at the top of the ladder wear." : "";
+  return `${name}${words(stats)} stats per piece, ${spread}, ${roll}.${ladder}`;
+}
+
+/** What a tier of a stat means, then the sentence of the gear tier built from its facts. */
+export function tierMeaning(facts: GearFacts | null, tier: GearTier | null = null): string {
   const base =
     "Tier 1 is the best a stat can be on that piece. The item level is the lowest level an item needs to carry the stat.";
   if (facts === null) return base;
-  const roll = Math.round(facts.roll * 100);
-  return `${base} Every piece has up to ${facts.prefixes} prefixes and ${facts.suffixes} suffixes, each at the highest tier the character level allows, with a roll at ${roll} % of its range.`;
+  return `${tierSentence(tier, facts)} ${base}`;
 }
 
 /** The sentence that opens the block. */
 export function gearIntro(tier: GearTier, facts: GearFacts | null = null): string {
-  return `The numbers in this guide assume gear with these stats (tier ${tier}). Look for the same stats, the first ones first. ${tierMeaning(facts)}`;
+  return `The numbers in this guide assume gear with these stats (tier ${tier}). Look for the same stats, the first ones first. ${tierMeaning(facts, tier)}`;
 }
