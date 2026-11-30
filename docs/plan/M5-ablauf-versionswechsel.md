@@ -81,7 +81,8 @@ später kannte. Die App folgt dem Zweig `dev` von PoB2 (über den Fork), nicht d
 
 8. **Baum gegen Baum.** Die Knoten des Exports mit denen in `src/TreeData/<x>/tree.lua` des Klons vergleichen, und zwar
    nur Knoten mit Werten (`stats`). Etwa 238 Knoten ohne Werte stehen nur im Export; das ist normal. Steht ein Knoten mit
-   Werten nur auf einer Seite: keine Zahlen veröffentlichen, sondern den Baum-Modus lassen.
+   Werten nur auf einer Seite: keine Zahlen veröffentlichen, sondern den Baum-Modus lassen. Die App prüft das seit dem
+   30. November selbst bei jedem Start der Engine: Der Kopf zeigt dann einen Satz, „About“ nennt die Knoten.
 
 9. **Sind die Gem-Daten schon die der neuen Version?** Das ist der gefährliche Fall: Bei 0.5 hatte PoB2 sechs Tage lang
    den neuen Baum mit alten oder fehlenden Gems. Die App zeigte in der Probe dann Zahlen, die gut aussehen und falsch sind
