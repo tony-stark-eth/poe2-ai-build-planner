@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { makeTree } from "../../tests/helpers/make-tree";
 import type { Outcome } from "../engine/pool";
-import type { CheckpointInfo, CheckpointRequest } from "../engine/protocol";
+import type { CheckpointInfo, CheckpointRequest, SkillInfo } from "../engine/protocol";
+import type { RankRow } from "../engine/rank-session";
 import { FakeEvaluator, type FakeModel, indexOf } from "../optimizer/fake";
 import { allocateNodes, type BuildState, createBuild, setAscendancy } from "../tree/build";
 import { buildGraph } from "../tree/model";
 import { answer, stats } from "./fixtures";
-import { type GuideDeps, type GuideOptions, type GuideOutcome, makeGuide } from "./make";
+import { type GuideDeps, type GuideOptions, type GuideOutcome, makeGuide, type StandInDeps } from "./make";
 import { guideText } from "./text";
 
 // Invented tree: class start 1, arm X 201-203, arm Y 301 (attribute) and 302, ascendancy 900 with 901 and 902.
@@ -231,5 +232,124 @@ describe("makeGuide", () => {
     expect(r.guide.howToPlay?.[0]?.description).toBe("Invented text.");
     expect(r.guide.assumptions).toContain("The damage figure is for one minion.");
     expect(r.guide.header.inputId).not.toBe(okOf(await makeGuide(makeDeps().deps)).guide.header.inputId);
+  });
+
+  describe("with a stand-in skill", () => {
+    const info = (id: string, over: Partial<SkillInfo> = {}): SkillInfo => ({
+      id,
+      name: id,
+      gemType: "Spell",
+      tags: [],
+      weaponTypes: [],
+      minLevel: 0,
+      attribute: "int",
+      attributes: ["int"],
+      ...over,
+    });
+    const row = (id: string, figure: number): RankRow => ({
+      id,
+      name: id,
+      gemType: "Spell",
+      role: "damage",
+      figure,
+      damageKind: "hit",
+      minionLimit: null,
+      castTime: 1,
+      reach: ["area"],
+      needs: [],
+      description: null,
+      allMinions: null,
+      ehp: null,
+      weapon: null,
+    });
+    // the main skill can be used from level 15; the checkpoints are 10 and 20
+    const standIn = (): { deps: StandInDeps; measured: Array<{ level: number; ids: string[] }> } => {
+      const measured: Array<{ level: number; ids: string[] }> = [];
+      return {
+        measured,
+        deps: {
+          skills: async () => [info("skill.z", { minLevel: 15 }), info("a"), info("b")],
+          measure: async (level, ids) => {
+            measured.push({ level, ids: [...ids] });
+            return ids.map((id) => row(id, id === "b" ? 20 : 10));
+          },
+          facts: async () => null,
+        },
+      };
+    };
+    const lateRules = async () => JSON.stringify({ levels: [{ gemLevel: 1, characterLevel: 15 }] });
+
+    it("asks the steps before the main skill with the stand-in and the others as before", async () => {
+      const seen: CheckpointRequest[] = [];
+      const stand = standIn();
+      const { deps } = makeDeps({
+        skillRules: lateRules,
+        standIn: stand.deps,
+        checkpoints: async (list) => {
+          seen.push(...list);
+          return { status: "ok", value: list.map((r) => answer({ level: r.level, resistancePenalty: -60 })) };
+        },
+      });
+      const r = okOf(await makeGuide(deps));
+      expect(seen.map((q) => q.skill)).toEqual(["b", undefined]);
+      expect(stand.measured).toEqual([{ level: 1, ids: ["a", "b"] }]);
+      expect(r.guide.sections.map((s) => s.standIn?.id ?? null)).toEqual(["b", null]);
+      expect(r.guide.sections[1]?.mainFromHere).toBe(true);
+      expect(r.guide.skillsWhileLeveling).toEqual([
+        { from: 1, to: 14, id: "b", name: "b" },
+        { from: 15, to: 20, id: "skill.z", name: "Skill Z" },
+      ]);
+      // the header still is the last step: its request is the one of a guide without a stand-in
+      const plain = makeDeps({ skillRules: lateRules });
+      const plainSeen: CheckpointRequest[] = [];
+      plain.deps.checkpoints = async (list) => {
+        plainSeen.push(...list);
+        return { status: "ok", value: list.map((q) => answer({ level: q.level, resistancePenalty: -60 })) };
+      };
+      okOf(await makeGuide(plain.deps));
+      expect(seen.at(-1)).toEqual(plainSeen.at(-1));
+    });
+
+    it("reports a phase of its own and gives the same text twice", async () => {
+      const seen: Array<{ phase: string; done: number; total: number }> = [];
+      const make = async () =>
+        okOf(
+          await makeGuide(makeDeps({ skillRules: lateRules, standIn: standIn().deps }).deps, {
+            onProgress: (p) => seen.push(p),
+          }),
+        );
+      const a = await make();
+      const b = await make();
+      expect(guideText(b.guide)).toBe(guideText(a.guide));
+      const phases = seen.filter((p) => p.phase === "stand-in");
+      expect(phases[0]).toEqual({ phase: "stand-in", done: 0, total: 2 });
+      expect(phases.at(-1)).toEqual({ phase: "stand-in", done: 2, total: 2 });
+    });
+
+    it("makes no stand-in when the main skill is usable from the first step, without gear or without the deps", async () => {
+      const usable = standIn();
+      const early = makeDeps({ standIn: usable.deps }); // skill rules say level 4, the first checkpoint is 10
+      expect(okOf(await makeGuide(early.deps)).guide.skillsWhileLeveling).toBeUndefined();
+      const imported = makeDeps({ skillRules: lateRules, standIn: usable.deps });
+      imported.deps.build = { ...imported.deps.build, gearTier: null };
+      expect(okOf(await makeGuide(imported.deps)).guide.skillsWhileLeveling).toBeUndefined();
+      expect(
+        okOf(await makeGuide(makeDeps({ skillRules: lateRules }).deps)).guide.skillsWhileLeveling,
+      ).toBeUndefined();
+      expect(usable.measured).toEqual([]);
+    });
+
+    it("answers aborted when the signal fires during the measures", async () => {
+      const controller = new AbortController();
+      const stand = standIn();
+      const measure = stand.deps.measure;
+      stand.deps.measure = async (level, ids, options) => {
+        controller.abort();
+        return measure(level, ids, options);
+      };
+      const { deps, calls } = makeDeps({ skillRules: lateRules, standIn: stand.deps });
+      expect(await makeGuide(deps, { signal: controller.signal })).toEqual({ status: "aborted" });
+      expect(calls.checkpoints).toBe(0);
+    });
   });
 });

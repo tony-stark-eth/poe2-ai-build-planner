@@ -1,10 +1,12 @@
 import type { Outcome } from "../engine/pool";
-import type { CheckpointInfo, CheckpointRequest, Stats } from "../engine/protocol";
+import type { CheckpointInfo, CheckpointRequest, SkillInfo, Stats } from "../engine/protocol";
+import type { RankRow } from "../engine/rank-session";
 import { type PobPin, rulesPack } from "../engine/rules-pack";
 import type { GoalOptions } from "../optimizer/goal";
 import { FallbackEvaluator, orderWholeTree } from "../optimizer/leveling-order";
 import { BuildChangedError } from "../optimizer/pool-evaluator";
 import type { Candidate, Evaluator } from "../optimizer/types";
+import type { SkillFactsFile } from "../rules/skill-facts";
 import type { BuildState } from "../tree/build";
 import type { TreeGraph } from "../tree/model";
 import { checkpointLevels, pointsAtLevel } from "./checkpoints";
@@ -21,6 +23,7 @@ import {
   type OrderNode,
   type SkillText,
 } from "./guide";
+import { chooseStandIn, measureCount, type StandInSpan, standInPool, usableLevel } from "./stand-in";
 
 /** Everything `makeGuide` calls, so that it runs with the pool in the app, with a bare engine in a measurement and with fakes. */
 export interface GuideDeps {
@@ -48,11 +51,23 @@ export interface GuideDeps {
     list: readonly CheckpointRequest[],
     options: { signal?: AbortSignal; onProgress?: (done: number, total: number) => void },
   ): Promise<Outcome<CheckpointInfo[]>>;
+  /** Left out (tests, measurements): every step uses the main skill. */
+  standIn?: StandInDeps;
+}
+
+/** What the choice of a stand-in skill asks the engine (the pool in the app): only for a build with assumed gear. */
+export interface StandInDeps {
+  /** The skills the engine has (`listSkills`). */
+  skills(): Promise<SkillInfo[]>;
+  /** One build per skill, made from nothing at the level with the build's gear tier and no Support Gems; the pool's `rankSkills`. */
+  measure(level: number, skillIds: readonly string[], options: { signal?: AbortSignal }): Promise<RankRow[]>;
+  /** The skill facts of the game version (skills that need preparation), or null. */
+  facts(): Promise<SkillFactsFile | null>;
 }
 
 export interface GuideOptions {
   signal?: AbortSignal;
-  onProgress?(p: { phase: "order" | "checkpoints"; done: number; total: number }): void;
+  onProgress?(p: { phase: "order" | "stand-in" | "checkpoints"; done: number; total: number }): void;
 }
 
 export interface GuideOrderFigures {
@@ -91,6 +106,44 @@ function gameVersionOf(campaignVersion: string | null, rules: unknown): string |
   const live = (rules as { gameVersion?: { liveTargetVersion?: unknown } } | null)?.gameVersion
     ?.liveTargetVersion;
   return typeof live === "string" ? live : null;
+}
+
+/**
+ * The stand-in skills for the steps before the main skill can be used (`chooseStandIn`): measured through `deps.standIn`, with
+ * progress and abort. None when the guide has no numbers, the engine's answer is missing or the main skill is usable at the
+ * first checkpoint.
+ */
+async function standInOf(
+  deps: GuideDeps,
+  build: GuideBuild,
+  usableFrom: number | null,
+  firstLevel: number,
+  options: GuideOptions,
+): Promise<StandInSpan[]> {
+  if (!deps.standIn || build.gearTier === null || build.skill === null) return [];
+  if (usableFrom === null || usableFrom <= firstLevel) return [];
+  const all = await deps.standIn.skills();
+  const skillId = build.skill.id;
+  const main = all.find((s) => s.id === skillId || s.name === skillId);
+  if (!main || usableLevel(main) <= firstLevel) return [];
+  const total = measureCount(standInPool(main, all));
+  if (total === 0) return [];
+  const { signal, onProgress } = options;
+  let done = 0;
+  onProgress?.({ phase: "stand-in", done, total });
+  const source = deps.standIn;
+  return chooseStandIn(
+    main,
+    all,
+    async (level, ids) => {
+      if (signal?.aborted) throw new Error("aborted");
+      const rows = await source.measure(level, ids, signal ? { signal } : {});
+      done += ids.length;
+      onProgress?.({ phase: "stand-in", done: Math.min(done, total), total });
+      return rows;
+    },
+    await source.facts(),
+  );
 }
 
 /**
@@ -155,8 +208,12 @@ export async function makeGuide(deps: GuideDeps, options: GuideOptions = {}): Pr
       }),
     };
 
+    const skillUsableFrom = build.skill === null ? null : usableFromOf(await deps.skillRules(build.skill.id));
+    const standIn = await standInOf(deps, build, skillUsableFrom, checkpoints[0]?.level ?? 1, options);
+    if (signal?.aborted) return { status: "aborted" };
+
     let answers: CheckpointInfo[] | null = null;
-    const requests = guideRequests({ order, checkpoints, points, build, pack: guidePack });
+    const requests = guideRequests({ order, checkpoints, points, build, pack: guidePack, standIn });
     if (build.gearTier !== null) {
       const outcome = await deps.checkpoints(requests, {
         ...(signal && { signal }),
@@ -172,7 +229,6 @@ export async function makeGuide(deps: GuideDeps, options: GuideOptions = {}): Pr
       answers = outcome.value;
     }
 
-    const skillUsableFrom = build.skill === null ? null : usableFromOf(await deps.skillRules(build.skill.id));
     // role and description of the main skill and of the last checkpoint's helper skills, for "How to play"
     let skillTexts: Record<string, SkillText> | undefined;
     if (build.companions && answers !== null) {
@@ -194,6 +250,7 @@ export async function makeGuide(deps: GuideDeps, options: GuideOptions = {}): Pr
       points,
       answers,
       skillUsableFrom,
+      standIn,
       ...(skillTexts && { skillTexts }),
     });
     return {

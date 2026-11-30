@@ -142,7 +142,7 @@ Take these with the last checkpoint, in any order that stays connected.
 
 ## About this guide
 
-- Format: 6
+- Format: 7
 - Game version: 9.9.9
 - App version: 0.0.0-test
 - Path of Building 2 commit: pob0000
@@ -177,7 +177,7 @@ describe("guideBlocks", () => {
     expect(blocks[0]).toEqual({ kind: "title", text: "Leveling guide: Class X / Ascendancy Y, Skill Z" });
     expect(blocks.find((b) => b.kind === "item" && b.text.startsWith("Format:"))).toEqual({
       kind: "item",
-      text: "Format: 6",
+      text: "Format: 7",
       marker: "-",
       depth: 0,
     });
@@ -256,5 +256,45 @@ describe("node lists", () => {
   it("handles a list of small nodes only and has no ids", () => {
     const lines = listFor([small("Life"), small("Mana", "dexterity")]);
     expect(lines).toEqual(["1. Then: Life, Dexterity (attribute node)"]);
+  });
+});
+
+describe("a guide with a stand-in skill", () => {
+  const spans = [{ from: 1, to: 11, id: "stand.in", name: "Stand In" }];
+  const texts = (blocks: ReturnType<typeof guideBlocks>) => blocks.map((b) => b.text);
+
+  it("lists the skills while leveling near the top, the main skill last", () => {
+    const blocks = guideBlocks(assembleGuide(input({ standIn: spans })));
+    const at = blocks.findIndex((b) => b.text === "Skills while leveling");
+    expect(at).toBe(1);
+    expect(blocks[at]?.kind).toBe("h2");
+    expect(texts(blocks.slice(at + 1, at + 4))).toEqual([
+      "Skill Z cannot be used before level 12. Until then the guide uses skills that are like it, chosen by calculation, and its numbers are for them.",
+      "Level 1 to 11: Stand In",
+      "From level 12: Skill Z (the main skill)",
+    ]);
+  });
+
+  it("names the stand-in at each step before the change and the main skill at the change", () => {
+    const text = guideText(assembleGuide(input({ standIn: spans })));
+    const parts = text.split(/(?=^## )/m);
+    expect(
+      parts.filter((p) => p.includes("Skill for this step: Stand In. The numbers below are for it.")),
+    ).toHaveLength(1);
+    const act2 = parts.find((p) => p.startsWith("## End of Act 2")) as string;
+    expect(act2).toContain(
+      "From here you play Skill Z. The Support Gems start new with it, and the numbers are for it.",
+    );
+    expect(act2).not.toContain("Leaves:");
+    const last = parts.find((p) => p.startsWith("## Level 20")) as string;
+    expect(last).not.toContain("From here you play");
+    expect(last).not.toContain("Skill for this step");
+  });
+
+  it("writes exactly the old guide when there is no stand-in, except for the format number", () => {
+    const text = guideText(assembleGuide(input()));
+    expect(text).not.toContain("Skills while leveling");
+    expect(text).not.toContain("Skill for this step");
+    expect(text).not.toContain("From here you play");
   });
 });

@@ -15,9 +15,10 @@ import type { Checkpoint, PointsAtLevel } from "./checkpoints";
 import { fitRequest } from "./fit";
 import { type GuideGear, gearOf } from "./gear";
 import { MINION_SENTENCE, playRank, roleSentence } from "./roles";
+import { type StandInSpan, standInAt } from "./stand-in";
 
 /** The format of the guide's text and data; one constant, shown in the technical list. */
-export const GUIDE_FORMAT = 6;
+export const GUIDE_FORMAT = 7;
 
 /** A node of the order: PoB2's node id, the name and kind from the tree, and the attribute choice if the node has one. */
 export type OrderNode = { id: number; name: string; kind: NodeKind; attribute?: Attribute };
@@ -97,6 +98,11 @@ export type GuideInput = {
   skillUsableFrom: number | null;
   /** By gem id: the role and description of the main skill and of the last checkpoint's helper skills. Read at run time. */
   skillTexts?: Record<string, SkillText>;
+  /**
+   * The skills the steps before the main skill can be used are calculated with (`chooseStandIn`), in level order; each step
+   * inside a span carries that skill as `main skill` in its request (`guideRequests`). Absent or empty: every step uses the main skill.
+   */
+  standIn?: readonly StandInSpan[];
 };
 
 export type GuideHeader = {
@@ -177,7 +183,14 @@ export type GuideSection = {
   questRewards: GuideQuestReward[];
   resistancePenalty: { label: string; penalty: number } | null;
   notes: string[];
+  /** The stand-in skill this step was calculated with (before the main skill can be used); absent or null: the main skill. */
+  standIn?: { id: string; name: string } | null;
+  /** True at the first step that is calculated with the main skill after steps calculated with a stand-in. */
+  mainFromHere?: boolean;
 };
+
+/** One stretch of levels and the skill played in it; the main skill is the last one and runs to the build's level. */
+export type GuideSkillSpan = { from: number; to: number; id: string; name: string };
 
 export type Guide = {
   header: GuideHeader;
@@ -188,6 +201,8 @@ export type Guide = {
   howToPlay: HowToPlayStep[] | null;
   /** The assumed gear of the last step with its measured plan; absent when the build has none (own items, no plan). */
   gear?: GuideGear;
+  /** Which skill is played at which levels while leveling, the main skill last; absent or empty when the main skill is used from the start. */
+  skillsWhileLeveling?: GuideSkillSpan[];
 };
 
 /** The part of a tree at a level: the node ids (ascending) and the attribute choices of exactly those nodes. */
@@ -223,6 +238,8 @@ export function treeAtLevel(order: GuideOrder, points: PointsAtLevel, isLast: bo
 export type GuideRequestInput = Pick<GuideInput, "order" | "checkpoints" | "points"> & {
   build: Pick<GuideBuild, "className" | "ascendancyName" | "gearTier" | "exclude" | "companions">;
   pack: { rules: Pick<GuideRules, "resistancePenalty"> };
+  /** The stand-in skills by level; a checkpoint inside a span is asked with that skill as its main skill. */
+  standIn?: readonly StandInSpan[];
 };
 
 /**
@@ -247,6 +264,7 @@ export function guideRequests(input: GuideRequestInput): CheckpointRequest[] {
       exclude,
       companions,
       resistancePenalty: penalty?.penalty,
+      skill: standInAt(input.standIn ?? [], cp.level)?.id,
     });
   });
 }
@@ -372,6 +390,19 @@ function countNotes(answer: CheckpointInfo, expectedPassive: number, expectedAsc
   return notes;
 }
 
+/** The skills played while leveling: the stand-in spans, then the main skill from the level after the last span to the build's level. */
+function skillSpans(
+  spans: readonly StandInSpan[],
+  build: Pick<GuideBuild, "skill" | "level">,
+): GuideSkillSpan[] {
+  const last = spans[spans.length - 1] as StandInSpan;
+  const main = build.skill as { id: string; name: string };
+  return [
+    ...spans.map((x) => ({ from: x.from, to: x.to, id: x.id, name: x.name })),
+    { from: last.to + 1, to: Math.max(last.to + 1, build.level), id: main.id, name: main.name },
+  ];
+}
+
 /** Builds the guide from everything the engine and the order already calculated. No engine call, no clock, no randomness. */
 export function assembleGuide(input: GuideInput): Guide {
   const { pack, build, order, checkpoints, points, answers } = input;
@@ -406,7 +437,12 @@ export function assembleGuide(input: GuideInput): Guide {
     helpers: [],
   };
   let lastHelpers: GuideHelper[] = [];
+  const standIns = input.standIn ?? [];
+  let previousSkill: string | null = null;
   checkpoints.forEach((cp, i) => {
+    const standIn = standInAt(standIns, cp.level);
+    // the Support Gems start new when the skill changes: nothing of the old skill's gems is "gone"
+    const skillChanged = i > 0 && (standIn?.id ?? null) !== previousSkill;
     const isLast = i === checkpoints.length - 1;
     const pts = points[i] as PointsAtLevel;
     const tree = treeAtLevel(order, pts, isLast);
@@ -453,7 +489,7 @@ export function assembleGuide(input: GuideInput): Guide {
             ? "The skill cannot be used at this level."
             : `The skill can be used from level ${input.skillUsableFrom}.`,
         );
-      const diff = supportDifference(answer.supports, previous.supports);
+      const diff = supportDifference(answer.supports, skillChanged ? [] : previous.supports);
       const helpers: GuideHelper[] | null = withHelpers
         ? (answer.companions ?? []).map((c) => ({
             id: c.id,
@@ -505,7 +541,12 @@ export function assembleGuide(input: GuideInput): Guide {
         })),
       resistancePenalty: penalty,
       notes,
+      ...(standIns.length > 0 && {
+        standIn: standIn === null ? null : { id: standIn.id, name: standIn.name },
+        mainFromHere: standIn === null && skillChanged,
+      }),
     });
+    previousSkill = standIn?.id ?? null;
     previous = {
       passive: Math.max(previous.passive, tree.passiveCount),
       ascendancy: Math.max(previous.ascendancy, tree.ascendancyCount),
@@ -572,5 +613,6 @@ export function assembleGuide(input: GuideInput): Guide {
     notOrdered: order.notOrdered,
     howToPlay,
     ...(gear !== null && { gear }),
+    ...(standIns.length > 0 && build.skill !== null && { skillsWhileLeveling: skillSpans(standIns, build) }),
   };
 }

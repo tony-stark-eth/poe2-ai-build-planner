@@ -109,7 +109,7 @@ export function rankKey(commit: string, r: RankRequest): string {
 const figureOf = (build: NewBuildInfo): number =>
   Math.max(0, build.stats.TotalDPS ?? 0, build.stats.CombinedDPS ?? 0);
 
-function rowOf(skill: SkillInfo, measure: RankMeasure): RankRow {
+export function rowOf(skill: SkillInfo, measure: RankMeasure): RankRow {
   const base = {
     id: skill.id,
     name: skill.name,

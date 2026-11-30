@@ -53,6 +53,8 @@ function checkpointSummary(sections: readonly GuideSection[], index: number): Js
     ...((s.spent.passive < s.points.passive || s.spent.ascendancy < s.points.ascendancy) && {
       spent: { passive: s.spent.passive, ascendancy: s.spent.ascendancy },
     }),
+    ...(s.standIn && { standInSkill: s.standIn.name }),
+    ...(s.mainFromHere && { mainSkillFromHere: true }),
     nodes: bigNames(s.passiveNodes),
     ascendancyNodes: bigNames(s.ascendancyNodes),
     smallPassives: s.passiveNodes.filter((n) => n.kind === "small").length,
@@ -88,6 +90,14 @@ export function guideSummary(guide: Guide): { [key: string]: Json } {
     damageKind: last?.stats.DamageKind ?? null,
     ...(last?.stats.DamageKind === "per minion" &&
       typeof last.stats.MinionLimit === "number" && { minionLimit: last.stats.MinionLimit }),
+    ...(guide.skillsWhileLeveling &&
+      guide.skillsWhileLeveling.length > 0 && {
+        skillsWhileLeveling: guide.skillsWhileLeveling.map((x) => ({
+          from: x.from,
+          to: x.to,
+          skill: x.name,
+        })),
+      }),
     supportGemsAtEnd: last?.supports.map((g) => g.name) ?? [],
     checkpoints: guide.sections.map((_, i) => checkpointSummary(guide.sections, i)),
     ...(guide.gear && {

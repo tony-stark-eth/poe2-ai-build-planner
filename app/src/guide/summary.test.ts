@@ -103,3 +103,19 @@ describe("guideSummary and the note about the data", () => {
     expect(Object.keys(guideSummary(assembleGuide(base)))).not.toContain("dataNote");
   });
 });
+
+describe("guideSummary with a stand-in skill", () => {
+  it("answers the skills while leveling and names the stand-in per step", () => {
+    const guide = assembleGuide(input({ standIn: [{ from: 1, to: 11, id: "stand.in", name: "Stand In" }] }));
+    const summary = guideSummary(guide);
+    expect(summary.skillsWhileLeveling).toEqual([
+      { from: 1, to: 11, skill: "Stand In" },
+      { from: 12, to: 20, skill: "Skill Z" },
+    ]);
+    const cps = summary.checkpoints as Array<Record<string, unknown>>;
+    expect(cps[0]?.standInSkill).toBe("Stand In");
+    expect(cps[1]).toMatchObject({ mainSkillFromHere: true });
+    expect(cps[2]?.standInSkill).toBeUndefined();
+    expect(guideSummary(assembleGuide(input())).skillsWhileLeveling).toBeUndefined();
+  });
+});

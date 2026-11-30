@@ -7,7 +7,15 @@ import {
   gearPriorities,
   gearSlotLines,
 } from "./gear";
-import type { Guide, GuideHelper, GuideQuestReward, GuideSection, HowToPlayStep, OrderNode } from "./guide";
+import type {
+  Guide,
+  GuideHelper,
+  GuideQuestReward,
+  GuideSection,
+  GuideSkillSpan,
+  HowToPlayStep,
+  OrderNode,
+} from "./guide";
 import { ROTATION_SENTENCE } from "./roles";
 
 /** One block of the guide: what `guideText` and `guidePdf` both lay out. All wording, number formats and orders live here. */
@@ -147,7 +155,41 @@ function stepText(step: HowToPlayStep): string {
   return `${head}: ${step.sentence}${step.description === null ? "" : ` Path of Building says: ${step.description}`}`;
 }
 
-function sectionBlocks(s: GuideSection, first: boolean): GuideBlock[] {
+/** The heading of the list of skills played while leveling. */
+export const SKILLS_WHILE_LEVELING_HEADING = "Skills while leveling";
+
+/** The list near the top: which skill to play at which levels, the main skill last. Nothing when the main skill is used from the start. */
+function skillsWhileLevelingBlocks(spans: readonly GuideSkillSpan[] | undefined): GuideBlock[] {
+  if (!spans || spans.length < 2) return [];
+  const main = spans[spans.length - 1] as GuideSkillSpan;
+  return [
+    h2(SKILLS_WHILE_LEVELING_HEADING),
+    paragraph(
+      `${main.name} cannot be used before level ${main.from}. Until then the guide uses skills that are like it, chosen by calculation, and its numbers are for them.`,
+    ),
+    ...bullets(
+      spans.map((x, i) =>
+        i === spans.length - 1
+          ? `From level ${x.from}: ${x.name} (the main skill)`
+          : `Level ${x.from} to ${x.to}: ${x.name}`,
+      ),
+    ),
+  ];
+}
+
+/** The lines of a step that name its skill: the stand-in it was calculated with, or the change to the main skill. */
+function skillLineBlocks(s: GuideSection, main: string | null): GuideBlock[] {
+  if (s.standIn) return [paragraph(`Skill for this step: ${s.standIn.name}. The numbers below are for it.`)];
+  if (s.mainFromHere)
+    return [
+      paragraph(
+        `From here you play ${main ?? "the main skill"}. The Support Gems start new with it, and the numbers are for it.`,
+      ),
+    ];
+  return [];
+}
+
+function sectionBlocks(s: GuideSection, first: boolean, main: string | null): GuideBlock[] {
   // "Level 60" already names its level; an act's end gets it in brackets
   const out: GuideBlock[] = [h2(s.label === `Level ${s.level}` ? s.label : `${s.label} (level ${s.level})`)];
   out.push(
@@ -156,6 +198,7 @@ function sectionBlocks(s: GuideSection, first: boolean): GuideBlock[] {
         (s.answer ? ` Gem level: ${s.answer.gemLevel}.` : ""),
     ),
   );
+  out.push(...skillLineBlocks(s, main));
   out.push(h3("Take these nodes in this order"));
   if (s.passiveNodes.length === 0 && s.ascendancyNodes.length === 0) out.push(paragraph("No new nodes."));
   else {
@@ -220,7 +263,9 @@ export function guideBlocks(guide: Guide): GuideBlock[] {
     ),
   ];
   if (h.dataNote) out.push(paragraph(h.dataNote));
-  for (const [i, s] of guide.sections.entries()) out.push(...sectionBlocks(s, i === 0));
+  out.push(...skillsWhileLevelingBlocks(guide.skillsWhileLeveling));
+  for (const [i, s] of guide.sections.entries())
+    out.push(...sectionBlocks(s, i === 0, h.skill?.name ?? null));
   if (guide.notOrdered.length > 0) {
     out.push(
       h2("Not placed in the order"),
