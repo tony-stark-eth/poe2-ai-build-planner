@@ -17,6 +17,7 @@ import { treeSpecOf } from "../engine/session";
 import { createMade, poolOver, searchMadeTree, startEngine } from "../optimizer/measure-helpers";
 import { PoolEvaluator } from "../optimizer/pool-evaluator";
 import { buildGraph } from "../tree/model";
+import { endgamePenaltyOf, fitRequest } from "./fit";
 import { type GuideDeps, makeGuide } from "./make";
 
 const env = process.env;
@@ -73,8 +74,20 @@ describe.skipIf(!enabled)("prefer on the real engine", () => {
     helper.createBuild(made.request);
     helper.setTree(full);
     cp.createBuild(made.request);
-    // the finished build's Support Gems as the app has them after the fit: chosen again for this tree
-    const finished = helper.setSupports([]).supports;
+    // the finished build's Support Gems as the app has them after the fit: the checkpoint request of the full tree at level 100
+    const finished = cp.checkpoint(
+      fitRequest({
+        className,
+        ascendancyName,
+        level: 100,
+        nodes: full.nodes,
+        attributeChoices: full.attributeChoices,
+        tier: "typical",
+        exclude: [],
+        companions: null,
+        resistancePenalty: endgamePenaltyOf(pob.rules()),
+      }),
+    ).supports;
     out({
       what: "finished",
       className,
