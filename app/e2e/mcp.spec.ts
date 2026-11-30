@@ -104,9 +104,9 @@ test.describe("tools on the real engine", () => {
     // 1. the numbers of get_build are the ones of the stats bar
     const build = (await callTool(page, "get_build", {})).structuredContent as Json;
     expect(build.numbers).not.toBeNull();
-    const dps = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(build.numbers.TotalDPS);
+    const dps = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(build.numbers.damage);
     await expect(page.getByTestId("stat-TotalDPS-value")).toHaveText(dps);
-    expect(build.numbers.TotalDPS).toBeGreaterThan(0);
+    expect(build.numbers.damage).toBeGreaterThan(0);
     expect(build.source).toMatch(/commit [0-9a-f]{7}/);
     expect(build.pobCommit).toMatch(/^[0-9a-f]{40}$/);
     // what the main skill needs and how it reaches enemies comes with the numbers
@@ -239,7 +239,7 @@ test.describe("tools on the real engine", () => {
         const held = spans.slice(0, -1).find((x) => x.from <= c.level && c.level <= x.to);
         expect(c.standInSkill, `step at level ${c.level}`).toBe(held?.skill);
       }
-      expect(answer.summary.checkpoints[0].numbers.TotalDPS).toBeGreaterThan(0);
+      expect(answer.summary.checkpoints[0].numbers.damage).toBeGreaterThan(0);
     } else expect(answer.summary.checkpoints.some((c: Json) => c.standInSkill !== undefined)).toBe(false);
     const last = (await callTool(page, "get_guide", { checkpoint: answer.parts.checkpoints }))
       .structuredContent as Json;
@@ -356,7 +356,7 @@ test.describe("tools on the real engine", () => {
       spans.slice(0, -1).find((x) => x.from <= cps[0].level && cps[0].level <= x.to)?.skill,
     );
     expect(cps[0].standInSkill).toBeDefined();
-    expect(cps[0].numbers.TotalDPS).toBeGreaterThan(0);
+    expect(cps[0].numbers.damage).toBeGreaterThan(0);
     const lastStep = cps.at(-1) as Json;
     expect(lastStep.level).toBe(60);
     expect(lastStep.standInSkill).toBeUndefined();
