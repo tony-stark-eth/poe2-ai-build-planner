@@ -19,6 +19,8 @@ export interface OrderStep {
   stats: Stats;
   /** Points spent after this step, counted from the first step of the list. */
   pointsSpent: number;
+  /** false when `stats` are those of the tree before this step, because the engine was asked about a longer chunk. */
+  valued?: boolean;
 }
 
 export interface OrderResult {
