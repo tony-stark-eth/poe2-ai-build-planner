@@ -54,6 +54,12 @@ const result = (setAside = 3): BestResult => ({
   seconds: { ranking: 1, preselect: 2, final: 3, total: 6 },
 });
 
+interface Gained {
+  finalRound: { gains?: string[] }[];
+  preselection: { gains?: string[] }[];
+  build: { gains?: string[]; gainsNote?: string };
+}
+
 const call = (deps: ReturnType<typeof fakeDeps>, input: Record<string, unknown>) =>
   createTools(deps).callTool("best_build", input);
 
@@ -104,6 +110,32 @@ describe("best_build", () => {
     expect(JSON.stringify(r)).not.toContain("xxxx");
     expect(String(r.cannotKnow)).toMatch(/one target/);
     expect(best.requests[0]).toEqual({ className: "Tester", gearTier: "strong" });
+  });
+
+  it("answers gains per row and the sentence for the winner; an older result without the field has none", async () => {
+    const run = async (r: BestResult) => {
+      const best = fakeBest();
+      const deps = fakeDeps({ assistant: fakeAssistant(), best: best.handle, sleep: async () => {} });
+      best.hooks.onStart = (request) => {
+        best.state.value = { kind: "ready", request, result: r };
+      };
+      return (await call(deps, { className: "Tester" })) as unknown as { result: Gained };
+    };
+    const base = result();
+    const withGains: BestResult = {
+      ...base,
+      pre: base.pre.map((p) => ({ ...p, gains: ["channel"] })),
+      final: base.final.map((f) => ({ ...f, gains: ["channel"] })),
+      winner: base.winner && { ...base.winner, gains: ["channel"] },
+    };
+    const a = (await run(withGains)).result;
+    expect(a.finalRound[0]?.gains).toEqual(["channel"]);
+    expect(a.preselection[0]?.gains).toEqual(["channel"]);
+    expect(a.build.gains).toEqual(["channel"]);
+    expect(a.build.gainsNote).toBe("The figure is the plain use; the skill gains from: channelling.");
+    const b = (await run(base)).result;
+    expect("gains" in (b.finalRound[0] ?? {})).toBe(false);
+    expect("gains" in b.build).toBe(false);
   });
 
   it("answers the note about the data when the manifest carries one, and no such key without", async () => {

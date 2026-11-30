@@ -1,3 +1,4 @@
+import { gainsSentence } from "../best/rule";
 import { guideSession } from "../engine/app-session";
 import { bestSession } from "../engine/best-wiring";
 import { openGuide } from "./guide-view";
@@ -153,6 +154,12 @@ export function BestBuildPanel(props: { onClose: () => void }) {
                   <td>
                     {f.name}
                     {chosen ? " (chosen)" : ""}
+                    {gainsSentence(f.gains) !== "" && (
+                      <small class="newbuild-hint" data-testid="best-gains">
+                        <br />
+                        {gainsSentence(f.gains)}
+                      </small>
+                    )}
                   </td>
                   <td>{f.ascendancy || "none"}</td>
                   <td>{f.error ? f.error : `${formatNumber(f.figure)}${kindText(f.damageKind)}`}</td>

@@ -9,7 +9,7 @@ import { OPTIMISE_BUDGET, type RunBudget } from "../optimizer/budget";
 import type { SkillFactsFile } from "../rules/skill-facts";
 
 /** Counts every answer of the rule names, so that a change of the rule is visible in the key results are kept under. */
-export const BEST_RULE_VERSION = 5;
+export const BEST_RULE_VERSION = 6;
 /** The character level the build is made for. */
 export const BEST_BUILD_LEVEL = 90;
 /** How many candidates are tried with a small budget. */
@@ -40,6 +40,19 @@ export const PREPARATION_MARKS: readonly string[] = [
   "cull",
 ];
 
+/**
+ * The `skillUse.needs` codes that keep a skill from being used at all without something (a corpse, a condition, charges,
+ * a combo, rage). Every other code means the skill gains from something, while PoB2's figure is the plain use: such a skill
+ * is a candidate and carries the codes as `gains` (measured 30 Nov, `docs/plan/M6-sieger-pruefung.md`).
+ */
+export const GATE_NEEDS: readonly string[] = [
+  "corpse",
+  "usage condition",
+  "requires charges",
+  "combo",
+  "consumes rage",
+];
+
 /** The constants of the rule, for the result. */
 export const BEST_CONSTANTS = {
   ruleVersion: BEST_RULE_VERSION,
@@ -50,6 +63,7 @@ export const BEST_CONSTANTS = {
   preselectBudget: PRESELECT_BUDGET,
   finalBudget: OPTIMISE_BUDGET,
   marks: PREPARATION_MARKS,
+  gateNeeds: GATE_NEEDS,
 } as const;
 
 /** Why a skill is not a candidate: a code for programs and a sentence for the player. */
@@ -74,6 +88,8 @@ export interface Candidate {
   damageKind: string | null;
   /** The ratio of all minions to one minion at the empty tree for a per-minion skill; null otherwise. */
   minionRatio: number | null;
+  /** The row's `needs` codes that are not gates (the skill gains from them), in the row's order; mostly empty. */
+  gains: string[];
 }
 
 export interface Candidates {
@@ -96,6 +112,23 @@ export const byName = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 
 /** The attributes a gem requires most; a list from an older cache has the one `attribute` only. */
 export const gemAttributes = (s: SkillInfo): readonly string[] =>
   Array.isArray(s.attributes) ? s.attributes : s.attribute ? [s.attribute] : [];
+
+const GAINS_WORDS: Readonly<Record<string, string>> = {
+  "consumes charges": "charges",
+  "consumes broken armour": "broken armour",
+  channel: "channelling",
+  stages: "stages built up",
+  "detonates after time": "a delayed explosion",
+  detonator: "something to detonate",
+  shield: "a shield",
+};
+
+/** The hint that goes with a candidate's figure, in plain words; no sentence for an empty list. Pure, no locale. */
+export function gainsSentence(gains: readonly string[] | undefined): string {
+  if (!gains || gains.length === 0) return "";
+  const words = gains.map((g) => GAINS_WORDS[g] ?? g);
+  return `The figure is the plain use; the skill gains from: ${words.join(", ")}.`;
+}
 
 const REASON_TEXT: Record<ReasonCode, string> = {
   class: "does not fit the class: the attributes it asks for most are not the class's main attributes",
@@ -137,7 +170,7 @@ export function pickCandidates(
     const text = (r.description ?? "").toLowerCase();
     const warcry = r.needs.includes("warcry") || (skill?.tags ?? []).includes("warcry");
     if (
-      r.needs.length > 0 ||
+      r.needs.some((n) => GATE_NEEDS.includes(n)) ||
       warcry ||
       PREPARATION_MARKS.some((m) => text.includes(m)) ||
       factNames.has(r.name)
@@ -162,6 +195,7 @@ export function pickCandidates(
         r.damageKind === "per minion" && r.allMinions !== null && r.figure > 0
           ? r.allMinions / r.figure
           : null,
+      gains: r.needs.filter((n) => !GATE_NEEDS.includes(n)),
     });
   }
   const order = (a: { figure: number; name: string }, b: { figure: number; name: string }): number =>
@@ -188,6 +222,8 @@ export interface PreRow extends Measure {
   name: string;
   /** Position among the candidates (the tie-break). */
   order: number;
+  /** What the skill gains from (see `Candidate.gains`); absent in a result stored by an older version. */
+  gains?: string[];
   error?: string;
 }
 
@@ -198,6 +234,8 @@ export interface FinalRow extends Measure {
   /** Position of the skill among the candidates, then of the ascendancy in the class's list (the tie-break). */
   order: number;
   ascendancyOrder: number;
+  /** What the skill gains from (see `Candidate.gains`); absent in a result stored by an older version. */
+  gains?: string[];
   /** The build's code (Path of Building's export), so that the build can be made again. */
   code: string | null;
   error?: string;

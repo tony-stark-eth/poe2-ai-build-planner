@@ -166,6 +166,19 @@ async function runOnce(
 }
 
 describe("runBest", () => {
+  it("carries what a skill gains from into the rows, the candidates and the winner", async () => {
+    const script = baseScript();
+    script.rows = [rankRow("S1", 900, { needs: ["channel", "consumes charges"] }), ...rows.slice(1)];
+    script.full = { ...script.full, "S1|AscA": n(20000, 5000) };
+    const { end } = await runOnce(script);
+    const result = (end as { result: BestResult }).result;
+    expect(result.candidates[0]).toMatchObject({ name: "S1", gains: ["channel", "consumes charges"] });
+    expect(result.candidates[1]?.gains).toEqual([]);
+    expect(result.pre.find((p) => p.name === "S1")?.gains).toEqual(["channel", "consumes charges"]);
+    expect(result.final.filter((f) => f.name === "S1").every((f) => f.gains?.length === 2)).toBe(true);
+    expect(result.winner).toMatchObject({ name: "S1", gains: ["channel", "consumes charges"] });
+  });
+
   it("ranks, tries the candidates with the small budget, compares the best three as every ascendancy and chooses", async () => {
     const { end, log, progress } = await runOnce(baseScript());
     expect(end.kind).toBe("done");

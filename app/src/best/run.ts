@@ -109,7 +109,7 @@ export interface BestResult {
   appVersion: string;
   constants: typeof BEST_CONSTANTS;
   /** The candidates in order with their comparison figure on paper. */
-  candidates: { name: string; figure: number }[];
+  candidates: { name: string; figure: number; gains?: string[] }[];
   setAside: SetAside[];
   skipped: number;
   pre: PreRow[];
@@ -123,6 +123,8 @@ export interface BestResult {
     ehp: number | null;
     compare: number;
     totalDps: number | null;
+    /** What the skill gains from; absent in a result stored by an older version. */
+    gains?: string[];
   } | null;
   buildName: string | null;
   entryId: string | null;
@@ -312,7 +314,7 @@ export async function runBest(
       );
       if (stop()) return await cancelled(deps);
       kept.seconds.preselect += seconds(deps.now() - tStep);
-      const base = { id: c.id, name: c.name, order: i };
+      const base = { id: c.id, name: c.name, order: i, gains: c.gains };
       kept.pre[c.id] =
         "error" in built
           ? { ...base, ...NO_MEASURE, error: built.error }
@@ -365,6 +367,7 @@ export async function runBest(
           ascendancy: ascendancy ?? "",
           order: pre.order,
           ascendancyOrder: a,
+          gains: candidate.gains,
         };
         kept.final[fk] =
           "error" in built
@@ -396,7 +399,7 @@ export async function runBest(
       pob: { commit: identity.commit, rulesId: identity.rulesId, factsId: identity.factsId },
       appVersion: identity.appVersion,
       constants: BEST_CONSTANTS,
-      candidates: found.candidates.map((c) => ({ name: c.name, figure: c.figure })),
+      candidates: found.candidates.map((c) => ({ name: c.name, figure: c.figure, gains: c.gains })),
       setAside: found.setAside,
       skipped: found.skipped,
       pre: tried.flatMap((c) => (kept.pre[c.id] ? [kept.pre[c.id] as PreRow] : [])),
@@ -410,6 +413,7 @@ export async function runBest(
         ehp: winner.ehp,
         compare: winner.compare,
         totalDps: winner.totalDps ?? null,
+        gains: winner.gains ?? [],
       },
       buildName,
       entryId,

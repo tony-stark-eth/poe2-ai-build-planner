@@ -17,6 +17,11 @@
       "skill": "Rapid Shot",
       "statement": "Firing stops when the crossbow overheats.",
       "source": "The planner's own reading of how the skill works in game version 0.5.5; the engine's figure does not include that condition."
+    },
+    {
+      "skill": "Snap",
+      "statement": "The blast needs a frozen, shocked or ignited enemy to consume.",
+      "source": "The planner's own reading of how the skill works in game version 0.5.5; the engine's figure does not include that condition."
     }
   ]
 }
