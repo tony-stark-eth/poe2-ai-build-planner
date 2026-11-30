@@ -11,6 +11,8 @@ export interface RunBudget {
   fallbackEvaluations: number;
   /** Trees the second search for the bold proposal may try (only when several proposals are asked for). */
   secondEvaluations: number;
+  /** Trees the clean-up at the end of the main search may try (it takes out leaf nodes that add nothing and spends their points). */
+  cleanupEvaluations?: number;
   /** After this many milliseconds the run ends like a tap on "Finish" and says so. */
   safetyMs: number;
 }
@@ -21,12 +23,14 @@ export interface RunBudget {
  * least 1000) whose damage is within 1 % of a run with 4000 on all six builds: 1000 was 3.7 % short on the Druid and 500 was
  * 6 % short on the Sorceress. 150 nodes is the smallest prior within 1 % of asking for all near nodes (identical results on
  * all six; filled builds have 565 to 938 near nodes, and 150 saves 3 to 8 seconds of prior). The fallback and the second
- * search get a quarter of the main count.
+ * search get a quarter of the main count. The clean-up gets 300 trees: one pass over the leaf nodes of a full tree is about 120.
+ * Each round of Optimise (see `ui/optimise.ts`) has this budget again.
  */
 export const OPTIMISE_BUDGET: RunBudget = {
   evaluations: 2000,
   priorNodes: 150,
   fallbackEvaluations: 500,
   secondEvaluations: 500,
+  cleanupEvaluations: 300,
   safetyMs: 600_000,
 };
