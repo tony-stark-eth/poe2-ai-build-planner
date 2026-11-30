@@ -2048,10 +2048,14 @@ button.about-close {
   margin: 0;
   font-size: 1.05rem;
 }
-button.gear-view-close,
-button.gear-view-open {
+button.gear-view-close {
   min-width: 44px;
   min-height: 44px;
+}
+/* in the gear line: as small as the other buttons there */
+button.gear-view-open {
+  min-height: 30px;
+  padding: 0.2rem 0.6rem;
 }
 .gear-view-body {
   flex: 1 1 auto;
