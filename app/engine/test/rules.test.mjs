@@ -150,7 +150,9 @@ describe("the rules", { skip: !clone && "POB2_CLONE is not set" }, () => {
           for (const a of ["str", "dex", "int"]) assert.ok(r.levels[i][a] >= r.levels[i - 1][a], a);
         }
         assert.ok(r.levels.at(-1).characterLevel > r.levels[0].characterLevel);
-        assert.equal(r.levels[0].characterLevel, skill.minLevel);
+        // the skill starts at the gem level `firstGemLevel`: the character level that level needs is `usableFrom` and listSkills' minLevel
+        assert.equal(r.levels.find((l) => l.gemLevel === r.firstGemLevel).characterLevel, skill.minLevel);
+        assert.equal(r.usableFrom, skill.minLevel);
         assert.ok(r.supports.length > 5);
         const ids = r.supports.map((s) => s.id);
         assert.deepEqual(ids, [...ids].sort());
