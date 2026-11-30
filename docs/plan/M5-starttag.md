@@ -48,7 +48,11 @@ zwischen dem 11. und dem 24. Dezember vier bis sechs.
    30. November (Pull Request 93).**
 5. **Kennzeichnung.** Leitfaden, Rangliste und Build-Antworten nennen die Spielversion des Baums und die der Gem-Daten,
    solange sie verschieden sind. Dazu kommen die Version der App und eine Prüfsumme der eigenen Lua-Dateien in jede Ausgabe,
-   damit zwei Ausgaben mit gleichen Kennungen wirklich gleich gerechnet sind.
+   damit zwei Ausgaben mit gleichen Kennungen wirklich gleich gerechnet sind. **Erledigt am 30. November (Pull Request
+   96):** Feld `dataNote` im Manifest (gesetzt über `DATA_NOTE`), sichtbar im Kopf, am Anfang des Leitfadens und in den
+   Antworten der Werkzeuge; `engineId` und App-Version unter „About“, im Leitfaden und in `get_build`/`get_rules`.
+   Dazu aus der Probe: ein Satz statt des Lua-Fehlers, wenn PoB2 nichts rechnet, und ein Satz im Baum-Modus, der Grund,
+   Dauer und den Weg zur älteren Version nennt.
 6. **Jeder festgelegte PoB2-Commit bekommt ein Tag im Fork**, damit ihn der nächste Abgleich nicht verwaisen lässt.
 7. **Ablauf ohne Agenten.** Der Ablauf des Versionswechsels steht als Liste von Befehlen im Repository und ist von Hand
    ausführbar, falls am Starttag das Modell-Budget leer ist.
