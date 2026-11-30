@@ -49,11 +49,11 @@ const numbersOf = (stats: Stats | null): BuildNumbers | null =>
       };
 
 /** Waits until the engine has the numbers of the build on screen (the same wait the writing tools use after a change). */
-async function settle(): Promise<void> {
+async function settle(): Promise<boolean> {
   await session.sync();
   await whenRepicked();
   await session.sync();
-  await until(() => session.engine.peek().kind !== "calculating", 120_000);
+  return until(() => session.engine.peek().kind !== "calculating", 120_000);
 }
 
 let previousId: string | null = null;
@@ -237,7 +237,8 @@ const deps: BestDeps = {
       if (build.peek() === before)
         return { ok: false, error: "The proposal needs more points than the build has." };
     } else optimise.discard();
-    await settle();
+    // numbers read before the engine settled would be those of the build before: an error, never a stale figure
+    if (!(await settle())) return { ok: false, error: "The engine did not settle after the change." };
     const numbers = numbersOf(session.stats.peek());
     return numbers ? { ok: true, value: numbers } : { ok: false, error: "The build has no numbers." };
   },

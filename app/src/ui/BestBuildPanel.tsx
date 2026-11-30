@@ -74,6 +74,7 @@ export function BestBuildPanel(props: { onClose: () => void }) {
 
   const r = state.result;
   const w = r.winner;
+  const failed = r.pre.filter((row) => row.error !== undefined);
   return (
     <div class="best-panel" data-testid="best-panel">
       <h2 id="newbuild-title">Best build for {r.className}</h2>
@@ -88,6 +89,14 @@ export function BestBuildPanel(props: { onClose: () => void }) {
             {formatNumber(w.figure)} damage{kindText(w.damageKind)}
           </span>
           {w.ehp !== null && <span>, {formatNumber(w.ehp)} effective hit points</span>}
+          {w.totalDps !== null && formatNumber(w.totalDps) !== formatNumber(w.figure) && (
+            <>
+              <br />
+              <span class="newbuild-hint" data-testid="best-header-note">
+                The build's header shows {formatNumber(w.totalDps)}: hits only, without damage over time.
+              </span>
+            </>
+          )}
         </p>
       ) : (
         <p class="import-error" data-testid="best-none">
@@ -127,6 +136,11 @@ export function BestBuildPanel(props: { onClose: () => void }) {
           </tbody>
         </table>
       </div>
+      {failed.length > 0 && (
+        <p class="newbuild-hint" data-testid="best-failed-rows">
+          Could not be tried: {failed.map((f) => f.name).join(", ")}.
+        </p>
+      )}
       <details class="best-aside" data-testid="best-set-aside">
         <summary>Set aside ({r.setAside.length})</summary>
         <ul>
