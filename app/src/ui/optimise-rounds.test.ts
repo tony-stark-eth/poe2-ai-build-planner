@@ -44,15 +44,18 @@ class FramedPool implements EvaluationPool {
 
   async evaluateMany(candidates: readonly NodeChange[]): Promise<Outcome<(Stats | null)[]>> {
     if (this.frameNo > 0 && this.gateFramed) await this.gateFramed;
+    // the three arms with the low ids add nothing to the damage unless a frame says so
+    const worth = (id: number): number => (id < 400 ? 0 : id / 10);
     const bonus = (id: number): number =>
       (this.frameNo >= 1 && id === 202) || (this.frameNo >= 2 && id === 102) ? 500 : 0;
     return {
       status: "ok",
       value: candidates.map((c) => {
         const gain =
-          c.add.reduce((a, b) => a + b / 10 + bonus(b), 0) -
-          c.remove.reduce((a, b) => a + b / 10 + bonus(b), 0);
-        return statsOf({ CombinedDPS: 100 + gain, TotalDPS: 100 + gain, TotalEHP: 100 });
+          c.add.reduce((a, b) => a + worth(b) + bonus(b), 0) -
+          c.remove.reduce((a, b) => a + worth(b) + bonus(b), 0);
+        const ehp = 100 + (c.add.includes(302) ? 50 : 0);
+        return statsOf({ CombinedDPS: 100 + gain, TotalDPS: 100 + gain, TotalEHP: ehp });
       }),
     };
   }
@@ -88,7 +91,10 @@ interface Script {
   choice: string;
 }
 
-function setup(script: Script[], options: { screenChoice?: string | null; canRound?: boolean } = {}) {
+function setup(
+  script: Script[],
+  options: { screenChoice?: string | null; canRound?: boolean; free?: number } = {},
+) {
   const pool = new FramedPool();
   const build = signal<BuildState | null>(createBuild(0, 10));
   const applied: BuildState[] = [];
@@ -106,7 +112,7 @@ function setup(script: Script[], options: { screenChoice?: string | null; canRou
     graph: signal(graph),
     build,
     pool: () => pool,
-    freePoints: signal(5),
+    freePoints: signal(options.free ?? 5),
     freeAscendancyPoints: signal(0),
     outside: signal(new Set<number>()),
     fit,
@@ -249,6 +255,30 @@ describe("optimise in rounds", () => {
     expect(t.fit).toHaveBeenCalledTimes(1);
     expect(t.pool.frames).toEqual([]);
     expect(timings.value.search?.rounds).toBeUndefined();
+  });
+
+  it("fills the free points once, after the rounds, with one more check", async () => {
+    const t = setup(
+      [
+        { value: 150, choice: "screen" },
+        { value: 150, choice: "screen" },
+      ],
+      { free: 6 },
+    );
+    t.optimise.open();
+    t.optimise.movable.value = 10;
+    t.optimise.start({ budget: { ...BUDGET, fillEvaluations: 60 } });
+    await reaches(t.optimise, "proposal");
+    // round 1 searched without filling; the stage that fills ran on its fitted build and was checked
+    expect(t.fit).toHaveBeenCalledTimes(2);
+    expect(t.pool.frames).toEqual(["fit-1", null]);
+    const p = t.optimise.proposal.value;
+    // the fitted build values the arm of 202, so the stage takes it with the two free points
+    expect(p?.result.state.allocated.has(graph.indexById.get(202) as number)).toBe(true);
+    expect(timings.value.search?.rounds?.some((r) => r.next.startsWith("free points filled"))).toBe(true);
+    expect(
+      timings.value.search?.rounds?.filter((r) => r.round === 1 && !r.next.startsWith("free")).length,
+    ).toBe(1);
   });
 
   it("is one round when the caller asks for none, and still checks the tree with the fit", async () => {

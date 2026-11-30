@@ -587,6 +587,10 @@ export function createOptimise(deps: OptimiseDeps): {
   /** Seconds the searches of the run took, without the checks. */
   let searchSeconds = 0;
   let runCall: RunOptions | null = null;
+  /** Trees the filling of free points may try, once, after the rounds; 0 when the searches fill by themselves. */
+  let fillCount = 0;
+  /** Set while the filling stage's search runs: it hands over the result. */
+  let fillResolve: ((result: SearchResult | null) => void) | null = null;
   /** What the first round's preparation found out about the nodes; later rounds order their candidates by it. */
   let nodeValues: NodeValues | null = null;
 
@@ -715,13 +719,97 @@ export function createOptimise(deps: OptimiseDeps): {
 
   /** Ends the rounds with the best one (or the empty first round) and shows its proposal. */
   const conclusion = async (empty: Checked | null, base: BuildState): Promise<void> => {
-    const best = rounds.at(-1) ?? empty;
+    let best = rounds.at(-1) ?? empty;
     if (!best) return;
     const at = rounds.length > 0 ? (rounds.at(-1) as Round).at : 1;
+    // the free points are filled once, on the round that is shown (see `fillStage`)
+    if (fillCount > 0 && rounds.length > 0 && !stopRequested) {
+      const filled = await fillStage(rounds[rounds.length - 1] as Round, base);
+      if (phase.peek() !== "running" || startBase !== base) return;
+      if (filled) {
+        rounds[rounds.length - 1] = filled;
+        best = filled;
+      }
+    }
     roundLog = roundLog.map((r) => ({ ...r, shown: r.round === at }));
     await endRounds();
     if (phase.peek() !== "running" || startBase !== base) return;
     present(best, base);
+  };
+
+  /**
+   * Free points go to the other figure once, after the rounds: a search from the shown round's tree on its fitted build that
+   * does nothing but the filling, then one check. Filling in every round changed the gear and gems and so brought another round.
+   * Null when nothing was filled, the filled tree is not checked as at least as good, or the run was stopped.
+   */
+  const fillStage = async (round: Round, base: BuildState): Promise<Round | null> => {
+    const g = deps.graph.peek();
+    const pool = deps.pool();
+    const call = runCall;
+    if (!g || !pool || !call || !round.fit || !screenStats) return null;
+    const started = performance.now();
+    try {
+      await deps.setFrame?.(round.fit.code);
+      framed = true;
+    } catch {
+      return null;
+    }
+    if (phase.peek() !== "running" || startBase !== base) return null;
+    roundFrom = round.result.state;
+    const out = await new Promise<SearchResult | null>((resolve) => {
+      fillResolve = resolve;
+      void runnerFor(pool, g).start(round.result.state, {
+        ...call,
+        origin: base,
+        reference: screenStats as Stats,
+        ...(nodeValues && { reuse: nodeValues }),
+        candidates: false,
+        meetRequirements: false,
+        budget: {
+          ...(call.budget as RunBudget),
+          evaluations: 0,
+          fallbackEvaluations: 0,
+          secondEvaluations: 0,
+          cleanupEvaluations: 0,
+          fillEvaluations: fillCount,
+        },
+      });
+    });
+    if (!out || sameTree(out.state, round.result.state) || phase.peek() !== "running" || startBase !== base)
+      return null;
+    const checked = await checkTree(out.state, out.stats);
+    if (phase.peek() !== "running" || startBase !== base || !checked?.fit) return null;
+    const key = damageKeyOf(screenStats);
+    const gain = stepGain(startGoal, screenStats, checked.stats, key);
+    if (gain === null || round.gain === null || gain < round.gain - BETTER_BY) return null;
+    const old = round.result.state;
+    const result: SearchResult = {
+      ...round.result,
+      state: out.state,
+      stats: checked.stats,
+      ...(out.fill && { fill: out.fill }),
+    };
+    roundLog.push({
+      round: round.at,
+      evaluations: out.evaluations,
+      seconds: (performance.now() - started) / 1000,
+      gain,
+      damage: checked.stats.TotalDPS ?? null,
+      ascendancy: points(g, out.state).ascendancy.used,
+      cleaned: null,
+      next: `free points filled: ${(out.fill?.spent ?? 0) + (out.fill?.gained ?? 0)}`,
+      shown: false,
+    });
+    return {
+      ...round,
+      result,
+      list: round.list.map((c) =>
+        sameTree(c.state, old) ? { ...c, state: out.state, stats: checked.stats } : c,
+      ),
+      check: { seconds: checked.seconds, differed: checked.differed },
+      fit: checked.fit,
+      gain,
+    };
   };
 
   /** Searches again from `from`, with every candidate calculated on the build the helpers hold now. */
@@ -882,6 +970,12 @@ export function createOptimise(deps: OptimiseDeps): {
   const onRun = (state: RunState): void => {
     run.value = state;
     if (phase.peek() !== "running") return;
+    if (fillResolve && (state.kind === "done" || state.kind === "stopped" || state.kind === "error")) {
+      const hand = fillResolve;
+      fillResolve = null;
+      hand(state.kind === "done" ? state.result : null);
+      return;
+    }
     if (state.kind === "done") {
       void conclude(state.result);
     } else if (state.kind === "stopped") {
@@ -1017,6 +1111,9 @@ export function createOptimise(deps: OptimiseDeps): {
         deps.setFrame !== undefined &&
         deps.canRound?.() === true;
       frameChoice = roundsOn ? (deps.screenChoice?.() ?? null) : null;
+      const budget = options?.budget ?? OPTIMISE_BUDGET;
+      fillCount = roundsOn ? (budget.fillEvaluations ?? 0) : 0;
+      fillResolve = null;
       round.value = roundsOn ? { at: 1, of: MAX_ROUNDS } : null;
       phase.value = "running";
       // The search may spend what the header shows as free: the points of the build state plus those free points.
@@ -1034,7 +1131,7 @@ export function createOptimise(deps: OptimiseDeps): {
         ...(deps.outsideGroups && { lockedGroups: deps.outsideGroups.peek() }),
         ...(deps.fixed && { fixed: deps.fixed.peek() }),
         limits: startLimits,
-        budget: options?.budget ?? OPTIMISE_BUDGET,
+        budget: roundsOn && fillCount > 0 ? { ...budget, fillEvaluations: 0 } : budget,
         candidates: true,
         meetRequirements: true,
         seed: 1,
