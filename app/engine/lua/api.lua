@@ -1056,9 +1056,11 @@ local GEAR_PICK_MIN = 0.01
 local GEAR_RANKING_MAX = 8
 local GEAR_PIECE_ORDER = { "Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2", "Belt" }
 
--- The pieces in the order the cap suffix step tries them (see equipGear): the pieces whose other suffixes rarely carry damage
--- come first.
+-- The pieces the cap suffix step may change (see capSuffixes), in the order that only breaks ties between equally good candidates:
+-- the pieces whose other suffixes rarely carry damage come first. CAP_SUFFIX_TRIALS is how many candidates per element are tried
+-- for real, best measured first.
 local CAP_SUFFIX_ORDER = { "Body Armour", "Boots", "Helmet", "Gloves", "Belt", "Amulet", "Ring 1", "Ring 2" }
+local CAP_SUFFIX_TRIALS = 3
 
 -- The mod groups of the fire, cold and lightning resistance suffixes (PoB2's item mod data), in the order the pieces take them.
 local RESISTANCE_GROUPS = { "FireResistance", "ColdResistance", "LightningResistance" }
@@ -1545,49 +1547,88 @@ local function fillRunes(pieces, level, tier)
   end
 end
 
--- The cap suffix step (after fillRunes, on the calculated build): the elements below their cap, furthest below first (ties:
--- fire, cold, lightning; the order is fixed once), each get one trial. The first piece of CAP_SUFFIX_ORDER that has a suffix
--- place left for resistances (`parts.resist` against the suffix limit), does not carry the element's group and can carry it at
--- the tier's `below` is made again with that suffix (sockets and runes kept) and the build calculated in full. When the element
--- then stands at its cap the suffix stays as a resistance suffix of the piece (`parts.resist`, so every later remake keeps it);
--- otherwise the piece is put back as it was. `pieceList` entries are {slot, base, item, picks, parts}; `swap(piece, picks)` makes
--- the piece again with the picks, puts it in its slot and records it. Returns the list of {slot, element} kept.
+-- The cap suffix step (after the choice by measurement, on the calculated build with every piece in its slot): the elements below
+-- their cap, furthest below first (ties: fire, cold, lightning; the order is fixed once), are handled one after the other on the
+-- build as it then stands. The candidates for an element are every pair of a piece of CAP_SUFFIX_ORDER that does not carry the
+-- element's group and can carry it at the tier's `below`, and a suffix of the piece's picks that is none of the three resistance
+-- groups (replaced by the resistance suffix), or a free suffix place (nothing replaced). Each is measured as the choice measures
+-- (measureItem: the damage figure, then the total effective hit points, then the position in CAP_SUFFIX_ORDER, then the position
+-- in the piece) and the best CAP_SUFFIX_TRIALS are tried in that order: applied for real and calculated in full, kept when the
+-- element then stands at its cap and no element that stood at its cap before is below it now, else the piece is put back as it
+-- was. `pieceList` entries are {slot, base, picks, parts}; `swap(piece, picks)` makes the piece again with the picks, puts it in
+-- its slot and records it. Returns the list of what was kept: {slot, element, replaced = the entry that went or nil, trials}.
 local function capSuffixes(pieceList, tier, swap)
-  local state = resistanceState()
+  local first = resistanceState()
   local below = {}
-  for i, entry in ipairs(state) do
+  for i, entry in ipairs(first) do
     if entry.total < entry.cap then below[#below + 1] = { index = i, missing = entry.cap - entry.total } end
   end
   table.sort(below, function(a, b)
     if a.missing ~= b.missing then return a.missing > b.missing end
     return a.index < b.index
   end)
+  local isResistance = {}
+  for _, group in ipairs(RESISTANCE_GROUPS) do isResistance[group] = true end
   local bySlot = {}
   for _, piece in ipairs(pieceList) do bySlot[piece.slot] = piece end
   local kept = {}
   for _, element in ipairs(below) do
-    local group = RESISTANCE_GROUPS[element.index]
-    for _, slotName in ipairs(CAP_SUFFIX_ORDER) do
-      local piece = bySlot[slotName]
-      if piece then
-        local parts = piece.parts
+    local before = resistanceState()
+    if before[element.index].total < before[element.index].cap then
+      local group = RESISTANCE_GROUPS[element.index]
+      local candidates = {}
+      for position, slotName in ipairs(CAP_SUFFIX_ORDER) do
+        local piece = bySlot[slotName]
         local carries = false
-        for _, pick in ipairs(piece.picks) do if pick.group == group then carries = true end end
-        local pick = not carries and #parts.resist < parts.limits.Suffix and parts.pickOf(group, "Suffix")
-        if pick then
-          local oldPicks, oldResist = piece.picks, copyList(parts.resist)
-          parts.resist[#parts.resist + 1] = { id = pick.id, kind = "Suffix", group = group, why = "resistance" }
-          swap(piece, fillFromTemplate(parts, parts.resist))
-          recalculate()
-          if resistanceState()[element.index].total >= state[element.index].cap then
-            kept[#kept + 1] = { slot = slotName, element = RESISTANCE_ELEMENTS[element.index] }
-          else
-            parts.resist = oldResist
-            swap(piece, oldPicks)
-            recalculate()
+        if piece then for _, pick in ipairs(piece.picks) do if pick.group == group then carries = true end end end
+        local entry = piece and not carries and piece.parts.pickOf(group, "Suffix")
+        if entry then
+          local new = { id = entry.id, kind = "Suffix", group = group, why = "resistance" }
+          local suffixes = 0
+          for _, pick in ipairs(piece.picks) do if pick.kind == "Suffix" then suffixes = suffixes + 1 end end
+          if suffixes < piece.parts.limits.Suffix then
+            local picks = copyList(piece.picks)
+            picks[#picks + 1] = new
+            candidates[#candidates + 1] = { piece = piece, picks = picks, position = position, index = #picks }
           end
+          for j, pick in ipairs(piece.picks) do
+            if pick.kind == "Suffix" and not isResistance[pick.group] then
+              local picks = copyList(piece.picks)
+              picks[j] = new
+              candidates[#candidates + 1] = { piece = piece, picks = picks, position = position, index = j, replaced = pick }
+            end
+          end
+        end
+      end
+      withCalcsView(function()
+        local calcFunc = calculator()
+        for _, c in ipairs(candidates) do
+          local p = c.piece
+          c.figure, c.ehp = measureItem(calcFunc, p.slot, assembleRare(p.slot, p.base, c.picks, p.parts.tier.range, p.parts.socketed))
+        end
+      end)
+      table.sort(candidates, function(a, b)
+        if a.figure ~= b.figure then return a.figure > b.figure end
+        if a.ehp ~= b.ehp then return a.ehp > b.ehp end
+        if a.position ~= b.position then return a.position < b.position end
+        return a.index < b.index
+      end)
+      for trial = 1, math.min(CAP_SUFFIX_TRIALS, #candidates) do
+        local c = candidates[trial]
+        local old = c.piece.picks
+        swap(c.piece, c.picks)
+        recalculate()
+        local now = resistanceState()
+        local ok = now[element.index].total >= now[element.index].cap
+        for i, entry in ipairs(before) do
+          if entry.total >= entry.cap and now[i].total < now[i].cap then ok = false end
+        end
+        if ok then
+          kept[#kept + 1] = { slot = c.piece.slot, element = RESISTANCE_ELEMENTS[element.index], replaced = c.replaced, trials = trial }
           break
         end
+        swap(c.piece, old)
+        recalculate()
       end
     end
   end
@@ -1596,10 +1637,9 @@ end
 
 -- Equips typical gear and returns the list of what was put where, plus the base types that had no template. The four armour
 -- pieces carry rune sockets as the tier says and resistance runes in them, up to the caps (fillRunes, once, after all pieces
--- carry the template's mods and before the choice by measurement); then, for each element still below its cap, one more
--- resistance suffix on the first piece of CAP_SUFFIX_ORDER that can take it, kept only when the calculation puts the element at
--- its cap (capSuffixes). The order of a piece's resistances: the template's suffixes, then runes, then that one suffix, then the
--- choice by measurement. Unless
+-- carry the template's mods and before the choice by measurement); after the choice, for each element still below its cap, one
+-- suffix of a piece is swapped for that element's resistance suffix (or a free place takes it), the swap chosen by measurement and
+-- kept only when the calculation puts the element at its cap (capSuffixes). Unless
 -- `handsOnly`, the mods of the pieces are then chosen by measurement (chooseGear) on the damage figure of the build as it stands,
 -- one piece after the other in GEAR_PIECE_ORDER, each calculated while the pieces before it are chosen and the ones after it
 -- carry the template's mods; a build without a damage figure keeps the template. The items carry `plannerPlan` (planPiece).
@@ -1705,9 +1745,6 @@ local function equipGear(level, effect, skillTags, attribute, handsOnly, tier)
     end
   end
   recalculate()
-  capSuffixes(pieceList, tier, function(piece, picks)
-    replacePiece(piece, assembleRare(piece.slot, piece.base, picks, tier.range, piece.parts.socketed), picks)
-  end)
 
   -- the choice by measurement: the pieces in the fixed order, each on the build as it stands
   local main = build.calcsTab.mainOutput
@@ -1730,6 +1767,11 @@ local function equipGear(level, effect, skillTags, attribute, handsOnly, tier)
     end
   end
   plannerStep("gear", #ordered, #ordered)
+  -- the cap suffix step, on the pieces as they are now (capSuffixes); the plan below sees the final picks
+  recalculate()
+  capSuffixes(pieceList, tier, function(piece, picks)
+    replacePiece(piece, assembleRare(piece.slot, piece.base, picks, tier.range, piece.parts.socketed), picks)
+  end)
   -- what each piece and each mod is worth, on the build with all pieces chosen
   local figure, ehp = report.figure(build.calcsTab.mainOutput), tonumber(build.calcsTab.mainOutput.TotalEHP) or 0
   withCalcsView(function()
@@ -2816,7 +2858,8 @@ function engine_api.rules()
       "gearChoice", O("pickMin", GEAR_PICK_MIN, "pieceOrder", GEAR_PIECE_ORDER, "rankingMax", GEAR_RANKING_MAX,
         "weaponCandidates", WEAPON_CANDIDATES,
         "capSuffixOrder", CAP_SUFFIX_ORDER,
-        "note", "The mods of each piece are chosen by calculation on the main skill's damage figure and the total effective hit points: resistance suffixes first, then the free places in turns, damage first, each time the best group that gains at least pickMin; the places still free take the template's groups. The weapon base is chosen by calculation too: of the bases of the weapon type the character can carry, the weaponCandidates with the highest level requirement are each made as the tier's rare and calculated; the best damage figure wins, then the higher level requirement, then the name. The armour pieces (helmet, body armour, gloves, boots) carry the tier's rune sockets (sockets; socketsBody on the body armour; never more than the base's socket limit) with resistance runes, filled once after the pieces carry the template's mods and before the choice by calculation: per element the rune is the one runeBelow places below the best the character level allows (the lowest when there is none below), and going through the sockets from helmet to boots each takes the rune of the element furthest below its resistance cap (ties: fire, cold, lightning), the rune's value added to a running total; when no element is below its cap the socket and all later ones stay empty. Then each element still below its cap gets one more resistance suffix, on the first piece of capSuffixOrder that has a suffix place left, does not carry the element yet and can carry it, kept only when the calculation puts the element at its cap."),
+        "capSuffixTrials", CAP_SUFFIX_TRIALS,
+        "note", "The mods of each piece are chosen by calculation on the main skill's damage figure and the total effective hit points: resistance suffixes first, then the free places in turns, damage first, each time the best group that gains at least pickMin; the places still free take the template's groups. The weapon base is chosen by calculation too: of the bases of the weapon type the character can carry, the weaponCandidates with the highest level requirement are each made as the tier's rare and calculated; the best damage figure wins, then the higher level requirement, then the name. The armour pieces (helmet, body armour, gloves, boots) carry the tier's rune sockets (sockets; socketsBody on the body armour; never more than the base's socket limit) with resistance runes, filled once after the pieces carry the template's mods and before the choice by calculation: per element the rune is the one runeBelow places below the best the character level allows (the lowest when there is none below), and going through the sockets from helmet to boots each takes the rune of the element furthest below its resistance cap (ties: fire, cold, lightning), the rune's value added to a running total; when no element is below its cap the socket and all later ones stay empty. After the choice by calculation, each element still below its cap gets a resistance suffix in place of another suffix of a piece of capSuffixOrder (or in a free place): the candidates are calculated like the choice, the best capSuffixTrials of them are tried in that order, and a swap stays only when the calculation puts the element at its cap without taking another element from its cap."),
       "companions", companionRules()))
   return jsonText(reply)
 end
