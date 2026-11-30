@@ -34,7 +34,7 @@ export interface BuildNumbers {
   figure: number;
   damageKind: string | null;
   ehp: number | null;
-  /** The TotalDPS the header shows. */
+  /** The damage figure the header shows (the same as `figure`). */
   totalDps: number | null;
 }
 

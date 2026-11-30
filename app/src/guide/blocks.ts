@@ -1,4 +1,5 @@
-import type { StatKey } from "../engine/protocol";
+import { shownStat } from "../engine/figure";
+import type { StatKey, Stats } from "../engine/protocol";
 import {
   type GuideGear,
   gearCheckLines,
@@ -41,7 +42,7 @@ export function formatWholeNumber(value: number | null | undefined): string {
 }
 
 /** The label of a row: the damage figure of a minion skill is one minion's, and the label says so (as the stats bar does). */
-function rowLabel(row: { key: StatKey; label: string }, stats: { DamageKind?: string | null }): string {
+function rowLabel(row: { key: StatKey; label: string }, stats: Stats): string {
   return row.key === "TotalDPS" && stats.DamageKind === "per minion" ? `${row.label} per minion` : row.label;
 }
 
@@ -269,7 +270,7 @@ function sectionBlocks(s: GuideSection, first: boolean, main: string | null): Gu
     const rows: string[] = [];
     for (const row of ROWS) {
       if (row.key === "TotalDPS" && !a.skillUsable) continue;
-      const v = a.stats[row.key];
+      const v = shownStat(a.stats, row.key);
       if (row.onlyAboveZero && !(v !== null && v > 0)) continue;
       rows.push(`${rowLabel(row, a.stats)}: ${formatWholeNumber(v)}${v === null ? "" : (row.unit ?? "")}`);
     }

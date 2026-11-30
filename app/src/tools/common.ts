@@ -1,3 +1,4 @@
+import { damageFigure } from "../engine/figure";
 import type { SkillUse, Stats } from "../engine/protocol";
 import type { TreeGraph } from "../tree/model";
 import { PAIRS } from "../ui/stat-pairs";
@@ -10,7 +11,14 @@ export const sourceLine = (deps: Pick<ToolDeps, "pobCommit">): string =>
 /** The numbers the stats bar shows, under the engine's own keys; null where PoB2 gave none. */
 export function barNumbers(stats: Stats): { [key: string]: number | null } {
   const out: { [key: string]: number | null } = {};
-  for (const pair of PAIRS) out[pair.key] = stats[pair.key];
+  for (const pair of PAIRS) {
+    out[pair.key] = stats[pair.key];
+    // the one damage figure under one name (the larger of the two); the raw numbers stay as they are
+    if (pair.key === "TotalDPS") {
+      out.CombinedDPS = stats.CombinedDPS;
+      out.damage = damageFigure(stats).value;
+    }
+  }
   return out;
 }
 
@@ -30,8 +38,11 @@ export function sentenceOf(e: unknown, fallback: string): string {
  * minion" (null when the engine did not say), and `minionLimit` PoB2's limit of active minions, only for a minion skill
  * that has one. Figures of different kinds must not be compared as if they were the same.
  */
-export function damageFields(stats: Stats | null): { [key: string]: string | number | null } {
-  const out: { [key: string]: string | number | null } = { damageKind: stats?.DamageKind ?? null };
+export function damageFields(stats: Stats | null): { [key: string]: string | number | boolean | null } {
+  const out: { [key: string]: string | number | boolean | null } = {
+    damageKind: stats?.DamageKind ?? null,
+    damageIncludesOverTime: damageFigure(stats).overTime,
+  };
   if (stats?.DamageKind === "per minion" && typeof stats.MinionLimit === "number")
     out.minionLimit = stats.MinionLimit;
   return out;
@@ -55,7 +66,9 @@ export function skillUseOf(use: SkillUse | null): { [key: string]: JsonValue } |
 /** The sentence every tool description with damage numbers carries. */
 export const KIND_SENTENCE =
   'The damage figure has a kind (`damageKind`: "hit", "damage over time" or "per minion", and for minions `minionLimit`, ' +
-  "the most minions out at once); never compare figures of different kinds as if they were the same.";
+  "the most minions out at once); never compare figures of different kinds as if they were the same. " +
+  '"Damage" means `numbers.damage`: the larger of `TotalDPS` and `CombinedDPS`, the figure the app shows as DPS and the ' +
+  "optimiser improves; `damageIncludesOverTime` says when it includes damage over time. The raw `TotalDPS` and `CombinedDPS` stay beside it.";
 
 export interface NodeRef {
   [key: string]: JsonValue;

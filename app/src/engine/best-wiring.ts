@@ -22,6 +22,7 @@ import {
   whenRepicked,
 } from "./app-session";
 import { bestDriving, bestRunning } from "./best-state";
+import { damageFigure } from "./figure";
 import { createEngineFileStore } from "./files";
 import { POB_MANIFEST } from "./manifest";
 import type { Stats } from "./protocol";
@@ -45,7 +46,7 @@ const numbersOf = (stats: Stats | null): BuildNumbers | null =>
         figure: figureOfStats(stats),
         damageKind: stats.DamageKind ?? null,
         ehp: typeof stats.TotalEHP === "number" ? stats.TotalEHP : null,
-        totalDps: typeof stats.TotalDPS === "number" ? stats.TotalDPS : null,
+        totalDps: damageFigure(stats).value,
       };
 
 /** Waits until the engine has the numbers of the build on screen (the same wait the writing tools use after a change). */

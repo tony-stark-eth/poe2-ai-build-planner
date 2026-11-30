@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { session } from "../engine/app-session";
+import { damageFigure, damageLabel, shownStat } from "../engine/figure";
 import type { GearTier, Stats } from "../engine/protocol";
 import type { AssumedGearPlan } from "../engine/session";
 import { extraPointsNote } from "../tree/rules";
@@ -20,17 +21,20 @@ import { uncountedOpen } from "./UncountedSheet";
 import { uncountedLabel } from "./uncounted";
 
 function Pair(props: { stat: (typeof PAIRS)[number]; stats: Stats }) {
-  const v = props.stats[props.stat.key];
+  const v = shownStat(props.stats, props.stat.key);
   // The damage figure of a minion skill is one minion's: the label says so, in the same line.
-  const perMinion = props.stat.key === "TotalDPS" && props.stats.DamageKind === "per minion";
+  const isDamage = props.stat.key === "TotalDPS";
+  const perMinion = isDamage && props.stats.DamageKind === "per minion";
+  const overTime = isDamage && damageFigure(props.stats).overTime;
   return (
     <div
       class="counter stat"
       data-testid={`stat-${props.stat.key}`}
       data-kind={perMinion ? "per minion" : undefined}
+      data-over-time={overTime ? "true" : undefined}
     >
       <span class="counter-label" data-testid={`stat-${props.stat.key}-label`}>
-        {perMinion ? `${props.stat.label} per minion` : props.stat.label}
+        {isDamage ? damageLabel(props.stat.label, props.stats) : props.stat.label}
       </span>
       <span class="counter-value" data-testid={`stat-${props.stat.key}-value`}>
         {formatNumber(v)}

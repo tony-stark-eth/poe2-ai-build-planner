@@ -1,4 +1,5 @@
 import type { NodeKind } from "../data/tree-format";
+import { damageFigure } from "../engine/figure";
 import { sha256Hex } from "../engine/files";
 import type {
   Attribute,
@@ -20,7 +21,7 @@ import { MINION_SENTENCE, playRank, roleSentence } from "./roles";
 import { type StandInSpan, standInAt } from "./stand-in";
 
 /** The format of the guide's text and data; one constant, shown in the technical list. */
-export const GUIDE_FORMAT = 10;
+export const GUIDE_FORMAT = 11;
 
 /** A node of the order: PoB2's node id, the name and kind from the tree, and the attribute choice if the node has one. */
 export type OrderNode = { id: number; name: string; kind: NodeKind; attribute?: Attribute };
@@ -419,6 +420,9 @@ function skillSpans(
   ];
 }
 
+/** The one sentence where the damage figure of the guide includes damage over time. */
+export const OVER_TIME_SENTENCE = "The damage figure includes damage over time.";
+
 /** Builds the guide from everything the engine and the order already calculated. No engine call, no clock, no randomness. */
 export function assembleGuide(input: GuideInput): Guide {
   const { pack, build, order, checkpoints, points, answers } = input;
@@ -501,7 +505,7 @@ export function assembleGuide(input: GuideInput): Guide {
           tree.ascendancyCount,
         ),
       );
-      const damage = answer.stats.TotalDPS;
+      const damage = damageFigure(answer.stats).value;
       const usable =
         build.skill === null || (answer.skillDisabled === null && damage !== null && damage !== 0);
       if (!usable)
@@ -607,7 +611,7 @@ export function assembleGuide(input: GuideInput): Guide {
       level: cp.level,
       supports: answer?.supports ?? [],
       helpers: sectionAnswer?.helpers ?? [],
-      damage: answer !== null && sectionAnswer?.skillUsable ? answer.stats.TotalDPS : null,
+      damage: answer !== null && sectionAnswer?.skillUsable ? damageFigure(answer.stats).value : null,
       weapon: answer?.gear.find((g) => g.slot === "Weapon 1")?.base ?? null,
     };
   });
@@ -640,6 +644,9 @@ export function assembleGuide(input: GuideInput): Guide {
     }
     howToPlay = steps;
   }
+
+  if (sections.some((s) => s.answer?.skillUsable && damageFigure(s.answer.stats).overTime))
+    assume(OVER_TIME_SENTENCE);
 
   const gear = gearOf(answers?.at(-1) ?? null);
   return {

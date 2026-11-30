@@ -121,14 +121,6 @@ export function BestBuildPanel(props: { onClose: () => void }) {
             {formatNumber(w.figure)} damage{kindText(w.damageKind)}
           </span>
           {w.ehp !== null && <span>, {formatNumber(w.ehp)} effective hit points</span>}
-          {w.totalDps !== null && formatNumber(w.totalDps) !== formatNumber(w.figure) && (
-            <>
-              <br />
-              <span class="newbuild-hint" data-testid="best-header-note">
-                The build's header shows {formatNumber(w.totalDps)}: hits only, without damage over time.
-              </span>
-            </>
-          )}
         </p>
       ) : (
         <p class="import-error" data-testid="best-none">

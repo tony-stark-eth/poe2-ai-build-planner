@@ -1,3 +1,4 @@
+import { shownStat } from "../engine/figure";
 import type { StatKey, Stats } from "../engine/protocol";
 
 /** From this change in per cent on, a row shows its two values and no per cent. */
@@ -41,8 +42,8 @@ export interface ChangedRow {
 export function changedRows(before: Stats, after: Stats): ChangedRow[] {
   const rows: ChangedRow[] = [];
   for (const pair of PAIRS) {
-    const was = before[pair.key];
-    const now = after[pair.key];
+    const was = shownStat(before, pair.key);
+    const now = shownStat(after, pair.key);
     const unit = pair.unit ?? "";
     const text = (v: number | null) => (v === null ? "-" : `${formatNumber(v)}${unit}`);
     if (text(was) === text(now)) continue;

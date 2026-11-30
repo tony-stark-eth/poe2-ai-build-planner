@@ -1,3 +1,4 @@
+import { damageFigure } from "../engine/figure";
 import type { StatKey } from "../engine/protocol";
 import {
   gearCheckLines,
@@ -42,6 +43,13 @@ function numbersOf(s: GuideSection): { [key: string]: number | null } | null {
     if (key === "EnergyShield" && !(v !== null && v > 0)) continue;
     // whole numbers: the summary is read, not calculated with; the full figures are in `checkpoint: n`
     out[key] = v === null ? null : Math.round(v);
+    if (key === "TotalDPS") {
+      // the one damage figure under one name; the raw numbers stay beside it
+      const figure = damageFigure(a.stats).value;
+      out.damage = figure === null ? null : Math.round(figure);
+      const combined = a.stats.CombinedDPS;
+      if (combined !== undefined) out.CombinedDPS = combined === null ? null : Math.round(combined);
+    }
   }
   return out;
 }
