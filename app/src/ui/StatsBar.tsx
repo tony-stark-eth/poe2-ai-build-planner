@@ -6,7 +6,7 @@ import { GearTierChoice } from "./GearTierChoice";
 import { GEAR_BUSY_TEXT, GEAR_LABEL, gearLevelText, NOT_FITTED_TEXT } from "./gear-tiers";
 import { HelperSkills } from "./HelperSkills";
 import { keystoneNames, oddValueNotes } from "./odd-values";
-import { startText, startTextWidth } from "./progress-text";
+import { startText, startTextWidth, stepText } from "./progress-text";
 import { missingAttributes, requirementText } from "./requirements";
 import { SupportGems } from "./SupportGems";
 import { skillGroupName } from "./skill-name";
@@ -99,7 +99,7 @@ function GearTierRow(props: { tier: GearTier; level: number }) {
       />
       {busy ? (
         <span class="gear-tier-level" role="status" data-testid="gear-tier-busy">
-          {GEAR_BUSY_TEXT}
+          {session.step.value ? stepText(session.step.value) : GEAR_BUSY_TEXT}
         </span>
       ) : (
         <span class="gear-tier-level" data-testid="gear-level">
