@@ -48,6 +48,22 @@ function gearFacts(maxLevel)
 end
 `;
 
+// The level requirement of a rune and the runes of every equipped item: "slot|sockets|rune names".
+const RUNE_HELPERS = `
+function runeLevel(name)
+  return data.itemMods.Runes[name].armour.levelReq
+end
+function runesWorn()
+  local out = {}
+  for slot, control in pairs(build.itemsTab.slots) do
+    local item = build.itemsTab.items[control.selItemId]
+    if item then out[#out + 1] = slot .. "|" .. (item.itemSocketCount or 0) .. "|" .. table.concat(item.runes or {}, ",") end
+  end
+  table.sort(out)
+  return table.concat(out, "\\n")
+end
+`;
+
 // The mod levels (highest first) of the mod's group and type that the equipped item in `slot` can spawn up to `maxLevel`: "levels".
 const TIER_HELPERS = `
 function tierProbe(slot, modId, maxLevel)
@@ -97,6 +113,7 @@ describe("gear chosen by measurement", { skip: !clone && "POB2_CLONE is not set"
     const manifest = JSON.parse(readFileSync(join(app, "src", "engine", "pob-manifest.json"), "utf8"));
     ({ pob } = await pobEngine({ clone, manifest }));
     pob.engine.run(HELPERS, "=helpers");
+    pob.engine.run(RUNE_HELPERS, "=rune-helpers");
     rules = JSON.parse(pob.engine.call("rules"));
     cls = rules.classes.entries[0];
     const skills = JSON.parse(pob.engine.call("listSkills"));
@@ -367,6 +384,120 @@ describe("gear chosen by measurement", { skip: !clone && "POB2_CLONE is not set"
     assert.deepEqual(row("starter"), [2, 2, 3, 3, 0.25, 1]);
     assert.deepEqual(row("typical"), [3, 2, 2, 1, 0.5, 3]);
     assert.deepEqual(row("strong"), [3, 3, 1, 0, 0.8, 4]);
+  });
+
+  describe("resistance runes in the armour sockets", () => {
+    const ARMOUR = ["Helmet", "Body Armour", "Gloves", "Boots"];
+    const elementOf = (text) => {
+      const m = /^\+(\d+)% to (Fire|Cold|Lightning) Resistance$/.exec(text);
+      assert.ok(m, text);
+      return { n: Number(m[1]), element: m[2].toLowerCase() };
+    };
+    const runesOf = (answer) =>
+      ARMOUR.flatMap((slot) => answer.gearPlan.find((p) => p.slot === slot)?.runes ?? []);
+    // replays the rule on the answer: every rune goes to the element that was furthest below its cap at that moment
+    const replay = (answer) => {
+      const total = {};
+      const cap = {};
+      for (const c of answer.gearCheck) {
+        cap[c.element] = c.cap;
+        total[c.element] = c.resist;
+      }
+      for (const rune of runesOf(answer)) total[elementOf(rune.text).element] -= elementOf(rune.text).n;
+      for (const rune of runesOf(answer)) {
+        const { n, element } = elementOf(rune.text);
+        const missing = (e) => cap[e] - total[e];
+        assert.ok(missing(element) > 0, `${rune.name} sits on an element that is at its cap`);
+        for (const other of Object.keys(cap))
+          assert.ok(
+            missing(element) >= missing(other),
+            `${element} before ${other}: ${JSON.stringify({ total, cap, runes: runesOf(answer).map((r) => r.text) })}`,
+          );
+        total[element] += n;
+      }
+    };
+
+    it("caps all three resistances of a level 90 build on the typical tier", () => {
+      const answer = create(90);
+      for (const c of answer.gearCheck) assert.ok(c.atCap, `${c.element} ${c.resist} of ${c.cap}`);
+    });
+
+    // the choice by measurement may add resistances after the runes (the replay needs the state when the sockets were filled), so
+    // the replay runs on a build whose gear is the template alone: a skill that gives no damage figure
+    it("puts a rune only where the element is furthest below its cap", (t) => {
+      if (!noDamageSkill) return t.skip("no such skill");
+      for (const level of [60, 90]) {
+        const answer = create(level, "typical", noDamageSkill);
+        assert.ok(runesOf(answer).length > 0, `level ${level}`);
+        replay(answer);
+      }
+    });
+
+    it("gives the sockets of the tier to the four armour pieces and none to any other, never more than the base has", () => {
+      for (const name of ["starter", "typical", "strong"]) {
+        const used = tierOf(name);
+        assert.ok(used.sockets >= 1 && used.socketsBody >= used.sockets && used.runeBelow >= 0, name);
+        const answer = create(100, name);
+        assert.equal(answer.gearFacts.sockets, used.sockets);
+        assert.equal(answer.gearFacts.socketsBody, used.socketsBody);
+        assert.equal(answer.gearFacts.runeBelow, used.runeBelow);
+        for (const piece of answer.gearPlan) {
+          if (!ARMOUR.includes(piece.slot)) {
+            assert.equal(piece.sockets, 0, `${name} ${piece.slot}`);
+            assert.deepEqual(piece.runes, [], `${name} ${piece.slot}`);
+          } else {
+            const wanted = piece.slot === "Body Armour" ? used.socketsBody : used.sockets;
+            assert.ok(
+              piece.sockets >= 1 && piece.sockets <= wanted,
+              `${name} ${piece.slot} ${piece.sockets}`,
+            );
+            assert.ok(piece.runes.length <= piece.sockets, `${name} ${piece.slot}`);
+          }
+        }
+      }
+    });
+
+    it("carries no rune above the character level", () => {
+      for (const level of [15, 30]) {
+        const answer = create(level, "starter");
+        for (const rune of runesOf(answer)) {
+          const needed = Number(
+            pob.engine.run(`return runeLevel(${JSON.stringify(rune.name)})`, "=rune-level"),
+          );
+          assert.ok(needed <= level, `${rune.name} needs ${needed} at level ${level}`);
+        }
+      }
+    });
+
+    it("gives the same plan twice, runes included", () => {
+      const first = create(90);
+      assert.ok(runesOf(first).length > 0);
+      assert.deepEqual(create(90).gearPlan, first.gearPlan);
+    });
+
+    it("keeps the runes and the resistances through export and loadBuild", () => {
+      const made = create(90);
+      const worn = pob.engine.run("return runesWorn()", "=worn");
+      const xml = pob.engine.call("exportBuild");
+      const loaded = JSON.parse(pob.engine.call("loadBuild", xml));
+      assert.equal(pob.engine.run("return runesWorn()", "=worn"), worn);
+      assert.ok(runesOf(made).length > 0);
+      for (const key of ["FireResist", "ColdResist", "LightningResist"])
+        assert.equal(loaded.stats[key], made.stats[key], key);
+    });
+
+    it("fills the sockets in order and leaves the rest empty once all three elements are capped", () => {
+      const answer = create(100, "strong");
+      const slots = ARMOUR.map((slot) => answer.gearPlan.find((p) => p.slot === slot));
+      let empty = false;
+      for (const piece of slots) {
+        for (let i = 0; i < piece.sockets; i += 1) {
+          if (i >= piece.runes.length) empty = true;
+          else assert.ok(!empty, `${piece.slot} socket ${i + 1} filled after an empty one`);
+        }
+      }
+      if (empty) for (const c of answer.gearCheck) assert.ok(c.atCap, c.element);
+    });
   });
 
   it("answers no facts for a build without gear", () => {
