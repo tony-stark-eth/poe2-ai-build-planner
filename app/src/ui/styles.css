@@ -1154,7 +1154,7 @@ button[data-testid="export-game"] {
   height: 0.8rem;
 }
 .best-table-area {
-  max-height: 14rem;
+  max-height: 24rem;
   overflow: auto;
   border: 1px solid var(--line);
   border-radius: 6px;
@@ -1182,7 +1182,7 @@ button[data-testid="export-game"] {
 .best-aside ul {
   margin: 0.3rem 0 0;
   padding-left: 1.1rem;
-  max-height: 10rem;
+  max-height: 14rem;
   overflow-y: auto;
 }
 @media (max-width: 640px) {

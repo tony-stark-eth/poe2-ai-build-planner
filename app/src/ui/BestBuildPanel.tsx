@@ -8,6 +8,30 @@ const CANNOT_KNOW =
 
 const kindText = (kind: string | null): string => (kind === null ? "" : ` (${kind})`);
 
+/** The reasons a skill is set aside, in the order shown: a heading and one sentence for all skills of the group. */
+const ASIDE_GROUPS: readonly { code: string; title: string; why: string }[] = [
+  {
+    code: "preparation",
+    title: "Need preparation",
+    why: "the figure assumes something that has to happen first",
+  },
+  {
+    code: "single-target",
+    title: "Hit one enemy at a time",
+    why: "as a main skill they do not clear groups",
+  },
+  {
+    code: "minions",
+    title: "Minions that cannot be compared yet",
+    why: "there is no figure for all of them",
+  },
+  {
+    code: "class",
+    title: "Do not fit the class",
+    why: "the attributes they ask for most are not the class's main attributes",
+  },
+];
+
 /** The progress of the best-build rule, its result, and what it set aside; replaces the form of the New build dialog while it shows. */
 export function BestBuildPanel(props: { onClose: () => void }) {
   const state = bestSession.state.value;
@@ -75,6 +99,14 @@ export function BestBuildPanel(props: { onClose: () => void }) {
   const r = state.result;
   const w = r.winner;
   const failed = r.pre.filter((row) => row.error !== undefined);
+  // strongest first; the rule's own order (candidate, then ascendancy) breaks ties, so the table is the same on every device
+  const rows = [...r.final].sort(
+    (a, b) => b.compare - a.compare || a.order - b.order || a.ascendancyOrder - b.ascendancyOrder,
+  );
+  const groups = ASIDE_GROUPS.map((g) => ({
+    ...g,
+    skills: r.setAside.filter((s) => s.code === g.code),
+  })).filter((g) => g.skills.length > 0);
   return (
     <div class="best-panel" data-testid="best-panel">
       <h2 id="newbuild-title">Best build for {r.className}</h2>
@@ -114,7 +146,7 @@ export function BestBuildPanel(props: { onClose: () => void }) {
             </tr>
           </thead>
           <tbody>
-            {r.final.map((f) => {
+            {rows.map((f) => {
               const chosen = w !== null && f.id === w.id && f.ascendancy === w.ascendancy;
               return (
                 <tr
@@ -144,9 +176,12 @@ export function BestBuildPanel(props: { onClose: () => void }) {
       <details class="best-aside" data-testid="best-set-aside">
         <summary>Set aside ({r.setAside.length})</summary>
         <ul>
-          {r.setAside.map((s) => (
-            <li key={s.id} data-testid="best-aside-item">
-              <strong>{s.name}</strong>: {s.reason}
+          {groups.map((g) => (
+            <li key={g.code} data-testid="best-aside-group">
+              <strong>
+                {g.title} ({g.skills.length})
+              </strong>
+              : {g.why}. {g.skills.map((s) => s.name).join(", ")}.
             </li>
           ))}
         </ul>
