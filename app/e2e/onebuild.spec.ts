@@ -33,6 +33,9 @@ async function callTool(page: Page, name: string, args: unknown): Promise<Json> 
   const a = await ask(page, "tools/call", { name, arguments: args });
   if (!a.result) throw new Error(JSON.stringify(a));
   if (a.result.isError) throw new Error(`${name}: ${a.result.content[0]?.text}`);
+  // a search that outlasts the tool's wait answers "running" and goes on: asking again waits for it
+  if (name === "optimise" && a.result.structuredContent?.status === "running")
+    return callTool(page, name, args);
   return a.result.structuredContent;
 }
 
