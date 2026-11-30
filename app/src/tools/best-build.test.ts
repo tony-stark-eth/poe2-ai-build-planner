@@ -101,6 +101,32 @@ describe("best_build", () => {
     expect(best.requests[0]).toEqual({ className: "Tester", gearTier: "strong" });
   });
 
+  it("answers the note about the data when the manifest carries one, and no such key without", async () => {
+    const ready = (deps: ReturnType<typeof fakeDeps>, best: ReturnType<typeof fakeBest>) => {
+      best.hooks.onStart = (request) => {
+        best.state.value = { kind: "ready", request, result: result() };
+      };
+      return call(deps, { className: "Tester" });
+    };
+    const a = fakeBest();
+    const withNote = await ready(
+      fakeDeps({
+        assistant: fakeAssistant(),
+        best: a.handle,
+        sleep: async () => {},
+        dataNote: "Invented note.",
+      }),
+      a,
+    );
+    expect((withNote as { result: Record<string, unknown> }).result.dataNote).toBe("Invented note.");
+    const b = fakeBest();
+    const without = await ready(
+      fakeDeps({ assistant: fakeAssistant(), best: b.handle, sleep: async () => {} }),
+      b,
+    );
+    expect("dataNote" in (without as { result: object }).result).toBe(false);
+  });
+
   it("keeps the answer under the limit with a long set-aside list", async () => {
     const best = fakeBest();
     const deps = fakeDeps({ assistant: fakeAssistant(), best: best.handle, sleep: async () => {} });
