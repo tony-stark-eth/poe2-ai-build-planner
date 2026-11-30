@@ -244,6 +244,7 @@ export const tools = createTools({
   },
   treeVersion: () => source.peek().version,
   pobCommit: POB_MANIFEST.commit,
+  ...(POB_MANIFEST.dataNote && { dataNote: POB_MANIFEST.dataNote }),
   search: (query) => {
     const g = graph.peek();
     const index = searchIndex.peek();

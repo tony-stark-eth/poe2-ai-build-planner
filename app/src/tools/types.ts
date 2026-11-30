@@ -184,6 +184,8 @@ export interface ToolDeps {
   treeVersion(): string;
   /** The pinned commit of Path of Building 2. */
   pobCommit: string;
+  /** The warning about the pinned data that ships with the app; absent when there is none. */
+  dataNote?: string;
   /** Matching nodes (graph indices) in the order the search box steps through them. */
   search(query: string): readonly number[];
   /** What the interface knows of a node: its stat lines, whether it is in the build and what connecting it costs. */

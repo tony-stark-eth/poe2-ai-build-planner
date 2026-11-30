@@ -219,6 +219,7 @@ export function guideBlocks(guide: Guide): GuideBlock[] {
       `Leveling guide: ${h.className}${h.ascendancyName === "" ? "" : ` / ${h.ascendancyName}`}, ${h.skill?.name ?? "no skill"}`,
     ),
   ];
+  if (h.dataNote) out.push(paragraph(h.dataNote));
   for (const [i, s] of guide.sections.entries()) out.push(...sectionBlocks(s, i === 0));
   if (guide.notOrdered.length > 0) {
     out.push(

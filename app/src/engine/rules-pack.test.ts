@@ -71,3 +71,12 @@ describe("the rules pack", () => {
     await expect(rulesPack("not json", pin)).rejects.toThrow();
   });
 });
+
+describe("rulesPack and the note about the data", () => {
+  it("carries the note of the pin and leaves the key out without one", async () => {
+    expect(await rulesPack(text, { ...pin, dataNote: "Invented note." })).toMatchObject({
+      dataNote: "Invented note.",
+    });
+    expect(Object.keys(await rulesPack(text, pin))).not.toContain("dataNote");
+  });
+});

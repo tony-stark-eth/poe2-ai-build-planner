@@ -169,3 +169,13 @@ describe("get_build", () => {
     expect(info?.description).toContain("helper skills");
   });
 });
+
+describe("get_build and the note about the data", () => {
+  const NOTE = "Invented note: the skill gems are from the old game version.";
+  it("answers the note when the app carries one, and nothing when it does not", async () => {
+    const withNote = await call(fakeDeps({ dataNote: NOTE }));
+    expect(withNote.ok && (withNote.result as { dataNote?: string }).dataNote).toBe(NOTE);
+    const without = await call(fakeDeps());
+    expect(without.ok && "dataNote" in (without.result as object)).toBe(false);
+  });
+});

@@ -77,11 +77,16 @@ declare global {
   interface Window {
     /** Test hook: replaces the list of tree exports the app offers (the e2e specs add an invented one). */
     __plannerSources?: readonly TreeSource[];
+    /** Test hook: replaces the note about the data that the manifest carries (the committed manifest has none). */
+    __plannerDataNote?: string;
   }
 }
 
 /** The tree exports on offer, newest first. */
 export const availableSources = (): readonly TreeSource[] => window.__plannerSources ?? TREE_SOURCES;
+
+/** The warning about the pinned data that ships with the app (the manifest's `dataNote`); undefined when there is none. */
+export const dataNoteText = (): string | undefined => window.__plannerDataNote ?? POB_MANIFEST.dataNote;
 
 /** The export in use: the one the player chose, else the newest. */
 export const source = signal<TreeSource>(TREE_SOURCE);
