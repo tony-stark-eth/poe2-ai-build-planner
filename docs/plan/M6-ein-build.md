@@ -97,8 +97,10 @@ Sekunden fürs Laden.
 - Die Rechnung selbst lässt Schaden liegen: Der Weg „Stufe hin und zurück“ fand für Arc 138.841, `checkpoint` 108.551.
   Eine zweite Runde (Ausrüstung, Support Gems, Hilfs-Skills noch einmal, behalten wenn besser) gehört in die Engine;
   vorher Kosten messen.
-- Der Testlauf mit gedrosseltem Tempo ist gebaut (`E2E_ONLY=e2e/phoneflow.spec.ts E2E_CPUS=2 app/build.sh e2e`). Offen:
-  eine Drosselung, die auch die Zahl der sichtbaren Kerne senkt, und Lebenszeichen statt fester Fristen.
+- Der Testlauf mit gedrosseltem Tempo ist gebaut (`E2E_ONLY=e2e/phoneflow.spec.ts E2E_CPUS=2 app/build.sh e2e`). Seit
+  Pull Request 91 gelten Lebenszeichen statt fester Fristen: Die Engine meldet sich beim Rechnen, die App gibt erst nach
+  30 Sekunden Stille auf; der Lauf mit einem Kern besteht (Leitfaden nach 78 Sekunden). Offen: eine Drosselung, die
+  auch die Zahl der sichtbaren Kerne senkt.
 - Die Felder `repicked` und `companionsRepicked` werden nicht mehr gesetzt; sie und ihre Markierungen in der Oberfläche
   können entfallen.
 - Schaltet der Spieler Zweige eines Vorschlags um, kommen dessen Zahlen aus der schnellen Rechnung; nur ein unveränderter
