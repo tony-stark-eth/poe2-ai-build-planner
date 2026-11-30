@@ -1,0 +1,255 @@
+import { describe, expect, it } from "vitest";
+import type { SkillInfo } from "../engine/protocol";
+import type { RankRow } from "../engine/rank-session";
+import type { SkillFactsFile } from "../rules/skill-facts";
+import {
+  choose,
+  comparisonFigure,
+  type FinalRow,
+  finalists,
+  gemAttributes,
+  type PreRow,
+  pickCandidates,
+} from "./rule";
+
+// Invented skills and rows; nothing here is game data.
+const row = (name: string, extra: Partial<RankRow> = {}): RankRow => ({
+  id: name.toLowerCase().replace(/ /g, "-"),
+  name,
+  gemType: "Spell",
+  role: "damage",
+  figure: 1000,
+  damageKind: "hit",
+  minionLimit: null,
+  castTime: 1,
+  reach: ["area"],
+  needs: [],
+  description: "Does a thing.",
+  allMinions: null,
+  ehp: 1000,
+  weapon: null,
+  ...extra,
+});
+
+const skill = (r: RankRow, attributes: SkillInfo["attributes"], tags: string[] = []): SkillInfo => ({
+  id: r.id,
+  name: r.name,
+  gemType: r.gemType,
+  tags,
+  weaponTypes: [],
+  minLevel: 1,
+  attribute: attributes?.[0] ?? null,
+  attributes,
+});
+
+const facts: SkillFactsFile = {
+  gameVersion: "9.9.9",
+  treeVersion: "9_9",
+  checked: "2026-01-01",
+  facts: [{ skill: "Fact Bomb", statement: "Needs a made-up thing.", source: "test" }],
+};
+
+function setup(
+  rows: RankRow[],
+  attrs: Record<string, SkillInfo["attributes"]> = {},
+  tags: Record<string, string[]> = {},
+) {
+  const skills = new Map(rows.map((r) => [r.id, skill(r, attrs[r.name] ?? ["int"], tags[r.name] ?? [])]));
+  return { skills };
+}
+
+describe("pickCandidates", () => {
+  it("keeps a plain damage skill and orders by figure, then by name", () => {
+    const rows = [row("Beta", { figure: 500 }), row("Alpha", { figure: 500 }), row("Gamma", { figure: 900 })];
+    const { skills } = setup(rows);
+    const out = pickCandidates(rows, skills, new Set(["int"]), null);
+    expect(out.candidates.map((c) => c.name)).toEqual(["Gamma", "Alpha", "Beta"]);
+    expect(out.setAside).toEqual([]);
+  });
+
+  it("does not list rows without a figure or of role movement or trigger", () => {
+    const rows = [
+      row("No Figure", { figure: 0 }),
+      row("Dash", { role: "movement" }),
+      row("Meta", { role: "trigger" }),
+      row("Broken", { error: "x" }),
+      row("Good"),
+    ];
+    const out = pickCandidates(rows, setup(rows).skills, new Set(["int"]), null);
+    expect(out.candidates.map((c) => c.name)).toEqual(["Good"]);
+    expect(out.skipped).toBe(4);
+    expect(out.setAside).toEqual([]);
+  });
+
+  it("sets aside a skill whose largest requirements are not all main attributes of the class", () => {
+    const rows = [row("Tied"), row("Single"), row("Other")];
+    const { skills } = setup(rows, { Tied: ["str", "dex"], Single: ["str"], Other: ["int"] });
+    const warrior = pickCandidates(rows, skills, new Set(["str"]), null);
+    expect(warrior.candidates.map((c) => c.name)).toEqual(["Single"]);
+    expect(warrior.setAside.map((s) => [s.name, s.code]).sort()).toEqual([
+      ["Other", "class"],
+      ["Tied", "class"],
+    ]);
+    const mercenary = pickCandidates(rows, skills, new Set(["str", "dex"]), null);
+    expect(mercenary.candidates.map((c) => c.name).sort()).toEqual(["Single", "Tied"]);
+  });
+
+  it("lets every skill fit when the class has no main attributes in the data", () => {
+    const rows = [row("Any")];
+    const out = pickCandidates(rows, setup(rows, { Any: ["str"] }).skills, new Set(), null);
+    expect(out.candidates).toHaveLength(1);
+  });
+
+  it("falls back to the single attribute of an answer without the list", () => {
+    expect(gemAttributes({ ...skill(row("X"), undefined), attribute: "dex" })).toEqual(["dex"]);
+    expect(gemAttributes({ ...skill(row("X"), undefined), attribute: null })).toEqual([]);
+  });
+
+  it("sets aside what needs preparation: needs, a mark in the description, a listed fact, a warcry", () => {
+    const rows = [
+      row("Needs", { needs: ["corpse"] }),
+      row("Marked A", { description: "It can only hit things." }),
+      row("Marked B", { description: "REQUIRES a thing" }),
+      row("Marked C", { description: "Will Detonate afterwards" }),
+      row("Marked D", { description: "Primed for a blast" }),
+      row("Marked E", { description: "Can cull the weak" }),
+      row("Fact Bomb"),
+      row("Shout", { needs: ["warcry"] }),
+      row("Tagged Shout", {}),
+      row("Fine", { description: "Consumes a bonus if possible." }),
+    ];
+    const { skills } = setup(rows, {}, { "Tagged Shout": ["warcry"] });
+    const out = pickCandidates(rows, skills, new Set(["int"]), facts);
+    expect(out.candidates.map((c) => c.name)).toEqual(["Fine"]);
+    expect(out.setAside.every((s) => s.code === "preparation")).toBe(true);
+    expect(out.setAside).toHaveLength(9);
+    expect(out.setAside[0]?.reason).toMatch(/preparation/);
+  });
+
+  it("sets aside a skill that reaches no group, unless it is a minion skill", () => {
+    const rows = [
+      row("Single", { reach: [] }),
+      row("Zombies", {
+        reach: [],
+        role: "minion",
+        damageKind: "per minion",
+        minionLimit: 4,
+        figure: 100,
+        allMinions: 400,
+      }),
+    ];
+    const out = pickCandidates(rows, setup(rows).skills, new Set(["int"]), null);
+    expect(out.candidates.map((c) => c.name)).toEqual(["Zombies"]);
+    expect(out.candidates[0]?.figure).toBe(400);
+    expect(out.candidates[0]?.minionRatio).toBe(4);
+    expect(out.setAside).toMatchObject([{ name: "Single", code: "single-target" }]);
+  });
+
+  it("sets aside a per-minion row without a figure for all minions", () => {
+    const rows = [row("Skeletons", { reach: [], damageKind: "per minion", role: "buff", figure: 50 })];
+    const out = pickCandidates(rows, setup(rows).skills, new Set(["int"]), null);
+    expect(out.candidates).toEqual([]);
+    expect(out.setAside).toMatchObject([{ name: "Skeletons", code: "minions" }]);
+  });
+
+  it("names the first reason only, in the order class, preparation, single target, minions", () => {
+    const rows = [row("Many", { needs: ["corpse"], reach: [] })];
+    const out = pickCandidates(rows, setup(rows, { Many: ["str"] }).skills, new Set(["int"]), null);
+    expect(out.setAside).toMatchObject([{ code: "class" }]);
+    const again = pickCandidates(rows, setup(rows).skills, new Set(["int"]), null);
+    expect(again.setAside).toMatchObject([{ code: "preparation" }]);
+  });
+
+  it("compares a per-minion row by all minions and any other row by its figure", () => {
+    expect(comparisonFigure(row("A", { damageKind: "per minion", allMinions: 9, figure: 3 }))).toBe(9);
+    expect(comparisonFigure(row("B", { damageKind: "hit", allMinions: 9, figure: 3 }))).toBe(3);
+  });
+
+  it("gives the same answer for the same rows in any input order", () => {
+    const rows = ["a", "b", "c", "d"].map((n, i) => row(n.toUpperCase(), { figure: i % 2 === 0 ? 10 : 20 }));
+    const { skills } = setup(rows);
+    const first = pickCandidates(rows, skills, new Set(["int"]), null);
+    const second = pickCandidates([...rows].reverse(), skills, new Set(["int"]), null);
+    expect(second).toEqual(first);
+  });
+});
+
+const pre = (name: string, order: number, compare: number, error?: string): PreRow => ({
+  id: name,
+  name,
+  order,
+  figure: compare,
+  compare,
+  damageKind: "hit",
+  ehp: 1000,
+  ...(error && { error }),
+});
+
+describe("finalists", () => {
+  it("takes the best figures, breaks ties by candidate order and skips failures", () => {
+    const rows = [
+      pre("A", 0, 100),
+      pre("B", 1, 300),
+      pre("C", 2, 300),
+      pre("D", 3, 50),
+      pre("E", 4, 900, "x"),
+    ];
+    expect(finalists(rows).map((r) => r.name)).toEqual(["B", "C", "A"]);
+    expect(finalists(rows, 2).map((r) => r.name)).toEqual(["B", "C"]);
+  });
+});
+
+const fin = (
+  name: string,
+  asc: string,
+  order: number,
+  ascendancyOrder: number,
+  compare: number,
+  ehp: number | null,
+  error?: string,
+): FinalRow => ({
+  id: name,
+  name,
+  ascendancy: asc,
+  order,
+  ascendancyOrder,
+  figure: compare,
+  compare,
+  damageKind: "hit",
+  ehp,
+  code: null,
+  ...(error && { error }),
+});
+
+describe("choose", () => {
+  it("takes the highest figure among the builds that hold three quarters of the highest EHP", () => {
+    const rows = [
+      fin("A", "x", 0, 0, 1000, 6000), // 6000 is under 75 % of 10000: out
+      fin("B", "x", 1, 0, 700, 10000),
+      fin("C", "x", 2, 0, 800, 7500), // exactly 75 %: in
+    ];
+    expect(choose(rows)?.name).toBe("C");
+  });
+
+  it("measures the floor against the highest EHP of the whole round, also of a build that loses", () => {
+    const rows = [fin("A", "x", 0, 0, 500, 20000), fin("B", "x", 1, 0, 900, 14999)];
+    expect(choose(rows)?.name).toBe("A");
+  });
+
+  it("breaks a tie by candidate order, then by ascendancy order", () => {
+    const rows = [
+      fin("B", "y", 1, 1, 500, 1000),
+      fin("B", "x", 1, 0, 500, 1000),
+      fin("A", "y", 0, 1, 500, 1000),
+      fin("A", "x", 0, 0, 500, 1000),
+    ];
+    expect(choose(rows)).toMatchObject({ name: "A", ascendancy: "x" });
+    expect(choose(rows.slice(0, 3))).toMatchObject({ name: "A", ascendancy: "y" });
+  });
+
+  it("ignores failed rows and answers null when nothing is left", () => {
+    expect(choose([fin("A", "x", 0, 0, 0, null, "failed")])).toBeNull();
+    expect(choose([])).toBeNull();
+    expect(choose([fin("A", "x", 0, 0, 100, null), fin("B", "x", 1, 0, 200, null)])?.name).toBe("B");
+  });
+});
