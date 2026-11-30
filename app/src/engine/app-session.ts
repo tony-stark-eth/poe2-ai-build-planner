@@ -532,7 +532,7 @@ export const rankSession = createRankSession({
 });
 
 /**
- * The screen stays awake while a long run is busy (the fit, Optimise, the guide, the ranking, the engine start): a phone
+ * The screen stays awake while a long run is busy (the fit, Optimise, the guide, the ranking, the best-build rule, the engine start): a phone
  * that dims the screen slows the page down or stops it.
  */
 effect(() => {
@@ -541,7 +541,8 @@ effect(() => {
     session.engine.value.kind === "starting" ||
     optimise.phase.value === "running" ||
     guideSession.guide.value.kind === "running" ||
-    rankSession.running.value;
+    rankSession.running.value ||
+    bestRunning.value;
   if (!busy) return;
   return screenWake.hold();
 });
