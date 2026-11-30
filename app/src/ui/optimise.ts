@@ -212,6 +212,8 @@ export function createOptimise(deps: OptimiseDeps): {
   chosenKind: ReadonlySignal<CandidateKind | null>;
   /** True while a chosen proposal is being checked; another choice waits. */
   choosing: ReadonlySignal<boolean>;
+  /** Which proposal the check after the search is at (1-based) of how many wait; null when only one is, or none is checked. */
+  checking: ReadonlySignal<{ at: number; of: number } | null>;
   chooseCandidate(kind: CandidateKind): void;
   /** The levelling order of the proposal shown. */
   order: ReadonlySignal<OrderState>;
@@ -269,6 +271,7 @@ export function createOptimise(deps: OptimiseDeps): {
   const candidateStats = signal<ReadonlyMap<CandidateKind, { stats: Stats; checked: boolean }>>(new Map());
   const chosenKind = signal<CandidateKind | null>(null);
   const choosing = signal(false);
+  const checking = signal<{ at: number; of: number } | null>(null);
   /** The search's result with its candidates, while the proposal of one of them is shown. */
   const foundResult = signal<SearchResult | null>(null);
   const candidates = computed<readonly CandidateRow[] | null>(() => {
@@ -536,7 +539,8 @@ export function createOptimise(deps: OptimiseDeps): {
       ];
       const dropped = new Set<CandidateKind>();
       let kept: (typeof queue)[number] | null = null;
-      for (const item of queue) {
+      for (const [at, item] of queue.entries()) {
+        checking.value = queue.length > 1 ? { at: at + 1, of: queue.length } : null;
         const checked = await checkTree(item.state, item.stats);
         // cancelled, or the build changed, while the check ran
         if (phase.peek() !== "running" || startBase !== base) return;
@@ -571,6 +575,7 @@ export function createOptimise(deps: OptimiseDeps): {
     foundResult.value = list.length > 1 ? found : null;
     chosenKind.value = list.length > 1 ? (shown?.kind ?? null) : null;
     choosing.value = false;
+    checking.value = null;
     proposal.value = proposalFor(result, base);
     phase.value = "proposal";
     recordSearch({
@@ -683,6 +688,7 @@ export function createOptimise(deps: OptimiseDeps): {
     candidates,
     chosenKind,
     choosing,
+    checking,
     chooseCandidate,
     selectedStep,
     selectedNodes,
@@ -729,6 +735,7 @@ export function createOptimise(deps: OptimiseDeps): {
       startLimits = { passive: 0, ascendancy: 0 };
       runInfo = { t0: performance.now(), move: movable.peek(), free: deps.freePoints.peek() };
       proposal.value = null;
+      checking.value = null;
       phase.value = "running";
       // The search may spend what the header shows as free: the points of the build state plus those free points.
       const used = points(g, b);

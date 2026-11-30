@@ -27,7 +27,12 @@ export type RunGoal = GoalKind;
 
 export type RunState =
   | { kind: "idle" }
-  | { kind: "preparing" }
+  | {
+      kind: "preparing";
+      /** The nodes valued so far of how many the preparation asks for; absent before that is known. */
+      done?: number;
+      total?: number;
+    }
   | {
       kind: "searching";
       evaluations: number;
@@ -294,6 +299,7 @@ export function createOptimiserRun(deps: RunDeps): {
       };
       let taken = 0;
       let size = FIRST_PRIOR_PART;
+      show({ kind: "preparing", done: 0, total: order.length });
       while (taken < order.length && !controller.signal.aborted) {
         const slice = order.slice(taken, taken + size);
         const first = taken === 0;
@@ -311,6 +317,7 @@ export function createOptimiserRun(deps: RunDeps): {
           if (part) merge("TotalEHP", part);
         }
         taken += slice.length;
+        show({ kind: "preparing", done: taken, total: order.length });
         const perNode = Math.max(1, clock() - partStarted) / slice.length;
         size = Math.max(4, Math.min(MAX_PRIOR_PART, Math.round(PRIOR_PART_MS / perNode)));
         // With a budget the count of nodes ends the prior (the part size above follows the time but changes no answer).

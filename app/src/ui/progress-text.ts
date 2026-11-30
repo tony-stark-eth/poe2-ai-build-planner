@@ -1,4 +1,5 @@
-import type { Stats } from "../engine/protocol";
+import type { StepInfo } from "../engine/client";
+import type { Stats, StepKey } from "../engine/protocol";
 import type { EngineState } from "../engine/session";
 import type { RunGoal } from "../optimizer";
 import { stepGain } from "./order-rows";
@@ -48,4 +49,58 @@ export function bestText(
   }
   const gain = (score - 1) * 100;
   return `Best so far: ${GOAL_NAME[goal]} ${signed(gain)}`;
+}
+
+/** The steps in the order a command takes them; the bar of a command counts them. */
+const STEP_ORDER: readonly StepKey[] = ["gear", "supports", "helpers", "numbers"];
+
+/** What a step of the engine says, with `(n of m)` where the step counts something a person knows (gear pieces, gem rounds). */
+export function stepText(step: StepInfo): string {
+  const at = Math.min(step.done + 1, step.total);
+  switch (step.key) {
+    case "gear":
+      return `Choosing gear (${at} of ${step.total})`;
+    case "supports":
+      return `Choosing Support Gems (${at} of ${step.total})`;
+    case "helpers":
+      return "Choosing helper skills";
+    case "numbers":
+      return "Calculating the numbers";
+  }
+}
+
+/** How far a command is (0 to 1): the steps it has behind it, and inside the step `done` of `total`. */
+export function stepFraction(step: StepInfo): number {
+  const index = STEP_ORDER.indexOf(step.key);
+  return Math.min(1, (index + step.done / step.total) / STEP_ORDER.length);
+}
+
+/**
+ * What the New build dialog says while it makes a build: the engine start (with its file count), the step the engine
+ * reports, or, once a command has answered, that the build is loading. `seen`: a step was reported before. No time estimates.
+ */
+export function createProgress(input: { engine: EngineState; step: StepInfo | null; seen: boolean }): {
+  text: string;
+  fraction: number;
+} {
+  const { engine, step, seen } = input;
+  if (step) return { text: stepText(step), fraction: stepFraction(step) };
+  if (seen) return { text: "Loading the build", fraction: 1 };
+  if (engine.kind === "starting") {
+    const share = engine.total > 0 ? engine.done / engine.total : 0;
+    return { text: "Starting the calculator", fraction: 0.2 * share };
+  }
+  return { text: "Starting the calculator", fraction: 0 };
+}
+
+/** What the Optimise panel says while it prepares: the nodes valued of how many, or the part that runs. */
+export function preparingText(run: { done?: number; total?: number }): string {
+  if (run.total !== undefined && run.total > 0 && run.done !== undefined)
+    return `Preparing: valuing nodes (${run.done} of ${run.total})`;
+  return "Preparing: valuing nodes";
+}
+
+/** What the panel says after the search ended and until the proposal is shown. */
+export function checkingText(checking: { at: number; of: number } | null): string {
+  return checking ? `Checking the result (${checking.at} of ${checking.of})` : "Checking the result";
 }

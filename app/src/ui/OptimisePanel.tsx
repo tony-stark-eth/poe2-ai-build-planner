@@ -17,7 +17,7 @@ import {
   takebackRow,
 } from "./order-rows";
 import { NO_PINS, pins, pinsText } from "./pins";
-import { bestText } from "./progress-text";
+import { bestText, checkingText, preparingText } from "./progress-text";
 import { requirementsChosenText, requirementsShortText } from "./requirements";
 import { changedRows } from "./stat-pairs";
 import { graph } from "./state";
@@ -159,7 +159,8 @@ function Running(props: { run: RunState }) {
         base: searching.baseStats ?? null,
       })
     : null;
-  const share = searching?.budgetShare ?? 0;
+  const checkingResult = run.kind === "done";
+  const share = checkingResult ? 1 : (searching?.budgetShare ?? 0);
   return (
     <>
       <div class="optimise-status" role="status" data-testid="optimise-status">
@@ -174,16 +175,20 @@ function Running(props: { run: RunState }) {
               </p>
             )}
           </>
+        ) : run.kind === "done" ? (
+          <p class="optimise-line" data-testid="optimise-checking">
+            {checkingText(optimise.checking.value)}
+          </p>
         ) : (
           <p class="optimise-line" data-testid="optimise-preparing">
-            Preparing
+            {run.kind === "preparing" ? preparingText(run) : "Preparing"}
           </p>
         )}
       </div>
       <div
         class="optimise-bar"
         role="progressbar"
-        aria-label="Trees tried"
+        aria-label={checkingResult ? "Checking the result" : "Trees tried"}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(share * 100)}

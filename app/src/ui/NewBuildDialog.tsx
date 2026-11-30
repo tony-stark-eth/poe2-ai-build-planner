@@ -14,7 +14,7 @@ import {
   usable,
   visibleSkills,
 } from "./newbuild-skills";
-import { startText } from "./progress-text";
+import { createProgress, startText } from "./progress-text";
 import { build, graph } from "./state";
 
 type SkillsState =
@@ -37,6 +37,9 @@ export function NewBuildDialog() {
   const [skills, setSkills] = useState<SkillsState>({ kind: "loading" });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  /** While creating: whether the engine has reported a step yet, and the furthest the bar has been (it never goes back). */
+  const seenStep = useRef(false);
+  const furthest = useRef(0);
   // Which skills give a figure: unknown (null) until the engine has said; an error leaves it unknown.
   const [usableIds, setUsableIds] = useState<UsableIds>(null);
   const [checking, setChecking] = useState(false);
@@ -100,6 +103,8 @@ export function NewBuildDialog() {
 
   const create = async () => {
     if (busy || !chosen || !cls || !validLevel) return;
+    seenStep.current = false;
+    furthest.current = 0;
     setBusy(true);
     setError("");
     try {
@@ -127,6 +132,10 @@ export function NewBuildDialog() {
   };
 
   const engineState = session.engine.value;
+  const step = session.step.value;
+  if (step) seenStep.current = true;
+  const made = busy ? createProgress({ engine: engineState, step, seen: seenStep.current }) : null;
+  if (made) furthest.current = Math.max(furthest.current, made.fraction);
   const bestShows = bestSession.state.value.kind !== "idle";
   return (
     <dialog
@@ -314,6 +323,23 @@ export function NewBuildDialog() {
         <p id="newbuild-error" class="import-error" data-testid="newbuild-error" role="alert">
           {error}
         </p>
+        {made && (
+          <div class="newbuild-progress">
+            <p class="newbuild-hint" role="status" data-testid="newbuild-progress">
+              {made.text}
+            </p>
+            <div
+              class="optimise-bar"
+              role="progressbar"
+              aria-label="Making the build"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(furthest.current * 100)}
+            >
+              <div class="optimise-bar-fill" style={{ width: `${furthest.current * 100}%` }} />
+            </div>
+          </div>
+        )}
         <div class="dialog-buttons">
           <button type="submit" data-testid="newbuild-create" disabled={busy || !chosen || !validLevel}>
             {busy ? "Creating" : "Create build"}
