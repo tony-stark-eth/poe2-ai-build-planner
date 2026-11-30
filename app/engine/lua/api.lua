@@ -1162,6 +1162,20 @@ local function rareParts(slotName, baseName, level, skillTags, tier, resistGroup
     end
     return pick
   end
+  -- how good a mod is among its kind: tier 1 is the highest mod level of the group and type that the base can spawn (whatever
+  -- the character level allows), `tiers` how many there are, and the mod's own level is the item level it exists from
+  local function tierOf(id)
+    local mod = probe.affixes[id]
+    if not mod then return nil end
+    local tier, tiers = 1, 0
+    for _, candidate in ipairs(modsByGroup(probe.affixes)[mod.group] or {}) do
+      if candidate.mod.type == mod.type and probe:GetModSpawnWeight(candidate.mod) > 0 then
+        tiers = tiers + 1
+        if candidate.mod.level > mod.level then tier = tier + 1 end
+      end
+    end
+    return tier, math.max(tiers, tier), mod.level
+  end
   local resist, templ, used, suffixes = {}, {}, {}, 0
   for _, group in ipairs(resistGroups or {}) do
     local pick = suffixes < limits.Suffix and pickOf(group, "Suffix")
@@ -1185,7 +1199,7 @@ local function rareParts(slotName, baseName, level, skillTags, tier, resistGroup
   for group in pairs(modsByGroup(probe.affixes)) do groups[#groups + 1] = group end
   table.sort(groups)
   return { slotName = slotName, baseName = baseName, tier = tier, limits = limits, resist = resist, templ = templ, groups = groups,
-    pickOf = pickOf, untemplated = template == nil and base.type or nil }
+    pickOf = pickOf, tierOf = tierOf, untemplated = template == nil and base.type or nil }
 end
 
 -- The item of a slot with exactly these entries (as rareParts makes them), in this order, rolled as the tier says; the base's
@@ -1375,15 +1389,18 @@ local function planPiece(calcFunc, piece, figure, ehp)
     local rest = {}
     for j, other in ipairs(picks) do if j ~= i then rest[#rest + 1] = other end end
     local f, e = measureItem(calcFunc, piece.slot, assembleRare(piece.slot, piece.base, rest, range))
+    local tier, tiers, itemLevel = parts.tierOf(pick.id)
     mods[i] = { id = pick.id, text = entryText(piece.slot, piece.base, pick, range), kind = pick.kind:lower(), why = pick.why,
-      damage = gainOf(figure, f), ehp = gainOf(ehp, e) }
+      damage = gainOf(figure, f), ehp = gainOf(ehp, e), tier = tier, tiers = tiers, itemLevel = itemLevel }
   end
   local f, e = measureItem(calcFunc, piece.slot, assembleRare(piece.slot, piece.base, {}, range))
   local ranking = {}
   for i, entry in ipairs(piece.ranking or {}) do
     ranking[i] = { id = entry.id, text = entryText(piece.slot, piece.base, entry, range), kind = entry.kind:lower(), damage = entry.damage, ehp = entry.ehp }
   end
-  piece.item.plannerPlan = { mods = mods, ranking = ranking, damage = gainOf(figure, f), ehp = gainOf(ehp, e) }
+  local req = piece.item.requirements or {}
+  piece.item.plannerPlan = { mods = mods, ranking = ranking, damage = gainOf(figure, f), ehp = gainOf(ehp, e),
+    requires = { level = req.level, str = req.str, dex = req.dex, int = req.int } }
 end
 
 -- Equips typical gear and returns the list of what was put where, plus the base types that had no template. Unless
@@ -1885,8 +1902,8 @@ local function gearPlanJson(unordered)
     local mods = {}
     if plan then
       for j, mod in ipairs(plan.mods) do
-        mods[j] = string.format('{"id":%s,"text":%s,"kind":%s,"why":%s,"damage":%s,"ehp":%s}', jstr(mod.id), jstr(mod.text), jstr(mod.kind),
-          jstr(mod.why), jnum(mod.damage), jnum(mod.ehp))
+        mods[j] = string.format('{"id":%s,"text":%s,"kind":%s,"why":%s,"damage":%s,"ehp":%s,"tier":%s,"tiers":%s,"itemLevel":%s}', jstr(mod.id),
+          jstr(mod.text), jstr(mod.kind), jstr(mod.why), jnum(mod.damage), jnum(mod.ehp), jnum(mod.tier), jnum(mod.tiers), jnum(mod.itemLevel))
       end
     else
       for _, kind in ipairs({ "prefixes", "suffixes" }) do
@@ -1900,8 +1917,10 @@ local function gearPlanJson(unordered)
         end
       end
     end
-    out[i] = string.format('{"slot":%s,"base":%s,"mods":[%s],"damage":%s,"ehp":%s}', jstr(item.plannerSlot), jstr(item.baseName),
-      table.concat(mods, ","), jnum(plan and plan.damage), jnum(plan and plan.ehp))
+    local req = (plan and plan.requires) or item.requirements or {}
+    out[i] = string.format('{"slot":%s,"base":%s,"mods":[%s],"damage":%s,"ehp":%s,"requires":{"level":%s,"str":%s,"dex":%s,"int":%s}}',
+      jstr(item.plannerSlot), jstr(item.baseName), table.concat(mods, ","), jnum(plan and plan.damage), jnum(plan and plan.ehp),
+      jnum(req.level), jnum(req.str), jnum(req.dex), jnum(req.int))
     -- the ranking of the groups measured alone, in a step of its own
     local ranking = {}
     for j, entry in ipairs(plan and plan.ranking or {}) do
@@ -1957,6 +1976,10 @@ local function madeReply(items, untemplated, chosen, tierName)
     jlist(untemplated))
   -- the choice of the gear by measurement: what each piece carries and is worth, and the resistance check
   reply = reply:sub(1, -2) .. ',"gearPlan":' .. gearPlanJson(items) .. "}"
+  -- the facts of the tier the gear was made at, so that no text has to hold them as a constant
+  local used = tierName and GEAR_TIERS[tierName]
+  reply = reply:sub(1, -2) .. ',"gearFacts":' .. (used and string.format('{"prefixes":%d,"suffixes":%d,"roll":%s}', used.prefixes, used.suffixes,
+    jnum(tonumber(used.range))) or "null") .. "}"
   reply = reply:sub(1, -2) .. ',"gearCheck":' .. gearCheckJson() .. "}"
   plannerStep("numbers", 1, 1)
   return companionFields(reply)
