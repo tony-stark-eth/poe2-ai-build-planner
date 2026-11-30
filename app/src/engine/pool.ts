@@ -162,7 +162,10 @@ export interface PoolOptions {
   files: Array<[string, Uint8Array]>;
   /** Number of workers; default detectPoolSize(). */
   size?: number;
-  /** Time a worker may take to start, ms. Default 60 000. */
+  /**
+   * Time a worker may take to start, ms. Default 180 000: a slow phone starts several workers at once and needs more than a
+   * minute (measured at half a CPU for the whole browser on 2026-11-29: the start did not finish within 60 s).
+   */
   startTimeoutMs?: number;
   /** Time a calculation (setTree, setMainSkill, exportBuild, a part of a batch) may take, ms. Default 5 000. */
   calcTimeoutMs?: number;
@@ -293,7 +296,7 @@ export class EnginePool {
     this.opts = {
       createWorker: options.createWorker,
       files: options.files,
-      startTimeoutMs: options.startTimeoutMs ?? 60_000,
+      startTimeoutMs: options.startTimeoutMs ?? 180_000,
       calcTimeoutMs: options.calcTimeoutMs ?? 5_000,
       loadTimeoutMs: options.loadTimeoutMs ?? 30_000,
       chooseTimeoutMs: options.chooseTimeoutMs ?? 120_000,
