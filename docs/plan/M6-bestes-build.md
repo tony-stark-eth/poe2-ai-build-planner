@@ -190,7 +190,10 @@ Ein Fable-Agent hat den Plan gelesen, ohne ihn vorher zu kennen. Was er zum Haup
 6. Nach dem Start, als zweiter Weg zum guten Build: der volle Leitfaden für ein eingelesenes Build mit eigener
    Ausrüstung (ein Build von der Ladder plus errechneter Level-Weg).
 
-Reihenfolge damit: `skillUse` in jeder Antwort (gebaut, Pull Request folgt); feste Regel mit Vergleich über Skill und
+Reihenfolge damit: `skillUse` in jeder Antwort (gebaut, Pull Request 89, 30. November: Zeit je Einsatz, Abklingzeit,
+Reichweite, Bedarf aus PoB2s Skill-Typen, Beschreibung zur Laufzeit; in `rank_skills` je Zeile und in `get_build`. Bekannt:
+Eine Bedingung, die nur im Text steht, hat keinen Code; Hexblast braucht einen Fluch und meldet keinen Bedarf. Die feste
+Regel liest dafür Marken im Text. Nach einem Wechsel des Hauptskills ist `skillUse` bis zum nächsten Laden leer); feste Regel mit Vergleich über Skill und
 Aufstiegsklasse als Werkzeug und als Knopf; feste Zahl von Bewertungen; Block „Gear“; kleinste Fassung des Skill-Wechsels
 beim Leveln; dritte Abnahme mit den Ergebnis-Kriterien. Der Starttag steht in `docs/plan/M5-starttag.md`.
 
