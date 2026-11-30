@@ -226,7 +226,11 @@ test.describe("tools on the real engine", () => {
       expect(spans.length).toBeGreaterThan(1);
       expect(spans.at(-1)?.skill).toBe(answer.summary.build.skill);
       expect(spans[0]?.skill).not.toBe(answer.summary.build.skill);
-      expect(answer.summary.checkpoints[0].standInSkill).toBe(spans[0]?.skill);
+      // a step is named with the stand-in of the span that holds its level, and the steps from the main skill's level on with none
+      for (const c of answer.summary.checkpoints as Json[]) {
+        const held = spans.slice(0, -1).find((x) => x.from <= c.level && c.level <= x.to);
+        expect(c.standInSkill, `step at level ${c.level}`).toBe(held?.skill);
+      }
       expect(answer.summary.checkpoints[0].numbers.TotalDPS).toBeGreaterThan(0);
     } else expect(answer.summary.checkpoints.some((c: Json) => c.standInSkill !== undefined)).toBe(false);
     const last = (await callTool(page, "get_guide", { checkpoint: answer.parts.checkpoints }))
@@ -289,8 +293,8 @@ test.describe("tools on the real engine", () => {
     await openWithShell(page);
     await page.getByTestId("newbuild-open").click();
     await expect(page.getByTestId("newbuild-skill-list")).toBeVisible({ timeout: 300_000 });
-    // at level 31 the skills that cannot be used yet say from which level they can: read, not named here
-    await page.getByTestId("newbuild-level").fill("31");
+    // at level 1 most skills cannot be used yet and say from which level they can (the list shows the others first): read, not named here
+    await page.getByTestId("newbuild-level").fill("1");
     const rows = await page.locator('[data-testid="newbuild-skill"][disabled]').evaluateAll((els) =>
       els.map((e) => ({
         id: e.getAttribute("data-skill-id") ?? "",
@@ -340,7 +344,10 @@ test.describe("tools on the real engine", () => {
     expect(spans[0]?.skill).not.toBe(answer.summary.build.skill);
     const cps = answer.summary.checkpoints as Json[];
     expect(cps[0].level).toBeLessThan(from);
-    expect(cps[0].standInSkill).toBe(spans[0]?.skill);
+    expect(cps[0].standInSkill, "the first step names the skill of the span that holds its level").toBe(
+      spans.slice(0, -1).find((x) => x.from <= cps[0].level && cps[0].level <= x.to)?.skill,
+    );
+    expect(cps[0].standInSkill).toBeDefined();
     expect(cps[0].numbers.TotalDPS).toBeGreaterThan(0);
     const lastStep = cps.at(-1) as Json;
     expect(lastStep.level).toBe(60);
