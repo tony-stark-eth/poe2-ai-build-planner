@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { makeTree } from "../../tests/helpers/make-tree";
 import type { NodePowerResult, Outcome } from "../engine/pool";
 import type { NodeChange, PowerStat, Stats } from "../engine/protocol";
@@ -34,6 +34,15 @@ const graph = buildGraph(
   }),
 );
 const index = (id: number) => indexOf(graph, id);
+
+// A wide tree for the budget tests: forty notables hang on the start, so a search has many trees to try.
+const wideIds = Array.from({ length: 40 }, (_, k) => 501 + k);
+const wide = buildGraph(
+  makeTree({
+    nodes: [{ id: 1, start: [0], name: "START" }, ...wideIds.map((id) => ({ id, kind: "notable" as const }))],
+    edges: wideIds.map((id): [number, number] => [1, id]),
+  }),
+);
 const base = createBuild(0, 10);
 
 type Attributes = NodePowerResult["attributes"];
@@ -93,8 +102,9 @@ class FakePool implements EvaluationPool {
   }
 }
 
+let useGraph = graph;
 function setup(pool = new FakePool(), time = { now: 0, step: 1 }) {
-  const run = createOptimiserRun({ pool, graph, clock: () => (time.now += time.step) });
+  const run = createOptimiserRun({ pool, graph: useGraph, clock: () => (time.now += time.step) });
   const seen: RunState[] = [];
   run.state.subscribe((s) => seen.push(s));
   return { pool, run, seen };
@@ -719,6 +729,12 @@ describe("several proposals from one search", () => {
   });
 
   describe("with a budget", () => {
+    beforeAll(() => {
+      useGraph = wide;
+    });
+    afterAll(() => {
+      useGraph = graph;
+    });
     const budget = {
       evaluations: 60,
       priorNodes: 100,
@@ -737,7 +753,7 @@ describe("several proposals from one search", () => {
       evaluations: r.evaluations,
       candidates: r.candidates?.map((c) => [c.kind, [...c.state.allocated].sort((a, b) => a - b)]),
     });
-    const free = createBuild(0, 8);
+    const free = createBuild(0, 12);
 
     it("gives the same result for any chunk size, that is for any number of helpers", async () => {
       const results = [];
@@ -768,7 +784,7 @@ describe("several proposals from one search", () => {
       const pool = new FakePool();
       const { run } = setup(pool);
       await run.start(free, { goal: "damage", budget: { ...budget, priorNodes: 1 } });
-      expect(pool.powerRequests[0]?.nodeIds).toEqual([102]);
+      expect(pool.powerRequests[0]?.nodeIds).toEqual([501]);
     });
 
     it("tries no more trees than the budget allows, and says nothing about stopping early", async () => {
