@@ -42,7 +42,43 @@ Kandidatenlisten gegen öffentliche Listen gelesen.
   Supercharged Slam in der Endrunde, bei der Huntress mindestens ein Speer-Skill unter den zwölf?
 - Der Vergleich Sieger gegen öffentliche Liste wird je Klasse hier nachgetragen.
 
-## Offen (bewusst nicht in Version 6)
+## Ergebnis unter Regelversion 6 (gelesen am 30. November)
+
+Der Workflow hat alle acht Klassen gerechnet (24 bis 47 Minuten je Klasse). Beide Fragen der Abnahme sind mit Ja
+beantwortet: Beim Warrior stehen Sunder und Supercharged Slam in der Endrunde, bei Huntress und Ranger fünf Speer-Skills
+unter den zwölf.
+
+- **Warrior**: Supercharged Slam (Titan) 310.252, Sunder (Titan) 293.961 knapp dahinter. Öffentlich: Titan mit Sunder.
+  Die Aufstiegsklasse deckt sich, der Skill liegt 5 % daneben.
+- **Mercenary**: Armour Piercing Rounds (Gemling Legionnaire) 474.412. Öffentlich: Gemling Legionnaire mit Twister (eine
+  Kombination). Die Aufstiegsklasse deckt sich.
+- **Druid**: Oil Barrage (Oracle) 554.212. Öffentlich: Oracle mit Totems oder Entangle; Oil Barrage steht dort für den
+  Monk weit oben. Die Aufstiegsklasse deckt sich.
+- **Monk**: Flicker Strike (Invoker) 791.032. Öffentlich: Martial Artist mit Whirling Assault, Falling Thunder, Storm
+  Wave. Deckt sich nicht; Falling Thunder und Storm Wave stehen unter unseren Kandidaten.
+- **Ranger** und **Huntress**: Rain of Arrows (Deadeye 499.261, Amazon 560.375). **Witch** und **Sorceress**: Firestorm
+  (Lich 480.024, Chronomancer 398.948). Keiner der beiden Skills steht auf einer öffentlichen Liste. Das führte zum
+  nächsten Befund.
+
+## Befund: Regen-Skills (Regelversion 7)
+
+Rain of Arrows hat auf dem Papier das Dreifache von Ice Shot, obwohl ein Pfeil weniger Schaden macht. Der Grund steht in
+PoB2: Für Firestorm, Icestorm, Rain of Arrows und Thunderstorm ist die Zeit zwischen zwei Treffern der Abstand zweier
+Einschläge, begrenzt durch die höchste Trefferrate je Gegner (`hitTimeOverride`, `maxHitRatePerEnemy`). Die Zahl zählt
+also jeden Einschlag als Treffer am selben Gegner. Die Einschläge verteilen sich aber über ein Feld, das viel größer
+ist als ein Einschlag. Das ist die Obergrenze, nicht der einfache Einsatz. Der Satz „die Zahl von PoB2 ist immer der
+einfache Einsatz“ gilt für diese vier nicht.
+
+Entscheidung: Die vier kommen in die Faktenliste und stehen damit zur Seite. `BEST_RULE_VERSION` 7, `GUIDE_FORMAT` 13.
+
+Erwartet (aus den Endrunden von Version 6 abgelesen, noch nicht gerechnet): Witch Comet (Infernalist), genau der
+meistgespielte öffentliche Witch-Build; Sorceress Comet; Ranger Glacial Lance (Deadeye), bei Maxroll auf Stufe A;
+Huntress Glacial Lance (Amazon). Das Ergebnis wird nach dem Lauf hier nachgetragen.
+
+Lehre: Eine Messung an 76 Skills mit Schaltern beweist nur, was die Schalter abdecken. Wie PoB2 die Trefferzeit eines
+Skills bestimmt, war nicht Teil der Messung.
+
+## Offen (bewusst nicht in Version 6 und 7)
 
 - **Kombinationen**: Twister lebt von den Wirbeln eines zweiten Skills, „cast on crit“ von einem Auslöser. Die Regel
   kennt einen Hauptskill. Das Urteil darüber bringt der Assistent mit (`create_build`, `rank_skills`); die Regel sagt,
@@ -51,3 +87,10 @@ Kandidatenlisten gegen öffentliche Listen gelesen.
   bekommen. Im Spiel ist das erlaubt und üblich (der meistgespielte Mercenary spielt einen Speer-Skill).
 - **Teile eines Skills**: PoB2 zählt nur den ersten Teil (bei Sunder die Welle nicht, bei Lightning Spear die Blitze
   nicht). Die Zahl bleibt eine Untergrenze.
+- **Weitere Skills mit eigener Trefferzeit**: Ball Lightning, Volcano, Starfall, Solar Orb und einige mehr haben in PoB2
+  auch eine feste Zeit zwischen Treffern, aber keine Grenze je Gegner. Sie sind einzeln nicht geprüft und stehen nirgends
+  unter den ersten drei.
+- **Flicker Strike**: PoB2 rechnet den Skill mit sehr hohem Tempo je Einsatz. Ob das im Spiel ohne Ladungen so gilt, ist
+  nicht bestätigt. Der Monk-Sieger ist damit der unsicherste der acht.
+- **Aufstiegsklasse nach Spielgefühl**: Spieler wählen beim Monk fast immer Martial Artist, die Regel nach Schaden
+  Invoker. Was die Liste der Spieler treibt, sieht eine Schadenszahl nicht.

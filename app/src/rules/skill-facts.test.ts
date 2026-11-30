@@ -27,6 +27,15 @@ describe("the skill facts", () => {
     expect(names).toEqual(expect.arrayContaining(["Living Bomb", "Bone Cage", "Rapid Shot"]));
   });
 
+  it("name the four rain skills, whose figure counts every bolt as a hit on one enemy", async () => {
+    const names = skillFactsFileTexts().flatMap((t) =>
+      (JSON.parse(t) as SkillFactsFile).facts.map((f) => f.skill),
+    );
+    expect(names).toEqual(
+      expect.arrayContaining(["Firestorm", "Icestorm", "Rain of Arrows", "Thunderstorm"]),
+    );
+  });
+
   it("pick the newest file of a tree version and never another version's", async () => {
     const older = JSON.stringify({
       gameVersion: "0.5.9",

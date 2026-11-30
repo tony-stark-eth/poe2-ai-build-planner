@@ -22,6 +22,26 @@
       "skill": "Snap",
       "statement": "The blast needs a frozen, shocked or ignited enemy to consume.",
       "source": "The planner's own reading of how the skill works in game version 0.5.5; the engine's figure does not include that condition."
+    },
+    {
+      "skill": "Firestorm",
+      "statement": "The figure counts every bolt of the storm as a hit on the same enemy, while the bolts are spread over the area.",
+      "source": "The planner's own reading of how the skill works in game version 0.5.5; the engine's figure does not include that condition."
+    },
+    {
+      "skill": "Icestorm",
+      "statement": "The figure counts every bolt of the storm as a hit on the same enemy, while the bolts are spread over the area.",
+      "source": "The planner's own reading of how the skill works in game version 0.5.5; the engine's figure does not include that condition."
+    },
+    {
+      "skill": "Rain of Arrows",
+      "statement": "The figure counts every arrow of the rain as a hit on the same enemy, while the arrows are spread over the area.",
+      "source": "The planner's own reading of how the skill works in game version 0.5.5; the engine's figure does not include that condition."
+    },
+    {
+      "skill": "Thunderstorm",
+      "statement": "The figure counts every lightning strike of the storm as a hit on the same enemy, while the strikes are spread over the area.",
+      "source": "The planner's own reading of how the skill works in game version 0.5.5; the engine's figure does not include that condition."
     }
   ]
 }
