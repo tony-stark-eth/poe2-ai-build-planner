@@ -44,6 +44,11 @@ test("the best build for the Witch, cancelled and continued, then asked again @l
   playwright,
   baseURL,
 }) => {
+  // About 18 minutes the first time: too long for every pull request, so it runs only when it is asked for by name.
+  test.skip(
+    !(process.env.E2E_ONLY ?? "").includes("bestbuild"),
+    "runs only with E2E_ONLY=e2e/bestbuild.spec.ts",
+  );
   test.setTimeout(30 * 60_000);
   const profile = out ? join(out, "profile") : mkdtempSync(join(tmpdir(), "best-profile-"));
   const context = await playwright.chromium.launchPersistentContext(profile, {
