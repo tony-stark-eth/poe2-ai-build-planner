@@ -36,6 +36,8 @@ interface FakeHook {
   rejected: { id: string; name: string; role: string; gain: number; reason: string }[];
   /** The ids setCompanions was asked to leave out, one list per call. */
   companionExcludes: string[][];
+  /** Milliseconds between the step reports of a create or a fit; 0: the fake reports none. */
+  stepDelay: number;
 }
 
 /** A fake engine with invented skills; `createBuild` answers with a code whose XML says it was created. */
@@ -55,6 +57,7 @@ async function fakeEngine(page: Page): Promise<void> {
         | null;
       rejected: { id: string; name: string; role: string; gain: number; reason: string }[];
       companionExcludes: string[][];
+      stepDelay: number;
     } = {
       newBuildError: null,
       requests: [],
@@ -67,6 +70,7 @@ async function fakeEngine(page: Page): Promise<void> {
       companions: null,
       rejected: [],
       companionExcludes: [],
+      stepDelay: 0,
     };
     // the damage the fake engine finds for the gear of a tier
     const DAMAGE: Record<string, number> = { starter: 100, typical: 1000, strong: 2000 };
@@ -130,8 +134,32 @@ async function fakeEngine(page: Page): Promise<void> {
       sessionStorage.getItem("fakeLastFit") ?? '{"exclude":[],"companions":[]}',
     );
 
+    // the step reports of a running command (the pool's onStep); null when it has answered
+    const stepListeners: Array<(step: unknown) => void> = [];
+    const reporting = async (): Promise<void> => {
+      if (!fake.stepDelay) return;
+      const steps = [
+        { key: "gear", done: 2, total: 9 },
+        { key: "supports", done: 1, total: 5 },
+        { key: "numbers", done: 0, total: 1 },
+      ];
+      for (const step of steps) {
+        for (const listener of stepListeners) listener(step);
+        await new Promise((r) => setTimeout(r, fake.stepDelay));
+      }
+    };
+    const ended = (): void => {
+      if (fake.stepDelay) for (const listener of stepListeners) listener(null);
+    };
+
     const pool = {
       size: 2,
+      onStep(listener: (step: unknown) => void) {
+        stepListeners.push(listener);
+        return () => {
+          stepListeners.splice(stepListeners.indexOf(listener), 1);
+        };
+      },
       async loadBuild(xml: string) {
         // the created XML stands for what the request said; a reload keeps it in the session storage
         if (!xml.includes('created="1"')) current = { className: "Tester", level: 60, tier: "typical" };
@@ -169,6 +197,8 @@ async function fakeEngine(page: Page): Promise<void> {
       }) {
         fake.requests.push(request);
         if (fake.newBuildError) throw new Error(fake.newBuildError);
+        await reporting();
+        ended();
         const tier = typeof request.gear === "string" ? request.gear : "typical";
         current = { className: request.className, level: request.level, tier };
         sessionStorage.setItem("fakeCurrent", JSON.stringify(current));
@@ -204,6 +234,8 @@ async function fakeEngine(page: Page): Promise<void> {
           fake.companionExcludes.push(left);
         lastFit = { exclude: request.exclude, companions: left };
         sessionStorage.setItem("fakeLastFit", JSON.stringify(lastFit));
+        await reporting();
+        ended();
         await new Promise((r) => setTimeout(r, 150));
         if (fake.gearTierError) throw new Error(fake.gearTierError);
         current = { ...current, tier: request.tier };
@@ -635,6 +667,34 @@ for (const size of [
       // a pasted build has no assumed gear, so no switch
       await importPasted(page);
       await expect(page.getByTestId("gear-tier")).toHaveCount(0);
+    });
+
+    test("the dialog and the gear line say which step the engine is at", async ({ page }) => {
+      await open(page);
+      await page.evaluate(() => {
+        (window as unknown as { __fake: FakeHook }).__fake.stepDelay = 500;
+      });
+      await openDialog(page);
+      await page.getByTestId("newbuild-class").selectOption({ label: "Mocker" });
+      await page.getByTestId("newbuild-level").fill("34");
+      await skill(page, "Zeta Bolt").click();
+      await page.getByTestId("newbuild-create").click();
+      const progress = page.getByTestId("newbuild-progress");
+      await expect(progress).toHaveAttribute("role", "status");
+      await expect(progress).not.toHaveText("");
+      await expect(progress).toHaveText("Choosing gear (3 of 9)");
+      await expect(page.getByRole("progressbar", { name: "Making the build" })).toBeVisible();
+      await expect(progress).toHaveText("Choosing Support Gems (2 of 5)");
+      await expect(progress).toHaveText("Calculating the numbers");
+      await expect(page.getByTestId("newbuild-dialog")).toBeHidden({ timeout: 20_000 });
+      await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready");
+
+      // the gear change shows the step instead of the fixed text
+      await expect(page.getByTestId("gear-tier-starter")).toBeEnabled();
+      await page.getByTestId("gear-tier-starter").check({ force: true });
+      await expect(page.getByTestId("gear-tier-busy")).toHaveText("Choosing gear (3 of 9)");
+      await expect(page.getByTestId("gear-tier-busy")).toHaveText("Choosing Support Gems (2 of 5)");
+      await expect(page.getByTestId("gear-tier-busy")).toHaveCount(0, { timeout: 10_000 });
     });
 
     test("an engine refusal shows its sentence and keeps the tier", async ({ page }) => {
