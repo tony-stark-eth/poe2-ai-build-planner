@@ -113,6 +113,12 @@ Skills bestimmt, war nicht Teil der Messung.
   auch eine feste Zeit zwischen Treffern, aber keine Grenze je Gegner. Sie sind einzeln nicht geprüft und stehen nirgends
   unter den ersten drei.
 - **Flicker Strike**: PoB2 rechnet den Skill mit sehr hohem Tempo je Einsatz. Ob das im Spiel ohne Ladungen so gilt, ist
-  nicht bestätigt. Der Monk-Sieger ist damit der unsicherste der acht.
+  nicht bestätigt. Der Monk-Sieger ist damit der unsicherste der acht. In PoB2s Daten gelesen (30. November): Das Tempo
+  ist von den Autoren von Hand gesetzt, die zusätzlichen Schläge zählen nur mit Ladungen, die Zahl gilt also ohne
+  Ladungen. Das Spiel zeigt für den Skill den Schaden je Einsatz statt je Sekunde; PoB2 überschreibt genau das, und nur
+  bei diesem Skill. Die Zahl ist also Absicht, kein Versehen. Der Skill bleibt Kandidat.
+- **Schaden je Einsatz**: Das Spiel zeigt bei 74 Skills den Schaden je Einsatz statt je Sekunde, darunter Comet,
+  Supercharged Slam, Sunder und Fangs of Frost. PoB2 rechnet für sie trotzdem einen Schaden je Sekunde. Nichts geändert;
+  festgehalten, weil fünf der acht Sieger dazugehören.
 - **Aufstiegsklasse nach Spielgefühl**: Spieler wählen beim Monk fast immer Martial Artist, die Regel nach Schaden
   Invoker. Was die Liste der Spieler treibt, sieht eine Schadenszahl nicht.
