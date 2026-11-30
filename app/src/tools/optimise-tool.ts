@@ -5,41 +5,84 @@ import { gainText, stepGain } from "../ui/order-rows";
 import { barNumbers, damageFields, describeNodes, KIND_SENTENCE, sourceLine } from "./common";
 import type { JsonValue } from "./schema";
 import { type Tool, type ToolDeps, ToolError } from "./types";
+import { onNudge, TOOL_WAIT_SECONDS } from "./waiting";
 
 const GOALS: Record<string, RunGoal> = { damage: "damage", defence: "defence", both: "balanced" };
-const DEFAULT_WAIT_MS = 120_000;
 
-/** Waits until the search is no longer running; false when `waitMs` ran out first. */
-function untilSearchEnds(deps: ToolDeps, waitMs: number): Promise<boolean> {
-  return new Promise((resolve) => {
-    let stop: (() => void) | undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let done = false;
-    const finish = (ended: boolean) => {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      stop?.();
-      resolve(ended);
-    };
-    timer = setTimeout(() => finish(false), waitMs);
-    stop = deps.optimise.phase.subscribe((phase) => {
-      if (phase !== "running") finish(true);
-    });
-    if (done) stop();
-  });
-}
+/** What a waiting assistant must know when the run outlasts the wait. */
+const RUNNING_NOTE =
+  "The search goes on between calls: keep calling optimise with the same goal until the answer has a proposal. " +
+  "A made build is searched in up to three rounds, so a run can take a minute or more on a desktop and longer on a phone.";
+
+/** The goal of the search a tool started and has not yet answered, per optimiser: the tools are made again for a request. */
+const pendingGoals = new WeakMap<object, RunGoal | null>();
 
 export function optimiseTool(deps: ToolDeps): Tool {
+  const held = deps.optimise as object;
+  let pending: RunGoal | null = pendingGoals.get(held) ?? null;
+  const remember = (goal: RunGoal | null): void => {
+    pending = goal;
+    pendingGoals.set(held, goal);
+  };
+
+  /** Waits until the search is no longer running, for at most the wait of a tool or until another request arrives. */
+  const waitForSearch = (): Promise<void> =>
+    new Promise<void>((resolve) => {
+      let done = false;
+      let stop: (() => void) | undefined;
+      let unhook: (() => void) | undefined;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        stop?.();
+        unhook?.();
+        resolve();
+      };
+      timer = setTimeout(finish, deps.searchWaitMs ?? TOOL_WAIT_SECONDS * 1000);
+      stop = deps.optimise.phase.subscribe((phase) => {
+        if (phase !== "running") finish();
+      });
+      if (done) stop();
+      else unhook = onNudge(finish);
+    });
+
+  /** The state of the search the tool started: still running, a proposal, or an error sentence. */
+  const answerPending = (goal: RunGoal): JsonValue => {
+    const optimise = deps.optimise;
+    const phase = optimise.phase.peek();
+    if (phase === "running") {
+      const run = optimise.run?.peek();
+      const round = optimise.round?.peek();
+      const where =
+        run?.kind === "searching" ? "searching" : run?.kind === "done" ? "checking the result" : "preparing";
+      return {
+        status: "running",
+        goal: goal === "balanced" ? "both" : goal,
+        step: `${round ? `Round ${round.at} of up to ${round.of}: ` : ""}${where}`,
+        note: RUNNING_NOTE,
+      };
+    }
+    remember(null);
+    if (phase === "notice") throw new ToolError(plainMessage(optimise.notice.peek()) || "The search failed.");
+    const proposal = optimise.proposal.peek();
+    if (phase !== "proposal" || !proposal) throw new ToolError("The search was stopped before it ended.");
+    return describeProposal(deps, proposal);
+  };
+
   return {
     name: "optimise",
     description:
-      "Starts the same search as the Optimise button, waits until the run ends (about 10 to 60 seconds on a desktop, longer on a phone: a made build is searched again, up to three rounds, until its gear, Support Gems and helper skills fit the tree) and returns the proposal the " +
+      "Starts the same search as the Optimise button, waits for it and returns the proposal the " +
       "panel shows: the gain for the goal in per cent, the numbers before and after, the keystones and notables it adds and " +
       'removes by name (small passives only counted) and the passive points it uses. The goal is "damage", "defence" or ' +
-      '"both". The proposal is shown on screen and is NOT applied by this tool: call apply_proposal to apply it (with its ' +
+      '"both". A made build is searched in up to three rounds until its gear, Support Gems and helper skills fit the tree, so a run ' +
+      `can take a minute or more: the call waits up to ${TOOL_WAIT_SECONDS} seconds and then answers { status: "running", step, note }; ` +
+      "the search goes on, keep calling with the same goal until the answer has the proposal. " +
+      "The proposal is shown on screen and is NOT applied by this tool: call apply_proposal to apply it (with its " +
       "proposalId, or one of the other proposals listed), or tell the player it is waiting for a click. " +
-      "Fails with a sentence when a search or the making of the leveling guide (get_guide) already runs, or when the engine is off or no build with numbers is loaded. " +
+      "Fails with a sentence when a search of the player or the making of the leveling guide (get_guide) already runs, or when the engine is off or no build with numbers is loaded. " +
       "How many passive points a level has, and from which level a skill and its supports can be used, is in get_rules and get_skill_rules. " +
       KIND_SENTENCE,
     inputSchema: {
@@ -62,6 +105,16 @@ export function optimiseTool(deps: ToolDeps): Tool {
           "The calculation engine is off for this game version, so nothing can be optimised.",
         );
       const optimise = deps.optimise;
+      const goal = GOALS[String(input.goal)] as RunGoal;
+      // a search this tool started goes on between calls: the next call waits for it and answers it
+      if (pending !== null) {
+        const phase = optimise.phase.peek();
+        if (phase === "running" || phase === "proposal" || phase === "notice") {
+          if (phase === "running") await waitForSearch();
+          return answerPending(pending);
+        }
+        remember(null);
+      }
       if (optimise.phase.peek() === "running")
         throw new ToolError("A search is already running. Wait until it ends, then ask again.");
       if (deps.guide.state.peek().kind === "running")
@@ -74,20 +127,12 @@ export function optimiseTool(deps: ToolDeps): Tool {
         throw new ToolError(
           "There is no build with numbers yet; the player has to import a build or make a new one first.",
         );
-      optimise.goal.value = GOALS[String(input.goal)] as RunGoal;
+      optimise.goal.value = goal;
       if (optimise.phase.peek() !== "setup") optimise.open();
       optimise.start();
-      const ended = await untilSearchEnds(deps, deps.searchWaitMs ?? DEFAULT_WAIT_MS);
-      if (!ended) {
-        optimise.cancel();
-        throw new ToolError("The search took too long and was stopped.");
-      }
-      const phase = optimise.phase.peek();
-      if (phase === "notice")
-        throw new ToolError(plainMessage(optimise.notice.peek()) || "The search failed.");
-      const proposal = optimise.proposal.peek();
-      if (phase !== "proposal" || !proposal) throw new ToolError("The search was stopped before it ended.");
-      return describeProposal(deps, proposal);
+      remember(goal);
+      await waitForSearch();
+      return answerPending(goal);
     },
   };
 }
@@ -121,6 +166,12 @@ function describeProposal(deps: ToolDeps, p: Proposal): JsonValue {
         most: p.limits.ascendancy,
       },
     },
+    ...(p.filled && {
+      filledPoints: p.filled.points,
+      filledFor: p.filled.figure === "defence" ? "effective hit points" : "damage",
+      filledNote:
+        "These points raise the other figure, not the goal's; no gain for the goal is claimed for them.",
+    }),
     proposalId: shownId,
     ...(rows && {
       proposals: rows.map((r, i) => ({

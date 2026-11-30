@@ -290,6 +290,8 @@ export function fakeAssistant() {
 /** An optimiser whose Start does what a script says: `onStart` runs when the search starts. */
 export function fakeOptimise(initial: OptimisePhase = "closed") {
   const phase = signal<OptimisePhase>(initial);
+  const run = signal<{ kind: string }>({ kind: "idle" });
+  const round = signal<{ at: number; of: number } | null>(null);
   const goal = signal<"damage" | "defence" | "balanced">("damage");
   const proposal = signal<Proposal | null>(null);
   const notice = signal("");
@@ -300,6 +302,8 @@ export function fakeOptimise(initial: OptimisePhase = "closed") {
   const hooks: { onStart: () => void; onApply: () => void } = { onStart: () => {}, onApply: () => {} };
   const handle = {
     phase,
+    run,
+    round,
     goal,
     proposal,
     notice,
@@ -330,7 +334,7 @@ export function fakeOptimise(initial: OptimisePhase = "closed") {
       phase.value = "setup";
     },
   } as unknown as OptimiseHandle;
-  return { handle, phase, goal, proposal, notice, candidates, chosenKind, calls, hooks };
+  return { handle, phase, run, round, goal, proposal, notice, candidates, chosenKind, calls, hooks };
 }
 
 /** A guide handle whose `make` does what a script says: `onMake` runs when a run starts. */
