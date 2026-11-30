@@ -142,7 +142,7 @@ async function fakeEngine(page: Page): Promise<void> {
       { element: "cold", resist: 60, cap: 75, atCap: false },
       { element: "lightning", resist: 75, cap: 75, atCap: true },
     ];
-    const gearFacts = { prefixes: 3, suffixes: 3, roll: 0.5 };
+    const gearFacts = { prefixes: 3, suffixes: 2, roll: 0.5, below: 2, belowPicked: 2, resists: 1, picks: 2 };
     // the damage the fake engine finds for the gear of a tier
     const DAMAGE: Record<string, number> = { starter: 100, typical: 1000, strong: 2000 };
     const stats = (dps: number) => ({
@@ -676,9 +676,9 @@ for (const size of [
       const group = page.getByTestId("newbuild-gear");
       await expect(group).toBeVisible();
       for (const [tier, label, line] of [
-        ["starter", "Starter", "What you find while levelling, with some resistance"],
-        ["typical", "Typical", "Decent rares for your level, with resistances"],
-        ["strong", "Strong", "Well-rolled rares with more resistances, traded or crafted"],
+        ["starter", "Starter", "What drops while levelling and in the first maps"],
+        ["typical", "Typical", "Solid gear after some weeks, bought cheaply or crafted simply"],
+        ["strong", "Strong", "What characters at the top of the ladder wear"],
       ]) {
         await expect(page.getByTestId(`newbuild-gear-${tier}`)).toHaveAttribute("value", tier ?? "");
         await expect(group.locator("label").filter({ hasText: label ?? "" })).toContainText(line ?? "");
