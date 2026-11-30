@@ -863,11 +863,15 @@ export function createOptimise(deps: OptimiseDeps): {
       await conclusion(null, base);
       return;
     }
-    const unchanged = sameTree(found.state, from);
+    // a first round that raised nothing for the goal is "nothing better" whatever the clean-up moved: taking inert nodes out
+    // of a converged tree (the filling puts others in) is no proposal, and checking it would cost a fit and a second stage
+    const noGain =
+      at === 1 && found.score <= 1 + 1e-4 && (found.candidates ?? []).every((c) => c.score <= 1 + 1e-4);
+    const unchanged = sameTree(found.state, from) || noGain;
     const checked: Checked | "gone" = unchanged
       ? {
           found,
-          result: found,
+          result: noGain ? { ...found, state: from, stats: found.baseStats, score: 1 } : found,
           list: found.candidates ?? [],
           held: new Map(),
           check: null,
