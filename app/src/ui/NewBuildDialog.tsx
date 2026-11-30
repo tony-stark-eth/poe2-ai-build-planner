@@ -168,15 +168,6 @@ export function NewBuildDialog() {
               ))}
             </select>
           </label>
-          <button
-            type="button"
-            class="secondary newbuild-best"
-            data-testid="newbuild-best"
-            disabled={busy || skills.kind !== "ready"}
-            onClick={startBest}
-          >
-            Best build for my class
-          </button>
           <label class="field">
             <span>Ascendancy</span>
             <select
@@ -207,6 +198,15 @@ export function NewBuildDialog() {
               }
             />
           </label>
+          <button
+            type="button"
+            class="secondary newbuild-best"
+            data-testid="newbuild-best"
+            disabled={busy || skills.kind !== "ready"}
+            onClick={startBest}
+          >
+            Best build for my class
+          </button>
         </div>
         <div class="field newbuild-gear">
           <span id="newbuild-gear-label">Gear</span>
@@ -307,7 +307,7 @@ export function NewBuildDialog() {
             Checking which skills can be a main skill…
           </p>
         )}
-        <p class="newbuild-hint" data-testid="newbuild-hint">
+        <p class="newbuild-hint newbuild-hint-extra" data-testid="newbuild-hint">
           Skills of other classes work too; they cost a few extra points. Auras, curses and other buffs cannot
           be the main skill.
         </p>
