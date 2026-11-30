@@ -10,6 +10,7 @@ import {
   createOptimiserRun,
   differingStats,
   type EvaluationPool,
+  OPTIMISE_BUDGET,
   type OrderResult,
   orderPoints,
   PoolEvaluator,
@@ -97,10 +98,6 @@ export interface KeptOrder {
 /** The steps of an order as the list shows them: the passive steps, then the ascendancy steps. */
 export const stepsOf = (result: OrderResult) => [...result.passive, ...result.ascendancy];
 
-/** How long a run may take, from the tap to the proposal: the node values it starts from and the search itself. */
-export const TIME_LIMIT_MS = 45_000;
-/** Kept free of the limit for the check of the proposal with `setTree` (about 1.2 s on a phone, 0.5 s on a desktop). */
-const CHECK_RESERVE_MS = 1500;
 /** Share of the other side (defence for damage, damage for defence) a proposal must keep. */
 export const KEEP_OTHER_SIDE = 0.9;
 /** The one quiet line under the goal choice, per goal. */
@@ -746,7 +743,7 @@ export function createOptimise(deps: OptimiseDeps): {
         ...(deps.outsideGroups && { lockedGroups: deps.outsideGroups.peek() }),
         ...(deps.fixed && { fixed: deps.fixed.peek() }),
         limits: startLimits,
-        timeLimitMs: TIME_LIMIT_MS - CHECK_RESERVE_MS,
+        budget: OPTIMISE_BUDGET,
         candidates: true,
         meetRequirements: true,
         seed: 1,

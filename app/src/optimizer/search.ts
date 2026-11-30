@@ -35,6 +35,8 @@ export interface SearchOptions {
   clock: () => number;
   /** Default 60 000. */
   timeLimitMs?: number;
+  /** The clock does not end the search or its greedy phase; only `maxEvaluations` and the signal do. Default false. */
+  ignoreClock?: boolean;
   signal?: AbortSignal;
   onProgress?: (progress: Progress) => void;
   /** Allocated nodes that stay. */
@@ -92,6 +94,8 @@ export interface SearchResult {
   taken: Branch[];
   dropped: Branch[];
   stopReason: StopReason;
+  /** Set by the run when the safety net of its budget ended it. */
+  stoppedEarly?: boolean;
   /** Set by the run when it ran the requirement phase. */
   requirements?: RequirementsReport;
   /** Set by the run when it handed out several proposals: the distinct trees, each named by the strictest class it wins. */
@@ -152,7 +156,7 @@ export async function optimise(
   const stopReason = (): StopReason | null => {
     if (halted) return halted;
     if (options.signal?.aborted) halted = "aborted";
-    else if (options.clock() - started >= timeLimit) halted = "timeout";
+    else if (!options.ignoreClock && options.clock() - started >= timeLimit) halted = "timeout";
     else if (options.maxEvaluations !== undefined && evaluations >= options.maxEvaluations) halted = "budget";
     return halted;
   };
@@ -308,7 +312,8 @@ export async function optimise(
   const greedyEvaluations =
     options.maxEvaluations === undefined ? Number.POSITIVE_INFINITY : options.maxEvaluations * greedyShare;
   const greedyUntil = started + timeLimit * greedyShare;
-  const greedyDone = (): boolean => evaluations >= greedyEvaluations || options.clock() >= greedyUntil;
+  const greedyDone = (): boolean =>
+    evaluations >= greedyEvaluations || (!options.ignoreClock && options.clock() >= greedyUntil);
   let current: Scored = best;
   let tried = new Set<number>();
   let idleRounds = 0;

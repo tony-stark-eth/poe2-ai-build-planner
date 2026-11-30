@@ -1,14 +1,7 @@
 import { useState } from "preact/hooks";
 import { freePassivePoints, optimise } from "../engine/app-session";
 import { attributeGaps, type RunGoal, type RunState } from "../optimizer";
-import {
-  GOAL_NOTE,
-  type KeptOrder,
-  MOVABLE_CHOICES,
-  type Proposal,
-  stepsOf,
-  TIME_LIMIT_MS,
-} from "./optimise";
+import { GOAL_NOTE, type KeptOrder, MOVABLE_CHOICES, type Proposal, stepsOf } from "./optimise";
 import {
   branchFigureText,
   CANDIDATE_LABEL,
@@ -166,7 +159,7 @@ function Running(props: { run: RunState }) {
         base: searching.baseStats ?? null,
       })
     : null;
-  const share = searching ? Math.min(1, searching.elapsedMs / TIME_LIMIT_MS) : 0;
+  const share = searching?.budgetShare ?? 0;
   return (
     <>
       <div class="optimise-status" role="status" data-testid="optimise-status">
@@ -190,7 +183,7 @@ function Running(props: { run: RunState }) {
       <div
         class="optimise-bar"
         role="progressbar"
-        aria-label="Time used"
+        aria-label="Trees tried"
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(share * 100)}
@@ -450,6 +443,14 @@ function CandidateChoice(props: { proposal: Proposal }) {
   );
 }
 
+function StoppedEarly() {
+  return (
+    <p class="optimise-line" data-testid="optimise-stopped-early">
+      Stopped early; a faster device may find more.
+    </p>
+  );
+}
+
 function ProposalView(props: { proposal: Proposal }) {
   const { proposal } = props;
   if (proposal.empty) {
@@ -458,6 +459,7 @@ function ProposalView(props: { proposal: Proposal }) {
         <p class="optimise-line" data-testid="optimise-empty">
           No better tree found. Your tree is already good for this goal within the points given.
         </p>
+        {proposal.result.stoppedEarly && <StoppedEarly />}
         <div class="optimise-buttons">
           <button type="button" data-testid="optimise-empty-close" onClick={() => optimise.close()}>
             Close
@@ -485,6 +487,7 @@ function ProposalView(props: { proposal: Proposal }) {
       <p class="optimise-headline" data-testid="optimise-headline">
         {proposalHeadline(shown.added.length, shown.removed.length)}
       </p>
+      {proposal.result.stoppedEarly && <StoppedEarly />}
       <CandidateChoice proposal={proposal} />
       <table
         class="optimise-table"
