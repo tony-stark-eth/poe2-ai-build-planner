@@ -16,16 +16,17 @@ export interface RunBudget {
 }
 
 /**
- * The numbers come from `budget-measure.test.ts` on the real engine (Witch 60 Raging Spirits, Sorceress 100 Arc, Warrior 90
- * mace skill, empty trees, goal damage): 1000 trees is the smallest count (at least 1000) whose damage is within 1 % of a run
- * with 4000 on all three builds (500 was 6 % short on the Sorceress); 150 nodes is the smallest prior within 1 % of asking
- * for all near nodes (the three builds have 116 to 119 near nodes, so 150 is in effect all of them). The fallback and the
- * second search get a quarter of the main count.
+ * The numbers come from `budget-measure.test.ts` (three made builds with empty trees) and `budget-filled-measure.test.ts`
+ * (the three reference builds, ten points movable) on the real engine, goal damage. 2000 trees is the smallest count (at
+ * least 1000) whose damage is within 1 % of a run with 4000 on all six builds: 1000 was 3.7 % short on the Druid and 500 was
+ * 6 % short on the Sorceress. 150 nodes is the smallest prior within 1 % of asking for all near nodes (identical results on
+ * all six; filled builds have 565 to 938 near nodes, and 150 saves 3 to 8 seconds of prior). The fallback and the second
+ * search get a quarter of the main count.
  */
 export const OPTIMISE_BUDGET: RunBudget = {
-  evaluations: 1000,
+  evaluations: 2000,
   priorNodes: 150,
-  fallbackEvaluations: 250,
-  secondEvaluations: 250,
+  fallbackEvaluations: 500,
+  secondEvaluations: 500,
   safetyMs: 600_000,
 };
