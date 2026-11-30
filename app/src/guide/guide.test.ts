@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { CheckpointInfo } from "../engine/protocol";
 import { answer, checkpoints, counted, exactAnswers, input, order, pack, points, stats } from "./fixtures";
-import { assembleGuide, guideRequests, inputIdOf, inputRequestOf, treeAtLevel } from "./guide";
+import {
+  assembleGuide,
+  guideRequests,
+  inputIdOf,
+  inputRequestOf,
+  steadySupports,
+  treeAtLevel,
+} from "./guide";
 import { guideText } from "./text";
 
 const pointAt = (i: number) => points[i] ?? { passive: 0, ascendancy: 0, assumed: [] };
@@ -203,6 +210,19 @@ describe("assembleGuide", () => {
     expect(b?.supportsAdded.map((g) => g.id)).toEqual(["sup.b"]);
     expect(c?.supportsAdded.map((g) => g.id)).toEqual(["sup.c"]);
     expect(c?.supportsRemoved.map((g) => g.id)).toEqual(["sup.a"]);
+  });
+
+  it("lists a step's Support Gems in the order of the step before, the new ones after them", () => {
+    const g = (id: string) => ({ id, name: id, tier: 1 });
+    expect(steadySupports([g("c"), g("a"), g("b")], [g("a"), g("x"), g("b")]).map((s) => s.id)).toEqual([
+      "a",
+      "b",
+      "c",
+    ]);
+    expect(steadySupports([g("b"), g("a")], []).map((s) => s.id)).toEqual(["b", "a"]);
+    // the entry is the step's own (its tier may have changed), not the earlier one
+    const now = { id: "a", name: "a", tier: 3 };
+    expect(steadySupports([now], [g("a")])[0]).toBe(now);
   });
 
   it("puts quest rewards in the section whose level range holds their area level", () => {

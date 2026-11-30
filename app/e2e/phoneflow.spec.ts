@@ -314,7 +314,15 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
     await gearSection.locator("summary").evaluate((el) => el.scrollIntoView({ block: "start" }));
     await page.screenshot({ path: join(out, "phoneflow-gear.png") });
   }
-  expect(gearLines.some((l) => /assume gear with these stats/.test(l))).toBe(true);
+  expect(gearLines.some((l) => /^This is the gear of the last step, level \d+ /.test(l))).toBe(true);
+  // every step with numbers names the gear to look for at its own level
+  const stepsWithoutGear = await page.evaluate(() =>
+    [...document.querySelectorAll('[data-testid="guide-section"]')]
+      .filter((s) => /Numbers/.test(s.textContent ?? ""))
+      .filter((s) => !/Gear to look for at this level/.test(s.textContent ?? ""))
+      .map((s) => s.querySelector("summary")?.textContent ?? ""),
+  );
+  expect(stepsWithoutGear).toEqual([]);
   expect(slotLines.length, gearText).toBeGreaterThanOrEqual(5);
   expect(checkLines, gearText).toHaveLength(3);
 

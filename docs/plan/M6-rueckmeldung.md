@@ -214,4 +214,4 @@ Der Nachbau auf dem Stand nach Pull Request 98 gibt bei gleichen Eingaben vierma
 
 ### Stand
 
-- D1 bis D4 fertig mit Pull Request 114 (1. Dezember).
+- D1 bis D4 fertig mit Pull Request 114 (1. Dezember). Dazu im selben Pull Request: Die Support Gems einer Stufe stehen in der Reihenfolge der Stufe davor, neue am Ende (`steadySupports`); der Ersatz für P3 aus `M6-leitfaden-befunde.md`, das vor dem Einfrieren nicht kommt (Messung: weder Toleranz noch Kette verhindern, dass ein Gem zurückkehrt).

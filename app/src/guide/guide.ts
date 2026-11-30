@@ -360,6 +360,21 @@ function supportDifference(now: ChosenSupport[], before: ChosenSupport[]) {
   };
 }
 
+/**
+ * A step's Support Gems in a steady order: the ones the step before listed, in its order, then the new ones as the engine
+ * chose them. The engine lists by the order of its choice, which changes from step to step; the order has no effect in the
+ * game, and a list that keeps its order shows at a glance what is new.
+ */
+export function steadySupports(now: ChosenSupport[], before: ChosenSupport[]): ChosenSupport[] {
+  const byId = new Map(now.map((s) => [s.id, s]));
+  const had = new Set(before.map((s) => s.id));
+  const kept = before.flatMap((s) => {
+    const same = byId.get(s.id);
+    return same ? [same] : [];
+  });
+  return [...kept, ...now.filter((s) => !had.has(s.id))];
+}
+
 /** The act the penalty entry names ("Act 3" at the start of its label), or null when the label names none. */
 function penaltyAct(label: string): number | null {
   const m = /^Act (\d+)/i.exec(label);
@@ -518,7 +533,9 @@ export function assembleGuide(input: GuideInput): Guide {
             ? "The skill cannot be used at this level."
             : `The skill can be used from level ${input.skillUsableFrom}.`,
         );
-      const diff = supportDifference(answer.supports, skillChanged ? [] : previous.supports);
+      const supportsBefore = skillChanged ? [] : previous.supports;
+      const supports = steadySupports(answer.supports, supportsBefore);
+      const diff = supportDifference(supports, supportsBefore);
       const helpers: GuideHelper[] | null = withHelpers
         ? (answer.companions ?? []).map((c) => ({
             id: c.id,
@@ -563,7 +580,7 @@ export function assembleGuide(input: GuideInput): Guide {
       sectionAnswer = {
         gemLevel: answer.gemLevel,
         skillUsable: usable,
-        supports: answer.supports,
+        supports,
         supportsAdded: diff.added,
         supportsRemoved: diff.removed,
         helpers,
@@ -616,7 +633,7 @@ export function assembleGuide(input: GuideInput): Guide {
       passive: Math.max(previous.passive, tree.passiveCount),
       ascendancy: Math.max(previous.ascendancy, tree.ascendancyCount),
       level: cp.level,
-      supports: answer?.supports ?? [],
+      supports: sectionAnswer?.supports ?? answer?.supports ?? [],
       helpers: sectionAnswer?.helpers ?? [],
       damage: answer !== null && sectionAnswer?.skillUsable ? damageFigure(answer.stats).value : null,
       weapon: answer?.gear.find((g) => g.slot === "Weapon 1")?.base ?? null,
