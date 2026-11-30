@@ -57,6 +57,7 @@ import { createRankSession } from "./rank-session";
 import { type RulesData, rulesPack } from "./rules-pack";
 import { createSession, type NewEntry, type PoolLike, type StartProgress } from "./session";
 import { spawnEngineWorker } from "./spawn";
+import { StandInCache } from "./stand-in-cache";
 import { screenWake } from "./wake-lock";
 
 declare global {
@@ -523,6 +524,18 @@ const guideFingerprint = computed(() => {
   ]);
 });
 
+let rankStore: KeyValueStore | null | undefined;
+
+/** The stand-in measurements of the guide, kept per session and, as far as the device allows, across restarts. */
+const standInCache = new StandInCache(() => {
+  try {
+    rankStore ??= createEngineFileStore();
+  } catch {
+    rankStore = null;
+  }
+  return rankStore;
+});
+
 /** The leveling guide of the build on screen: made on request, kept in memory, stale once the build changes. */
 export const guideSession = createGuideSession({
   beforeMake: async () => {
@@ -533,21 +546,23 @@ export const guideSession = createGuideSession({
   prepare: () =>
     window.__plannerGuide
       ? Promise.resolve({ deps: {} as GuideDeps })
-      : buildGuideDeps(session, {
-          graph: () => graph.peek(),
-          build: () => build.peek(),
-          searchPool,
-          weaponSets: () => weaponSetIndices.peek(),
-          detached: () => detachedIndices.peek(),
-        }),
+      : buildGuideDeps(
+          session,
+          {
+            graph: () => graph.peek(),
+            build: () => build.peek(),
+            searchPool,
+            weaponSets: () => weaponSetIndices.peek(),
+            detached: () => detachedIndices.peek(),
+          },
+          standInCache,
+        ),
   make: (deps, options) =>
     window.__plannerGuide ? window.__plannerGuide(options ?? {}) : makeGuide(deps, options),
   fingerprint: guideFingerprint,
   optimiseRunning: () =>
     optimise.phase.peek() === "running" || rankSession.running.peek() || bestRunning.peek(),
 });
-
-let rankStore: KeyValueStore | null | undefined;
 
 /** The skill ranking an assistant asks for: one build per skill on the pool's helpers, kept per commit, rules, class, level and tier. */
 export const rankSession = createRankSession({
