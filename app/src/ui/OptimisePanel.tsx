@@ -17,7 +17,7 @@ import {
   takebackRow,
 } from "./order-rows";
 import { NO_PINS, pins, pinsText } from "./pins";
-import { bestText, checkingText, preparingText } from "./progress-text";
+import { bestText, checkingText, preparingText, roundText } from "./progress-text";
 import { requirementsChosenText, requirementsShortText } from "./requirements";
 import { changedRows } from "./stat-pairs";
 import { graph } from "./state";
@@ -160,6 +160,7 @@ function Running(props: { run: RunState }) {
       })
     : null;
   const checkingResult = run.kind === "done";
+  const round = optimise.round.value;
   const share = checkingResult ? 1 : (searching?.budgetShare ?? 0);
   return (
     <>
@@ -167,7 +168,7 @@ function Running(props: { run: RunState }) {
         {searching ? (
           <>
             <p class="optimise-line" data-testid="optimise-tried">
-              {triedText(searching.evaluations)}
+              {roundText(round, triedText(searching.evaluations))}
             </p>
             {best && (
               <p class="optimise-line optimise-best" data-testid="optimise-best">
@@ -177,11 +178,11 @@ function Running(props: { run: RunState }) {
           </>
         ) : run.kind === "done" ? (
           <p class="optimise-line" data-testid="optimise-checking">
-            {checkingText(optimise.checking.value)}
+            {roundText(round, checkingText(optimise.checking.value))}
           </p>
         ) : (
           <p class="optimise-line" data-testid="optimise-preparing">
-            {run.kind === "preparing" ? preparingText(run) : "Preparing"}
+            {roundText(round, run.kind === "preparing" ? preparingText(run) : "Preparing")}
           </p>
         )}
       </div>

@@ -5,6 +5,7 @@ import {
   checkingText,
   createProgress,
   preparingText,
+  roundText,
   startText,
   startTextWidth,
   stepFraction,
@@ -100,5 +101,19 @@ describe("what the Optimise panel says", () => {
   it("says it checks the result, with the proposal's number when several wait", () => {
     expect(checkingText(null)).toBe("Checking the result");
     expect(checkingText({ at: 2, of: 3 })).toBe("Checking the result (2 of 3)");
+  });
+});
+
+describe("the round in front of a line of the panel", () => {
+  it("names the round and how many there may be", () => {
+    expect(roundText({ at: 2, of: 3 }, "Tried 1,240 trees")).toBe("Round 2 of up to 3: Tried 1,240 trees");
+    expect(roundText({ at: 2, of: 3 }, checkingText(null))).toBe("Round 2 of up to 3: Checking the result");
+    expect(roundText({ at: 1, of: 3 }, preparingText({}))).toBe(
+      "Round 1 of up to 3: Preparing: valuing nodes",
+    );
+  });
+
+  it("leaves the line alone for a run that cannot go in rounds", () => {
+    expect(roundText(null, "Tried 1 tree")).toBe("Tried 1 tree");
   });
 });

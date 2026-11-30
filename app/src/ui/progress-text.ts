@@ -104,3 +104,14 @@ export function preparingText(run: { done?: number; total?: number }): string {
 export function checkingText(checking: { at: number; of: number } | null): string {
   return checking ? `Checking the result (${checking.at} of ${checking.of})` : "Checking the result";
 }
+
+/** The round a run is in (`at` of up to `of`); a run that cannot go in rounds has none. */
+export interface RoundInfo {
+  at: number;
+  of: number;
+}
+
+/** A line of the panel with the round in front of it: `Round 2 of up to 3: Tried 1,240 trees`; the line itself when there are no rounds. */
+export function roundText(round: RoundInfo | null, line: string): string {
+  return round ? `Round ${round.at} of up to ${round.of}: ${line}` : line;
+}
