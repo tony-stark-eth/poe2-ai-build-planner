@@ -5,7 +5,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { bestFileName, type PublishedFile, readPublished } from "../src/best/published";
 import { BEST_RULE_VERSION } from "../src/best/rule";
 import { type BestResult, finalKey, type Snapshot } from "../src/best/run";
-import { PUBLISHED_URL, ready } from "./support";
+import { damageFalls, guideSteps, openMore, PUBLISHED_URL, ready } from "./support";
 
 // The export of the best builds calculated in advance (plan docs/plan/M6-vorab.md), run by the workflow
 // `.github/workflows/best-builds.yml` and by hand. Live, on the real engine, and only when asked for by name:
@@ -13,6 +13,7 @@ import { PUBLISHED_URL, ready } from "./support";
 //   E2E_ONLY=e2e/bestexport.spec.ts BEST_EXPORT=run BEST_CLASS=Witch E2E_OUT=<dir>       -> <dir>/best/<file>
 //   E2E_ONLY=e2e/bestexport.spec.ts BEST_EXPORT=takeover BEST_CLASS=Witch E2E_OUT=<dir>  -> <dir>/best/takeover.json
 //   E2E_ONLY=e2e/bestexport.spec.ts BEST_EXPORT=real [BEST_CLASS=Witch] E2E_OUT=<dir>    -> <dir>/best/real.json
+//   E2E_ONLY=e2e/bestexport.spec.ts BEST_EXPORT=guide [BEST_CLASS=Witch] E2E_OUT=<dir>   -> <dir>/best/guides.json, guide-<Class>.txt
 // `keys` lists every class with the key and file name the rule uses (tier typical) without calculating. `run` plays the rule
 // through the interface like a player (the same steps as bestbuild.spec.ts, without the cancel) and writes the result and the
 // winner's build as a `PublishedFile`. `takeover` opens a fresh profile, answers the Pages address with that file and checks
@@ -282,4 +283,137 @@ test("the files on GitHub Pages are taken over by a fresh profile @live", async 
   } finally {
     await context.close();
   }
+});
+
+// What a player does on launch day, per class, on a phone-size screen: a fresh profile, "Best build for my class" (the app takes the
+// result published on GitHub Pages), then the leveling guide. Everything is recorded, nothing is fixed: a class that fails is a finding.
+test("the best build, then the leveling guide, for every class @live", async ({ playwright, baseURL }) => {
+  test.skip(mode !== "guide" || !(process.env.E2E_ONLY ?? "").includes("bestexport"), "BEST_EXPORT=guide");
+  test.setTimeout(150 * 60_000);
+  const dir = outDir();
+  const only = process.env.BEST_CLASS ?? "";
+  const since = (t0: number) => Math.round((Date.now() - t0) / 100) / 10;
+  const number = (t: string) => {
+    const m = /[\d,]+(?:\.\d+)?/.exec(t);
+    return m ? Number(m[0].replace(/,/g, "")) : null;
+  };
+  // the class list comes from a first, throwaway profile
+  const probe = await appContext(
+    playwright,
+    baseURL,
+    mkdtempSync(join(tmpdir(), "best-guide-probe-")),
+    "real",
+  );
+  let classes: string[];
+  try {
+    classes = (await openDialog(probe.pages()[0] ?? (await probe.newPage()))).filter(
+      (c) => only === "" || c === only,
+    );
+  } finally {
+    await probe.close();
+  }
+  expect(classes.length).toBeGreaterThan(0);
+  const results: Record<string, unknown>[] = [];
+  for (const className of classes) {
+    const entry: Record<string, unknown> = { className, errors: [] as string[] };
+    const errors = entry.errors as string[];
+    results.push(entry);
+    const context = await appContext(playwright, baseURL, mkdtempSync(join(tmpdir(), "best-guide-")), "real");
+    try {
+      await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+      const page = context.pages()[0] ?? (await context.newPage());
+      page.on("console", (m) => {
+        if (m.type() === "error" && !m.location().url.includes("api.github.com"))
+          errors.push(`console.error: ${m.text()}`);
+      });
+      page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+      await openDialog(page);
+      await page.getByTestId("newbuild-class").selectOption({ label: className });
+      const t0 = Date.now();
+      await page.getByTestId("newbuild-best").tap();
+      const done = page
+        .getByTestId("best-header")
+        .or(page.getByTestId("best-failed"))
+        .or(page.getByTestId("best-none"));
+      await expect(done.first()).toBeVisible({ timeout: 25 * 60_000 });
+      entry.openSeconds = since(t0);
+      entry.source = (await page.getByTestId("best-published").count()) > 0 ? "taken over" : "calculated";
+      await expect(page.getByTestId("best-header"), "best-header").toBeVisible();
+      const buildName = (
+        (await page.getByTestId("best-header").locator("strong").textContent()) ?? ""
+      ).trim();
+      const damageText = ((await page.getByTestId("best-header-damage").textContent()) ?? "").trim();
+      const headerText = ((await page.getByTestId("best-header").textContent()) ?? "").trim();
+      entry.header = { buildName, damage: damageText, text: headerText };
+      // the build is open once the panel is closed
+      await page.getByTestId("best-close").click();
+      await expect(page.getByTestId("best-panel")).toHaveCount(0);
+      await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready", {
+        timeout: 300_000,
+      });
+      entry.statsBar = await page.evaluate(() => {
+        const rows: Record<string, string> = {};
+        for (const el of document.querySelectorAll('[data-testid^="stat-"][data-testid$="-label"]')) {
+          const key = (el.getAttribute("data-testid") ?? "").replace(/-label$/, "");
+          rows[(el.textContent ?? "").trim()] = (
+            document.querySelector(`[data-testid="${key}-value"]`)?.textContent ?? ""
+          ).trim();
+        }
+        return rows;
+      });
+      // the guide
+      await page.evaluate(() => {
+        const seen: string[] = [];
+        (window as unknown as { __guideTexts: string[] }).__guideTexts = seen;
+        new MutationObserver(() => {
+          const t = (document.querySelector('[data-testid="guide-progress-text"]')?.textContent ?? "").trim();
+          if (t !== "" && seen[seen.length - 1] !== t) seen.push(t);
+        }).observe(document.body, { subtree: true, childList: true, characterData: true });
+      });
+      const t1 = Date.now();
+      await openMore(page);
+      await page.getByTestId("guide-more").click();
+      await expect(page.getByTestId("guide-dialog")).toBeVisible();
+      await page.getByTestId("guide-make").click();
+      const guideDone = page.getByTestId("guide-title").or(page.getByTestId("guide-failed"));
+      try {
+        await expect(guideDone.first()).toBeVisible({ timeout: 8 * 60_000 });
+      } finally {
+        entry.progressTexts = await page.evaluate(
+          () => (window as unknown as { __guideTexts: string[] }).__guideTexts,
+        );
+      }
+      entry.guideSeconds = since(t1);
+      for (const el of await page.locator('[role="alert"], .import-error').all()) {
+        const t = ((await el.textContent()) ?? "").trim();
+        if (t !== "") errors.push(`on screen: ${t}`);
+      }
+      await expect(page.getByTestId("guide-title"), "guide-title").toBeVisible();
+      await page.getByTestId("guide-copy").click();
+      await page.waitForTimeout(300);
+      const text = await page.evaluate(() => navigator.clipboard.readText());
+      writeFileSync(join(dir, `guide-${className.replace(/\W/g, "_")}.txt`), text);
+      entry.textLines = text.split("\n").length;
+      const steps = await guideSteps(page);
+      entry.steps = steps.map((s) => ({ heading: s.heading, skill: s.skill, dps: s.dps }));
+      entry.stepCount = steps.length;
+      const falls = damageFalls(steps);
+      entry.damageFalls = falls;
+      const lastDps = [...steps].reverse().find((s) => s.dps !== null)?.dps ?? null;
+      entry.lastStepDps = lastDps;
+      entry.headerFigure = number(damageText);
+      entry.lastEqualsHeader = lastDps !== null && lastDps === entry.headerFigure;
+    } catch (e) {
+      errors.push(
+        `failed: ${e instanceof Error ? e.message.split("\n").slice(0, 6).join(" | ") : String(e)}`,
+      );
+    } finally {
+      writeFileSync(join(dir, "guides.json"), `${JSON.stringify(results, null, 2)}\n`);
+      await context.close().catch(() => undefined);
+    }
+  }
+  expect(
+    results.filter((r) => (r.errors as string[]).length > 0).map((r) => r.className),
+    "classes with errors",
+  ).toEqual([]);
 });
