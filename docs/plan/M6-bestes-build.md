@@ -194,7 +194,8 @@ Reihenfolge damit: `skillUse` in jeder Antwort (gebaut, Pull Request 89, 30. Nov
 Reichweite, Bedarf aus PoB2s Skill-Typen, Beschreibung zur Laufzeit; in `rank_skills` je Zeile und in `get_build`. Bekannt:
 Eine Bedingung, die nur im Text steht, hat keinen Code; Hexblast braucht einen Fluch und meldet keinen Bedarf. Die feste
 Regel liest dafür Marken im Text. Nach einem Wechsel des Hauptskills ist `skillUse` bis zum nächsten Laden leer); feste Regel mit Vergleich über Skill und
-Aufstiegsklasse als Werkzeug und als Knopf; feste Zahl von Bewertungen; Block „Gear“; kleinste Fassung des Skill-Wechsels
+Aufstiegsklasse als Werkzeug und als Knopf; feste Zahl von Bewertungen (gebaut, Pull Request 90, 30. November: 2.000 Bäume, Knotenwerte für die 150 nächsten
+Knoten, nach Messung an sechs Builds; die Uhr ist nur noch Notbremse); Block „Gear“; kleinste Fassung des Skill-Wechsels
 beim Leveln; dritte Abnahme mit den Ergebnis-Kriterien. Der Starttag steht in `docs/plan/M5-starttag.md`.
 
 ## Reihenfolge
