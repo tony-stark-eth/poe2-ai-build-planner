@@ -46,7 +46,9 @@ jobs:
           INPUT_COMMIT: ${{ inputs.commit }}
         run: |
           set -euo pipefail
-          pinned=$(sed -n 's/^ *commit: "\([0-9a-f]\{40\}\)",$/\1/p' app/src/data/sources.ts)
+          # TREE_SOURCES lists the newest version first and the app pins TREE_SOURCES[0] (the export's older versions follow
+          # as further entries, each with its own `commit:` line), so only the first `commit:` line is the pinned one.
+          pinned=$(sed -n 's/^ *commit: "\([0-9a-f]\{40\}\)",$/\1/p' app/src/data/sources.ts | sed -n '1p')
           [ -n "$pinned" ] || { echo "::error::no pinned commit found in app/src/data/sources.ts"; exit 1; }
           refs=$(git ls-remote "https://github.com/$EXPORT_REPO")
           head=$(printf '%s\n' "$refs" | awk '$2 == "HEAD" { print $1 }')
