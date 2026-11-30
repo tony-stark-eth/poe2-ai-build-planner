@@ -126,6 +126,8 @@ export interface BestResult {
   } | null;
   buildName: string | null;
   entryId: string | null;
+  /** "published" when the result was calculated in advance and taken over, absent when this device calculated it. */
+  source?: "published";
   seconds: { ranking: number; preselect: number; final: number; total: number };
 }
 
@@ -143,10 +145,18 @@ export type BestRunEnd =
   | { kind: "cancelled" }
   | { kind: "failed"; message: string };
 
+/** What a result must be for the request that asks: a result from elsewhere is checked against it. */
+export interface BestExpect {
+  className: string;
+  gearTier: GearTier;
+  ruleVersion: number;
+}
+
 export interface BestStore {
   kept(key: string): Promise<BestKept | null>;
   keep(key: string, kept: BestKept): Promise<void>;
-  result(key: string): Promise<BestResult | null>;
+  /** The finished result; `expect` is for stores that may fetch one from elsewhere (the local one ignores it). */
+  result(key: string, expect?: BestExpect): Promise<BestResult | null>;
   keepResult(key: string, result: BestResult): Promise<void>;
   snapshot(key: string, row: string): Promise<Snapshot | null>;
   keepSnapshot(key: string, row: string, snapshot: Snapshot): Promise<void>;
@@ -192,7 +202,15 @@ export async function runBest(
   try {
     const identity = await deps.identity();
     const key = bestKey(identity.commit, identity.rulesId, className, gearTier);
-    const done = await store.result(key);
+    // a store may ask a server for a result calculated in advance (up to 8 s): say so instead of looking stuck
+    onProgress({
+      phase: "ranking",
+      text: "Looking for a result calculated in advance…",
+      done: 0,
+      total: 0,
+      leader: null,
+    });
+    const done = await store.result(key, { className, gearTier, ruleVersion: BEST_RULE_VERSION });
     if (done) {
       const snapshot = done.winner
         ? await store.snapshot(key, finalKey(done.winner.id, done.winner.ascendancy))

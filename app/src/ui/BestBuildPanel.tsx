@@ -6,6 +6,9 @@ import { formatNumber } from "./stat-pairs";
 const CANNOT_KNOW =
   "The figure is for one target and assumes the skill works without preparation. It does not measure clear speed or feel.";
 
+const PUBLISHED_SENTENCE =
+  "Calculated in advance for this game data. Your device would get the same result; it would take about 20 minutes.";
+
 const kindText = (kind: string | null): string => (kind === null ? "" : ` (${kind})`);
 
 /** The reasons a skill is set aside, in the order shown: a heading and one sentence for all skills of the group. */
@@ -178,6 +181,11 @@ export function BestBuildPanel(props: { onClose: () => void }) {
           ))}
         </ul>
       </details>
+      {r.source === "published" && (
+        <p class="newbuild-hint" data-testid="best-published">
+          {PUBLISHED_SENTENCE}
+        </p>
+      )}
       <p class="newbuild-hint" data-testid="best-cannot-know">
         {CANNOT_KNOW}
       </p>

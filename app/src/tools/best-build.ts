@@ -75,7 +75,13 @@ function resultJson(r: BestResult, dataNote: string | undefined): JsonValue {
       "The figure is for one target and assumes the skill works without preparation. It does not measure clear speed or feel.",
     next: "The build is saved in the player's list and open: get_build gives its numbers, get_guide makes the leveling guide.",
     seconds: r.seconds.total,
-    source: { pobCommit: r.pob.commit, rulesId: r.pob.rulesId, appVersion: r.appVersion },
+    source: {
+      pobCommit: r.pob.commit,
+      rulesId: r.pob.rulesId,
+      appVersion: r.appVersion,
+      // a result calculated in advance and taken over; absent when this device calculated it
+      ...(r.source === "published" && { origin: "published" }),
+    },
   };
 }
 
