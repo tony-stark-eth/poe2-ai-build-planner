@@ -52,8 +52,10 @@ describe("the gear part of the guide", () => {
       "- Look for: Invented life stat 30 (hit points)\n- Also assumed: Invented template stat",
     );
     expect(text).not.toMatch(/\(prefix|\(suffix|from the template/);
-    expect(text).toContain("- Cold: 63% (cap 75%), under the cap");
-    expect(text).toContain("Cold is 12% under its cap: put a cold resistance on the next free suffix.");
+    expect(text).toContain("- Cold: 63%, under the cap of 75%");
+    expect(text).toContain(
+      "Cold is 12% under its cap: look for cold resistance on the next piece you replace.",
+    );
     expect(text).not.toContain("Fire is");
     expect(text).not.toContain("mod.a");
   });
@@ -81,7 +83,7 @@ describe("the gear part of the guide", () => {
     ]);
     expect(gear.priorities).toHaveLength(4);
     expect(gear.resistances).toContain(
-      "Cold is 12% under its cap: put a cold resistance on the next free suffix.",
+      "Cold is 12% under its cap: look for cold resistance on the next piece you replace.",
     );
     expect(guideSummary(assembleGuide(input())).gear).toBeUndefined();
   });
