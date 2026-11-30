@@ -24,6 +24,7 @@ Resistenzen stehen an der Grenze, und die Support Gems wechseln nicht ohne Grund
 | G3 | Resistenzen und Chaos springen zwischen den Stufen (Feuer 67 → 49 → 67 %). | Die Ausrüstung wird je Stufe neu gemacht, der Abzug wechselt je Akt. Mit P1 erledigt, soweit die Sockel reichen. | folgt P1 |
 | G9 | „How to play“ hat drei Zeilen. Nichts zu Mana oder zu den Infusionen. | Der Block kennt Rollen, keine Ressourcen. | offen |
 | A2 | Der Assistent liest die Seiten des Leitfadens nicht und verweist auf die App. | Die Kurzform genügt ihm für die Antwort. Kein Fehler. | kein Auftrag |
+| G14 | Eine Quest-Belohnung mit Auswahl („+5 % auf alle Elementar-Resistenzen“ oder ein Attribut) zählt im Build nicht, und der Leitfaden nennt die Möglichkeiten, ohne eine zu empfehlen. | In PoB2s Konfiguration ist eine solche Belohnung eine Liste mit der Vorgabe „None“. Der Planer setzt sie nie. | P7 |
 
 Gut und so zu lassen (G4, G5, G8): Der Wechsel des Skills mit Level 41 bringt neue Support Gems mit. Der Schaden steigt
 auf jeder Stufe (367 / 2.014 / 5.736 / 12.606 / 27.762 / 148.996 / 292.508 / 441.100). Die Prioritäten der Ausrüstung
@@ -79,13 +80,41 @@ Der Durchgang ersetzt den bisherigen nur nach Messung an echten Builds. Regel da
 gemessenen Build ist der Mittelwert über die ersten 40 Punkte höher als bisher, und der Mittelwert über alle Punkte
 liegt höchstens 3 % darunter. Sonst bleiben beide im Code, und die Zahlen entscheiden neu.
 
+Ergebnis (Pull Request 113). Erste Messung an den drei Vergleichs-Builds und zwei schnell gemachten Builds: Die
+Regel ist nicht erfüllt. Auf den Builds mit eigenen Gegenständen ist vorwärts gleich oder schlechter (ein Build über
+alle Punkte 42 % darunter), auf den gemachten besser. Zweite Messung an genau den Builds, die der Spieler bekommt,
+den acht veröffentlichten besten Builds, mit derselben Regel nur für gemachte Builds: auf allen acht erfüllt.
+
+| Klasse | Mittel der Punkte 1 bis 40, vorwärts | rückwärts | Punkte bis zum ersten nicht kleinen Knoten, vorwärts | rückwärts |
+| --- | --- | --- | --- | --- |
+| Druid | 0,1614 | 0,1123 | 12 | 16 |
+| Huntress | 0,0954 | 0,0838 | 9 | 10 |
+| Mercenary | 0,1062 | 0,0602 | 5 | 5 |
+| Monk | 0,1011 | 0,0863 | 11 | 19 |
+| Ranger | 0,1086 | 0,0928 | 5 | 10 |
+| Sorceress | 0,2500 | 0,2386 | 5 | 5 |
+| Warrior | 0,1810 | 0,1661 | 5 | 5 |
+| Witch | 0,1980 | 0,1604 | 5 | 26 |
+
+Der Mittelwert über alle Punkte ist auf allen acht ebenfalls höher, und der Durchgang braucht 0,37 bis 0,55 der
+Engine-Aufrufe. Entscheidung: vorwärts für Builds, die der Planer gemacht hat (`passOf` in `app/src/guide/make.ts`),
+rückwärts für Builds mit eigenen Gegenständen. Beide Durchgänge bleiben im Code.
+
 ## P3 bis P6
 
-- P3, Wechsel der Support Gems dämpfen: Eine Stufe behält die Gems der Stufe davor, solange dieselbe Wahl höchstens um
-  eine feste Schwelle unter der besten liegt. Erst entwerfen, wenn P1 und P2 gemergt sind, weil beide die Zahlen der
-  Stufen ändern.
-- P4, `best_build` wartet auf den Start der Engine, wie die anderen Werkzeuge mit langer Laufzeit warten.
-- P5, Auswahl-Belohnungen unter ihre Quest einrücken.
+- P3, Support Gems wechseln nicht hin und her. Beleg aus den acht Leitfäden: 18 Gems gehen, 5 davon kommen später
+  wieder (Witch: ein Gem geht mit Level 60, kommt mit 70, geht mit 80, kommt mit 90), alle in der Spanne des
+  Hauptskills. Ursache: Jede Stufe wählt gierig von null, und die Zahl der Sockel wächst von 3 auf 5. Entscheidung
+  (statt der zuerst gedachten Schwelle): Ein von Hand geschriebener Guide nennt die Gems am Ende und sagt „nimm davon,
+  was du schon hast“. So macht es der Leitfaden: Eine Stufe mit dem Hauptskill des Builds setzt zuerst die Support
+  Gems des fertigen Builds in dessen Reihenfolge, soweit Level und Sockel sie erlauben und sie den Schaden heben, und
+  füllt nur die freien Sockel durch Messung. Ein Gem des fertigen Builds geht nie wieder, wenn es einmal da ist. Die
+  letzte Stufe und die Stufen eines Ersatz-Skills bleiben, wie sie sind. Die Regeln und `BEST_RULE_VERSION` ändern
+  sich nicht; `GUIDE_FORMAT` geht hoch. Auftrag nach dem Merge von P1.
+- P4, erledigt (Pull Request 113): `best_build` startet die Engine selbst und wartet auf sie, bevor der Lauf
+  beginnt.
+- P5, erledigt (Pull Request 113): Im kopierten Text stehen die Möglichkeiten einer Auswahl unter ihrer Quest und
+  die Angaben eines Ausrüstungsteils unter dem Teil, eingerückt. Ansicht und PDF zeigten es schon so.
 - P6, Überleben in der Regel: nachdenken, nicht vor dem Einfrieren ändern. Mit P1 steigen die Lebenspunkte aller
   Kandidaten; danach neu lesen.
 
@@ -94,4 +123,24 @@ liegt höchstens 3 % darunter. Sonst bleiben beide im Code, und die Zahlen entsc
 1. P1 und P2 laufen als zwei getrennte Aufträge (30. November abends).
 2. Nach jedem Merge, der die Regel ändert: Workflow abwarten, alle acht Ergebnisse lesen, Ablauf des Auftraggebers auf
    zwei Kernen spielen, Vorschau-APK senden.
-3. P3 bis P5 danach, P6 nach dem Lesen der neuen Ergebnisse.
+3. P3 nach P1, P6 nach dem Lesen der neuen Ergebnisse, P7 nach P3.
+
+## P7: Auswahl-Belohnungen einmal wählen (Entwurf)
+
+PoB2 kennt acht Quests mit Auswahl (Akt 2 bis Zwischenspiel 2). Messbar sind davon Attribute, Resistenzen und
+Verteidigung; Charm-, Flaschen- und Betäubungswerte ändern keine Zahl des Planers.
+
+- Eine Auswahl im Spiel gilt als endgültig. Darum wird sie einmal am fertigen Build gewählt, nicht je Stufe.
+- Wann: nach Ausrüstung, Support Gems und Hilfs-Skills. Dann stehen die Resistenzen durch die Runen an der Grenze,
+  und die Messung sagt von selbst „nimm das Attribut, nicht die Resistenz“.
+- Wie: Quest für Quest in der Reihenfolge von PoB2s Liste. Gewählt wird die Möglichkeit mit der höchsten
+  Schadenszahl, wenn sie über der Zahl ohne Belohnung liegt; sonst die mit den meisten effektiven Lebenspunkten,
+  wenn sie darüber liegt; bei Gleichstand die erste der Liste. Ändert keine Möglichkeit eine Zahl, bleibt die Quest
+  offen, und der Leitfaden sagt wie heute „choose one“.
+- Eingabe statt Zustand: Die Anfrage `checkpoint` bekommt `questChoices`. Fehlt sie, wählt die Engine; die Stufen
+  des Leitfadens bekommen die Wahl des fertigen Builds und wenden sie für Quests bis zu ihrem Level an (wie
+  `companions.use`). Die letzte Stufe bekommt sie nicht und kommt so zum selben Ergebnis wie das Build im Kopf.
+- Anzeige: Der Leitfaden nennt bei der Quest die gewählte Möglichkeit mit dem Grund (Schaden oder Überleben) und die
+  anderen darunter. `get_build` antwortet die Wahl.
+- Folgen: Die Zahlen jedes gemachten Builds ändern sich, also `BEST_RULE_VERSION` und `GUIDE_FORMAT` hoch; die
+  Regeln nennen die Annahme. Der Workflow rechnet die acht Klassen neu.
