@@ -90,7 +90,7 @@ v0.20.0 (Unikate). Nichts davon liegt im Repository. Der Ablauf von Hand steht i
 
 ## Reihenfolge der Veröffentlichungen
 
-- **Einfrieren am 6. Dezember abends.** Danach nur noch Fehler.
+- **Einfrieren am 6. Dezember abends.** Danach nur noch Fehler. Beim Einfrieren `BEST_RULE_VERSION` einmal erhöhen: Der Schlüssel der vorab gerechneten Builds kennt den Code der App nicht, und nur so rechnet der Workflow alle Klassen mit genau dem Stand neu, den die Version 0.1.0 ausliefert.
 - **Freigabekandidat am 6. und 7. Dezember** auf Windows und auf dem Telefon des Auftraggebers.
 - **Version 0.1.0 am 8. Dezember für 0.5.5**, mit echtem Tag, endgültigem Android-Schlüssel und Freischalten durch den
   Auftraggeber. Vor dem Veröffentlichen wird der Auftraggeber gefragt.
