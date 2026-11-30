@@ -92,6 +92,7 @@ function publishedFile(key: string) {
           damageKind: "hit",
           ehp: 7890,
           totalDps: 123456,
+          gains: ["channel"],
           code: null,
         },
       ],
@@ -144,6 +145,9 @@ test("a result calculated in advance stands without a run", async ({ page }) => 
   await expect(page.getByTestId("best-header")).toContainText("123,456");
   await expect(page.getByTestId("best-published")).toContainText("Calculated in advance");
   await expect(page.getByTestId("best-row")).toHaveCount(1);
+  await expect(page.getByTestId("best-gains")).toHaveText(
+    "The figure is the plain use; the skill gains from: channelling.",
+  );
   expect(asked).toHaveLength(1);
   expect(asked[0]).toMatch(/^[a-z0-9._-]+\.json$/);
   expect(asked[0]).toContain(".-tester.typical.");

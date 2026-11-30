@@ -1,7 +1,7 @@
 // best_build: the fixed rule "best build for a class" as a tool. It starts the run (or goes on with a run that is going or a
 // kept one), waits for it up to `TOOL_WAIT_SECONDS`, and answers progress or the result. The steps are in `best/run.ts`.
 
-import { BEST_BUILD_LEVEL, EHP_FLOOR, FINAL_COUNT, PRESELECT_COUNT } from "../best/rule";
+import { BEST_BUILD_LEVEL, EHP_FLOOR, FINAL_COUNT, gainsSentence, PRESELECT_COUNT } from "../best/rule";
 import type { BestResult } from "../best/run";
 import type { GearTier } from "../engine/protocol";
 import { KIND_SENTENCE } from "./common";
@@ -45,6 +45,7 @@ function resultJson(r: BestResult, dataNote: string | undefined): JsonValue {
       damageKind: w.damageKind,
       totalEhp: round(w.ehp),
       saved: r.entryId !== null,
+      ...(gainsSentence(w.gains) !== "" && { gains: w.gains ?? [], gainsNote: gainsSentence(w.gains) }),
     },
     finalRound: r.final.map((f) => ({
       skill: f.name,
@@ -53,12 +54,14 @@ function resultJson(r: BestResult, dataNote: string | undefined): JsonValue {
       damageKind: f.damageKind,
       totalEhp: round(f.ehp),
       chosen: w !== null && f.id === w.id && f.ascendancy === w.ascendancy,
+      ...((f.gains?.length ?? 0) > 0 && { gains: f.gains ?? [] }),
       ...(f.error !== undefined && { error: f.error }),
     })),
     preselection: r.pre.map((p) => ({
       skill: p.name,
       damage: round(p.figure),
       damageKind: p.damageKind,
+      ...((p.gains?.length ?? 0) > 0 && { gains: p.gains ?? [] }),
       ...(p.error !== undefined && { error: p.error }),
     })),
     setAside: r.setAside.slice(0, MAX_SET_ASIDE).map((s) => ({ skill: s.name, why: s.code })),
@@ -91,13 +94,13 @@ export function bestBuildTool(deps: ToolDeps): Tool {
     description:
       "The best build for a class by a FIXED, documented rule over the engine's numbers: the same build on every run and every " +
       `device. It ranks the usable skills (empty tree, level ${BEST_BUILD_LEVEL}), sets aside skills that do not fit the class's ` +
-      "attributes, need preparation (a corpse, a curse, a charge, a warcry, a listed condition) or hit one enemy at a time, " +
+      "attributes, need preparation (a corpse, a usage condition, charges required, a combo, rage, a warcry, a listed condition) or hit one enemy at a time, " +
       `builds the first ${PRESELECT_COUNT} candidates with a short tree fill, then the best ${FINAL_COUNT} as every ascendancy of the class ` +
       "with the full Optimise and Apply, and chooses the highest damage among the builds with at least " +
       `${Math.round(EHP_FLOOR * 100)} per cent of the median effective hit points of that round. The winner is saved as ONE new build in the player's list ` +
       "and opened (the build that was open stays as it was). " +
       KIND_SENTENCE +
-      " The rule cannot know: the figure is for one target and assumes the skill works without preparation; it does not measure clear " +
+      " A skill that only gains from something (charges, channelling, a shield) stays a candidate and carries `gains`: its figure is the plain use. The rule cannot know: the figure is for one target and assumes the skill works without preparation; it does not measure clear " +
       "speed or feel. You may deviate from its choice with reasons: the table of the final round and the set-aside list are in the answer. " +
       "Input: className (required), gearTier (default typical). A first run takes about 20 minutes on a desktop computer (the " +
       "steps are not equal in length; the ranking alone is a quarter of it): the call waits up to " +

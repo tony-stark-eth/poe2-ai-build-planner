@@ -25,7 +25,11 @@ interface Row {
 async function table(page: Page): Promise<Row[]> {
   return page.evaluate(() =>
     [...document.querySelectorAll('[data-testid="best-row"]')].map((tr) => {
-      const cells = [...tr.querySelectorAll("td")].map((td) => (td.textContent ?? "").trim());
+      const cells = [...tr.querySelectorAll("td")].map((td) => {
+        const copy = td.cloneNode(true) as HTMLElement;
+        for (const hint of copy.querySelectorAll('[data-testid="best-gains"]')) hint.remove();
+        return (copy.textContent ?? "").trim();
+      });
       return {
         skill: (cells[0] ?? "").replace(" (chosen)", ""),
         ascendancy: cells[1] ?? "",

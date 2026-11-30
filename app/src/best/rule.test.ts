@@ -2,11 +2,14 @@ import { describe, expect, it } from "vitest";
 import type { SkillInfo } from "../engine/protocol";
 import type { RankRow } from "../engine/rank-session";
 import type { SkillFactsFile } from "../rules/skill-facts";
+import facts055 from "../rules/skill-facts/0.5.5.json?raw";
 import {
   choose,
   comparisonFigure,
   type FinalRow,
   finalists,
+  GATE_NEEDS,
+  gainsSentence,
   gemAttributes,
   type PreRow,
   pickCandidates,
@@ -124,6 +127,69 @@ describe("pickCandidates", () => {
     expect(out.setAside.every((s) => s.code === "preparation")).toBe(true);
     expect(out.setAside).toHaveLength(9);
     expect(out.setAside[0]?.reason).toMatch(/preparation/);
+  });
+
+  it("sets aside only the gate codes of needs; every other code is a candidate that carries it as gains", () => {
+    const gates = ["corpse", "usage condition", "requires charges", "combo", "consumes rage"];
+    const gains = [
+      "consumes charges",
+      "consumes broken armour",
+      "channel",
+      "stages",
+      "detonates after time",
+      "detonator",
+      "shield",
+      "consumes ailment",
+    ];
+    expect([...GATE_NEEDS]).toEqual(gates);
+    const rows = [
+      ...gates.map((c) => row(`Gate ${c}`, { needs: [c] })),
+      ...gains.map((c) => row(`Gain ${c}`, { needs: [c] })),
+    ];
+    const { skills } = setup(rows);
+    const out = pickCandidates(rows, skills, new Set(["int"]), null);
+    expect(out.setAside.map((s) => s.name).sort()).toEqual(gates.map((c) => `Gate ${c}`).sort());
+    expect(out.candidates.map((c) => c.name).sort()).toEqual(gains.map((c) => `Gain ${c}`).sort());
+    for (const c of out.candidates) expect(c.gains).toEqual([c.name.replace("Gain ", "")]);
+  });
+
+  it("keeps a gate code out of gains and the order of the codes", () => {
+    const mixed = row("Mixed", { needs: ["channel", "stages"] });
+    const plain = row("Plain");
+    const both = row("Both", { needs: ["channel", "corpse"] });
+    const rows = [mixed, plain, both];
+    const out = pickCandidates(rows, setup(rows).skills, new Set(["int"]), null);
+    expect(out.candidates.find((c) => c.name === "Mixed")?.gains).toEqual(["channel", "stages"]);
+    expect(out.candidates.find((c) => c.name === "Plain")?.gains).toEqual([]);
+    expect(out.setAside.map((s) => s.name)).toEqual(["Both"]);
+  });
+
+  it("sets aside a skill the real fact file names: Snap", () => {
+    const real = JSON.parse(facts055) as SkillFactsFile;
+    const snap = row("Snap", { needs: ["consumes charges"] });
+    const out = pickCandidates([snap], setup([snap]).skills, new Set(["int"]), real);
+    expect(out.setAside).toMatchObject([{ name: "Snap", code: "preparation" }]);
+  });
+
+  it("writes the hint in plain words", () => {
+    expect(gainsSentence([])).toBe("");
+    expect(gainsSentence(undefined)).toBe("");
+    expect(gainsSentence(["consumes charges"])).toBe(
+      "The figure is the plain use; the skill gains from: charges.",
+    );
+    expect(
+      gainsSentence([
+        "consumes broken armour",
+        "channel",
+        "stages",
+        "detonates after time",
+        "detonator",
+        "shield",
+        "something new",
+      ]),
+    ).toBe(
+      "The figure is the plain use; the skill gains from: broken armour, channelling, stages built up, a delayed explosion, something to detonate, a shield, something new.",
+    );
   });
 
   it("sets aside a skill that reaches no group, unless it is a minion skill", () => {
