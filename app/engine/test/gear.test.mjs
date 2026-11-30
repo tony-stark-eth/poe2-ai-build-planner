@@ -77,7 +77,7 @@ describe("gear chosen by measurement", { skip: !clone && "POB2_CLONE is not set"
   const create = (level, tier = "typical", skill = spell) =>
     call("createBuild", { className: cls.name, level, skill: skill.id, gear: tier, supports: 0 });
   const tierOf = (name) => rules.assumptions.gearTiers.find((t) => t.name === name);
-  const facts = (tier, level) => {
+  const facts = (_tier, level) => {
     const maxLevel = Math.floor(level / rules.assumptions.modLevelDivisor);
     return pob.engine
       .run(`return gearFacts(${maxLevel})`, "=facts")
@@ -322,13 +322,25 @@ describe("gear chosen by measurement", { skip: !clone && "POB2_CLONE is not set"
             );
           }
           assert.ok(piece.requires.level <= level, `${piece.slot} requires level ${piece.requires.level}`);
-          assert.ok(piece.mods.filter((m) => m.kind === "prefix").length <= used.prefixes, `${tier} ${piece.slot} prefixes`);
-          assert.ok(piece.mods.filter((m) => m.kind === "suffix").length <= used.suffixes, `${tier} ${piece.slot} suffixes`);
+          assert.ok(
+            piece.mods.filter((m) => m.kind === "prefix").length <= used.prefixes,
+            `${tier} ${piece.slot} prefixes`,
+          );
+          assert.ok(
+            piece.mods.filter((m) => m.kind === "suffix").length <= used.suffixes,
+            `${tier} ${piece.slot} suffixes`,
+          );
           for (const mod of piece.mods) {
             assert.ok(Number.isInteger(mod.tier) && Number.isInteger(mod.tiers), `${piece.slot} ${mod.id}`);
-            assert.ok(mod.tier >= 1 && mod.tier <= mod.tiers, `${piece.slot} tier ${mod.tier} of ${mod.tiers}`);
+            assert.ok(
+              mod.tier >= 1 && mod.tier <= mod.tiers,
+              `${piece.slot} tier ${mod.tier} of ${mod.tiers}`,
+            );
             const levels = pob.engine
-              .run(`return tierProbe(${JSON.stringify(piece.slot)}, ${JSON.stringify(mod.id)}, ${maxLevel})`, "=probe")
+              .run(
+                `return tierProbe(${JSON.stringify(piece.slot)}, ${JSON.stringify(mod.id)}, ${maxLevel})`,
+                "=probe",
+              )
               .split(",")
               .map(Number);
             const below = mod.why === "damage" || mod.why === "defence" ? used.belowPicked : used.below;

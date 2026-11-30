@@ -85,7 +85,12 @@ export function rankSkillsTool(deps: ToolDeps): Tool {
       properties: {
         className: { type: "string", minLength: 1, description: "The class, for example Witch." },
         level: { type: "integer", minimum: 1, maximum: 100, description: "The character level, 1 to 100." },
-        gearTier: { type: "string", enum: GEAR_TIERS, description: "Assumed gear. Default typical." },
+        gearTier: {
+          type: "string",
+          enum: GEAR_TIERS,
+          description:
+            "Assumed gear. Default typical. starter: what drops while levelling and in the first maps; typical: solid gear after some weeks, bought cheaply or crafted simply; strong: what characters at the top of the ladder wear. A guide or build says what each assumes.",
+        },
         kind: {
           type: "string",
           enum: KINDS,

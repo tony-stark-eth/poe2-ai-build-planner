@@ -8,7 +8,7 @@ describe("the view of the assumed gear", () => {
   it("has the intro with the tier and what a tier means, built from the facts", () => {
     const view = gearViewOf("typical", plan());
     expect(view.intro).toContain("tier typical");
-    expect(view.intro).toContain("up to 3 prefixes and 3 suffixes");
+    expect(view.intro).toContain("Typical: five stats per piece");
   });
 
   it("has a block per slot with its requirements and the stats: look for first, then also assumed, each with tag and tier", () => {
