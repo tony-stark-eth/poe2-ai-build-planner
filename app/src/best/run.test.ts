@@ -144,7 +144,7 @@ const baseScript = (): Script => ({
   pre: { S1: n(1000, 5000), S2: n(2000, 5000), S3: n(1500, 5000), S4: n(900, 5000), S5: n(100, 5000) },
   full: {
     "S2|AscA": n(10000, 5000),
-    "S2|AscB": n(12000, 3000), // best figure but under 75 % of the highest EHP
+    "S2|AscB": n(12000, 3000), // best figure but under 75 % of the median EHP
     "S3|AscA": n(8000, 4000),
     "S3|AscB": n(9000, 4900),
     "S1|AscA": n(7000, 4800),
@@ -170,7 +170,7 @@ describe("runBest", () => {
     const { end, log, progress } = await runOnce(baseScript());
     expect(end.kind).toBe("done");
     const result = (end as { result: BestResult }).result;
-    // S2 as AscB has the best figure but its EHP is under three quarters of the highest (5000): S2 as AscA wins
+    // S2 as AscB has the best figure but its EHP is under three quarters of the median (4800): S2 as AscA wins
     expect(result.winner).toMatchObject({ name: "S2", ascendancy: "AscA", figure: 10000, ehp: 5000 });
     expect(result.buildName).toBe("Best Tester: S2 (AscA)");
     expect(result.final).toHaveLength(6);
