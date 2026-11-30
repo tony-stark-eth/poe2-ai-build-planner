@@ -184,6 +184,10 @@ export interface ToolDeps {
   treeVersion(): string;
   /** The pinned commit of Path of Building 2. */
   pobCommit: string;
+  /** The version of the app (package.json). */
+  appVersion?: string;
+  /** The id of the engine code (our own Lua files) once it is computed; null before. */
+  engineId?(): string | null;
   /** The warning about the pinned data that ships with the app; absent when there is none. */
   dataNote?: string;
   /** Matching nodes (graph indices) in the order the search box steps through them. */

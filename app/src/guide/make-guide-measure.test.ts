@@ -108,6 +108,8 @@ describe.skipIf(!enabled)("makeGuide on the real engine", () => {
         damageKey: (pob.evaluate({ add: [], remove: [] }).CombinedDPS ?? 0) > 0 ? "CombinedDPS" : "TotalDPS",
       },
       pin: manifest,
+      appVersion: "0.0.0-test",
+      engineId: "eeee0000ffff1111",
       notOrdered: made.extras,
       held: [[...made.mapped.detached]],
       evaluator: new PoolEvaluator(poolOver(pob).pool, graph),

@@ -38,6 +38,7 @@ test.describe("About on a desktop", () => {
     await expect(about).toBeVisible();
     await expect(page.getByTestId("about-version")).toHaveText(/^\d+\.\d+\.\d+/);
     await expect(page.getByTestId("about-pob-commit")).toHaveText(/^[0-9a-f]{8}$/);
+    await expect(page.getByTestId("about-engine-id")).toHaveText(/^[0-9a-f]{16}$/);
     await expect(page.getByTestId("about-pob-upstream")).toHaveText(/^[0-9a-f]{8}$/);
     await expect(page.getByTestId("about-pob-commit")).toHaveAttribute(
       "href",

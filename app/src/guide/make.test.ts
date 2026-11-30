@@ -68,6 +68,8 @@ function makeDeps(over: Partial<GuideDeps> = {}) {
     },
     goal: { kind: "damage" },
     pin,
+    appVersion: "0.0.0-test",
+    engineId: "eeee0000ffff1111",
     notOrdered: [],
     evaluator: new FakeEvaluator(graph, full, model),
     verify: async () => null,

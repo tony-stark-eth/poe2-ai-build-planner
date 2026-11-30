@@ -172,6 +172,8 @@ describe("assembleGuide", () => {
       "upstreamCommit",
       "rulesId",
       "campaignId",
+      "appVersion",
+      "engineId",
       "inputId",
       "className",
       "ascendancyName",
@@ -317,5 +319,14 @@ describe("the note about the data", () => {
     expect(lines[1]).toBe(NOTE);
     expect(guideText(plain)).not.toContain(NOTE);
     expect(guideText(noted).replace(`${NOTE}\n\n`, "")).toBe(guideText(plain));
+  });
+});
+
+describe("which app and engine made the guide", () => {
+  it("names both in About this guide, and the format is 5", () => {
+    const text = guideText(assembleGuide(input({ answers: exactAnswers() })));
+    expect(text).toContain("- App version: 0.0.0-test");
+    expect(text).toContain("- Engine id: eeee0000ffff1111");
+    expect(text).toContain("- Format: 5");
   });
 });

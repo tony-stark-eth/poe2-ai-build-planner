@@ -87,6 +87,8 @@ export interface FakeSetup {
   skillUse?: () => SkillUse | null;
   /** The manifest's warning about the data (an invented sentence in tests). */
   dataNote?: string;
+  appVersion?: string;
+  engineId?: () => string | null;
   /** The writing tools' access; absent: none. Made by `fakeAssistant`, which also changes the build `fakeDeps` holds. */
   assistant?: ReturnType<typeof fakeAssistant>;
 }
@@ -138,6 +140,8 @@ export function fakeDeps(setup: FakeSetup = {}): ToolDeps {
     treeVersion: () => "9.9.9",
     pobCommit: "0123456789abcdef0123456789abcdef01234567",
     ...(setup.dataNote && { dataNote: setup.dataNote }),
+    ...(setup.appVersion && { appVersion: setup.appVersion }),
+    ...(setup.engineId && { engineId: setup.engineId }),
     search: (query) => {
       const q = query.toLowerCase();
       return graph.nodes.filter((n) => n.name.toLowerCase().includes(q)).map((n) => n.index);

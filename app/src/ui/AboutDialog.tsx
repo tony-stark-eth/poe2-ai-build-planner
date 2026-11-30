@@ -1,5 +1,6 @@
 import { signal } from "@preact/signals";
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
+import { engineIdNow, loadEngineId } from "../engine/engine-id";
 import { POB_MANIFEST } from "../engine/manifest";
 import { APP_VERSION, LICENSE_URL, PROJECT_URL } from "../version";
 import { ExternalLink } from "./ExternalLink";
@@ -23,6 +24,10 @@ export function AboutDialog() {
     else if (!open && el.open) el.close();
   }, [open]);
 
+  const [engineId, setEngineId] = useState<string | null>(engineIdNow());
+  useEffect(() => {
+    void loadEngineId().then(setEngineId, () => undefined);
+  }, []);
   const tree = source.value;
   const { repo, commit, upstream, patches } = POB_MANIFEST;
   return (
@@ -54,6 +59,8 @@ export function AboutDialog() {
             {short(commit)}
           </ExternalLink>
           .
+          <br />
+          Engine code <span data-testid="about-engine-id">{engineId ?? "..."}</span>.
           <br />
           Based on the original at{" "}
           <ExternalLink

@@ -31,6 +31,8 @@ export const pack = (over: Partial<GuidePack> = {}): GuidePack => ({
   upstreamCommit: "up00000",
   rulesId: "aaaabbbbccccdddd",
   campaignId: "1111222233334444",
+  appVersion: "0.0.0-test",
+  engineId: "eeee0000ffff1111",
   rules: {
     levels: { maxLevel: 50, passivePointsPerLevel: 2 },
     questRewards: {
