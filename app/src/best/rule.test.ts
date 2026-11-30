@@ -177,6 +177,9 @@ describe("pickCandidates", () => {
     expect(gainsSentence(["consumes charges"])).toBe(
       "The figure is the plain use; the skill gains from: charges.",
     );
+    expect(gainsSentence(["consumes freeze", "consumes instillment", "consumes parried"])).toBe(
+      "The figure is the plain use; the skill gains from: a frozen enemy, an elemental infusion, a parried enemy.",
+    );
     expect(
       gainsSentence([
         "consumes broken armour",
