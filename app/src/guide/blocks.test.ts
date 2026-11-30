@@ -144,8 +144,10 @@ Take these with the last checkpoint, in any order that stays connected.
 
 - Format: 5
 - Game version: 9.9.9
+- App version: 0.0.0-test
 - Path of Building 2 commit: pob0000
 - Upstream commit: up00000
+- Engine id: eeee0000ffff1111
 - Rules id: aaaabbbbccccdddd
 - Campaign facts id: 1111222233334444
 - Input id: 0123456789abcdef

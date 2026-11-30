@@ -68,3 +68,12 @@ describe("get_rules and the note about the data", () => {
     expect(answer.ok && (answer.result as { dataNote?: string }).dataNote).toBe("Invented note.");
   });
 });
+
+describe("get_rules and which engine calculated it", () => {
+  it("answers the app version and the engine id beside the pack", async () => {
+    const answer = await createTools(
+      fakeDeps({ appVersion: "1.2.3", engineId: () => "0123456789abcdef" }),
+    ).callTool("get_rules", {});
+    expect(answer.ok && answer.result).toMatchObject({ appVersion: "1.2.3", engineId: "0123456789abcdef" });
+  });
+});

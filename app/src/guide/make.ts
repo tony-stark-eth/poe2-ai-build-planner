@@ -30,6 +30,9 @@ export interface GuideDeps {
   build: GuideBuild;
   goal: GoalOptions;
   pin: PobPin;
+  /** The version of the app and the id of its engine code; the guide names both. */
+  appVersion: string;
+  engineId: string;
   /** PoB2 ids of nodes the build holds that the state does not (weapon-set nodes, detached nodes). */
   notOrdered?: readonly number[];
   /** The nodes of `notOrdered` the graph knows, as graph indices, in groups (see `WholeOrderInput.held`). */
@@ -106,6 +109,8 @@ export async function makeGuide(deps: GuideDeps, options: GuideOptions = {}): Pr
       upstreamCommit: pack.pob.baseCommit,
       rulesId: pack.rulesId,
       campaignId: pack.campaignId,
+      appVersion: deps.appVersion,
+      engineId: deps.engineId,
       ...(pack.dataNote && { dataNote: pack.dataNote }),
       rules,
       campaign: pack.campaign,

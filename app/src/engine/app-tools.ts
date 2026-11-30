@@ -26,6 +26,7 @@ import {
   searchIndex,
   source,
 } from "../ui/state";
+import { APP_VERSION } from "../version";
 import {
   guideSession,
   heldEntryId,
@@ -38,6 +39,7 @@ import {
   whenRepicked,
 } from "./app-session";
 import { bestSession } from "./best-wiring";
+import { engineIdNow } from "./engine-id";
 import { POB_MANIFEST } from "./manifest";
 import { rulesPack, skillRulesPack } from "./rules-pack";
 
@@ -244,6 +246,8 @@ export const tools = createTools({
   },
   treeVersion: () => source.peek().version,
   pobCommit: POB_MANIFEST.commit,
+  appVersion: APP_VERSION,
+  engineId: engineIdNow,
   ...(POB_MANIFEST.dataNote && { dataNote: POB_MANIFEST.dataNote }),
   search: (query) => {
     const g = graph.peek();

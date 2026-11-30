@@ -18,6 +18,15 @@ function whyNoNumbers(deps: ToolDeps): string {
   }
 }
 
+/** Which app and engine code calculated the answer: `appVersion` and `engineId` (left out when not known). */
+export function engineFields(deps: Pick<ToolDeps, "appVersion" | "engineId">): { [key: string]: string } {
+  const engineId = deps.engineId?.() ?? null;
+  return {
+    ...(deps.appVersion && { appVersion: deps.appVersion }),
+    ...(engineId && { engineId }),
+  };
+}
+
 /** What `get_build` answers for the build on screen; the writing tools answer the same after a change. */
 export function buildSummary(deps: ToolDeps): JsonValue {
   const graph = deps.graph();
@@ -61,6 +70,7 @@ export function buildSummary(deps: ToolDeps): JsonValue {
     smallPassives: held.small,
     treeVersion: deps.treeVersion(),
     pobCommit: deps.pobCommit,
+    ...engineFields(deps),
     source: sourceLine(deps),
   };
 }

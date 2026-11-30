@@ -4,6 +4,8 @@ import { type EvaluationPool, PoolEvaluator } from "../optimizer/pool-evaluator"
 import { type BuildState, defaultAttribute } from "../tree/build";
 import type { TreeGraph } from "../tree/model";
 import { skillGroupName } from "../ui/skill-name";
+import { APP_VERSION } from "../version";
+import { loadEngineId } from "./engine-id";
 import { POB_MANIFEST } from "./manifest";
 import type { Outcome } from "./pool";
 import type { CheckpointInfo, CheckpointRequest } from "./protocol";
@@ -98,6 +100,8 @@ export async function buildGuideDeps(
       build,
       goal: { kind: "damage", damageKey: stats.CombinedDPS ? "CombinedDPS" : "TotalDPS" },
       pin: POB_MANIFEST,
+      appVersion: APP_VERSION,
+      engineId: await loadEngineId(),
       notOrdered: extras,
       held,
       evaluator: new PoolEvaluator(evaluationPool, graph, defaultAttribute(graph, state.classIndex)),

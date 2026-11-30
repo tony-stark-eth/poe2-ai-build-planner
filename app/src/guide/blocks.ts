@@ -247,8 +247,10 @@ export function guideBlocks(guide: Guide): GuideBlock[] {
     ...bullets([
       `Format: ${h.format}`,
       `Game version: ${h.gameVersion ?? "unknown"}`,
+      `App version: ${h.appVersion}`,
       `Path of Building 2 commit: ${h.pobCommit}`,
       `Upstream commit: ${h.upstreamCommit}`,
+      `Engine id: ${h.engineId}`,
       `Rules id: ${h.rulesId}`,
       `Campaign facts id: ${h.campaignId ?? "none"}`,
       `Input id: ${h.inputId}`,

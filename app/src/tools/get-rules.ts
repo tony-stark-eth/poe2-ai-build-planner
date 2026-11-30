@@ -1,3 +1,4 @@
+import { engineFields } from "./get-build";
 import { type Tool, type ToolDeps, ToolError } from "./types";
 
 export function getRulesTool(deps: ToolDeps): Tool {
@@ -20,7 +21,7 @@ export function getRulesTool(deps: ToolDeps): Tool {
     async run() {
       const answer = await deps.rules();
       if ("error" in answer) throw new ToolError(answer.error);
-      return answer.pack;
+      return { ...answer.pack, ...engineFields(deps) };
     },
   };
 }

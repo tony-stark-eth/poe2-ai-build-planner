@@ -179,3 +179,12 @@ describe("get_build and the note about the data", () => {
     expect(without.ok && "dataNote" in (without.result as object)).toBe(false);
   });
 });
+
+describe("get_build and which engine calculated it", () => {
+  it("answers the app version and the engine id when known, and leaves them out otherwise", async () => {
+    const known = await call(fakeDeps({ appVersion: "1.2.3", engineId: () => "0123456789abcdef" }));
+    expect(known.ok && known.result).toMatchObject({ appVersion: "1.2.3", engineId: "0123456789abcdef" });
+    const early = await call(fakeDeps({ appVersion: "1.2.3", engineId: () => null }));
+    expect(early.ok && (early.result as object)).not.toHaveProperty("engineId");
+  });
+});

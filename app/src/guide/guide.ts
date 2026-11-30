@@ -54,6 +54,10 @@ export type GuidePack = {
   upstreamCommit: string;
   rulesId: string;
   campaignId: string | null;
+  /** The version of the app that made the guide. */
+  appVersion: string;
+  /** The id of the engine code (our own Lua files) that calculated it. */
+  engineId: string;
   /** The manifest's warning about the pinned data, when it has one. */
   dataNote?: string;
   rules: GuideRules;
@@ -102,6 +106,8 @@ export type GuideHeader = {
   upstreamCommit: string;
   rulesId: string;
   campaignId: string | null;
+  appVersion: string;
+  engineId: string;
   inputId: string;
   className: string;
   ascendancyName: string;
@@ -547,6 +553,8 @@ export function assembleGuide(input: GuideInput): Guide {
       upstreamCommit: pack.upstreamCommit,
       rulesId: pack.rulesId,
       campaignId: pack.campaignId,
+      appVersion: pack.appVersion,
+      engineId: pack.engineId,
       inputId: input.inputId,
       className: build.className,
       ascendancyName: build.ascendancyName,
