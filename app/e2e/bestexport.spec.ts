@@ -177,7 +177,7 @@ test("the best build for one class, exported @live", async ({ playwright, baseUR
     ).not.toBeNull();
     writeFileSync(join(dir, bestFileName(key)), JSON.stringify(file));
     writeFileSync(
-      join(dir, `${bestFileName(key)}.summary.json`),
+      join(dir, `summary.${bestFileName(key)}`),
       JSON.stringify(
         {
           className,
