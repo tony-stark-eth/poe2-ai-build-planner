@@ -34,6 +34,8 @@ interface FakeOptions {
   energyShield?: number;
   /** What the fake engine says the damage figure is; default: nothing (an older answer). */
   damageKind?: "hit" | "damage over time" | "per minion";
+  /** The fake build's CombinedDPS is three times its TotalDPS (damage over time counts); default: 0 (nothing). */
+  combined?: boolean;
   /** PoB2's limit of active minions, with `damageKind: "per minion"`. */
   minionLimit?: number;
   /** The lines PoB2 did not count (api.lua uncounted); default none. */
@@ -45,7 +47,7 @@ async function fakeEngine(page: Page, options: FakeOptions = {}): Promise<void> 
   await page.addInitScript((o) => {
     const stats = (dps: number) => ({
       TotalDPS: dps,
-      CombinedDPS: 0,
+      CombinedDPS: o.combined ? dps * 3 : 0,
       AverageDamage: 0,
       Life: 4321.4,
       Mana: 812,
@@ -902,6 +904,27 @@ for (const [name, size] of [
         mkdirSync(out, { recursive: true });
         await page.screenshot({ path: join(out, `damage-per-minion-${name}.png`) });
       }
+    });
+
+    test("a larger CombinedDPS is the figure, and the label says it includes damage over time", async ({
+      page,
+    }) => {
+      await open(page, { combined: true });
+      await importCode(page);
+      const label = page.getByTestId("stat-TotalDPS-label");
+      await expect(label).toHaveText("DPS with damage over time");
+      await expect(page.getByTestId("stat-TotalDPS")).toHaveAttribute("data-over-time", "true");
+      await expect(value(page, "TotalDPS")).toHaveText("3,703,702");
+      const tile = await page.getByTestId("stat-TotalDPS").boundingBox();
+      expect((tile?.x ?? -1) >= 0 && (tile?.x ?? 0) + (tile?.width ?? 0) <= size.width, "in view").toBe(true);
+    });
+
+    test("without CombinedDPS the figure is TotalDPS and there are no extra words", async ({ page }) => {
+      await open(page, {});
+      await importCode(page);
+      await expect(page.getByTestId("stat-TotalDPS-label")).toHaveText("DPS");
+      await expect(page.getByTestId("stat-TotalDPS")).not.toHaveAttribute("data-over-time", /.+/);
+      await expect(value(page, "TotalDPS")).toHaveText("1,234,567");
     });
 
     for (const kind of ["hit", "damage over time"] as const) {

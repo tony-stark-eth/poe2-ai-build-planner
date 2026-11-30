@@ -62,7 +62,7 @@ export const pack = (over: Partial<GuidePack> = {}): GuidePack => ({
 
 export const stats = (over: Partial<Stats> = {}): Stats => ({
   TotalDPS: 1234.56,
-  CombinedDPS: 1234.56,
+  CombinedDPS: 0,
   AverageDamage: 100,
   Life: 1000,
   Mana: 50,
