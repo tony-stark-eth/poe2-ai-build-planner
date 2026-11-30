@@ -41,3 +41,9 @@ Die Regel ist fest und zählt statt zu messen: Für denselben Schlüssel (PoB2-C
 
 - Level: Die Regel rechnet für Level 90. „Ich starte bei Level y“ deckt der Leitfaden ab, nicht die Regel.
 - Dauer auf dem Rechner von GitHub (vier Kerne): erwartet 25 bis 40 Minuten je Klasse, parallel.
+
+## Stand
+
+- 30. November, Pull Request 106: App-Teil, Export-Test, Workflow und Index-Skript gebaut (Agent nach Brief, selbst geprüft). Echt gemessen mit der Witch: Die Regel läuft im Export 20,5 Minuten und findet Firestorm (Lich) mit 480.024 Schaden; die Datei ist 157 KB groß. Ein frisches Profil, dem die Datei unter der Pages-Adresse gereicht wird, zeigt denselben Sieger mit derselben Zahl nach 22 s. Die Zeit ist nicht das Holen, sondern das Öffnen und Anpassen des Builds; das Fenster sagt währenddessen „Opening the best build…“. Die Abnahme „unter 10 s“ ist damit nicht erreicht und auf 40 s gesetzt; schneller ginge es nur, wenn die Tabelle vor dem Build erscheint (offen).
+- Ein Lauf von einem Tag `v*` markiert den Stand als Release, auch wenn nichts fehlt; Release-Stände zählen nicht zu den 30 und bleiben.
+- Offen bis nach dem Merge: Pages auf „GitHub Actions“ stellen, der erste echte Lauf des Workflows (acht Klassen), die echte CORS-Freigabe von Pages, die Dauer auf den Rechnern von GitHub.
