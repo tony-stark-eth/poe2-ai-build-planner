@@ -1,4 +1,6 @@
 import type { ReadonlySignal } from "@preact/signals";
+import type { BestRequest } from "../best/run";
+import type { BestState } from "../best/session";
 import type { GuideState } from "../engine/guide-session";
 import type { GearTier, SkillUse, Stats } from "../engine/protocol";
 import type { RankRequest, RankState } from "../engine/rank-session";
@@ -127,6 +129,18 @@ export interface RankHandle {
   forgetOutcome(): void;
 }
 
+/** What the `best_build` tool needs of the app's best-build rule: it reads the state and starts or stops the run. */
+export interface BestHandle {
+  state: ReadonlySignal<BestState>;
+  /** "busy" while Optimise, the guide or a ranking runs, or a run for another request runs. */
+  start(request: BestRequest): "started" | "busy";
+  /** Why the last `start` answered "busy". */
+  busyReason(): string;
+  cancel(): void;
+  /** After a failed answer was given: back to idle. */
+  forgetOutcome(): void;
+}
+
 /** What the engine is doing, as far as a tool must tell. */
 export type EngineKind = "idle" | "starting" | "ready" | "calculating" | "error";
 
@@ -181,6 +195,7 @@ export interface ToolDeps {
   optimise: OptimiseHandle;
   guide: GuideHandle;
   rank: RankHandle;
+  best: BestHandle;
   /** The writing tools' access to the library and the engine; absent: the tools that write answer with a sentence. */
   assistant?: AssistantDeps;
   /** The rules of the pinned PoB2 commit with their id (starts the engine when it is not running); an error sentence when it cannot. */

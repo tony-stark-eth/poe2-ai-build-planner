@@ -37,6 +37,7 @@ import {
   session,
   whenRepicked,
 } from "./app-session";
+import { bestSession } from "./best-wiring";
 import { POB_MANIFEST } from "./manifest";
 import { rulesPack, skillRulesPack } from "./rules-pack";
 
@@ -95,7 +96,9 @@ const assistant: AssistantDeps = {
         ? "The leveling guide of the player is being made."
         : rankSession.running.peek()
           ? "A skill ranking is running."
-          : null,
+          : bestSession.running.peek()
+            ? "The best-build rule is running."
+            : null,
   async choices() {
     const g = graph.peek();
     if (!g) return { error: "The passive tree is not loaded yet." };
@@ -275,6 +278,13 @@ export const tools = createTools({
     start: rankSession.start,
     cancel: rankSession.cancel,
     forgetOutcome: rankSession.forgetOutcome,
+  },
+  best: {
+    state: bestSession.state,
+    start: bestSession.start,
+    busyReason: () => bestSession.busyReason.peek(),
+    cancel: bestSession.cancel,
+    forgetOutcome: bestSession.forgetOutcome,
   },
   rules: async () => {
     if (!engineOn.peek()) return { error: ENGINE_OFF_FOR_RULES };

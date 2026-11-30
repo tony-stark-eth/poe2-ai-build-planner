@@ -3,6 +3,7 @@
 //
 // The model never calculates: every number a tool gives comes from the engine through the functions the interface calls.
 
+import { bestBuildTool } from "./best-build";
 import { sentenceOf } from "./common";
 import { evaluateNodesTool } from "./evaluate-nodes";
 import { getBuildTool } from "./get-build";
@@ -24,7 +25,7 @@ import {
 } from "./write-tools";
 
 export type { JsonSchema, JsonValue, ToolInfo } from "./schema";
-export type { GuideHandle, OptimiseHandle, RankHandle, ToolAnswer, ToolDeps } from "./types";
+export type { BestHandle, GuideHandle, OptimiseHandle, RankHandle, ToolAnswer, ToolDeps } from "./types";
 
 /** The most characters of JSON one tool answer may have; a bigger one is an error that names a smaller request. */
 export const MAX_ANSWER_CHARS = 20000;
@@ -49,9 +50,10 @@ const appTools = (deps: ToolDeps): Tool[] => [
   copyBuildTool(deps),
   applyProposalTool(deps),
   updateBuildTool(deps),
+  bestBuildTool(deps),
 ];
 
-/** The tools over these dependencies. `make` is for tests of the frame; the app uses the fourteen tools. */
+/** The tools over these dependencies. `make` is for tests of the frame; the app uses the fifteen tools. */
 export function createTools(deps: ToolDeps, make: (deps: ToolDeps) => Tool[] = appTools): Tools {
   const tools = make(deps);
   const byName = new Map(tools.map((t) => [t.name, t]));

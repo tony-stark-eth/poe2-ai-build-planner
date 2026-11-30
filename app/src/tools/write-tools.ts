@@ -23,7 +23,7 @@ const ATTRIBUTES: Attribute[] = ["strength", "dexterity", "intelligence"];
 const MAX_LISTED = 40;
 const MAX_NAME = 60;
 
-const assistantOf = (deps: ToolDeps): AssistantDeps => {
+export const assistantOf = (deps: ToolDeps): AssistantDeps => {
   if (!deps.assistant)
     throw new ToolError("This version of the planner cannot read or change the list of builds.");
   return deps.assistant;

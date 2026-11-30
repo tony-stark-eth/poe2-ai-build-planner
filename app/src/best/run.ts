@@ -1,0 +1,427 @@
+// The run of the fixed rule "best build for a class": ranking, candidates, pre-selection, final round, choice. It drives the
+// engine through `BestDeps` (the same functions the tools `create_build`, `optimise` and `apply_proposal` call, wired in
+// `engine/best-wiring.ts`), one candidate after the other in one working build. Every finished step is kept, so a cancelled
+// run goes on from there. Pure of the clock and the device: the clock comes in through `deps.now`.
+import type { KeyValueStore } from "../data/kv";
+import type { GearTier, SkillInfo } from "../engine/protocol";
+import type { RankRequest, RankRow } from "../engine/rank-session";
+import { OPTIMISE_BUDGET, type RunBudget } from "../optimizer/budget";
+import type { SkillFactsFile } from "../rules/skill-facts";
+import {
+  BEST_BUILD_LEVEL,
+  BEST_CONSTANTS,
+  BEST_RULE_VERSION,
+  type Candidates,
+  choose,
+  type FinalRow,
+  finalists,
+  leader,
+  PRESELECT_BUDGET,
+  PRESELECT_COUNT,
+  type PreRow,
+  pickCandidates,
+  type SetAside,
+} from "./rule";
+
+/** A build as the library stores it: the tree and the engine part. */
+export interface Snapshot {
+  tree: unknown;
+  engine: unknown;
+}
+
+/** The numbers of the build on screen the rule records. */
+export interface BuildNumbers {
+  figure: number;
+  damageKind: string | null;
+  ehp: number | null;
+}
+
+export type BestOutcome<T> = { ok: true; value: T } | { ok: false; error: string };
+
+export interface BestDeps {
+  /** The main attributes of the class (the largest base attributes), by name "str", "dex" or "int". */
+  mains(className: string): ReadonlySet<string>;
+  /** The ascendancies of the class in the order of the tree; empty when it has none. */
+  ascendancies(className: string): string[];
+  skills(): Promise<BestOutcome<SkillInfo[]>>;
+  /** The ranking for a request (kept per request: asking again answers at once). */
+  rank(
+    request: RankRequest,
+    onProgress: (done: number, total: number) => void,
+  ): Promise<BestOutcome<RankRow[]>>;
+  /** The hand-written facts of the game version, null when there are none. */
+  facts(): Promise<SkillFactsFile | null>;
+  /** The rules id and the pinned PoB2 commit and the app version, for the key and the result. */
+  identity(): Promise<{ rulesId: string; commit: string; appVersion: string; factsId: string | null }>;
+  /** Makes the build in the working entry: the same as `create_build` (support gems and helper skills as the dialog does). */
+  make(args: {
+    className: string;
+    ascendancy: string | null;
+    skillId: string;
+    level: number;
+    gearTier: GearTier;
+  }): Promise<BestOutcome<null>>;
+  /** Optimise with goal damage and the budget, until a proposal stands (the balanced one is shown); its verified numbers. */
+  optimise(budget: RunBudget): Promise<BestOutcome<BuildNumbers>>;
+  /** Applies the shown proposal and waits until the build is fitted; the numbers of the build then. */
+  apply(): Promise<BestOutcome<BuildNumbers>>;
+  /** The build on screen as the library would keep it (and its code), null when it cannot be read. */
+  snapshot(): Promise<{ snapshot: Snapshot; code: string | null } | null>;
+  /** Stops what a deps call is doing (the search); the call then answers with an error. */
+  abortWork(): void;
+  /** Before the first build: remembers what was open and keeps it as it is. */
+  begin(): Promise<void>;
+  /**
+   * After the run. With a winner: saves it as a new build named `name`, opens it and answers its id. Without (cancelled or
+   * failed): puts back what was open. In both cases the working build goes away.
+   */
+  end(winner: { snapshot: Snapshot; name: string; skill: string } | null): Promise<string | null>;
+  /** The saved winner of an earlier run: opens the entry when it is still there, else makes it again from the snapshot. */
+  place(
+    entryId: string | null,
+    winner: { snapshot: Snapshot; name: string; skill: string },
+  ): Promise<string | null>;
+  now(): number;
+}
+
+export interface BestRequest {
+  className: string;
+  gearTier: GearTier;
+}
+
+/** Everything a run keeps between steps. */
+export interface BestKept {
+  ruleVersion: number;
+  pre: Record<string, PreRow>;
+  final: Record<string, FinalRow>;
+  seconds: { ranking: number; preselect: number; final: number };
+}
+
+export interface BestResult {
+  ruleVersion: number;
+  key: string;
+  className: string;
+  gearTier: GearTier;
+  level: number;
+  pob: { commit: string; rulesId: string; factsId: string | null };
+  appVersion: string;
+  constants: typeof BEST_CONSTANTS;
+  /** The candidates in order with their comparison figure on paper. */
+  candidates: { name: string; figure: number }[];
+  setAside: SetAside[];
+  skipped: number;
+  pre: PreRow[];
+  final: FinalRow[];
+  winner: {
+    id: string;
+    name: string;
+    ascendancy: string;
+    figure: number;
+    damageKind: string | null;
+    ehp: number | null;
+    compare: number;
+  } | null;
+  buildName: string | null;
+  entryId: string | null;
+  seconds: { ranking: number; preselect: number; final: number; total: number };
+}
+
+export interface BestProgress {
+  phase: "ranking" | "preselect" | "final";
+  /** "Ranking skills", "Trying X (3 of 12)", "Comparing X as Y (4 of 9)". */
+  text: string;
+  done: number;
+  total: number;
+  leader: { skill: string; ascendancy: string; compare: number } | null;
+}
+
+export type BestRunEnd =
+  | { kind: "done"; result: BestResult }
+  | { kind: "cancelled" }
+  | { kind: "failed"; message: string };
+
+export interface BestStore {
+  kept(key: string): Promise<BestKept | null>;
+  keep(key: string, kept: BestKept): Promise<void>;
+  result(key: string): Promise<BestResult | null>;
+  keepResult(key: string, result: BestResult): Promise<void>;
+  snapshot(key: string, row: string): Promise<Snapshot | null>;
+  keepSnapshot(key: string, row: string, snapshot: Snapshot): Promise<void>;
+}
+
+/** The store the rule keeps its steps in; `best:` keys in the engine file store. */
+export function kvBestStore(kv: KeyValueStore): BestStore {
+  const get = async <T>(k: string): Promise<T | null> => (await kv.get<T>(k).catch(() => undefined)) ?? null;
+  return {
+    kept: (key) => get<BestKept>(key),
+    keep: (key, kept) => kv.put(key, kept).catch(() => {}),
+    result: (key) => get<BestResult>(`${key}:result`),
+    keepResult: (key, result) => kv.put(`${key}:result`, result).catch(() => {}),
+    snapshot: (key, row) => get<Snapshot>(`${key}:snap:${row}`),
+    keepSnapshot: (key, row, snapshot) => kv.put(`${key}:snap:${row}`, snapshot).catch(() => {}),
+  };
+}
+
+/** The key a result is kept under: the commit, the rules, the class, the tier and the version of the rule. */
+export const bestKey = (commit: string, rulesId: string, className: string, tier: GearTier): string =>
+  `best:${commit}:${rulesId}:${className}:${tier}:v${BEST_RULE_VERSION}`;
+
+export const finalKey = (skillId: string, ascendancy: string): string => `${skillId}|${ascendancy}`;
+
+/** "Best Witch: Hexblast (Infernalist)", at most 60 characters. */
+export function buildNameOf(className: string, skill: string, ascendancy: string): string {
+  const name = `Best ${className}: ${skill}${ascendancy === "" ? "" : ` (${ascendancy})`}`;
+  return name.length <= 60 ? name : `${name.slice(0, 59)}…`;
+}
+
+const seconds = (ms: number): number => Math.round(ms / 100) / 10;
+
+/** Runs the rule for a class: from what the store keeps to the result. Never rejects. */
+export async function runBest(
+  deps: BestDeps,
+  request: BestRequest,
+  store: BestStore,
+  signal: AbortSignal,
+  onProgress: (p: BestProgress) => void,
+): Promise<BestRunEnd> {
+  const { className, gearTier } = request;
+  let begun = false;
+  try {
+    const identity = await deps.identity();
+    const key = bestKey(identity.commit, identity.rulesId, className, gearTier);
+    const done = await store.result(key);
+    if (done) {
+      const snapshot = done.winner
+        ? await store.snapshot(key, finalKey(done.winner.id, done.winner.ascendancy))
+        : null;
+      if (done.winner && snapshot && done.buildName !== null) {
+        const entryId = await deps.place(done.entryId, {
+          snapshot,
+          name: done.buildName,
+          skill: done.winner.name,
+        });
+        const placed = { ...done, entryId };
+        await store.keepResult(key, placed);
+        return { kind: "done", result: placed };
+      }
+      return { kind: "done", result: done };
+    }
+
+    const kept: BestKept = (await store.kept(key)) ?? {
+      ruleVersion: BEST_RULE_VERSION,
+      pre: {},
+      final: {},
+      seconds: { ranking: 0, preselect: 0, final: 0 },
+    };
+    const stop = (): boolean => signal.aborted;
+    const ascendancies = deps.ascendancies(className);
+    const finalAscendancies: (string | null)[] = ascendancies.length > 0 ? ascendancies : [null];
+    const total = (finalistCount: number): number =>
+      1 + PRESELECT_COUNT + finalistCount * finalAscendancies.length;
+    let stepsDone = 0;
+    const show = (p: Omit<BestProgress, "leader">): void => {
+      onProgress({
+        ...p,
+        leader: (() => {
+          const l = leader(Object.values(kept.final));
+          return l ? { skill: l.name, ascendancy: l.ascendancy, compare: l.compare } : null;
+        })(),
+      });
+    };
+
+    // 1. ranking
+    show({ phase: "ranking", text: "Ranking skills", done: 0, total: total(3) });
+    const t0 = deps.now();
+    const skills = await deps.skills();
+    if (!skills.ok) return { kind: "failed", message: skills.error };
+    const rank = await deps.rank(
+      {
+        className,
+        level: BEST_BUILD_LEVEL,
+        gearTier,
+        rulesId: identity.rulesId,
+        skillIds: null,
+        supports: false,
+      },
+      (d, t) => show({ phase: "ranking", text: "Ranking skills", done: t > 0 ? d / t : 0, total: total(3) }),
+    );
+    if (stop()) return { kind: "cancelled" };
+    if (!rank.ok) return { kind: "failed", message: rank.error };
+    kept.seconds.ranking += seconds(deps.now() - t0);
+    stepsDone = 1;
+
+    // 2. candidates
+    const facts = await deps.facts();
+    const byId = new Map(skills.value.map((s) => [s.id, s]));
+    const found: Candidates = pickCandidates(rank.value, byId, deps.mains(className), facts);
+    if (found.candidates.length === 0)
+      return { kind: "failed", message: "No skill is left as a candidate for this class." };
+    const tried = found.candidates.slice(0, PRESELECT_COUNT);
+    const firstAscendancy = ascendancies[0] ?? null;
+
+    await deps.begin();
+    begun = true;
+
+    // 3. pre-selection
+    const tPre = deps.now();
+    for (const [i, c] of tried.entries()) {
+      if (kept.pre[c.id]) {
+        stepsDone++;
+        continue;
+      }
+      if (stop()) return await cancelled(deps);
+      show({
+        phase: "preselect",
+        text: `Trying ${c.name} (${i + 1} of ${tried.length})`,
+        done: stepsDone,
+        total: total(Math.min(3, tried.length)),
+      });
+      const built = await buildOne(deps, className, firstAscendancy, c.id, gearTier, PRESELECT_BUDGET, false);
+      if (stop()) return await cancelled(deps);
+      const base = { id: c.id, name: c.name, order: i };
+      kept.pre[c.id] =
+        "error" in built
+          ? { ...base, ...NO_MEASURE, error: built.error }
+          : { ...base, ...measureOf(built.numbers, c.minionRatio) };
+      await store.keep(key, kept);
+      stepsDone++;
+    }
+    kept.seconds.preselect += seconds(deps.now() - tPre);
+
+    // 4. final round
+    const chosenSkills = finalists(tried.flatMap((c) => (kept.pre[c.id] ? [kept.pre[c.id] as PreRow] : [])));
+    if (chosenSkills.length === 0) {
+      await deps.end(null);
+      begun = false;
+      return { kind: "failed", message: "No candidate could be built, so there is nothing to compare." };
+    }
+    const tFinal = deps.now();
+    const finalTotal = chosenSkills.length * finalAscendancies.length;
+    let n = 0;
+    for (const pre of chosenSkills) {
+      const candidate = tried[pre.order] as (typeof tried)[number];
+      for (const [a, ascendancy] of finalAscendancies.entries()) {
+        n++;
+        const fk = finalKey(pre.id, ascendancy ?? "");
+        if (kept.final[fk]) {
+          stepsDone++;
+          continue;
+        }
+        if (stop()) return await cancelled(deps);
+        show({
+          phase: "final",
+          text: `Comparing ${pre.name}${ascendancy ? ` as ${ascendancy}` : ""} (${n} of ${finalTotal})`,
+          done: stepsDone,
+          total: total(chosenSkills.length),
+        });
+        const built = await buildOne(deps, className, ascendancy, pre.id, gearTier, OPTIMISE_BUDGET, true);
+        if (stop()) return await cancelled(deps);
+        const base = {
+          id: pre.id,
+          name: pre.name,
+          ascendancy: ascendancy ?? "",
+          order: pre.order,
+          ascendancyOrder: a,
+        };
+        kept.final[fk] =
+          "error" in built
+            ? { ...base, ...NO_MEASURE, code: null, error: built.error }
+            : { ...base, ...measureOf(built.numbers, candidate.minionRatio), code: built.code };
+        if (!("error" in built) && built.snapshot) await store.keepSnapshot(key, fk, built.snapshot);
+        await store.keep(key, kept);
+        stepsDone++;
+      }
+    }
+    kept.seconds.final += seconds(deps.now() - tFinal);
+
+    // 5. choice
+    const finalRows = Object.values(kept.final).sort(
+      (x, y) => x.order - y.order || x.ascendancyOrder - y.ascendancyOrder,
+    );
+    const winner = choose(finalRows);
+    const buildName = winner ? buildNameOf(className, winner.name, winner.ascendancy) : null;
+    const snapshot = winner ? await store.snapshot(key, finalKey(winner.id, winner.ascendancy)) : null;
+    const entryId = await deps.end(
+      winner && snapshot && buildName ? { snapshot, name: buildName, skill: winner.name } : null,
+    );
+    begun = false;
+    const result: BestResult = {
+      ruleVersion: BEST_RULE_VERSION,
+      key,
+      className,
+      gearTier,
+      level: BEST_BUILD_LEVEL,
+      pob: { commit: identity.commit, rulesId: identity.rulesId, factsId: identity.factsId },
+      appVersion: identity.appVersion,
+      constants: BEST_CONSTANTS,
+      candidates: found.candidates.map((c) => ({ name: c.name, figure: c.figure })),
+      setAside: found.setAside,
+      skipped: found.skipped,
+      pre: tried.flatMap((c) => (kept.pre[c.id] ? [kept.pre[c.id] as PreRow] : [])),
+      final: finalRows,
+      winner: winner && {
+        id: winner.id,
+        name: winner.name,
+        ascendancy: winner.ascendancy,
+        figure: winner.figure,
+        damageKind: winner.damageKind,
+        ehp: winner.ehp,
+        compare: winner.compare,
+      },
+      buildName,
+      entryId,
+      seconds: {
+        ...kept.seconds,
+        total: Math.round((kept.seconds.ranking + kept.seconds.preselect + kept.seconds.final) * 10) / 10,
+      },
+    };
+    if (winner && snapshot) await store.keepResult(key, result);
+    return { kind: "done", result };
+  } catch (e) {
+    if (begun) await deps.end(null).catch(() => null);
+    return {
+      kind: "failed",
+      message: (e instanceof Error ? e.message : String(e)).split("\n")[0] ?? "The run failed.",
+    };
+  }
+
+  async function cancelled(d: BestDeps): Promise<BestRunEnd> {
+    d.abortWork();
+    await d.end(null);
+    begun = false;
+    return { kind: "cancelled" };
+  }
+}
+
+/**
+ * One build of the rule: make it, fill the tree with `budget`, and (final round) apply and fit it. The numbers are the
+ * proposal's verified numbers (pre-selection) or those of the fitted build (final round, with its code and snapshot).
+ */
+async function buildOne(
+  deps: BestDeps,
+  className: string,
+  ascendancy: string | null,
+  skillId: string,
+  gearTier: GearTier,
+  budget: RunBudget,
+  apply: boolean,
+): Promise<{ error: string } | { numbers: BuildNumbers; code: string | null; snapshot: Snapshot | null }> {
+  const made = await deps.make({ className, ascendancy, skillId, level: BEST_BUILD_LEVEL, gearTier });
+  if (!made.ok) return { error: made.error };
+  const filled = await deps.optimise(budget);
+  if (!filled.ok) return { error: filled.error };
+  if (!apply) return { numbers: filled.value, code: null, snapshot: null };
+  const applied = await deps.apply();
+  if (!applied.ok) return { error: applied.error };
+  const snap = await deps.snapshot();
+  return { numbers: applied.value, code: snap?.code ?? null, snapshot: snap?.snapshot ?? null };
+}
+
+const measureOf = (numbers: BuildNumbers, ratio: number | null) => ({
+  figure: numbers.figure,
+  compare: ratio !== null ? numbers.figure * ratio : numbers.figure,
+  damageKind: numbers.damageKind,
+  ehp: numbers.ehp,
+});
+
+const NO_MEASURE = { figure: 0, compare: 0, damageKind: null, ehp: null };

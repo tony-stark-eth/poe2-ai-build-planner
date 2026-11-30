@@ -1,0 +1,64 @@
+import { sha256Hex } from "../engine/files";
+import facts055 from "./skill-facts/0.5.5.json?raw";
+
+/**
+ * Skills whose damage figure assumes something the data does not say: one hand-written sentence per skill, in own words,
+ * one file per game version (loaded like the campaign facts, never another version's). The fixed rule "best build for a
+ * class" sets these skills aside as needing preparation. Skills are named as Path of Building 2 names them.
+ */
+const FILES: readonly string[] = [facts055];
+
+export type SkillFact = {
+  /** The skill's name as Path of Building 2 has it. */
+  skill: string;
+  /** What the figure assumes, one sentence. */
+  statement: string;
+  source: string;
+};
+
+export type SkillFactsFile = {
+  gameVersion: string;
+  /** The tree version as Path of Building 2 names it; ties the file to the rules. */
+  treeVersion: string;
+  /** The day the sentences were written (YYYY-MM-DD). */
+  checked: string;
+  facts: SkillFact[];
+};
+
+export type SkillFactsPack = {
+  file: SkillFactsFile;
+  /** The first 16 hex characters of the SHA-256 of the file's exact text. */
+  factsId: string;
+};
+
+/** The exact text of every stored file (for the test of their form). */
+export const skillFactsFileTexts = (): readonly string[] => FILES;
+
+const versionParts = (version: string): number[] => version.split(".").map(Number);
+
+function newer(a: string, b: string): boolean {
+  const x = versionParts(a);
+  const y = versionParts(b);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const d = (x[i] ?? 0) - (y[i] ?? 0);
+    if (d !== 0) return d > 0;
+  }
+  return false;
+}
+
+/** The sentences for a tree version as Path of Building 2 names it ("0_5"): the newest game version's file with that tree, or null. */
+export async function skillFactsPack(
+  treeVersion: string | null,
+  texts: readonly string[] = FILES,
+): Promise<SkillFactsPack | null> {
+  if (treeVersion === null) return null;
+  let best: { text: string; file: SkillFactsFile } | null = null;
+  for (const text of texts) {
+    const file = JSON.parse(text) as SkillFactsFile;
+    if (file.treeVersion !== treeVersion) continue;
+    if (best === null || newer(file.gameVersion, best.file.gameVersion)) best = { text, file };
+  }
+  if (best === null) return null;
+  const factsId = (await sha256Hex(new TextEncoder().encode(best.text))).slice(0, 16);
+  return { file: best.file, factsId };
+}

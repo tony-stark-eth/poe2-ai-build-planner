@@ -80,6 +80,18 @@ async function once(job: () => Promise<void>): Promise<void> {
  * part (without one, the engine ends as on a start without an import). The time to the first numbers goes to the Debug panel.
  */
 export function openBuild(id: string): Promise<void> {
+  return showBuild(id, false);
+}
+
+/**
+ * Opens a build of the library on screen even when it is the open one already: for a build whose stored state was written
+ * under the open entry (the best-build rule's winner), so that the screen and the engine load what is stored.
+ */
+export function reloadBuild(id: string): Promise<void> {
+  return showBuild(id, true);
+}
+
+function showBuild(id: string, force: boolean): Promise<void> {
   return once(async () => {
     const t0 = performance.now();
     const g = graph.peek();
@@ -88,7 +100,7 @@ export function openBuild(id: string): Promise<void> {
     const version = source.peek().version;
     const entry = library.index().entries.find((e) => e.id === id);
     if (!entry || entry.deleted || entry.gameVersion !== version) return;
-    if (library.activeId(version) === id) return;
+    if (!force && library.activeId(version) === id) return;
     optimise.close();
     await flushSave();
     const stored = await library.readTree(id);

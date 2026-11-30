@@ -1,0 +1,303 @@
+// The best-build rule's access to the app: the same session, optimiser, ranking and library the interface and the tools use.
+// Kept apart from `best/run.ts` so that the steps stay testable with fakes.
+import { effect } from "@preact/signals";
+import { figureOfStats } from "../best/rule";
+import { type BestDeps, type BestOutcome, type BuildNumbers, kvBestStore } from "../best/run";
+import { createBestSession } from "../best/session";
+import { appLibrary } from "../library/app-library";
+import { publishIndex } from "../library/library-state";
+import { skillFactsPack } from "../rules/skill-facts";
+import { openBuild, reloadBuild } from "../ui/builds";
+import { mainAttributes } from "../ui/newbuild-skills";
+import { saveBuild } from "../ui/saved-build";
+import { build, flushSave, graph, source } from "../ui/state";
+import { APP_VERSION } from "../version";
+import {
+  guideSession,
+  heldEntryId,
+  optimise,
+  rankSession,
+  scratch,
+  session,
+  whenRepicked,
+} from "./app-session";
+import { bestDriving, bestRunning } from "./best-state";
+import { createEngineFileStore } from "./files";
+import { POB_MANIFEST } from "./manifest";
+import type { Stats } from "./protocol";
+import { rulesPack, treeVersionOf } from "./rules-pack";
+
+const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+async function until(done: () => boolean, ms: number): Promise<boolean> {
+  const end = Date.now() + ms;
+  while (!done()) {
+    if (Date.now() > end) return false;
+    await wait(20);
+  }
+  return true;
+}
+
+const numbersOf = (stats: Stats | null): BuildNumbers | null =>
+  stats === null
+    ? null
+    : {
+        figure: figureOfStats(stats),
+        damageKind: stats.DamageKind ?? null,
+        ehp: typeof stats.TotalEHP === "number" ? stats.TotalEHP : null,
+      };
+
+/** Waits until the engine has the numbers of the build on screen (the same wait the writing tools use after a change). */
+async function settle(): Promise<void> {
+  await session.sync();
+  await whenRepicked();
+  await session.sync();
+  await until(() => session.engine.peek().kind !== "calculating", 120_000);
+}
+
+let previousId: string | null = null;
+let rankStore: ReturnType<typeof createEngineFileStore> | null | undefined;
+const store = () => {
+  try {
+    rankStore ??= createEngineFileStore();
+  } catch {
+    rankStore = null;
+  }
+  return rankStore;
+};
+
+/** A name the list does not hold yet: the name itself, or with " (2)", " (3)". */
+async function freeName(name: string, ownId: string | null): Promise<string> {
+  const library = await appLibrary();
+  const version = source.peek().version;
+  const taken = new Set(
+    library
+      .index()
+      .entries.filter((e) => e.gameVersion === version && !e.deleted && e.id !== ownId)
+      .map((e) => e.name),
+  );
+  let out = name;
+  for (let n = 2; taken.has(out); n++) {
+    const suffix = ` (${n})`;
+    out = `${name.slice(0, 60 - suffix.length)}${suffix}`;
+  }
+  return out;
+}
+
+const deps: BestDeps = {
+  mains(className) {
+    const g = graph.peek();
+    return mainAttributes(g?.classes.find((c) => c.name === className));
+  },
+  ascendancies(className) {
+    const g = graph.peek();
+    return (g?.ascendancies ?? [])
+      .filter((a) => a.released && g?.classes[a.classIndex]?.name === className)
+      .map((a) => a.name ?? "");
+  },
+  async skills() {
+    const r = await session.skills();
+    return "error" in r ? { ok: false, error: r.error } : { ok: true, value: r.skills };
+  },
+  async rank(request, onProgress) {
+    bestDriving.value = true;
+    try {
+      const started = await rankSession.start(request, { owner: true });
+      if (started === "busy") return { ok: false, error: "Another long run holds the engine." };
+      await new Promise<void>((resolve) => {
+        let finished = false;
+        let stop: (() => void) | null = null;
+        stop = rankSession.state.subscribe((s) => {
+          if (s.kind === "running") onProgress(s.done, s.total);
+          else {
+            finished = true;
+            stop?.();
+            resolve();
+          }
+        });
+        if (finished) stop();
+      });
+    } finally {
+      bestDriving.value = false;
+    }
+    const s = rankSession.state.peek();
+    if (s.kind === "ready") return { ok: true, value: s.result.rows };
+    if (s.kind === "failed") {
+      rankSession.forgetOutcome();
+      return { ok: false, error: s.message };
+    }
+    return { ok: false, error: "The ranking was stopped." };
+  },
+  async facts() {
+    const answer = await session.rulesText();
+    if ("error" in answer) return null;
+    const pack = await skillFactsPack(treeVersionOf(JSON.parse(answer.text)));
+    return pack?.file ?? null;
+  },
+  async identity() {
+    const answer = await session.rulesText();
+    if ("error" in answer) throw new Error(answer.error);
+    const pack = await rulesPack(answer.text, POB_MANIFEST);
+    const facts = await skillFactsPack(treeVersionOf(pack.rules));
+    return {
+      rulesId: pack.rulesId,
+      commit: POB_MANIFEST.commit,
+      appVersion: APP_VERSION,
+      factsId: facts?.factsId ?? null,
+    };
+  },
+  async make(args) {
+    const made = await session.createBuild(
+      {
+        className: args.className,
+        ...(args.ascendancy ? { ascendancyName: args.ascendancy } : {}),
+        level: args.level,
+        skill: args.skillId,
+        gear: args.gearTier,
+        companions: true,
+      },
+      { scratch: true },
+    );
+    if (made.error) return { ok: false, error: made.error };
+    await made.done;
+    const engine = session.engine.peek();
+    if (engine.kind === "error") return { ok: false, error: engine.message };
+    if (!session.hasBuild.peek() || heldEntryId.peek() !== scratch.id)
+      return { ok: false, error: "The build could not be made." };
+    return { ok: true, value: null };
+  },
+  async optimise(budget): Promise<BestOutcome<BuildNumbers>> {
+    optimise.goal.value = "damage";
+    if (optimise.phase.peek() !== "setup") optimise.open();
+    bestDriving.value = true;
+    try {
+      optimise.start({ budget });
+    } finally {
+      bestDriving.value = false;
+    }
+    await new Promise<void>((resolve) => {
+      let finished = false;
+      let stop: (() => void) | null = null;
+      stop = optimise.phase.subscribe((phase) => {
+        if (phase !== "running") {
+          finished = true;
+          stop?.();
+          resolve();
+        }
+      });
+      if (finished) stop();
+    });
+    const phase = optimise.phase.peek();
+    if (phase === "notice") return { ok: false, error: optimise.notice.peek() || "The search failed." };
+    const proposal = optimise.proposal.peek();
+    if (phase !== "proposal" || !proposal) return { ok: false, error: "The search was stopped." };
+    const numbers = numbersOf(proposal.result.stats);
+    return numbers ? { ok: true, value: numbers } : { ok: false, error: "The search gave no numbers." };
+  },
+  async apply() {
+    const proposal = optimise.proposal.peek();
+    if (optimise.phase.peek() !== "proposal" || !proposal)
+      return { ok: false, error: "There is no proposal to apply." };
+    if (!proposal.empty) {
+      const before = build.peek();
+      optimise.applyProposal();
+      if (build.peek() === before)
+        return { ok: false, error: "The proposal needs more points than the build has." };
+    } else optimise.discard();
+    await settle();
+    const numbers = numbersOf(session.stats.peek());
+    return numbers ? { ok: true, value: numbers } : { ok: false, error: "The build has no numbers." };
+  },
+  async snapshot() {
+    const g = graph.peek();
+    const b = build.peek();
+    const id = heldEntryId.peek();
+    if (!g || !b || id === null) return null;
+    await flushSave();
+    const library = await appLibrary();
+    const engine = await library.readEngine(id);
+    if (engine === undefined) return null;
+    const code = (engine as { code?: unknown }).code;
+    return { snapshot: { tree: saveBuild(g, b), engine }, code: typeof code === "string" ? code : null };
+  },
+  abortWork() {
+    if (optimise.phase.peek() === "running") optimise.cancel();
+    if (rankSession.running.peek()) rankSession.cancel();
+  },
+  async begin() {
+    const library = await appLibrary();
+    previousId = library.activeId(source.peek().version);
+    await flushSave();
+    scratch.id = null;
+  },
+  async end(winner) {
+    const library = await appLibrary();
+    const version = source.peek().version;
+    const id = scratch.id;
+    scratch.id = null;
+    optimise.close();
+    if (id === null) return null;
+    if (winner) {
+      await flushSave();
+      if (library.activeId(version) !== id) await library.setOpen(version, id);
+      await library.writeTree(version, winner.snapshot.tree as never);
+      await library.writeEngine(version, winner.snapshot.engine);
+      await library.rename(id, await freeName(winner.name, id));
+      await library.setSkillName(id, winner.skill);
+      publishIndex(library);
+      await reloadBuild(id);
+      return id;
+    }
+    const entry = previousId === null ? undefined : library.index().entries.find((e) => e.id === previousId);
+    if (entry && !entry.deleted) await openBuild(entry.id);
+    await library.markDeleted(id);
+    publishIndex(library);
+    return null;
+  },
+  async place(entryId, winner) {
+    const library = await appLibrary();
+    const version = source.peek().version;
+    const entry = entryId === null ? undefined : library.index().entries.find((e) => e.id === entryId);
+    if (entry && !entry.deleted) {
+      await openBuild(entry.id);
+      return entry.id;
+    }
+    await flushSave();
+    const id = await library.create(version, {
+      name: await freeName(winner.name, null),
+      origin: "new-build",
+      tree: winner.snapshot.tree,
+      engine: winner.snapshot.engine,
+    });
+    await library.setSkillName(id, winner.skill);
+    publishIndex(library);
+    await reloadBuild(id);
+    return id;
+  },
+  now: () => performance.now(),
+};
+
+/** The best-build rule: one run at a time, blocked while Optimise, the guide or a ranking runs. */
+export const bestSession = createBestSession({
+  deps: () => (session.evaluationPool() ? deps : null),
+  store: () => {
+    const kv = store();
+    return kv ? kvBestStore(kv) : null;
+  },
+  blocked: () =>
+    optimiseBlocked()
+      ? "A search of the player is running."
+      : guideSession.guide.peek().kind === "running"
+        ? "The leveling guide of the player is being made."
+        : rankSession.running.peek()
+          ? "A skill ranking is running."
+          : null,
+});
+
+function optimiseBlocked(): boolean {
+  return optimise.phase.peek() === "running";
+}
+
+effect(() => {
+  bestRunning.value = bestSession.running.value;
+});

@@ -44,7 +44,7 @@ export async function rulesIdOf(text: string): Promise<string> {
 }
 
 /** The tree version the rules are for, as PoB2 names it (`gameVersion.latestTreeVersion`); null when the rules do not say. */
-function treeVersionOf(rules: JsonValue): string | null {
+export function treeVersionOf(rules: JsonValue): string | null {
   if (rules === null || typeof rules !== "object" || Array.isArray(rules)) return null;
   const version = rules.gameVersion;
   if (version === null || typeof version !== "object" || Array.isArray(version)) return null;
