@@ -1,3 +1,4 @@
+import { damageKeyOf } from "../engine/figure";
 import type { RunGoal } from "../optimizer";
 import { points } from "../tree/build";
 import { type Proposal, plainMessage } from "../ui/optimise";
@@ -141,7 +142,7 @@ function describeProposal(deps: ToolDeps, p: Proposal): JsonValue {
   const graph = deps.graph();
   if (!graph) throw new ToolError("The passive tree is not loaded yet.");
   const { baseStats, stats } = p.result;
-  const damageKey = baseStats.CombinedDPS ? "CombinedDPS" : "TotalDPS";
+  const damageKey = damageKeyOf(baseStats);
   const gain = p.empty ? null : stepGain(p.goal, baseStats, stats, damageKey);
   const rows = deps.optimise.candidates.peek();
   const shownId = deps.optimise.chosenKind.peek() ?? "only";
