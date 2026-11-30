@@ -42,7 +42,12 @@ zwischen dem 11. und dem 24. Dezember vier bis sechs.
    für alle acht Klassen scheitern, mit Datei und Zeile im Issue-Text. Der Job läuft auch, wenn PoB2s eigene Tests rot sind.
 3. **Baum gegen Baum.** Beim Start der Engine wird die Knotenmenge des Exports mit dem Baum verglichen, mit dem PoB2 rechnet;
    Abweichungen werden angezeigt. PoB2 hat bei 0.5 Fehler des Exports mit eigenen Daten überdeckt, und Hotfixes landen im
-   selben Ordner.
+   selben Ordner. **Erledigt am 30. November (Pull Request 97):** Befehl `treeNodeIds` (6 ms), Vergleich in
+   `app/src/tree/tree-check.ts`. Gemessen am festgelegten Stand: Export 5152 Knoten, davon 4494 mit Werten; PoB2 4914,
+   davon 4496 mit Werten. 238 Knoten stehen nur im Export (Platzhalter ohne Namen für Aszendenzen, die es noch nicht
+   gibt). Zwei davon füllt PoB2 schon mit Werten; sie zählen nicht, weil der Bildschirm sie nicht zeichnet. So gezählt
+   ist die Abweichung heute null. Weicht etwas ab, steht ein Satz im Kopf, im Leitfaden und in den Antworten der
+   Werkzeuge, und „About“ nennt die Knoten.
 4. **Wächter des Exports.** Er liest den festgelegten Commit mit einem Muster, das jede `commit`-Zeile trifft. Sobald zwei
    Spielversionen in `TREE_SOURCES` stehen, fällt er aus. Er wird auf den ersten Eintrag begrenzt. **Erledigt am
    30. November (Pull Request 93).**
