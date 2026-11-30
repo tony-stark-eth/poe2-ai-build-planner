@@ -12,6 +12,7 @@ import { PUBLISHED_URL, ready } from "./support";
 //   E2E_ONLY=e2e/bestexport.spec.ts BEST_EXPORT=keys E2E_OUT=<dir>                       -> <dir>/best/keys.json
 //   E2E_ONLY=e2e/bestexport.spec.ts BEST_EXPORT=run BEST_CLASS=Witch E2E_OUT=<dir>       -> <dir>/best/<file>
 //   E2E_ONLY=e2e/bestexport.spec.ts BEST_EXPORT=takeover BEST_CLASS=Witch E2E_OUT=<dir>  -> <dir>/best/takeover.json
+//   E2E_ONLY=e2e/bestexport.spec.ts BEST_EXPORT=real [BEST_CLASS=Witch] E2E_OUT=<dir>    -> <dir>/best/real.json
 // `keys` lists every class with the key and file name the rule uses (tier typical) without calculating. `run` plays the rule
 // through the interface like a player (the same steps as bestbuild.spec.ts, without the cancel) and writes the result and the
 // winner's build as a `PublishedFile`. `takeover` opens a fresh profile, answers the Pages address with that file and checks
@@ -79,7 +80,7 @@ async function appContext(
   playwright: Parameters<Parameters<typeof test>[2]>[0]["playwright"],
   baseURL: string | undefined,
   profile: string,
-  published: PublishedFile | null,
+  published: PublishedFile | null | "real",
 ) {
   const context = await playwright.chromium.launchPersistentContext(profile, {
     ...(baseURL && { baseURL }),
@@ -88,6 +89,8 @@ async function appContext(
     isMobile: true,
     args: ARGS,
   });
+  // "real": nothing is answered here, the app asks GitHub Pages itself
+  if (published === "real") return context;
   await context.route(PUBLISHED_URL, (route) =>
     published
       ? route.fulfill({
@@ -243,6 +246,39 @@ test("the exported file is taken over by a fresh profile at once @live", async (
     expect(header).toContain(file.result.buildName ?? "");
     // the build is also made, loaded and fitted before the panel shows it (about 20 s on the first try, like asking again after a run)
     expect(seconds).toBeLessThan(40);
+  } finally {
+    await context.close();
+  }
+});
+
+// The check after a publish: a fresh profile asks the real Pages address and must get the result of every class without a
+// run. A file the app refuses (`readPublished`) would otherwise go unnoticed: every player would calculate for 20 minutes.
+test("the files on GitHub Pages are taken over by a fresh profile @live", async ({ playwright, baseURL }) => {
+  test.skip(mode !== "real" || !(process.env.E2E_ONLY ?? "").includes("bestexport"), "BEST_EXPORT=real");
+  test.setTimeout(30 * 60_000);
+  const dir = outDir();
+  const only = process.env.BEST_CLASS ?? "";
+  const context = await appContext(playwright, baseURL, mkdtempSync(join(tmpdir(), "best-real-")), "real");
+  const taken = [];
+  try {
+    const page = context.pages()[0] ?? (await context.newPage());
+    const classes = (await openDialog(page)).filter((c) => only === "" || c === only);
+    expect(classes.length).toBeGreaterThan(0);
+    for (const className of classes) {
+      if (taken.length > 0) await openDialog(page);
+      await page.getByTestId("newbuild-class").selectOption({ label: className });
+      const t0 = Date.now();
+      await page.getByTestId("newbuild-best").tap();
+      // a run would take 20 minutes; the header within a minute means the published result was taken
+      await expect(page.getByTestId("best-header"), `the published result for ${className}`).toBeVisible({
+        timeout: 60_000,
+      });
+      const seconds = Math.round((Date.now() - t0) / 100) / 10;
+      await expect(page.getByTestId("best-published")).toBeVisible();
+      const header = ((await page.getByTestId("best-header").textContent()) ?? "").trim();
+      taken.push({ className, seconds, header });
+      writeFileSync(join(dir, "real.json"), `${JSON.stringify(taken, null, 2)}\n`);
+    }
   } finally {
     await context.close();
   }
