@@ -131,6 +131,39 @@ entfällt in der geplanten Form; an seine Stelle tritt der Vergleich aus Befund 
 (Vergleichs-Builds werden nicht gespeichert, nur der Sieger). Reihenfolge danach: ein Build, eine Rechnung; Vergleich über
 Skill und Aufstiegsklasse; Block Ausrüstung im Leitfaden; Kurzform der Skill-Regeln.
 
+## Dritte Abnahme (30. November, Opus, Stufe medium, mit `best_build`)
+
+Derselbe Satz für die Witch. Zwei Läufe gegen dieselbe Brücke:
+
+- **Lauf 1 (frisches Profil, 219 Sekunden, 7 Aufrufe, 0,31 USD): nicht bestanden.** Der Assistent rief `best_build`,
+  bekam viermal „running“ mit Schritt 0,1 bis 0,6 von 22 und rechnete daraus ein bis zwei Stunden hoch. Er brach ab
+  und bot an, später nachzusehen. Tatsächlich dauert der erste Lauf etwa 18 Minuten; die Rangliste (Schritt 1) ist
+  allein ein Viertel davon. Behoben mit Pull Request 99: Die Antwort „running“ und die Beschreibung sagen, dass die
+  Schritte ungleich lang sind, wie lange ein erster Lauf dauert und dass der Assistent weiter abfragen soll.
+- **Lauf 2 (Ergebnis lag vor, 116 Sekunden, 6 Aufrufe, 0,19 USD): Ablauf bestanden.** `best_build` antwortete sofort
+  mit der Tabelle (neun Zeilen der Endrunde, zwölf der Vorauswahl), dann `get_rules` und dreimal `get_guide`. Kein
+  Werkzeugfehler. Ergebnis: Witch, Infernalist, Firestorm; beim Leveln drei Übergangs-Skills bis Level 40, dann der
+  Hauptskill; Aufstiegspunkte, wichtigster Ausrüstungswert und die Alternativen (Comet, Ember Fusillade) genannt. Der
+  Assistent sagte von sich aus, dass das Build für Level 90 gerechnet ist und nicht für 100, und dass nur ein Ziel
+  gemessen ist.
+
+Kriterien: mehr als zwei Skills auf gemessener Grundlage erfüllt (Tabelle der Regel); keine Gleichsetzung verschiedener
+Zahlen erfüllt; Leitfaden in Kurzform erfüllt; kein Werkzeugfehler erfüllt; unter zehn Minuten nur mit vorliegendem
+Ergebnis erfüllt. Zwei Läufe mit demselben Satz geben jetzt dasselbe Build, weil die Regel wählt und nicht das Modell.
+
+Befunde:
+
+1. **Die Wartezeit ist das Hauptproblem.** 18 Minuten am Desktop, auf einem Telefon ungemessen und sicher mehr. Folge:
+   Das Ergebnis der Regel wird je Klasse vorab gerechnet und mit der App ausgeliefert (nur die Entscheidung und die
+   Zahlen der Tabelle, kein Build); die App baut den Sieger auf dem Gerät und vergleicht ihre Zahl mit der gelieferten.
+2. **Zwei Zahlen für dasselbe Build.** Die Regel nennt 562.300 (größere von zwei Schadenszahlen), der Kopf und der
+   Leitfaden 553.752. Der Assistent nannte die zweite. Die Regel soll die Zahl des Kopfes zeigen.
+3. **Level 100 gewünscht, Level 90 gebaut.** Die Regel kennt nur ein Level. Der Assistent hat es erklärt; ein
+   Parameter für das Level wäre die saubere Lösung, kostet aber je Level einen eigenen Lauf.
+4. **Eine Zahl war bis heute zu hoch.** Der Schaden lag 12 % unter dem Wert vom Morgen; Ursache waren Hilfs-Skills
+   auf einer Gem-Stufe, die es im Spiel nicht gibt (`docs/plan/M6-skill-wechsel.md`, Abschnitt Stand).
+5. Offen bleibt das Ergebnis-Kriterium: Vergleich mit dem, was die Ladder und zwei genannte Guides spielen.
+
 ## Vergleich mit öffentlichen Guides (29. November, Stand der Seiten in Klammern)
 
 Gelesen (eigene Zusammenfassung, nichts kopiert; Mobalytics verweigert automatisches Lesen und wurde nicht umgangen):
