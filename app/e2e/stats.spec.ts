@@ -768,9 +768,20 @@ test.describe("live", () => {
       }
     ).numbers;
     const code = encode(xml);
+    // the header shows the damage figure: the larger of TotalDPS and CombinedDPS. The reference file holds TotalDPS only, so
+    // the header is that value or, where damage over time counts, a larger one that says so in its label.
     const dps = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(
       expected.TotalDPS as number,
     );
+    const header = async (): Promise<void> => {
+      const shown = (await value(page, "TotalDPS").textContent()) ?? "";
+      const label = (await page.getByTestId("stat-TotalDPS-label").textContent()) ?? "";
+      if (label === "DPS") expect(shown).toBe(dps);
+      else {
+        expect(label).toBe("DPS with damage over time");
+        expect(Number(shown.replace(/,/g, ""))).toBeGreaterThan(Math.round(expected.TotalDPS as number));
+      }
+    };
 
     await page.goto("/");
     await ready(page);
@@ -779,7 +790,7 @@ test.describe("live", () => {
     await page.getByTestId("import-code").fill(code);
     await page.getByTestId("import-submit").click();
     await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready", { timeout: 300_000 });
-    await expect(value(page, "TotalDPS")).toHaveText(dps);
+    await expect(header).toPass({ timeout: 30_000 });
     // tree against tree: on the pinned state the check ran, and found nothing, so no new sentence shows
     await expect
       .poll(() =>
@@ -855,7 +866,7 @@ test.describe("live", () => {
     expect(decode(exported)).not.toBe(xml);
 
     await page.getByTestId("undo").click();
-    await expect(value(page, "TotalDPS")).toHaveText(dps, { timeout: 30_000 });
+    await expect(header).toPass({ timeout: 30_000 });
     expect(await numbers()).toBe(original);
 
     // unedited again: the code as pasted

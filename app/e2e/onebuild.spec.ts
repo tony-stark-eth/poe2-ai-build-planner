@@ -128,7 +128,9 @@ for (const c of CASES) {
 
     // the proposal's numbers are what Apply gives
     const build = await callTool(page, "get_build", {});
-    const keys = Object.keys(build.numbers);
+    // `damage` is the figure the tools name beside the engine's own keys: the larger of TotalDPS and CombinedDPS
+    const keys = Object.keys(build.numbers).filter((k) => k !== "damage");
+    expect(build.numbers.damage).toBe(Math.max(build.numbers.TotalDPS ?? 0, build.numbers.CombinedDPS ?? 0));
     log.proposalAfter = proposal.after;
     log.afterApply = build.numbers;
     for (const k of keys) expect(build.numbers[k], `${k}: proposal against Apply`).toBe(proposal.after[k]);
