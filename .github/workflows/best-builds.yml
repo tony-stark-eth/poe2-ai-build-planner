@@ -141,6 +141,8 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
+    outputs:
+      changed: ${{ steps.merge.outputs.changed }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -189,3 +191,33 @@ jobs:
       - id: deploy
         if: steps.merge.outputs.changed == 'true'
         uses: actions/deploy-pages@v4
+
+  verify:
+    needs: [plan, publish]
+    # A file the app refuses would go unnoticed: every player would calculate for 20 minutes. So a fresh profile asks the
+    # real address for every class and must get each result without a run.
+    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.publish.outputs.changed == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Install and build the app
+        working-directory: app
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run build
+      - name: The app takes every published result
+        working-directory: app
+        env:
+          BEST_EXPORT: real
+          E2E_ONLY: e2e/bestexport.spec.ts
+          E2E_OUT: ${{ runner.temp }}/out
+        run: |
+          npx playwright test --grep @live --retries=2 e2e/bestexport.spec.ts
+          cat "$RUNNER_TEMP/out/best/real.json"

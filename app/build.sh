@@ -49,7 +49,7 @@ case "$MODE" in
     # headless Chromium from the Playwright image against the built dist/ served by vite preview
     # E2E_OUT: host directory for the screenshots and the tour result of the live specs.
     # E2E_ONLY: one spec file (for example e2e/phoneflow.spec.ts): only the live specs of that file run, not both suites.
-    # BEST_EXPORT, BEST_CLASS: the best-build export (e2e/bestexport.spec.ts): keys, run or takeover, and the class.
+    # BEST_EXPORT, BEST_CLASS: the best-build export (e2e/bestexport.spec.ts): keys, run, takeover or real, and the class.
     # E2E_RETRIES: retries of a failed spec in that case (default 2).
     # E2E_CPUS: CPU limit of the Playwright container (0.5 is about a phone's speed for the engine).
     OUT_ARGS=()
