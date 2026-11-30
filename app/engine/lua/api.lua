@@ -2619,7 +2619,8 @@ function engine_api.rules()
     "assumptions", O("source", "planner assumption", "supportSockets", stepRanges(SUPPORT_SOCKET_STEPS),
       "supportTier", stepRanges(SUPPORT_TIER_STEPS), "gearTiers", gearTierList(), "modLevelDivisor", MOD_LEVEL_DIVISOR,
       "gearChoice", O("pickMin", GEAR_PICK_MIN, "pieceOrder", GEAR_PIECE_ORDER, "rankingMax", GEAR_RANKING_MAX,
-        "note", "The mods of each piece are chosen by calculation on the main skill's damage figure and the total effective hit points: resistance suffixes first, then the free places in turns, damage first, each time the best group that gains at least pickMin; the places still free take the template's groups."),
+        "weaponCandidates", WEAPON_CANDIDATES,
+        "note", "The mods of each piece are chosen by calculation on the main skill's damage figure and the total effective hit points: resistance suffixes first, then the free places in turns, damage first, each time the best group that gains at least pickMin; the places still free take the template's groups. The weapon base is chosen by calculation too: of the bases of the weapon type the character can carry, the weaponCandidates with the highest level requirement are each made as the tier's rare and calculated; the best damage figure wins, then the higher level requirement, then the name."),
       "companions", companionRules()))
   return jsonText(reply)
 end

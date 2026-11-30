@@ -66,7 +66,10 @@ describe("the weapon base chosen by measurement", { skip: !clone && "POB2_CLONE 
       figures.push([level, Math.max(stats.TotalDPS ?? 0, stats.CombinedDPS ?? 0)]);
     }
     for (let i = 1; i < figures.length; i++) {
-      assert.ok(figures[i][1] >= figures[i - 1][1], `level ${figures[i][0]} ${figures[i][1]} below ${figures[i - 1][1]}`);
+      assert.ok(
+        figures[i][1] >= figures[i - 1][1],
+        `level ${figures[i][0]} ${figures[i][1]} below ${figures[i - 1][1]}`,
+      );
     }
   });
 });
