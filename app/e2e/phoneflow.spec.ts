@@ -168,9 +168,19 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
         tier: (li.querySelector('[data-testid="gear-view-tier"]')?.textContent ?? "").trim(),
       })),
     }));
-    return { text: (d as HTMLElement).innerText, slots };
+    const intro = (d.querySelector('[data-testid="gear-view-intro"]')?.textContent ?? "").trim();
+    const resistances = (d.querySelector('[data-testid="gear-view-resistances"]')?.textContent ?? "").trim();
+    const text = [
+      intro,
+      ...slots.map((s) =>
+        [`${s.slot}`, `  ${s.requires}`, ...s.stats.map((x) => `  - ${x.text}`)].join("\n"),
+      ),
+      resistances,
+    ].join("\n\n");
+    return { text, slots };
   });
   known.gearViewText = view.text;
+  if (out) writeFileSync(join(out, "phoneflow-gear-view.txt"), view.text);
   dump();
   expect(view.slots.length, view.text).toBeGreaterThan(0);
   for (const slot of view.slots) {
