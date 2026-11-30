@@ -4,10 +4,18 @@ import type { Outcome } from "../engine/pool";
 import type { CheckpointInfo, CheckpointRequest, SkillInfo } from "../engine/protocol";
 import type { RankRow } from "../engine/rank-session";
 import { FakeEvaluator, type FakeModel, indexOf } from "../optimizer/fake";
+import type { Candidate, Evaluator } from "../optimizer/types";
 import { allocateNodes, type BuildState, createBuild, setAscendancy } from "../tree/build";
 import { buildGraph } from "../tree/model";
 import { answer, stats } from "./fixtures";
-import { type GuideDeps, type GuideOptions, type GuideOutcome, makeGuide, type StandInDeps } from "./make";
+import {
+  type GuideDeps,
+  type GuideOptions,
+  type GuideOutcome,
+  makeGuide,
+  passOf,
+  type StandInDeps,
+} from "./make";
 import { guideText } from "./text";
 
 // Invented tree: class start 1, arm X 201-203, arm Y 301 (attribute) and 302, ascendancy 900 with 901 and 902.
@@ -154,6 +162,28 @@ describe("makeGuide", () => {
     const r = okOf(await makeGuide({ ...deps, build: { ...deps.build, gearTier: null } }));
     expect(calls.checkpoints).toBe(0);
     expect(r.guide.sections.every((s) => s.answer === null)).toBe(true);
+  });
+
+  it("orders the passive points forward for a made build and backward for a build with its own items", async () => {
+    const run = async (gearTier: "typical" | null) => {
+      const seen: Candidate[] = [];
+      const inner = new FakeEvaluator(graph, full, model);
+      const evaluator: Evaluator = {
+        evaluate: (c, s) => {
+          seen.push(...c);
+          return inner.evaluate(c, s);
+        },
+      };
+      const { deps } = makeDeps({ evaluator });
+      okOf(await makeGuide({ ...deps, build: { ...deps.build, gearTier } }));
+      return seen;
+    };
+    const passive = [...full.allocated].filter((i) => (graph.nodes[i]?.ascendancy ?? -1) < 0).length;
+    // forward starts by asking for the class start alone (every passive node removed); backward takes one leaf back
+    expect((await run("typical"))[1]?.remove.length).toBe(passive);
+    expect((await run(null))[1]?.remove.length).toBe(1);
+    expect(passOf({ gearTier: "typical" })).toBe("forward");
+    expect(passOf({ gearTier: null })).toBe("backward");
   });
 
   it("answers aborted when the signal fires during the order", async () => {
