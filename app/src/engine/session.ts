@@ -41,6 +41,7 @@ import type {
   RejectedCompanion,
   SkillGroup,
   SkillInfo,
+  SkillUse,
   Stats,
   TreeResult,
   TreeSpec,
@@ -386,6 +387,8 @@ export function createSession(deps: SessionDeps) {
   const engine = signal<EngineState>({ kind: "idle" });
   /** The numbers of the engine for the build on screen; null until a build is calculated. */
   const stats = signal<Stats | null>(null);
+  /** What the main skill needs and how it reaches enemies, as the engine said it for the loaded build; null when unknown. */
+  const skillUse = signal<SkillUse | null>(null);
   const skillGroups = signal<readonly SkillGroup[]>([]);
   /** The lines of the build on screen that PoB2 did not count; empty until known, and when the engine cannot say. */
   const uncounted = signal<readonly UncountedLine[]>([]);
@@ -591,6 +594,7 @@ export function createSession(deps: SessionDeps) {
         mainSkill.value = info.mainSkillGroup;
         importedMain.value = info.mainSkillGroup;
         stats.value = info.stats;
+        skillUse.value = info.skillUse ?? null;
         pointsInfo.value = info.points;
         // a switch of the gear tier changes nothing about the points
         if (!measure?.gearSwitch)
@@ -1167,6 +1171,7 @@ export function createSession(deps: SessionDeps) {
     flushing = Promise.resolve();
     batch(() => {
       stats.value = null;
+      skillUse.value = null;
       skillGroups.value = [];
       uncounted.value = [];
       mainSkill.value = 0;
@@ -1265,6 +1270,8 @@ export function createSession(deps: SessionDeps) {
       const outcome = await p.setMainSkill(index);
       if (outcome.status !== "ok" || mine !== seq) return;
       stats.value = outcome.value;
+      // the engine answers only the numbers of another main skill; what that skill needs is not known until the next load
+      skillUse.value = null;
       engine.value = { kind: "ready" };
       retry = null;
       await keepEngine();
@@ -1349,6 +1356,7 @@ export function createSession(deps: SessionDeps) {
   return {
     engine,
     stats,
+    skillUse,
     skillGroups,
     uncounted,
     mainSkill,

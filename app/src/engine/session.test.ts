@@ -355,6 +355,22 @@ describe("states", () => {
 });
 
 describe("import mapping", () => {
+  it("keeps what the engine says the main skill needs, and forgets it with another main skill", async () => {
+    const t = setup();
+    const use = {
+      castTime: 0.8,
+      cooldown: null,
+      reach: ["area"],
+      needs: ["corpse"],
+      description: "Invented.",
+    };
+    t.pool.build = { ...info({ nodes: [10, 11] }), skillUse: use };
+    await (await t.session.importCode(await code())).done;
+    expect(t.session.skillUse.value).toEqual(use);
+    await t.session.chooseMainSkill(2);
+    expect(t.session.skillUse.value).toBeNull();
+  });
+
   it("maps class, level, ids to indices and attribute choices; starts a fresh history", async () => {
     const t = setup();
     edit(t.history, IDS.a);

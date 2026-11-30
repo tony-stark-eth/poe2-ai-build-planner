@@ -208,6 +208,7 @@ export const tools = createTools({
   build: () => build.peek(),
   points: () => points.peek(),
   stats: () => session.stats.peek(),
+  skillUse: () => session.skillUse.peek(),
   engineOn: () => engineOn.peek(),
   engineKind: () => session.engine.peek().kind,
   mainSkill: () => {
