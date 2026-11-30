@@ -395,26 +395,23 @@ describe("gear chosen by measurement", { skip: !clone && "POB2_CLONE is not set"
     };
     const runesOf = (answer) =>
       ARMOUR.flatMap((slot) => answer.gearPlan.find((p) => p.slot === slot)?.runes ?? []);
-    // replays the rule on the answer: every rune goes to the element that was furthest below its cap at that moment
-    const replay = (answer) => {
+    // A rune is wasted when its element would stand at the cap without it while another element ends below its cap. The rule
+    // never does that at the time the sockets are filled; the later steps (the cap suffix, the choice by measurement) only
+    // add resistance, so on a build without a damage figure (template gear alone) it cannot show at the end either.
+    const wasted = (answer) => {
       const total = {};
       const cap = {};
       for (const c of answer.gearCheck) {
         cap[c.element] = c.cap;
         total[c.element] = c.resist;
       }
-      for (const rune of runesOf(answer)) total[elementOf(rune.text).element] -= elementOf(rune.text).n;
-      for (const rune of runesOf(answer)) {
-        const { n, element } = elementOf(rune.text);
-        const missing = (e) => cap[e] - total[e];
-        assert.ok(missing(element) > 0, `${rune.name} sits on an element that is at its cap`);
-        for (const other of Object.keys(cap))
-          assert.ok(
-            missing(element) >= missing(other),
-            `${element} before ${other}: ${JSON.stringify({ total, cap, runes: runesOf(answer).map((r) => r.text) })}`,
-          );
-        total[element] += n;
-      }
+      const someBelow = Object.keys(cap).some((e) => total[e] < cap[e]);
+      return someBelow
+        ? runesOf(answer).filter((rune) => {
+            const { n, element } = elementOf(rune.text);
+            return total[element] - n >= cap[element];
+          })
+        : [];
     };
 
     it("caps all three resistances of a level 90 build on the typical tier", () => {
@@ -422,14 +419,12 @@ describe("gear chosen by measurement", { skip: !clone && "POB2_CLONE is not set"
       for (const c of answer.gearCheck) assert.ok(c.atCap, `${c.element} ${c.resist} of ${c.cap}`);
     });
 
-    // the choice by measurement may add resistances after the runes (the replay needs the state when the sockets were filled), so
-    // the replay runs on a build whose gear is the template alone: a skill that gives no damage figure
-    it("puts a rune only where the element is furthest below its cap", (t) => {
+    it("puts no rune on an element that would stand at its cap without it while another stays below", (t) => {
       if (!noDamageSkill) return t.skip("no such skill");
       for (const level of [60, 90]) {
         const answer = create(level, "typical", noDamageSkill);
         assert.ok(runesOf(answer).length > 0, `level ${level}`);
-        replay(answer);
+        assert.deepEqual(wasted(answer), [], `level ${level}`);
       }
     });
 
@@ -484,6 +479,46 @@ describe("gear chosen by measurement", { skip: !clone && "POB2_CLONE is not set"
       assert.ok(runesOf(made).length > 0);
       for (const key of ["FireResist", "ColdResist", "LightningResist"])
         assert.equal(loaded.stats[key], made.stats[key], key);
+    });
+
+    it("brings all three elements to the cap for every class at level 90 on the typical tier, within the suffix limit", () => {
+      const tier = tierOf("typical");
+      const failures = [];
+      for (const c of rules.classes.entries) {
+        const answer = call("createBuild", {
+          className: c.name,
+          level: 90,
+          skill: spell.id,
+          gear: "typical",
+          supports: 0,
+        });
+        const under = answer.gearCheck
+          .filter((e) => !e.atCap)
+          .map((e) => `${e.element} ${e.resist}/${e.cap}`);
+        if (under.length > 0) failures.push(`${c.name} ${spell.name}: ${under.join(", ")}`);
+        // a piece never carries a resistance group twice and never more suffixes than the tier allows
+        for (const piece of facts("typical", 90)) {
+          assert.deepEqual(piece.problems, [], `${c.name} ${piece.slot}`);
+          assert.ok(piece.suffixes.length <= tier.suffixes, `${c.name} ${piece.slot} suffixes`);
+        }
+      }
+      assert.deepEqual(failures, []);
+    });
+
+    it("gives the same plan twice with the cap suffix step in", () => {
+      const first = create(65);
+      assert.deepEqual(create(65).gearPlan, first.gearPlan);
+    });
+
+    it("leaves a strong level 100 build with the template's resistance suffixes only (no element is below its cap there)", () => {
+      const answer = create(100, "strong");
+      for (const c of answer.gearCheck) assert.ok(c.atCap, c.element);
+      const used = tierOf("strong");
+      for (const piece of answer.gearPlan) {
+        const resists = piece.mods.filter((m) => m.why === "resistance").length;
+        if (!piece.slot.startsWith("Weapon"))
+          assert.ok(resists <= used.resists + 1, `${piece.slot} ${resists}`);
+      }
     });
 
     it("fills the sockets in order and leaves the rest empty once all three elements are capped", () => {
