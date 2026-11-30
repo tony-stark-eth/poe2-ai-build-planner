@@ -2136,6 +2136,8 @@ function engine_api.createBuild(text)
   local skillGem, skillEffect = entryOfGem(req.skill, "skill")
   if skillEffect.support or not skillEffect.levels then error("not an active skill gem: " .. tostring(req.skill), 0) end
   local tierName = gearTierName(req.gear)
+  local skeleton = req.skeleton == true
+  if skeleton and not tierName then error("a skeleton needs gear: the fit that follows takes the weapons away", 0) end
   local wantCompanions = companionsRequest(req.companions)
   -- `supports` is a number of support gems to choose by calculation (absent: the number for the level), or a list of gem ids
   local supports, supportCount = {}, nil
@@ -2179,17 +2181,17 @@ function engine_api.createBuild(text)
   local items, untemplated = {}, {}
   if tierName then
     items, untemplated = withoutSupports(groups[1], function()
-      return equipGear(level, skillEffect, skillGem.tags or {}, classAttribute(tree.classes[classId]), false, GEAR_TIERS[tierName])
+      return equipGear(level, skillEffect, skillGem.tags or {}, classAttribute(tree.classes[classId]), skeleton, GEAR_TIERS[tierName])
     end)
   end
   recalculate()
   local chosen = {}
-  if supportCount then
+  if supportCount and not skeleton then
     chooseMainActive(groups[1])
     chosen = chooseSupports(groups[1], level, supportCount, supportTierCap(level))
     if #chosen > 0 then recalculate() end
   end
-  if wantCompanions then chooseCompanions(groups[1], level, wantCompanions) end
+  if wantCompanions and not skeleton then chooseCompanions(groups[1], level, wantCompanions) end
   local allMinions = req.allMinions == true and allMinionsFigure(groups[1]) or nil
 
   local reply = madeReply(items, untemplated, chosen, tierName)

@@ -802,7 +802,8 @@ describe("new build", () => {
     const result = await t.session.createBuild(request);
     expect(result.error).toBeNull();
     await result.done;
-    expect(t.pool.created).toEqual([request]);
+    // the engine makes the frame only: the fit chooses gear, gems and helper skills once
+    expect(t.pool.created).toEqual([{ ...request, skeleton: true }]);
     // the engine's build, then the same build with gear, gems and helper skills chosen again on its (empty) tree
     expect(t.pool.loads).toHaveLength(2);
     expect(t.pool.loads[0]).toBe(`<PathOfBuilding2><Build created="1"/></PathOfBuilding2>`);
@@ -842,7 +843,7 @@ describe("new build", () => {
   it("assumes the tier the request asked for, and keeps it over a resume", async () => {
     const first = setup();
     await (await first.session.createBuild({ ...request, gear: "strong" })).done;
-    expect(first.pool.created).toEqual([{ ...request, gear: "strong" }]);
+    expect(first.pool.created).toEqual([{ ...request, gear: "strong", skeleton: true }]);
     expect(first.session.assumedGear.value).toMatchObject({ tier: "strong" });
     const next = setup();
     await next.store.put(LAST_IMPORT_KEY, await first.store.get(LAST_IMPORT_KEY));
@@ -1414,7 +1415,7 @@ describe("helper skills of a made build", () => {
     t.pool.rejectedAnswer = [{ id: "M1", name: "Mark", role: "mark", gain: 0.1, reason: "limit" }];
     await (await t.session.createBuild(request)).done;
     t.pool.fitRequests.length = 0;
-    expect(t.pool.created).toEqual([request]);
+    expect(t.pool.created).toEqual([{ ...request, skeleton: true }]);
     expect(t.session.assumedGear.value).toEqual({
       level: 50,
       tier: "typical",
@@ -1425,6 +1426,15 @@ describe("helper skills of a made build", () => {
       companionsRejected: t.pool.rejectedAnswer,
       companionsExcluded: [],
     });
+  });
+
+  it("makes the full build when the fit of the frame failed", async () => {
+    const t = setup();
+    t.pool.gearTierError = "boom";
+    await (await t.session.createBuild(request)).done;
+    expect(t.pool.created).toEqual([{ ...request, skeleton: true }, request]);
+    expect(t.pool.loads).toHaveLength(2);
+    expect(t.session.hasBuild.value).toBe(true);
   });
 
   it("has no helper skills when the engine said nothing of them", async () => {

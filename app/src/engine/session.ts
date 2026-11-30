@@ -901,15 +901,19 @@ export function createSession(deps: SessionDeps) {
   /** The engine's code for a build made from a request, and its XML; an error sentence when it cannot be made. */
   async function makeCode(
     request: CreateBuildRequest,
-  ): Promise<{ error: string } | { made: NewBuildCode; xml: string }> {
+    /** The caller fits right after: the engine makes the frame only when it can fit (see `CreateBuildRequest.skeleton`). */
+    fitsAfter = false,
+  ): Promise<{ error: string } | { made: NewBuildCode; xml: string; skeleton: boolean }> {
     let made: Outcome<NewBuildCode>;
+    let skeleton = false;
     try {
       const p = await ensurePool();
       if (!p.createBuildCode) {
         settle();
         return { error: "This engine cannot create builds." };
       }
-      made = await p.createBuildCode(request);
+      skeleton = fitsAfter && request.gear !== false && !!p.fitCode;
+      made = await p.createBuildCode(skeleton ? { ...request, skeleton: true } : request);
     } catch (e) {
       settle();
       // the engine's errors carry a Lua stack trace; the first line is the reason
@@ -923,7 +927,7 @@ export function createSession(deps: SessionDeps) {
     if (made.value.skillDisabled !== null)
       return { error: `This skill cannot be used: ${made.value.skillDisabled}` };
     try {
-      return { made: made.value, xml: await decodePobCode(made.value.code) };
+      return { made: made.value, xml: await decodePobCode(made.value.code), skeleton };
     } catch (e) {
       return { error: message(e) };
     }
@@ -945,6 +949,19 @@ export function createSession(deps: SessionDeps) {
       }),
   });
 
+  /** The full build for a request whose frame could not be fitted: made and imported like a build made without a frame. */
+  async function keepFull(request: CreateBuildRequest, scratch: boolean, t0: number): Promise<void> {
+    const code = await makeCode(request);
+    if ("error" in code) return;
+    await runImport(
+      { xml: code.xml, code: code.made.code, assumed: assumedOf(request, code.made) },
+      false,
+      { t0, newBuildLevel: request.level },
+      "new-build",
+      scratch,
+    );
+  }
+
   /** Makes a build from nothing in the engine and imports it like a pasted one. */
   async function createBuild(
     request: CreateBuildRequest,
@@ -954,13 +971,16 @@ export function createSession(deps: SessionDeps) {
     const t0 = performance.now();
     const failed = (error: string) => ({ error, done: Promise.resolve() });
     if (!deps.graph.peek()) return failed("The passive tree is not loaded yet.");
-    const code = await makeCode(request);
+    // the fit right after chooses gear, Support Gems and helper skills from the request alone, so the engine makes the frame
+    // only; what the frame says about them is left out here, the fit's answer replaces it
+    const code = await makeCode(request, true);
     if ("error" in code) return failed(code.error);
     if (options.scratch !== true) newBuildOpen.value = false;
+    const assumed = assumedOf(request, code.skeleton ? { ...code.made, gearPlan: undefined } : code.made);
     return {
       error: null,
       done: runImport(
-        { xml: code.xml, code: code.made.code, assumed: assumedOf(request, code.made) },
+        { xml: code.xml, code: code.made.code, assumed },
         false,
         {
           t0,
@@ -970,7 +990,11 @@ export function createSession(deps: SessionDeps) {
         options.scratch === true,
       ).then(async () => {
         // the gear the engine made on the empty tree is chosen again the way every fit chooses it
-        if (assumedGear.peek() !== null && engine.peek().kind === "ready" && pool?.fitCode) await fitBuild();
+        if (assumedGear.peek() !== null && engine.peek().kind === "ready" && pool?.fitCode) {
+          const fit = await fitBuild();
+          // a frame whose fit failed is no build to keep: make the full one as before
+          if (fit.error !== null && code.skeleton) await keepFull(request, options.scratch === true, t0);
+        }
         if (assumedGear.peek() !== null && engine.peek().kind === "ready") deps.onBuildCreated?.();
       }),
     };
@@ -1018,20 +1042,32 @@ export function createSession(deps: SessionDeps) {
     const t0 = performance.now();
     const before = engine.peek();
     engine.value = { kind: "calculating" };
-    const code = await makeCode(request);
+    const code = await makeCode(request, true);
     if ("error" in code) {
       engine.value = before;
       return { error: code.error };
     }
     const leftOut = assumed.excluded.map((x) => x.id);
     if (change.level !== undefined) deps.history.value = record(h, setLevel(state, level));
-    await runImport({ xml: code.xml, code: code.made.code, assumed: assumedOf(request, code.made) }, true, {
+    const shown = (c: { made: NewBuildCode; skeleton: boolean }) =>
+      assumedOf(request, c.skeleton ? { ...c.made, gearPlan: undefined } : c.made);
+    await runImport({ xml: code.xml, code: code.made.code, assumed: shown(code) }, true, {
       t0,
       gearSwitch: true,
     });
     const now = engine.peek();
     if (now.kind === "error") return { error: now.message };
-    return pool?.fitCode ? fitBuild({ exclude: leftOut }) : { error: null };
+    if (!pool?.fitCode) return { error: null };
+    const fit = await fitBuild({ exclude: leftOut });
+    if (fit.error === null || !code.skeleton) return fit;
+    // a frame whose fit failed is no build to keep: the full one, as before
+    const full = await makeCode(request);
+    if (!("error" in full))
+      await runImport({ xml: full.xml, code: full.made.code, assumed: shown(full) }, true, {
+        t0,
+        gearSwitch: true,
+      });
+    return fit;
   }
 
   /**
