@@ -49,7 +49,7 @@ Every number comes from the calculation engine of [Path of Building 2](https://g
 - **Keep or avoid nodes.** Mark a node you want to keep, or one you do not want, and Optimise respects it.
 - **Up to three proposals.** For more damage or more defence, Optimise offers a safe, a balanced and a bold tree to choose from.
 - **Levelling order.** A proposal tells you which points to take first.
-- **Leveling guide.** A step-by-step plan from level 1 to your build's level, with the helper skills at each step and a short "How to play"; read it in the app, copy it as text or save it as a PDF.
+- **Leveling guide.** A step-by-step plan from level 1 to your build's level, with the helper skills at each step, the gear stats to look for and a short "How to play"; read it in the app, copy it as text or save it as a PDF.
 - **Node value.** Every node you do not have yet glows by how much it would add to your build.
 - **Several builds.** The planner keeps a list of your builds: open, rename, copy and delete them; a new build or an import never replaces another.
 - **Import and export.** Paste a Path of Building 2 code, see damage, life and defences, change the tree, copy the build back out.
@@ -74,7 +74,7 @@ The leveling guide is the main work until the first release. The aim: a guide th
 
 What to expect around the launch of Path of Exile 2 1.0 on 11 December: every number comes from Path of Building 2, and Path of Building 2 gets the data of a new game version only after that version is out. So the plan is: version 0.1 of the planner a few days before the launch, for the current game version; the 1.0 passive tree without numbers as soon as Grinding Gear Games publishes it; numbers on the 1.0 tree when Path of Building 2 has the tree (at the last big patch that was on launch day); full guides for 1.0, including the new classes, when Path of Building 2 has the 1.0 skill gems (at the last big patch six days after the launch). Until then every guide says which game version its skill data comes from.
 
-- Planned: gear in the guide. Which slot to improve first, which stats matter most on each slot, and how to get them.
+- Planned: how to get the gear. The guide names the stats to look for; the easiest way to get them (which crafting currency, in which order) comes next.
 - In progress: "make the best build for my class". The parts are there (the assistant measures all skills, builds and optimises the best ones, and reads the guide); next we check its result against good public guides and close the gaps.
 - After the launch: plan backwards from a skill you want to play, a chat inside the app, a faster engine on the desktop.
 
@@ -87,7 +87,7 @@ The Windows installer is not signed yet, so Windows may show a blue "Windows pro
 ## Progress
 
 <!-- status:start -->
-**First release (M0 to M5): 53 of 74 tasks done** `███████░░░`
+**First release (M0 to M5): 54 of 74 tasks done** `███████░░░`
 
 | | Milestone | Target (2026) | Tasks | State |
 |---|---|---|---|---|
@@ -96,7 +96,7 @@ The Windows installer is not signed yet, so Windows may show a blue "Windows pro
 | M2 | Calculation engine | 5 Dec | `██████████` 11/11 | ✅ done |
 | M3 | Optimizer: best build for a class from a given level | 8 Dec | `██████████` 12/12 | ✅ done |
 | M4 | 1.0 data and packaging | 10 Dec | `██████░░░░` 5/8 | 🚧 in progress |
-| M4b | Leveling guide and AI assistant | 10 Dec | `█████░░░░░` 13/24 | 🚧 in progress |
+| M4b | Leveling guide and AI assistant | 10 Dec | `█████░░░░░` 14/24 | 🚧 in progress |
 | M5 | Launch day, version 0.1 | 11 Dec | `░░░░░░░░░░` 0/6 | ⏳ planned |
 | M6 | After launch: plan backwards from a skill, chat in the app, faster engine | about 24 Dec | `░░░░░░░░░░` 0/6 | ⏳ planned |
 | M7 | Android polish | open | `░░░░░░░░░░` 0/3 | ⏳ planned |
@@ -106,6 +106,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
+- **30 Nov** · The guide says which gear stats to look for. A new section "Gear" lists the stats that bring most for your skill, each with what Path of Building measured for it (for a Raging Spirits build: "+3 to Level of all Minion Skills, about 48 % more damage"), then per slot what to look for and what else was assumed, and whether the three elemental resistances reach their cap. These are the stats the guide's numbers were calculated with, so the advice and the numbers match. It is in the app, the text, the PDF and the assistant's summary.
 - **30 Nov** · "Best build for my class" is a button. Pick a class in "New build" and tap it. The planner ranks all skills, sets aside those that do not fit the class, need preparation (a corpse, a curse on the enemy, a detonator) or hit one enemy at a time, tries the best twelve with a short search, and builds the best three in full with every ascendancy. The winner is the highest damage among the builds that keep at least three quarters of the best effective hit points. For the Witch that is Firestorm as Infernalist, 638,826 damage and 13,893 effective hit points, ahead of Comet and Ember Fusillade; two runs gave the same nine rows. The rule is fixed and documented, so every device gets the same build. The first run takes about 18 minutes on a desktop and can be cancelled and continued; after that the answer comes at once. An assistant gets the same rule as the tool `best_build`. What the rule cannot know: the figure is for one target, and it measures neither clear speed nor feel.
 - **30 Nov** · A slow phone no longer runs into "The engine did not answer". Every calculation had a fixed number of seconds; a slow phone needed longer and got an error although the engine was still working. Now the engine sends a sign of life while it calculates. The app waits as long as signs arrive and gives up after 30 seconds of silence. The screen stays on during long runs, and time the app spends in the background does not count. With one processor core for the whole browser the leveling guide failed at 120 seconds before; now it is ready after 78 seconds.
 - **30 Nov** · The same proposal on every device. Optimise used to search for 45 seconds, so a slow phone tried fewer trees than a desktop and proposed a weaker tree. Now it tries a fixed number of trees (2,000, chosen by measurement on six builds) and the clock is only a safety net: the same build gets the same proposal everywhere, and twice in a row. On a desktop this is also faster for a new build: 54 seconds instead of 72 until everything stands. The progress bar shows trees tried, not seconds.
@@ -113,7 +114,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **30 Nov** · One build, one calculation. On a phone the header of a new build showed 753 damage per minion and the last step of its guide 2,336: the build on screen kept choices from different moments (gear from the empty tree, gems from a later one), the guide chose everything fresh. Now both ask the engine the same question, so gear, support gems and helper skills are always chosen together for the tree in place. The header equals the guide's last step figure for figure, a proposal of Optimise shows what you get after Apply, and changing the gear and back gives the same numbers. After a change by hand the strip offers "Choose again". The header counts the points a character has at its level (75 passive points at level 60, not 83). The price: a change of the gear now takes about 11 seconds on a desktop. A fixed test plays this flow on a phone-size screen, also at reduced speed; that run found two time limits that were too short for a slow phone, both fixed.
 - **29 Nov** · Second test with a real assistant. Asked for "the best build for a Witch", it read the ranking of all 162 skills, measured seven of them with support gems, looked up three, made and optimised five builds and chose Lich with Hexblast over Detonate Dead (which needs corpses), in under ten minutes. It gave the guide in short form. What failed: three calls ran into the assistant's time limit, so the planner now waits 45 seconds at most and answers at once when a second request arrives. The test itself is now part of the project and can be repeated for every game version.
 - **29 Nov** · Two fixes from the first evening on a phone. Changing the assumed gear failed on a phone with "The engine did not answer": since the gear is chosen by measurement the change takes a few seconds, more than the planner allowed. It now gets the time it needs and the strip says "Choosing gear…" meanwhile. And the guide's numbers now say "DPS per minion" for a minion skill, in whole numbers, as the header does. Still open and in work: the header and the guide's last step can show different numbers for the same build.
-- **29 Nov** · The assistant can rank all skills. Asked for the best build, an assistant so far picked two skills it knew and compared those. Now it can ask the planner for a ranking: every one of the 162 skills that give a damage number is put into a build made from nothing for your class and level, with gear that fits the skill, and calculated in Path of Building. That takes about three minutes on a desktop and is remembered afterwards. The list is a filter, not the verdict: the assistant then builds and optimises the best candidates and compares the results. For minion skills the list also has Path of Building's number for all minions together.
 
 ## For developers
 
