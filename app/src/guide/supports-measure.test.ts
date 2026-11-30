@@ -95,8 +95,10 @@ describe.skipIf(!enabled)("prefer on the real engine", () => {
       supports: finished.map((s) => `${s.name} (T${s.tier})`),
     });
 
+    const finishedIds = finished.map((x) => x.id);
     const before: CheckpointInfo[] = [];
     const withins = (env.MEASURE_WITHIN ?? "0.05").split(",").map(Number);
+    const chains = new Map<number, CheckpointInfo[]>(withins.map((w) => [w, []]));
     const afters = new Map<number, CheckpointInfo[]>(withins.map((w) => [w, []]));
     const levels: number[] = [];
     const prefers: (string[] | undefined)[] = [];
@@ -144,6 +146,14 @@ describe.skipIf(!enabled)("prefer on the real engine", () => {
           levels.push(r.level);
           prefers.push(prefer);
           before.push(cp.checkpoint(plain));
+          for (const [w, chain] of chains) {
+            // the chain: the step before's gems in its order, then the finished build's gems not in the list
+            const own = r.prefer !== undefined;
+            const before1 = chain.at(-1);
+            const list3 = [...(before1 ? before1.supports.map((x) => x.id) : [])];
+            for (const g of finishedIds) if (!list3.includes(g)) list3.push(g);
+            chain.push(cp.checkpoint(own ? { ...r, prefer: list3, preferWithin: w } : r));
+          }
           for (const [w, list2] of afters)
             list2.push(cp.checkpoint(r.prefer ? { ...r, preferWithin: w } : r));
           options.onProgress?.(before.length, list.length);
@@ -171,27 +181,31 @@ describe.skipIf(!enabled)("prefer on the real engine", () => {
       churn: churn(before.map((a) => a.supports.map((x) => x.id))),
       falls: falls(greedy),
     });
-    for (const [w, after] of afters) {
-      const figures = after.map((a) => damageOf(a.stats));
-      const below = figures.map((f, i) => {
-        const g = greedy[i];
-        return f && g ? (1 - f / g) * 100 : null;
-      });
-      const counted = below.filter((x): x is number => x !== null);
-      out({
-        what: "result",
-        within: w,
-        className,
-        skill: skill.name,
-        prefers: prefers.map((p) => p?.length ?? 0),
-        supports: after.map(names),
-        figures,
-        percentBelowGreedy: below,
-        maxBelow: Math.max(0, ...counted),
-        meanBelow: counted.reduce((n, x) => n + x, 0) / Math.max(1, counted.length),
-        churn: churn(after.map((a) => a.supports.map((x) => x.id))),
-        falls: falls(figures),
-      });
-    }
+    for (const [kind, map] of [
+      ["result", afters],
+      ["chain", chains],
+    ] as const)
+      for (const [w, after] of map) {
+        const figures = after.map((a) => damageOf(a.stats));
+        const below = figures.map((f, i) => {
+          const g = greedy[i];
+          return f && g ? (1 - f / g) * 100 : null;
+        });
+        const counted = below.filter((x): x is number => x !== null);
+        out({
+          what: kind,
+          within: w,
+          className,
+          skill: skill.name,
+          prefers: prefers.map((p) => p?.length ?? 0),
+          supports: after.map(names),
+          figures,
+          percentBelowGreedy: below,
+          maxBelow: Math.max(0, ...counted),
+          meanBelow: counted.reduce((n, x) => n + x, 0) / Math.max(1, counted.length),
+          churn: churn(after.map((a) => a.supports.map((x) => x.id))),
+          falls: falls(figures),
+        });
+      }
   });
 });
