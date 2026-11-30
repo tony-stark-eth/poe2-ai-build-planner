@@ -61,6 +61,11 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
   page.on("pageerror", (e) => consoleErrors.push(`pageerror: ${e.message}`));
   const seconds: Record<string, number> = {};
   const since = (t0: number) => Math.round((Date.now() - t0) / 100) / 10;
+  // what is known so far is written after each step, so that a failure later on still leaves its numbers
+  const known: Record<string, unknown> = { seconds, problems, consoleErrors };
+  const dump = () => {
+    if (out) writeFileSync(join(out, "phoneflow.json"), JSON.stringify(known, null, 2));
+  };
 
   await page.goto("/");
   await ready(page);
@@ -101,6 +106,8 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
 
   // 2. the header
   const first = await header(page);
+  known.header = first;
+  dump();
   expect(
     Object.keys(first).some((k) => /per minion/.test(k)),
     JSON.stringify(first),
@@ -111,12 +118,16 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
   await page.getByTestId("gear-tier-strong").check({ force: true });
   await settled(page, problems);
   seconds.tierStrongUntilSettled = since(t1);
+  dump();
   const strong = await header(page);
   t1 = Date.now();
   await page.getByTestId("gear-tier-typical").check({ force: true });
   await settled(page, problems);
   seconds.tierTypicalUntilSettled = since(t1);
   const back = await header(page);
+  known.strong = strong;
+  known.back = back;
+  dump();
   expect(back).toEqual(first);
 
   // 4. the guide, from the More sheet
@@ -125,7 +136,13 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
   await page.getByTestId("guide-more").click();
   await expect(page.getByTestId("guide-dialog")).toBeVisible();
   await page.getByTestId("guide-make").click();
-  await expect(page.getByTestId("guide-title")).toBeVisible({ timeout: 540_000 });
+  try {
+    await expect(page.getByTestId("guide-title")).toBeVisible({ timeout: 540_000 });
+  } catch (e) {
+    problems.push(...(await errorTexts(page)));
+    dump();
+    throw e;
+  }
   seconds.guideUntilReady = since(t2);
   problems.push(...(await errorTexts(page)));
 
