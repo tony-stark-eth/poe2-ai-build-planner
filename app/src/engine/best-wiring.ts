@@ -8,6 +8,7 @@ import {
   type BestOutcome,
   type BestStore,
   type BuildNumbers,
+  bestKey,
   kvBestStore,
   type Snapshot,
 } from "../best/run";
@@ -33,7 +34,7 @@ import { bestDriving, bestRunning } from "./best-state";
 import { damageFigure } from "./figure";
 import { createEngineFileStore } from "./files";
 import { POB_MANIFEST } from "./manifest";
-import type { Stats } from "./protocol";
+import type { GearTier, Stats } from "./protocol";
 import { rulesPack, treeVersionOf } from "./rules-pack";
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -343,3 +344,17 @@ function optimiseBlocked(): boolean {
 effect(() => {
   bestRunning.value = bestSession.running.value;
 });
+
+declare global {
+  interface Window {
+    /** Test hook: the key the rule keeps a result under for a class and tier (what the export workflow names its files by). */
+    __plannerBestKey?: (className: string, gearTier: GearTier) => Promise<string>;
+  }
+}
+
+if (typeof window !== "undefined") {
+  window.__plannerBestKey = async (className, gearTier) => {
+    const identity = await deps.identity();
+    return bestKey(identity.commit, identity.rulesId, className, gearTier);
+  };
+}

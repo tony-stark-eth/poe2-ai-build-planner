@@ -1,0 +1,248 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, type Page, test } from "@playwright/test";
+import { bestFileName, type PublishedFile, readPublished } from "../src/best/published";
+import { BEST_RULE_VERSION } from "../src/best/rule";
+import { type BestResult, finalKey, type Snapshot } from "../src/best/run";
+import { PUBLISHED_URL, ready } from "./support";
+
+// The export of the best builds calculated in advance (plan docs/plan/M6-vorab.md), run by the workflow
+// `.github/workflows/best-builds.yml` and by hand. Live, on the real engine, and only when asked for by name:
+//   E2E_ONLY=e2e/bestexport.spec.ts BEST_EXPORT=keys E2E_OUT=<dir>                       -> <dir>/best/keys.json
+//   E2E_ONLY=e2e/bestexport.spec.ts BEST_EXPORT=run BEST_CLASS=Witch E2E_OUT=<dir>       -> <dir>/best/<file>
+//   E2E_ONLY=e2e/bestexport.spec.ts BEST_EXPORT=takeover BEST_CLASS=Witch E2E_OUT=<dir>  -> <dir>/best/takeover.json
+// `keys` lists every class with the key and file name the rule uses (tier typical) without calculating. `run` plays the rule
+// through the interface like a player (the same steps as bestbuild.spec.ts, without the cancel) and writes the result and the
+// winner's build as a `PublishedFile`. `takeover` opens a fresh profile, answers the Pages address with that file and checks
+// that the panel shows the winner at once. Nothing from a run is committed: the files go to E2E_OUT only.
+test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+const mode = process.env.BEST_EXPORT ?? "";
+const out = process.env.E2E_OUT;
+const TIER = "typical" as const;
+
+const ARGS = [
+  "--use-gl=angle",
+  "--use-angle=swiftshader",
+  "--enable-unsafe-swiftshader",
+  "--host-resolver-rules=MAP api.github.com 127.0.0.1:9",
+];
+
+function outDir(): string {
+  if (!out) throw new Error("E2E_OUT must name a directory");
+  const dir = join(out, "best");
+  mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+/** The key the rule would use for the class, asked from the running app (the identity the rule uses). */
+const keyOf = (page: Page, className: string): Promise<string> =>
+  page.evaluate(
+    ([c, t]) => {
+      const hook = window.__plannerBestKey;
+      if (!hook) throw new Error("The app has no key hook.");
+      return hook(c as string, t as "typical");
+    },
+    [className, TIER],
+  );
+
+/** What the engine file store keeps under a key (the app's `best:` keys); undefined when nothing is there. */
+const stored = (page: Page, key: string): Promise<unknown> =>
+  page.evaluate(
+    (k) =>
+      new Promise<unknown>((resolve, reject) => {
+        const open = indexedDB.open("poe2planner-engine", 1);
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const get = open.result.transaction("kv", "readonly").objectStore("kv").get(k);
+          get.onsuccess = () => resolve(get.result);
+          get.onerror = () => reject(get.error);
+        };
+      }),
+    key,
+  );
+
+async function openDialog(page: Page): Promise<string[]> {
+  await page.goto("/");
+  await ready(page);
+  await page.getByTestId("newbuild-open").click();
+  await expect(page.getByTestId("newbuild-skill-list")).toBeVisible({ timeout: 300_000 });
+  return page
+    .getByTestId("newbuild-class")
+    .locator("option")
+    .evaluateAll((os) => os.map((o) => (o.textContent ?? "").trim()).filter((n) => n !== ""));
+}
+
+/** A context that answers the Pages address with 404 (or with a file), so that a run never takes a published result. */
+async function appContext(
+  playwright: Parameters<Parameters<typeof test>[2]>[0]["playwright"],
+  baseURL: string | undefined,
+  profile: string,
+  published: PublishedFile | null,
+) {
+  const context = await playwright.chromium.launchPersistentContext(profile, {
+    ...(baseURL && { baseURL }),
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+    args: ARGS,
+  });
+  await context.route(PUBLISHED_URL, (route) =>
+    published
+      ? route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          headers: { "access-control-allow-origin": "*" },
+          body: JSON.stringify(published),
+        })
+      : route.fulfill({ status: 404, headers: { "access-control-allow-origin": "*" }, body: "" }),
+  );
+  return context;
+}
+
+test("the keys of the best builds, per class @live", async ({ playwright, baseURL }) => {
+  test.skip(mode !== "keys" || !(process.env.E2E_ONLY ?? "").includes("bestexport"), "BEST_EXPORT=keys");
+  test.setTimeout(15 * 60_000);
+  const dir = outDir();
+  const context = await appContext(playwright, baseURL, mkdtempSync(join(tmpdir(), "best-keys-")), null);
+  try {
+    const page = context.pages()[0] ?? (await context.newPage());
+    const classes = await openDialog(page);
+    expect(classes.length).toBeGreaterThan(0);
+    const list = [];
+    for (const className of classes) {
+      const key = await keyOf(page, className);
+      list.push({ className, key, file: bestFileName(key) });
+    }
+    writeFileSync(join(dir, "keys.json"), `${JSON.stringify(list, null, 2)}\n`);
+  } finally {
+    await context.close();
+  }
+});
+
+test("the best build for one class, exported @live", async ({ playwright, baseURL }) => {
+  const className = process.env.BEST_CLASS ?? "";
+  test.skip(
+    mode !== "run" || className === "" || !(process.env.E2E_ONLY ?? "").includes("bestexport"),
+    "BEST_EXPORT=run BEST_CLASS=<class>",
+  );
+  test.setTimeout(90 * 60_000);
+  const dir = outDir();
+  // the profile is kept in E2E_OUT, so that a second start after a stop goes on from what the run kept
+  const profile = join(dir, `profile-${className.replace(/\W/g, "_")}`);
+  const context = await appContext(playwright, baseURL, profile, null);
+  try {
+    const page = context.pages()[0] ?? (await context.newPage());
+    const classes = await openDialog(page);
+    expect(classes, `class ${className}`).toContain(className);
+    await page.getByTestId("newbuild-class").selectOption({ label: className });
+    const key = await keyOf(page, className);
+    const best = page.getByTestId("newbuild-best");
+    await expect(best).toBeEnabled();
+    await best.tap();
+    await expect(page.getByTestId("best-panel")).toBeVisible();
+    const deadline = Date.now() + 85 * 60_000;
+    while (Date.now() < deadline) {
+      if ((await page.getByTestId("best-table").count()) > 0) break;
+      if ((await page.getByTestId("best-failed").count()) > 0) break;
+      await page.waitForTimeout(2000);
+    }
+    await expect(page.getByTestId("best-failed")).toHaveCount(0);
+    await expect(page.getByTestId("best-table")).toBeVisible({ timeout: 60_000 });
+
+    const result = (await stored(page, `${key}:result`)) as BestResult | undefined;
+    expect(result, `result under ${key}`).toBeTruthy();
+    const winner = result?.winner;
+    expect(winner).toBeTruthy();
+    if (!result || !winner) return;
+    const snapshot = (await stored(page, `${key}:snap:${finalKey(winner.id, winner.ascendancy)}`)) as
+      | Snapshot
+      | undefined;
+    expect(snapshot, "the winner's build").toBeTruthy();
+    if (!snapshot) return;
+    // not this machine's entry, and not marked as published: the file says what it is
+    const { source: _source, ...rest } = result;
+    const file: PublishedFile = {
+      format: 1,
+      key,
+      result: { ...rest, entryId: null },
+      snapshot,
+      publishedAt: new Date().toISOString(),
+    };
+    const expectation = { className, gearTier: TIER, ruleVersion: BEST_RULE_VERSION };
+    expect(
+      readPublished(JSON.parse(JSON.stringify(file)), key, expectation),
+      "the file reads well",
+    ).not.toBeNull();
+    writeFileSync(join(dir, bestFileName(key)), JSON.stringify(file));
+    writeFileSync(
+      join(dir, `${bestFileName(key)}.summary.json`),
+      JSON.stringify(
+        {
+          className,
+          key,
+          winner: {
+            name: winner.name,
+            ascendancy: winner.ascendancy,
+            figure: winner.figure,
+            ehp: winner.ehp,
+          },
+          buildName: result.buildName,
+          seconds: result.seconds,
+        },
+        null,
+        2,
+      ),
+    );
+  } finally {
+    await context.close();
+  }
+});
+
+test("the exported file is taken over by a fresh profile at once @live", async ({ playwright, baseURL }) => {
+  const className = process.env.BEST_CLASS ?? "";
+  test.skip(
+    mode !== "takeover" || className === "" || !(process.env.E2E_ONLY ?? "").includes("bestexport"),
+    "BEST_EXPORT=takeover BEST_CLASS=<class>",
+  );
+  test.setTimeout(15 * 60_000);
+  const dir = outDir();
+  // the file the export wrote, found by its key (the fresh app computes the same key)
+  const probe = await appContext(playwright, baseURL, mkdtempSync(join(tmpdir(), "best-probe-")), null);
+  let file: PublishedFile;
+  try {
+    const page = probe.pages()[0] ?? (await probe.newPage());
+    await openDialog(page);
+    const path = join(dir, bestFileName(await keyOf(page, className)));
+    expect(existsSync(path), `exported file ${path}`).toBe(true);
+    file = JSON.parse(readFileSync(path, "utf8")) as PublishedFile;
+  } finally {
+    await probe.close();
+  }
+  const context = await appContext(playwright, baseURL, mkdtempSync(join(tmpdir(), "best-fresh-")), file);
+  try {
+    const page = context.pages()[0] ?? (await context.newPage());
+    await openDialog(page);
+    await page.getByTestId("newbuild-class").selectOption({ label: className });
+    const t0 = Date.now();
+    await page.getByTestId("newbuild-best").tap();
+    await expect(page.getByTestId("best-header")).toBeVisible({ timeout: 60_000 });
+    const seconds = Math.round((Date.now() - t0) / 100) / 10;
+    const header = ((await page.getByTestId("best-header").textContent()) ?? "").trim();
+    const published = ((await page.getByTestId("best-published").textContent()) ?? "").trim();
+    const winner = file.result.winner;
+    writeFileSync(
+      join(dir, "takeover.json"),
+      JSON.stringify(
+        { className, seconds, header, published, winner, expectedName: file.result.buildName },
+        null,
+        2,
+      ),
+    );
+    expect(header).toContain(file.result.buildName ?? "");
+    expect(seconds).toBeLessThan(10);
+  } finally {
+    await context.close();
+  }
+});
