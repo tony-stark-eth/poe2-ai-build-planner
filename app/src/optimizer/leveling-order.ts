@@ -19,7 +19,7 @@
  */
 import type { Stats } from "../engine/protocol";
 import { type BuildState, deallocationPreview } from "../tree/build";
-import type { TreeGraph } from "../tree/model";
+import { canStep, type TreeGraph } from "../tree/model";
 import { rootNodes } from "../tree/path";
 import { nodeCost } from "../tree/rules";
 import { jewelAnchors, looseAllocators } from "./anchors";
@@ -44,6 +44,8 @@ export interface WholeOrderInput {
    * what it hangs on; one that the full tree itself does not connect stays.
    */
   held?: readonly (readonly number[])[];
+  /** Which way the passive points are ordered; the guide's pass (`GUIDE_PASS`) when absent. */
+  pass?: PassivePass;
   signal?: AbortSignal;
   onProgress?(done: number, total: number): void;
 }
@@ -51,6 +53,41 @@ export interface WholeOrderInput {
 export interface WholeOrderResult extends OrderResult {
   /** The nodes that stay as the build holds them, as given. */
   notOrdered: readonly number[];
+}
+
+/** Which way the passive points are ordered; see the file comment. */
+export type PassivePass = "backward" | "forward";
+
+/** The pass `orderWholeTree` uses when the input names none: the one the leveling guide uses. */
+export const GUIDE_PASS: PassivePass = "backward";
+
+interface Counters {
+  evaluations: number;
+  refused: number;
+  unvalued: number;
+}
+
+interface PassContext {
+  graph: TreeGraph;
+  state: BuildState;
+  evaluator: Evaluator;
+  goal: ReturnType<typeof createGoal>;
+  baseline: Stats;
+  signal: AbortSignal | undefined;
+  isAscendancy(i: number): boolean;
+  withoutNodes(from: BuildState, nodes: ReadonlySet<number>): BuildState;
+  counters: Counters;
+  passiveTotal: number;
+  onProgress: WholeOrderInput["onProgress"];
+}
+
+interface PassiveResult {
+  steps: OrderStep[];
+  /** The stats of the tree before the first step; null when there was nothing to order. */
+  startStats: Stats | null;
+  /** The stats of the tree the pass ended with (what the ascendancy pass starts from when it does not run). */
+  stats: Stats;
+  halted: boolean;
 }
 
 export async function orderWholeTree(input: WholeOrderInput): Promise<WholeOrderResult> {
@@ -61,13 +98,11 @@ export async function orderWholeTree(input: WholeOrderInput): Promise<WholeOrder
   const isAscendancy = (i: number): boolean => (graph.nodes[i]?.ascendancy ?? -1) >= 0;
   const passiveTotal = [...state.allocated].filter((i) => !isAscendancy(i)).length;
   const notOrdered = [...(input.notOrdered ?? [])];
-  let evaluations = 0;
-  let refused = 0;
-  let unvalued = 0;
+  const counters: Counters = { evaluations: 0, refused: 0, unvalued: 0 };
 
   // the full tree is the reference of the goal
   const baseline = (await evaluator.evaluate([{ add: [], remove: [] }]))[0] ?? null;
-  evaluations++;
+  counters.evaluations++;
   if (!baseline) throw new Error("The engine could not evaluate the current build.");
   const goal = createGoal({ ...input.goal, constraints: false }, baseline);
 
@@ -80,7 +115,69 @@ export async function orderWholeTree(input: WholeOrderInput): Promise<WholeOrder
     };
   };
 
-  // Passive pass, backward. `removed[k]` is the k-th group taken back and the stats of the tree after it.
+  const context: PassContext = {
+    graph,
+    state,
+    evaluator,
+    goal,
+    baseline,
+    signal,
+    isAscendancy,
+    withoutNodes,
+    counters,
+    passiveTotal,
+    onProgress: input.onProgress,
+  };
+  const passive = await ((input.pass ?? GUIDE_PASS) === "forward"
+    ? passiveForward(context)
+    : passiveBackward(context));
+  const { steps, stats, halted } = passive;
+
+  // Ascendancy pass, forward, on the full passive tree.
+  const ascendancyNodes = new Set([...state.allocated].filter(isAscendancy));
+  const passiveOnly = withoutNodes(state, ascendancyNodes);
+  const ascendancy = halted
+    ? null
+    : await orderPoints({
+        graph,
+        from: passiveOnly,
+        to: state,
+        engine: state,
+        goal: { ...input.goal, constraints: false },
+        evaluator,
+        ...(signal && { signal }),
+      });
+  if (ascendancy) {
+    counters.evaluations += ascendancy.evaluations;
+    counters.refused += ascendancy.refused;
+    counters.unvalued += ascendancy.shortestPathSteps;
+  }
+  const left = ascendancyNodes.size > 0 && !ascendancy;
+  return {
+    passive: steps,
+    ascendancy:
+      ascendancy?.ascendancy ??
+      (left
+        ? [
+            {
+              nodes: [...ascendancyNodes],
+              stats,
+              pointsSpent: [...ascendancyNodes].reduce((n, i) => n + nodeCost(graph, i), 0),
+            },
+          ]
+        : []),
+    startStats: passive.startStats,
+    evaluations: counters.evaluations,
+    refused: counters.refused,
+    shortestPathSteps: counters.unvalued,
+    stopReason: halted || ascendancy?.stopReason === "aborted" ? "aborted" : "finished",
+    notOrdered,
+  };
+}
+
+/** Passive pass, backward: `removed[k]` is the k-th group taken back and the stats of the tree after it. */
+async function passiveBackward(ctx: PassContext): Promise<PassiveResult> {
+  const { graph, state, signal, evaluator, goal, baseline, isAscendancy, withoutNodes, counters } = ctx;
   let tree = state;
   let stats: Stats = baseline;
   const removed: { nodes: number[]; after: Stats }[] = [];
@@ -101,12 +198,12 @@ export async function orderWholeTree(input: WholeOrderInput): Promise<WholeOrder
       halted = true;
       break;
     }
-    evaluations += options.length;
+    counters.evaluations += options.length;
     let best = -1;
     let bestScore = Number.NEGATIVE_INFINITY;
     answers.forEach((answer, k) => {
       const score = answer ? goal.score(answer) : null;
-      if (!answer) refused++;
+      if (!answer) counters.refused++;
       if (score !== null && score > bestScore) {
         bestScore = score;
         best = k;
@@ -115,16 +212,16 @@ export async function orderWholeTree(input: WholeOrderInput): Promise<WholeOrder
     if (best < 0) {
       // nothing could be valued: the lowest index goes
       best = 0;
-      unvalued++;
+      counters.unvalued++;
     }
     const group = groups.get(options[best] as number) as Set<number>;
     const after = answers[best] ?? stats;
     removed.push({ nodes: orderGroup(graph, tree, group), after });
     tree = withoutNodes(tree, group);
     stats = after;
-    input.onProgress?.(
-      passiveTotal - [...tree.allocated].filter((i) => !isAscendancy(i)).length,
-      passiveTotal,
+    ctx.onProgress?.(
+      ctx.passiveTotal - [...tree.allocated].filter((i) => !isAscendancy(i)).length,
+      ctx.passiveTotal,
     );
   }
 
@@ -142,47 +239,178 @@ export async function orderWholeTree(input: WholeOrderInput): Promise<WholeOrder
     const before = k > 0 ? (removed[k - 1] as { after: Stats }).after : baseline;
     push((removed[k] as { nodes: number[] }).nodes, before);
   }
-
-  // Ascendancy pass, forward, on the full passive tree.
-  const ascendancyNodes = new Set([...state.allocated].filter(isAscendancy));
-  const passiveOnly = withoutNodes(state, ascendancyNodes);
-  const ascendancy = halted
-    ? null
-    : await orderPoints({
-        graph,
-        from: passiveOnly,
-        to: state,
-        engine: state,
-        goal: { ...input.goal, constraints: false },
-        evaluator,
-        ...(signal && { signal }),
-      });
-  if (ascendancy) {
-    evaluations += ascendancy.evaluations;
-    refused += ascendancy.refused;
-    unvalued += ascendancy.shortestPathSteps;
-  }
-  const left = ascendancyNodes.size > 0 && !ascendancy;
   return {
-    passive: steps,
-    ascendancy:
-      ascendancy?.ascendancy ??
-      (left
-        ? [
-            {
-              nodes: [...ascendancyNodes],
-              stats,
-              pointsSpent: [...ascendancyNodes].reduce((n, i) => n + nodeCost(graph, i), 0),
-            },
-          ]
-        : []),
+    steps,
     startStats: removed.length > 0 ? (removed[removed.length - 1] as { after: Stats }).after : null,
-    evaluations,
-    refused,
-    shortestPathSteps: unvalued,
-    stopReason: halted || ascendancy?.stopReason === "aborted" ? "aborted" : "finished",
-    notOrdered,
+    stats,
+    halted,
   };
+}
+
+/**
+ * Passive pass, forward in chunks. The prefix starts empty (the class start and the ascendancy nodes only). Every round,
+ * each node of the finished passive tree that is not in the prefix and is either not small (`kind` other than "small", the
+ * guide's notion) or next to the prefix is a candidate, with its chunk: the candidate and the nodes on the shortest way
+ * to it from the prefix inside the finished tree (breadth first, neighbours in rising index). The chunk with the best
+ * gain of the goal's score per point joins the prefix, in walking order; ties go to the chunk with fewer points, then to
+ * the lower index of the candidate. A candidate the evaluator cannot value counts as value 0. A chunk is calculated as a
+ * whole: the stats of its last node are the engine's, the nodes before it carry the stats of the tree before the chunk
+ * and `valued: false`.
+ */
+async function passiveForward(ctx: PassContext): Promise<PassiveResult> {
+  const { graph, state, signal, evaluator, goal, isAscendancy, counters } = ctx;
+  const ascendancy = [...state.allocated].filter(isAscendancy);
+  const finished = new Set([...state.allocated].filter((i) => !isAscendancy(i)));
+  const roots = rootNodes(graph, state.classIndex, state.ascendancyIndex);
+  const stateOf = (prefix: ReadonlySet<number>): BuildState => {
+    const allocated = new Set<number>([...ascendancy, ...prefix]);
+    return {
+      ...state,
+      allocated,
+      attributes: new Map([...state.attributes].filter(([i]) => allocated.has(i))),
+    };
+  };
+  const neighbourCache = new Map<number, number[]>();
+  const neighbours = (u: number): number[] => {
+    let out = neighbourCache.get(u);
+    if (!out) {
+      out = [];
+      const end = graph.adjStart[u + 1] as number;
+      for (let e = graph.adjStart[u] as number; e < end; e++) out.push(graph.adjTo[e] as number);
+      out.sort((a, b) => a - b);
+      neighbourCache.set(u, out);
+    }
+    return out;
+  };
+  const cost = (nodes: readonly number[]): number => nodes.reduce((sum, i) => sum + nodeCost(graph, i), 0);
+
+  /** The chunk of every node the walk from the prefix reaches inside the finished tree: the way to it, in walking order. */
+  const chunks = (prefix: ReadonlySet<number>): Map<number, number[]> => {
+    const seeds = new Set([...prefix, ...roots]);
+    const queue = [...seeds].sort((a, b) => a - b);
+    const prev = new Map<number, number>();
+    const found: number[] = [];
+    const seen = new Set(queue);
+    for (let k = 0; k < queue.length; k++) {
+      const u = queue[k] as number;
+      for (const v of neighbours(u)) {
+        if (seen.has(v) || !finished.has(v) || !canStep(graph, u, v)) continue;
+        seen.add(v);
+        prev.set(v, u);
+        found.push(v);
+        queue.push(v);
+      }
+    }
+    const out = new Map<number, number[]>();
+    for (const target of found) {
+      const way: number[] = [];
+      for (let v: number | undefined = target; v !== undefined && !seeds.has(v); v = prev.get(v)) way.push(v);
+      out.set(target, way.reverse());
+    }
+    return out;
+  };
+  /** A chunk can be clicked when every node of it finds what it unlocks through already. */
+  const clickable = (prefix: ReadonlySet<number>, way: readonly number[]): boolean => {
+    const have = new Set([...prefix, ...ascendancy]);
+    return way.every((v) => {
+      const ok = (graph.nodes[v]?.unlock ?? []).every((u) => have.has(u));
+      have.add(v);
+      return ok;
+    });
+  };
+
+  // The start: the class start with the ascendancy. Asked without the signal, as the closing step of an abort needs it.
+  const prefix = new Set<number>();
+  const first = (await evaluator.evaluate([candidateOf(state, stateOf(prefix))]))[0] ?? null;
+  counters.evaluations++;
+  let stats: Stats = first ?? ctx.baseline;
+  let level = goal.score(stats) ?? 0;
+  const steps: OrderStep[] = [];
+  let spent = 0;
+  let halted = signal?.aborted === true;
+
+  while (!halted && prefix.size < finished.size) {
+    const reach = chunks(prefix);
+    const options = [...reach.keys()]
+      .filter((t) => graph.nodes[t]?.kind !== "small" || (reach.get(t) as number[]).length === 1)
+      .filter((t) => clickable(prefix, reach.get(t) as number[]))
+      .sort((a, b) => a - b);
+    let targets = options;
+    if (targets.length === 0) {
+      // nothing can be clicked by the rules: the nearest node, as the closing step does
+      const nearest = [...reach.keys()].sort(
+        (a, b) => (reach.get(a) as number[]).length - (reach.get(b) as number[]).length || a - b,
+      )[0];
+      if (nearest === undefined) break;
+      targets = [nearest];
+    }
+    const answers = await evaluator.evaluate(
+      targets.map((t) => candidateOf(state, stateOf(new Set([...prefix, ...(reach.get(t) as number[])])))),
+      signal,
+    );
+    if (signal?.aborted) {
+      halted = true;
+      break;
+    }
+    counters.evaluations += targets.length;
+    let best = -1;
+    let bestValue = Number.NEGATIVE_INFINITY;
+    let bestCost = 0;
+    let valued = 0;
+    targets.forEach((t, k) => {
+      const way = reach.get(t) as number[];
+      const length = Math.max(1, cost(way));
+      const answer = answers[k] ?? null;
+      const score = answer ? goal.score(answer) : null;
+      if (!answer) counters.refused++;
+      if (score !== null) valued++;
+      const value = score === null ? 0 : (score - level) / length;
+      if (best < 0 || value > bestValue || (value === bestValue && length < bestCost)) {
+        best = k;
+        bestValue = value;
+        bestCost = length;
+      }
+    });
+    if (valued === 0) counters.unvalued++;
+    const way = reach.get(targets[best] as number) as number[];
+    const answer = answers[best] ?? null;
+    const after = answer ?? stats;
+    const score = answer ? goal.score(answer) : null;
+    way.forEach((node, k) => {
+      spent += nodeCost(graph, node);
+      const last = k === way.length - 1;
+      steps.push({
+        nodes: [node],
+        stats: last ? after : stats,
+        pointsSpent: spent,
+        ...(!last && { valued: false }),
+      });
+      prefix.add(node);
+    });
+    if (score !== null) level = score;
+    stats = after;
+    ctx.onProgress?.(prefix.size, finished.size);
+  }
+
+  // Aborted, or nodes no walk reaches: the rest in one closing step, connected where it can be.
+  if (prefix.size < finished.size) {
+    const rest: number[] = [];
+    while (prefix.size + rest.length < finished.size) {
+      const now = new Set([...prefix, ...rest]);
+      const reach = chunks(now);
+      if (reach.size === 0) {
+        rest.push(...[...finished].filter((i) => !now.has(i)).sort((a, b) => a - b));
+        break;
+      }
+      const nearest = [...reach.keys()].sort(
+        (a, b) => (reach.get(a) as number[]).length - (reach.get(b) as number[]).length || a - b,
+      )[0] as number;
+      rest.push(...(reach.get(nearest) as number[]));
+    }
+    spent += cost(rest);
+    steps.push({ nodes: rest, stats, pointsSpent: spent });
+  }
+  return { steps, startStats: first, stats, halted };
 }
 
 /** The nodes of `group` in an order that is connected: each next to the class start, to `tree`'s nodes or to one before it. */
