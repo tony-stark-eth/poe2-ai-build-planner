@@ -271,6 +271,7 @@ describe("apply_proposal", () => {
       goal: "damage",
       base,
       limits: { passive: 6, ascendancy: 0 },
+      filled: null,
     } as Proposal;
     if (kinds.length > 1) {
       fake.candidates.value = kinds.map((kind) => ({ kind, goal: 10, other: 1, checked: true }));

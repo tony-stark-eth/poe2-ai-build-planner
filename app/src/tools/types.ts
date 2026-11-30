@@ -20,6 +20,8 @@ export type ToolAnswer = { ok: true; result: JsonValue } | { ok: false; error: s
 export type OptimiseHandle = Pick<
   ReturnType<typeof createOptimise>,
   | "phase"
+  | "run"
+  | "round"
   | "goal"
   | "proposal"
   | "notice"
