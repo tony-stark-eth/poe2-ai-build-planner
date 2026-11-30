@@ -14,7 +14,10 @@ import type {
   ChosenSupport,
   CreateBuildRequest,
   GameFile,
+  GearCheckElement,
+  GearFacts,
   GearItem,
+  GearPlanPiece,
   GearTier,
   NewBuildInfo,
   NodeChange,
@@ -59,6 +62,15 @@ function companionsOf(
   };
 }
 
+/** The assumed gear of an engine answer, only what it sent (the plan, the resistance check and the facts of the tier). */
+function gearPlanOf(build: NewBuildInfo): Pick<NewBuildCode, "gearPlan" | "gearCheck" | "gearFacts"> {
+  return {
+    ...(build.gearPlan !== undefined && { gearPlan: build.gearPlan }),
+    ...(build.gearCheck !== undefined && { gearCheck: build.gearCheck }),
+    ...(build.gearFacts != null && { gearFacts: build.gearFacts }),
+  };
+}
+
 /** A build made from nothing, as a PoB code that is imported like a pasted one. */
 export interface NewBuildCode {
   code: string;
@@ -71,6 +83,10 @@ export interface NewBuildCode {
   changed?: boolean;
   /** The support gems chosen by calculation. */
   supports?: ChosenSupport[];
+  /** The mods and bases of the assumed gear, the resistance check and the facts of the tier (absent when the engine did not say). */
+  gearPlan?: GearPlanPiece[];
+  gearCheck?: GearCheckElement[];
+  gearFacts?: GearFacts;
   /** The numbers of the build the code holds, as the engine calculated them (the answers of the fit and of setGearTier). */
   stats?: Stats;
   /** The helper skills chosen (createBuild with `companions`, setCompanions); absent when the engine did not say. */
@@ -615,6 +631,7 @@ export class EnginePool {
             gear: build.gear,
             gearTier: build.gearTier,
             supports: build.supports,
+            ...gearPlanOf(build),
             ...companionsOf(build),
             skillDisabled: build.skillDisabled,
           };
@@ -672,6 +689,7 @@ export class EnginePool {
       stats: build.stats,
       ...(build.changed !== undefined && { changed: build.changed }),
       supports: build.supports,
+      ...gearPlanOf(build),
       ...companionsOf(build),
       skillDisabled: build.skillDisabled,
     };

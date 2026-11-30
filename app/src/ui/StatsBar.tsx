@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { session } from "../engine/app-session";
 import type { GearTier, Stats } from "../engine/protocol";
+import type { AssumedGearPlan } from "../engine/session";
 import { extraPointsNote } from "../tree/rules";
+import { GearDialog } from "./GearDialog";
 import { GearTierChoice } from "./GearTierChoice";
 import { GEAR_BUSY_TEXT, GEAR_LABEL, gearLevelText, NOT_FITTED_TEXT } from "./gear-tiers";
 import { HelperSkills } from "./HelperSkills";
@@ -69,7 +71,8 @@ function NewBuildButton(props: { secondary?: boolean }) {
 }
 
 /** The gear the numbers of a made build assume, with the switch to another tier; the numbers follow the answer. */
-function GearTierRow(props: { tier: GearTier; level: number }) {
+function GearTierRow(props: { tier: GearTier; level: number; plan?: AssumedGearPlan }) {
+  const [viewOpen, setViewOpen] = useState(false);
   const [error, setError] = useState("");
   const [asked, setAsked] = useState<GearTier | null>(null);
   const ready = session.engine.value.kind === "ready";
@@ -119,6 +122,25 @@ function GearTierRow(props: { tier: GearTier; level: number }) {
             Choose again
           </button>
         </span>
+      )}
+      {props.plan && (
+        <>
+          <button
+            type="button"
+            class="secondary gear-view-open"
+            data-testid="gear-view-open"
+            disabled={busy}
+            onClick={() => setViewOpen(true)}
+          >
+            View
+          </button>
+          <GearDialog
+            tier={props.tier}
+            plan={props.plan}
+            open={viewOpen && !busy}
+            onClose={() => setViewOpen(false)}
+          />
+        </>
       )}
       <SupportGems />
       <HelperSkills />
@@ -378,7 +400,7 @@ function StatsBarWithNumbers() {
         </p>
       )}
       <GameFileNotices />
-      {assumed && <GearTierRow tier={assumed.tier} level={assumed.level} />}
+      {assumed && <GearTierRow tier={assumed.tier} level={assumed.level} plan={assumed.gear} />}
       {extraNote && (
         <p class="stats-notice" role="status" data-testid="extra-points-note">
           {extraNote}

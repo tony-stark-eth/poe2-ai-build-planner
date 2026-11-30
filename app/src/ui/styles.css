@@ -2015,3 +2015,81 @@ button.about-close {
     max-height: none;
   }
 }
+
+/* ---- the view of the assumed gear ---- */
+.gear-dialog {
+  width: min(40rem, calc(100vw - 1.5rem));
+  max-height: min(44rem, calc(100dvh - 1.5rem));
+  box-sizing: border-box;
+  padding: 1rem;
+  background: var(--panel);
+  color: var(--fg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.gear-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.6);
+}
+.gear-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.gear-view-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.6rem;
+}
+.gear-view-head h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+button.gear-view-close,
+button.gear-view-open {
+  min-width: 44px;
+  min-height: 44px;
+}
+.gear-view-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.gear-view-intro {
+  margin: 0 0 0.6rem;
+}
+.gear-view-slot h3 {
+  margin: 0.8rem 0 0.2rem;
+  font-size: 0.95rem;
+}
+.gear-view-slot h3 span {
+  font-weight: normal;
+}
+.gear-view-requires {
+  margin: 0 0 0.2rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.gear-view-slot ul {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+.gear-view-tag,
+.gear-view-tier {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+@media (max-width: 640px) {
+  .gear-dialog {
+    width: 100vw;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    border-radius: 0;
+    border: 0;
+  }
+}

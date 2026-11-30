@@ -1,5 +1,12 @@
 import type { StatKey } from "../engine/protocol";
-import { gearCheckLines, gearCheckSentences, gearPriorities, gearSlotLines } from "./gear";
+import {
+  gearCheckLines,
+  gearCheckSentences,
+  gearPriorities,
+  gearSlotLines,
+  requirementLine,
+  tierMeaning,
+} from "./gear";
 import type { Guide, GuideSection, OrderNode } from "./guide";
 
 /** Plain JSON, the same shape the tools answer with. */
@@ -105,7 +112,21 @@ export function guideSummary(guide: Guide): { [key: string]: Json } {
         tier: guide.gear.tier,
         priorities: gearPriorities(guide.gear),
         resistances: [...gearCheckLines(guide.gear), ...gearCheckSentences(guide.gear)],
-        slots: guide.gear.pieces.map((p) => ({ slot: p.slot, base: p.base, ...gearSlotLines(p) })),
+        meaning: tierMeaning(guide.gear.facts),
+        slots: guide.gear.pieces.map((p) => ({
+          slot: p.slot,
+          base: p.base,
+          ...(requirementLine(p.requires) !== "" && { requires: requirementLine(p.requires) }),
+          ...gearSlotLines(p),
+          // the same stats with their figures apart, so that a model need not read them out of the text
+          stats: p.mods.map((m) => ({
+            text: m.text,
+            kind: m.kind,
+            tier: m.tier ?? null,
+            tiers: m.tiers ?? null,
+            itemLevel: m.itemLevel ?? null,
+          })),
+        })),
       },
     }),
     ...(guide.howToPlay !== null && {

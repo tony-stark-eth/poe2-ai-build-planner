@@ -37,6 +37,9 @@ import type {
   ChosenSupport,
   CreateBuildRequest,
   GameFile,
+  GearCheckElement,
+  GearFacts,
+  GearPlanPiece,
   GearTier,
   PointsInfo,
   RejectedCompanion,
@@ -296,6 +299,47 @@ export interface FitChange {
   companionsExclude?: string[];
 }
 
+/** The assumed gear as the engine reported it: what the "View" dialog shows. */
+export interface AssumedGearPlan {
+  pieces: GearPlanPiece[];
+  check: GearCheckElement[];
+  facts: GearFacts | null;
+}
+
+/** The plan of an engine answer for an AssumedGear, or nothing when the answer has none. */
+function planOfMade(made: NewBuildCode): { gear?: AssumedGearPlan } {
+  if (!made.gearPlan || made.gearPlan.length === 0) return {};
+  return { gear: { pieces: made.gearPlan, check: made.gearCheck ?? [], facts: made.gearFacts ?? null } };
+}
+
+/** A stored plan, checked as far as the dialog needs it; anything else gives nothing. */
+function storedPlan(value: unknown): { gear?: AssumedGearPlan } {
+  if (!isRecord(value) || !Array.isArray(value.pieces)) return {};
+  const ok = value.pieces.every(
+    (p: unknown) =>
+      isRecord(p) &&
+      isText(p.slot) &&
+      isText(p.base) &&
+      Array.isArray(p.mods) &&
+      p.mods.every((m: unknown) => isRecord(m) && isText(m.text) && isText(m.kind)),
+  );
+  if (!ok || value.pieces.length === 0) return {};
+  const facts = isRecord(value.facts) ? value.facts : null;
+  return {
+    gear: {
+      pieces: value.pieces as GearPlanPiece[],
+      check: Array.isArray(value.check) ? (value.check as GearCheckElement[]) : [],
+      facts:
+        facts !== null &&
+        typeof facts.prefixes === "number" &&
+        typeof facts.suffixes === "number" &&
+        typeof facts.roll === "number"
+          ? (facts as unknown as GearFacts)
+          : null,
+    },
+  };
+}
+
 /** What a build made by "New build" assumes: gear of a tier for this level and the support gems the planner picked. */
 export interface AssumedGear {
   level: number;
@@ -303,6 +347,8 @@ export interface AssumedGear {
   supports: ChosenSupport[];
   /** Support gems the player left out; the planner chose without them. */
   excluded: ExcludedSupport[];
+  /** The pieces of the assumed gear with their mods, tiers and requirements, as the engine made them; absent in a build saved before it was kept. */
+  gear?: AssumedGearPlan;
   /** True after the planner picked the gems again for an optimised tree and they changed; gone with the next change. */
   repicked?: boolean;
   /** True when gear, gems and helper skills were chosen for the tree the build holds (the fit); builds saved earlier have none. */
@@ -872,6 +918,7 @@ export function createSession(deps: SessionDeps) {
     tier: made.gearTier ?? "typical",
     supports: made.supports ?? [],
     excluded: [],
+    ...planOfMade(made),
     // the line exists for a build made with the option when the engine answered, whatever it chose
     ...(request.companions &&
       made.companions !== undefined && {
@@ -1090,6 +1137,7 @@ export function createSession(deps: SessionDeps) {
       supports: made.supports ?? [],
       excluded: exclude.map((id) => ({ id, name: known.find((k) => k.id === id)?.name ?? id })),
       fitted: true,
+      ...planOfMade(made),
     };
     return base.companions === undefined
       ? next
@@ -1239,6 +1287,7 @@ export function createSession(deps: SessionDeps) {
             companionsRejected?: unknown;
             companionsExcluded?: unknown;
             fitted?: unknown;
+            gear?: unknown;
           };
           mainSkill?: unknown;
         }
@@ -1266,6 +1315,7 @@ export function createSession(deps: SessionDeps) {
             supports,
             excluded,
             ...storedCompanions(v.assumed),
+            ...storedPlan(v.assumed?.gear),
             ...(v.assumed?.fitted === true && { fitted: true }),
           },
         }),
