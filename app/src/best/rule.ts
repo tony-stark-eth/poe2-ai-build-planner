@@ -115,6 +115,14 @@ export const gemAttributes = (s: SkillInfo): readonly string[] =>
 
 const GAINS_WORDS: Readonly<Record<string, string>> = {
   "consumes charges": "charges",
+  "consumes freeze": "a frozen enemy",
+  "consumes ignite": "an ignited enemy",
+  "consumes shock": "a shocked enemy",
+  "consumes bleeding": "a bleeding enemy",
+  "consumes poison": "a poisoned enemy",
+  "consumes parried": "a parried enemy",
+  "consumes dazed": "a dazed enemy",
+  "consumes instillment": "an elemental infusion",
   "consumes broken armour": "broken armour",
   channel: "channelling",
   stages: "stages built up",
