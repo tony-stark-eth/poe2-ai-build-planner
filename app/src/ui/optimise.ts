@@ -713,9 +713,11 @@ export function createOptimise(deps: OptimiseDeps): {
     if (!best) return;
     const at = rounds.length > 0 ? (rounds.at(-1) as Round).at : 1;
     roundLog = roundLog.map((r) => ({ ...r, shown: r.round === at }));
-    await endRounds();
-    if (phase.peek() !== "running" || startBase !== base) return;
-    present(best, base);
+    // the proposal needs no helper: it is shown first and the helpers are set back behind it (the pool's `setFrame(null)`
+    // takes the frame away at once, and the next job of a helper waits on the slot's lock for the set-back)
+    const setBack = endRounds();
+    if (phase.peek() === "running" && startBase === base) present(best, base);
+    await setBack;
   };
 
   /** Searches again from `from`, with every candidate calculated on the build the helpers hold now. */

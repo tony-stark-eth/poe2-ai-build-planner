@@ -85,8 +85,19 @@ interface Script {
   choice: string;
 }
 
-function setup(script: Script[], options: { screenChoice?: string | null; canRound?: boolean } = {}) {
+function setup(
+  script: Script[],
+  options: { screenChoice?: string | null; canRound?: boolean; setBack?: Promise<void> } = {},
+) {
   const pool = new FramedPool();
+  if (options.setBack) {
+    const record = pool.setFrame;
+    const held = options.setBack;
+    pool.setFrame = async (code: string | null) => {
+      await record(code);
+      if (code === null) await held;
+    };
+  }
   const build = signal<BuildState | null>(createBuild(0, 10));
   const applied: BuildState[] = [];
   let asked = 0;
@@ -178,6 +189,26 @@ describe("optimise in rounds", () => {
     expect(p?.added.length).toBeGreaterThan(0);
     expect(p?.result.state.allocated.has(graph.indexById.get(202) as number)).toBe(true);
     expect(t.optimise.round.value).toEqual({ at: 2, of: MAX_ROUNDS });
+  });
+
+  it("shows the proposal before the helpers are set back", async () => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const t = setup(
+      [
+        { value: 150, choice: "B" },
+        { value: 600, choice: "B" },
+      ],
+      { setBack: held },
+    );
+    begin(t);
+    await reaches(t.optimise, "proposal");
+    // the frame is gone at once, the helpers' set-back is still pending, and the proposal is on screen
+    expect(t.pool.frames.at(-1)).toBeNull();
+    expect(t.optimise.proposal.value?.result.stats.TotalDPS).toBe(600);
+    release();
   });
 
   it("stops after three rounds", async () => {
