@@ -82,39 +82,52 @@ const paragraph = (text: string): GuideBlock => ({ kind: "paragraph", text });
 const bullets = (texts: string[]): GuideBlock[] =>
   texts.map((text) => ({ kind: "item", text, marker: "-", depth: 0 }));
 
-/** One run of small nodes with the same text, as "Spell Damage (3 nodes)" or "Intelligence (3 attribute nodes)". */
+const ATTRIBUTE_ORDER = ["Strength", "Dexterity", "Intelligence"];
+
+/**
+ * The small nodes of one list item: runs of nodes with the same name as "Spell Damage (3 nodes)", then the attribute nodes as
+ * one statement per attribute, "Intelligence ×12", in the order Strength, Dexterity, Intelligence.
+ */
 function smallNodeTexts(nodes: readonly OrderNode[]): string[] {
-  const runs: { text: string; attribute: boolean; count: number }[] = [];
+  const runs: { text: string; count: number }[] = [];
+  const attributes = new Map<string, number>();
   for (const n of nodes) {
-    const attribute = n.attribute !== undefined;
-    const text = attribute ? capital(n.attribute as string) : n.name;
+    if (n.attribute !== undefined) {
+      const name = capital(n.attribute as string);
+      attributes.set(name, (attributes.get(name) ?? 0) + 1);
+      continue;
+    }
     const last = runs[runs.length - 1];
-    if (last && last.text === text && last.attribute === attribute) last.count += 1;
-    else runs.push({ text, attribute, count: 1 });
+    if (last && last.text === n.name) last.count += 1;
+    else runs.push({ text: n.name, count: 1 });
   }
-  return runs.map((r) => {
-    if (r.attribute)
-      return r.count === 1 ? `${r.text} (attribute node)` : `${r.text} (${r.count} attribute nodes)`;
-    return r.count === 1 ? r.text : `${r.text} (${r.count} nodes)`;
-  });
+  const out = runs.map((r) => (r.count === 1 ? r.text : `${r.text} (${r.count} nodes)`));
+  const known = ATTRIBUTE_ORDER.filter((a) => attributes.has(a));
+  const other = [...attributes.keys()].filter((a) => !ATTRIBUTE_ORDER.includes(a)).sort();
+  for (const name of [...known, ...other]) out.push(`${name} ×${attributes.get(name)}`);
+  return out;
 }
 
 /**
  * The order told through the notable nodes: one numbered item per node that is not small, with the small nodes taken since
- * the previous item after it ("On the way: ..."); small nodes after the last big one end as "Then: ...". No ids.
+ * the previous item after it ("On the way: ..."); small nodes after the last big one end as "Then: ...". A list without a
+ * big node is one plain "Take: ...". No ids.
  */
 const nodeList = (nodes: OrderNode[]): GuideBlock[] => {
   const texts: string[] = [];
   let small: OrderNode[] = [];
+  let notables = 0;
   for (const n of nodes) {
     if (n.kind === "small") {
       small.push(n);
       continue;
     }
+    notables += 1;
     texts.push(small.length > 0 ? `${n.name}. On the way: ${smallNodeTexts(small).join(", ")}` : n.name);
     small = [];
   }
-  if (small.length > 0) texts.push(`Then: ${smallNodeTexts(small).join(", ")}`);
+  if (small.length > 0)
+    texts.push(`${notables === 0 ? "Take" : "Then"}: ${smallNodeTexts(small).join(", ")}`);
   return texts.map((text, i) => ({ kind: "item", text, marker: `${i + 1}.`, depth: 0 }));
 };
 
@@ -122,20 +135,51 @@ const nodeList = (nodes: OrderNode[]): GuideBlock[] => {
 const pointsPart = (spent: number, given: number, word: string) =>
   `${spent < given ? `${formatGuideNumber(spent)} of ` : ""}${formatGuideNumber(given)} ${word}`;
 
-function questText(q: GuideQuestReward): string {
-  let line = `Act ${q.act}, area level ${q.areaLevel}: ${q.description ?? "Quest"}`;
-  if (q.reward !== null) line += `. Reward: ${q.reward}`;
-  if (q.options.length > 0) line += `. Choose one: ${q.options.join("; ")}`;
-  if (q.weaponSetPoints > 0) line += ` (${plural(q.weaponSetPoints, "passive point", "passive points")})`;
-  return line;
+/** The lines of one quest option or reward as one text: the first line, the rest as "(also: a, b)". No line break or tab remains. */
+function oneLine(text: string): string {
+  const [first = "", ...rest] = text
+    .split(/[\r\n]+/)
+    .map((l) => l.trim())
+    .filter((l) => l !== "");
+  return rest.length > 0 ? `${first} (also: ${rest.join(", ")})` : first;
+}
+
+/**
+ * A quest reward as "Act 1, Clearfell (area level 2), Beira: +10% to Cold Resistance"; a choice as "...: choose one" with one
+ * sub-item per option. The place and the giver are PoB2's `Area` and `Info`, left out when the rules have none.
+ */
+function questBlocks(q: GuideQuestReward): GuideBlock[] {
+  const place = q.area === null ? `area level ${q.areaLevel}` : `${q.area} (area level ${q.areaLevel})`;
+  let head = `Act ${q.act}, ${place}`;
+  const giver = q.info ?? q.description;
+  if (giver !== null && giver !== "") head += `, ${giver}`;
+  const parts: string[] = [];
+  if (q.reward !== null) parts.push(oneLine(q.reward));
+  if (q.options.length > 0) parts.push("choose one");
+  head += parts.length > 0 ? `: ${parts.join(", and ")}` : "";
+  if (q.weaponSetPoints > 0) head += ` (${plural(q.weaponSetPoints, "passive point", "passive points")})`;
+  const out: GuideBlock[] = [{ kind: "item", text: head, marker: "-", depth: 0 }];
+  for (const option of q.options) out.push({ kind: "item", text: oneLine(option), marker: "-", depth: 1 });
+  return out;
 }
 
 /** "Archmage (buff, Spirit 100)": the spirit only where the skill reserves some. */
 const helperText = (h: Pick<GuideHelper, "name" | "role" | "spirit">) =>
   `${h.name} (${h.role}${h.spirit > 0 ? `, Spirit ${formatGuideNumber(h.spirit)}` : ""})`;
 
-/** The lines about the helper skills of one checkpoint; `first` is true for the first checkpoint with numbers. */
-function helperBlocks(a: NonNullable<GuideSection["answer"]>, first: boolean): GuideBlock[] {
+/** Why the engine left a helper skill out at a step, as the end of a sentence. */
+function refusedReason(reason: string, level: number): string {
+  if (reason === "level") return `it has no gem level at character level ${level}`;
+  if (reason === "attributes") return "the build does not have the attributes it needs";
+  if (reason === "spirit") return "there is not enough Spirit for it";
+  return `Path of Building does not allow it here (${reason})`;
+}
+
+/**
+ * The lines about the helper skills of one checkpoint; `first` is true for the first checkpoint with numbers. A helper skill
+ * that was in at an earlier step and is not now is not "gone": the engine refused it, and one sentence says why.
+ */
+function helperBlocks(a: NonNullable<GuideSection["answer"]>, first: boolean, level: number): GuideBlock[] {
   const helpers = a.helpers;
   if (helpers === null) return [];
   const out: GuideBlock[] = [];
@@ -143,10 +187,15 @@ function helperBlocks(a: NonNullable<GuideSection["answer"]>, first: boolean): G
   if (helpers.length === 0) out.push(paragraph("Helper skills: none yet"));
   else if (unchanged) out.push(paragraph("Helper skills: as before"));
   else out.push(paragraph(`Helper skills: ${helpers.map(helperText).join(", ")}`));
-  if (!first && !unchanged) {
-    if (a.helpersNew.length > 0) out.push(paragraph(`New here: ${a.helpersNew.map(helperText).join(", ")}`));
-    if (a.helpersGone.length > 0)
-      out.push(paragraph(`No longer: ${a.helpersGone.map((h) => h.name).join(", ")}`));
+  if (!first && !unchanged && a.helpersNew.length > 0)
+    out.push(paragraph(`New here: ${a.helpersNew.map(helperText).join(", ")}`));
+  if (!first) {
+    for (const gone of a.helpersGone) {
+      const why = a.helpersRefused.find((r) => r.id === gone.id);
+      out.push(
+        paragraph(`${gone.name} is left out here${why ? `: ${refusedReason(why.reason, level)}` : ""}.`),
+      );
+    }
   }
   return out;
 }
@@ -215,7 +264,7 @@ function sectionBlocks(s: GuideSection, first: boolean, main: string | null): Gu
       out.push(paragraph(`New: ${a.supportsAdded.map((g) => g.name).join(", ")}`));
     if (a.supportsRemoved.length > 0)
       out.push(paragraph(`Leaves: ${a.supportsRemoved.map((g) => g.name).join(", ")}`));
-    out.push(...helperBlocks(a, first));
+    out.push(...helperBlocks(a, first, s.level));
     out.push(h3("Numbers"));
     const rows: string[] = [];
     for (const row of ROWS) {
@@ -226,7 +275,7 @@ function sectionBlocks(s: GuideSection, first: boolean, main: string | null): Gu
     }
     out.push(...bullets(rows));
   }
-  if (s.questRewards.length > 0) out.push(h3("Quest rewards"), ...bullets(s.questRewards.map(questText)));
+  if (s.questRewards.length > 0) out.push(h3("Quest rewards"), ...s.questRewards.flatMap(questBlocks));
   if (s.resistancePenalty !== null) out.push(h3("Resistance penalty"), paragraph(s.resistancePenalty.label));
   if (s.notes.length > 0) out.push(h3("Notes"), ...bullets(s.notes));
   return out;

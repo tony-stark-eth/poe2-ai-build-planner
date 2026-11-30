@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { CheckpointInfo } from "../engine/protocol";
 import { answer, checkpoints, counted, exactAnswers, input, order, pack, points, stats } from "./fixtures";
 import { assembleGuide, guideRequests, inputIdOf, inputRequestOf, treeAtLevel } from "./guide";
 import { guideText } from "./text";
@@ -210,6 +211,8 @@ describe("assembleGuide", () => {
     expect(assembleGuide(input()).sections[1]?.questRewards[0]).toEqual({
       act: 2,
       areaLevel: 12,
+      area: null,
+      info: null,
       description: "Quest B",
       reward: null,
       options: ["Choice 1", "Choice 2"],
@@ -362,5 +365,33 @@ describe("a guide with a stand-in skill", () => {
     const guide = assembleGuide(input());
     expect(guide.skillsWhileLeveling).toBeUndefined();
     expect(guide.sections.every((s) => s.standIn === undefined && s.mainFromHere === undefined)).toBe(true);
+  });
+});
+
+describe("a step whose damage is lower than the step before", () => {
+  const withFigures = (figures: number[], weapons: string[]) => {
+    const base = input();
+    const answers = (base.answers as CheckpointInfo[]).map((a, i) => ({
+      ...a,
+      stats: { ...a.stats, TotalDPS: figures[i] ?? 0 },
+      gear: [
+        { slot: "Weapon 1", name: "Invented", base: weapons[i] ?? "W", mods: [] },
+      ] as CheckpointInfo["gear"],
+    }));
+    return assembleGuide({ ...base, answers });
+  };
+
+  it("says nothing while the damage does not fall", () => {
+    const g = withFigures([100, 100, 200], ["W", "W", "W"]);
+    for (const s of g.sections) expect(s.notes.join(" ")).not.toContain("lower than");
+  });
+
+  it("names a changed weapon base and the Support Gems that joined or left, in one sentence", () => {
+    const g = withFigures([1000, 500, 900], ["Old Base", "New Base", "New Base"]);
+    const note = g.sections[1]?.notes.find((n) => n.includes("lower than"));
+    expect(note).toBe(
+      "The damage is lower than at the step before (1,000 to 500): the weapon base changed from Old Base to New Base; Support B joined the Support Gems.",
+    );
+    expect(g.sections[2]?.notes.find((n) => n.includes("lower than"))).toBeUndefined();
   });
 });

@@ -233,6 +233,54 @@ describe("helper skills", { skip: !clone && "POB2_CLONE is not set" }, () => {
     assert.equal(none.skillGroups.filter((g) => g.companion).length, 0);
   });
 
+  it("places the helper skills of a `use` list in its order, and says why it leaves one out", () => {
+    const request = requests()[1][1];
+    const finished = JSON.parse(
+      call("createBuild", { supports: 0, ...request, level: 100, companions: true }),
+    );
+    const use = finished.companions.map((c) => c.id);
+    assert.ok(use.length > 0, "the build at level 100 has helper skills");
+    const tree = {
+      className: "Witch",
+      ascendancyName: "",
+      level: 100,
+      nodes: [],
+      weaponSetNodes: {},
+      attributeChoices: {},
+    };
+    const raw = (level) =>
+      call("checkpoint", { level, tree, tier: "typical", exclude: [], companions: { exclude: [], use } });
+    const ask = (level) => JSON.parse(raw(level));
+    const high = ask(100);
+    assert.equal(raw(100), raw(100), "same request, same answer");
+    assert.deepEqual(
+      high.companions.map((c) => c.id),
+      use.filter((id) => !high.companionsRefused.some((r) => r.id === id)),
+      "in the order of the list, minus the refused",
+    );
+    assert.equal(high.skillGroups.filter((g) => g.companion).length, high.companions.length);
+    // at a low level every skill of the list is either placed or refused with a reason, once
+    const low = ask(1);
+    for (const id of use) {
+      const placed = low.companions.filter((c) => c.id === id).length;
+      const refused = low.companionsRefused.filter((r) => r.id === id);
+      assert.equal(placed + refused.length, 1, id);
+      for (const r of refused) assert.ok(r.reason.length > 0);
+    }
+    // an unknown or non-skill id is refused before anything changes
+    assert.throws(
+      () =>
+        call("checkpoint", {
+          level: 20,
+          tree,
+          tier: "typical",
+          exclude: [],
+          companions: { exclude: [], use: ["no.such.gem"] },
+        }),
+      /./,
+    );
+  });
+
   it("chooses at level 5 and level 30 without an error", () => {
     for (const [label, request] of requests()) {
       for (const level of [5, 30]) {

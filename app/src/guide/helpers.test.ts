@@ -110,7 +110,18 @@ describe("guide text with helper skills", () => {
     expect(text).toContain("Helper skills: as before");
     expect(text).toContain("Helper skills: Beta (curse), Gamma (offering)");
     expect(text).toContain("New here: Gamma (offering)");
-    expect(text).toContain("No longer: Alpha");
+    expect(text).not.toContain("No longer");
+    expect(text).toContain("Alpha is left out here.");
+  });
+
+  it("says why the engine left a helper skill out, in one sentence", () => {
+    const base = helperInput([[alpha], [alpha], [beta]]);
+    const answers = (base.answers as CheckpointInfo[]).map((a, i) =>
+      i === 2 ? { ...a, companionsRefused: [{ id: "h.alpha", name: "Alpha", reason: "spirit" }] } : a,
+    );
+    const why = guideText(assembleGuide({ ...base, answers }));
+    expect(why).toContain("Alpha is left out here: there is not enough Spirit for it.");
+    expect(why).not.toContain("No longer");
   });
 
   it("says none yet when there are none", () => {
@@ -154,7 +165,7 @@ describe("guide text with helper skills", () => {
 
 describe("requests and input id", () => {
   const rules = { rules: { resistancePenalty: undefined } };
-  const requestsOf = (companions: { exclude: string[] } | null | undefined) => {
+  const requestsOf = (companions: { exclude: string[]; use?: string[] } | null | undefined) => {
     const i = input();
     return guideRequests({ ...i, build: { ...i.build, companions }, pack: rules });
   };
@@ -172,15 +183,25 @@ describe("requests and input id", () => {
     expect(last.companions).toEqual({ exclude: [...held].sort() });
   });
 
+  it("passes the finished build's helper skills in their order to every checkpoint", () => {
+    const use = ["h.b", "h.a"];
+    for (const r of requestsOf({ exclude: ["h.z"], use }))
+      expect(r.companions).toEqual({ exclude: ["h.z"], use });
+  });
+
   it("changes the input id with on and off and with the list, not with its order", async () => {
     const base = input();
-    const idOf = (companions: { exclude: string[] } | null) =>
+    const idOf = (companions: { exclude: string[]; use?: string[] } | null) =>
       inputIdOf(inputRequestOf({ ...base, build: { ...base.build, companions } }));
     const off = await idOf(null);
     const on = await idOf({ exclude: [] });
     const some = await idOf({ exclude: ["a", "b"] });
     expect(new Set([off, on, some]).size).toBe(3);
     expect(await idOf({ exclude: ["b", "a"] })).toBe(some);
+    expect(await idOf({ exclude: ["a", "b"], use: ["c"] })).not.toBe(some);
+    expect(await idOf({ exclude: ["a", "b"], use: ["c", "d"] })).not.toBe(
+      await idOf({ exclude: ["a", "b"], use: ["d", "c"] }),
+    );
   });
 
   it("uses an answer without companions as none", () => {

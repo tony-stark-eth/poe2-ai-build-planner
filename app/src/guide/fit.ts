@@ -15,8 +15,11 @@ export interface FitInput {
   tier: GearTier;
   /** Support Gem ids that are never chosen. */
   exclude: readonly string[];
-  /** The helper skills are chosen, minus these ids; null: no helper skills. */
-  companions: { exclude: readonly string[] } | null;
+  /**
+   * The helper skills are chosen, minus the `exclude` ids; null: no helper skills. With `use` (the finished build's list, in its
+   * order) they are placed where the level allows instead of chosen.
+   */
+  companions: { exclude: readonly string[]; use?: readonly string[] | undefined } | null;
   /** One of PoB2's resistance penalties; left out: PoB2's default (the endgame penalty). */
   resistancePenalty?: number | undefined;
   /** Weapon sets of the tree on screen; left out for a step of the guide. */
@@ -45,7 +48,12 @@ export function fitRequest(input: FitInput): CheckpointRequest {
     questsUpTo: input.level,
     ...(input.resistancePenalty !== undefined && { resistancePenalty: input.resistancePenalty }),
     ...(input.skill !== undefined && { skill: input.skill }),
-    ...(input.companions && { companions: { exclude: [...input.companions.exclude].sort() } }),
+    ...(input.companions && {
+      companions: {
+        exclude: [...input.companions.exclude].sort(),
+        ...(input.companions.use && { use: [...input.companions.use] }),
+      },
+    }),
   };
 }
 
