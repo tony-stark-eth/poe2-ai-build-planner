@@ -1,0 +1,176 @@
+# The best build per class, calculated in advance and published on GitHub Pages (plan docs/plan/M6-vorab.md).
+#
+# plan:    builds the app, asks the running app for the key of every class (BEST_EXPORT=keys, no calculation) and compares
+#          them with the index.json Pages holds now. Only keys that Pages does not hold yet are calculated.
+# compute: one job per missing class, the fixed rule through the interface in headless Chromium (BEST_EXPORT=run).
+# publish: takes what Pages holds, adds the new files, keeps the newest 30 sets (a set: one commit, rules and rule version; a
+#          set of a tag run stays for ever), writes index.json and deploys. When nothing is missing, compute and publish are
+#          skipped and Pages is not touched.
+#
+# The files are build results of the app on the data of the game; they live on Pages only, never in the repository.
+# Pages must be set to "GitHub Actions" as its source (repository settings).
+name: Best builds
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+    branches: [main]
+    paths: ["app/**"]
+
+permissions:
+  contents: read
+
+# one run at a time: two runs would both deploy a Pages artifact made from the same starting point
+concurrency:
+  group: best-builds
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: "24"
+  PAGES_URL: https://tony-stark-eth.github.io/poe2-ai-build-planner/best
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      missing: ${{ steps.plan.outputs.missing }}
+      any: ${{ steps.plan.outputs.any }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Tests of the index script
+        run: node --test scripts/best-index.test.mjs
+      - name: Install and build the app
+        working-directory: app
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run build
+      - name: The key of every class, from the running app
+        working-directory: app
+        env:
+          BEST_EXPORT: keys
+          E2E_ONLY: e2e/bestexport.spec.ts
+          E2E_OUT: ${{ runner.temp }}/out
+        run: npx playwright test --grep @live --retries=1 e2e/bestexport.spec.ts
+      - name: What Pages has now
+        run: |
+          mkdir -p "$RUNNER_TEMP/pages"
+          # no index.json yet (404) is the first run: everything is missing
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/pages/index.json" "$PAGES_URL/index.json" || rm -f "$RUNNER_TEMP/pages/index.json"
+          ls -l "$RUNNER_TEMP/pages"
+      - name: What is missing
+        id: plan
+        run: |
+          index=()
+          if [ -f "$RUNNER_TEMP/pages/index.json" ]; then index=(--index "$RUNNER_TEMP/pages/index.json"); fi
+          missing=$(node scripts/best-index.mjs plan --keys "$RUNNER_TEMP/out/best/keys.json" "${index[@]}")
+          echo "$missing"
+          echo "missing=$missing" >> "$GITHUB_OUTPUT"
+          if [ "$missing" = "[]" ]; then echo "any=false" >> "$GITHUB_OUTPUT"; else echo "any=true" >> "$GITHUB_OUTPUT"; fi
+
+  compute:
+    needs: plan
+    if: needs.plan.outputs.any == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.missing) }}
+    name: compute ${{ matrix.className }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Install and build the app
+        working-directory: app
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run build
+      - name: The fixed rule for the class, through the interface
+        working-directory: app
+        env:
+          BEST_EXPORT: run
+          BEST_CLASS: ${{ matrix.className }}
+          E2E_ONLY: e2e/bestexport.spec.ts
+          E2E_OUT: ${{ runner.temp }}/out
+        run: npx playwright test --grep @live --retries=0 e2e/bestexport.spec.ts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: best-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/out/best/best.*.json
+          if-no-files-found: error
+          retention-days: 3
+      - name: Upload Playwright output on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-output-${{ strategy.job-index }}
+          path: app/test-results
+          if-no-files-found: ignore
+          retention-days: 3
+
+  publish:
+    needs: [plan, compute]
+    # also when some classes failed: what was calculated is published, the rest is missing again at the next run
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.any == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: What Pages has now (index.json and the files it names)
+        run: |
+          mkdir -p "$RUNNER_TEMP/existing"
+          if curl -fsSL --retry 3 -o "$RUNNER_TEMP/existing/index.json" "$PAGES_URL/index.json"; then
+            for file in $(node -e 'const i=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));for(const e of i.files??[])console.log(e.file)' "$RUNNER_TEMP/existing/index.json"); do
+              curl -fsSL --retry 3 -o "$RUNNER_TEMP/existing/$file" "$PAGES_URL/$file" || echo "::warning::$file is gone from Pages"
+            done
+          else
+            rm -f "$RUNNER_TEMP/existing/index.json"
+            echo "No index.json on Pages yet: the first run"
+          fi
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: best-*
+          path: ${{ runner.temp }}/new
+          merge-multiple: true
+        continue-on-error: true
+      - name: Add the new files, keep the newest 30 sets, write index.json
+        id: merge
+        run: |
+          mkdir -p "$RUNNER_TEMP/new"
+          release=false
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then release=true; fi
+          node scripts/best-index.mjs merge --existing "$RUNNER_TEMP/existing" --new "$RUNNER_TEMP/new" \
+            --out "$RUNNER_TEMP/site/best" --release "$release" --keep 30
+          ls -l "$RUNNER_TEMP/site/best"
+      - uses: actions/configure-pages@v5
+        if: steps.merge.outputs.changed == 'true'
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.merge.outputs.changed == 'true'
+        with:
+          path: ${{ runner.temp }}/site
+      - id: deploy
+        if: steps.merge.outputs.changed == 'true'
+        uses: actions/deploy-pages@v4
