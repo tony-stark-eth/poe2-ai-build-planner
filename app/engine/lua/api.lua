@@ -1056,6 +1056,10 @@ local GEAR_PICK_MIN = 0.01
 local GEAR_RANKING_MAX = 8
 local GEAR_PIECE_ORDER = { "Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2", "Belt" }
 
+-- The pieces in the order the cap suffix step tries them (see equipGear): the pieces whose other suffixes rarely carry damage
+-- come first.
+local CAP_SUFFIX_ORDER = { "Body Armour", "Boots", "Helmet", "Gloves", "Belt", "Amulet", "Ring 1", "Ring 2" }
+
 -- The mod groups of the fire, cold and lightning resistance suffixes (PoB2's item mod data), in the order the pieces take them.
 local RESISTANCE_GROUPS = { "FireResistance", "ColdResistance", "LightningResistance" }
 
@@ -1541,9 +1545,61 @@ local function fillRunes(pieces, level, tier)
   end
 end
 
+-- The cap suffix step (after fillRunes, on the calculated build): the elements below their cap, furthest below first (ties:
+-- fire, cold, lightning; the order is fixed once), each get one trial. The first piece of CAP_SUFFIX_ORDER that has a suffix
+-- place left for resistances (`parts.resist` against the suffix limit), does not carry the element's group and can carry it at
+-- the tier's `below` is made again with that suffix (sockets and runes kept) and the build calculated in full. When the element
+-- then stands at its cap the suffix stays as a resistance suffix of the piece (`parts.resist`, so every later remake keeps it);
+-- otherwise the piece is put back as it was. `pieceList` entries are {slot, base, item, picks, parts}; `swap(piece, picks)` makes
+-- the piece again with the picks, puts it in its slot and records it. Returns the list of {slot, element} kept.
+local function capSuffixes(pieceList, tier, swap)
+  local state = resistanceState()
+  local below = {}
+  for i, entry in ipairs(state) do
+    if entry.total < entry.cap then below[#below + 1] = { index = i, missing = entry.cap - entry.total } end
+  end
+  table.sort(below, function(a, b)
+    if a.missing ~= b.missing then return a.missing > b.missing end
+    return a.index < b.index
+  end)
+  local bySlot = {}
+  for _, piece in ipairs(pieceList) do bySlot[piece.slot] = piece end
+  local kept = {}
+  for _, element in ipairs(below) do
+    local group = RESISTANCE_GROUPS[element.index]
+    for _, slotName in ipairs(CAP_SUFFIX_ORDER) do
+      local piece = bySlot[slotName]
+      if piece then
+        local parts = piece.parts
+        local carries = false
+        for _, pick in ipairs(piece.picks) do if pick.group == group then carries = true end end
+        local pick = not carries and #parts.resist < parts.limits.Suffix and parts.pickOf(group, "Suffix")
+        if pick then
+          local oldPicks, oldResist = piece.picks, copyList(parts.resist)
+          parts.resist[#parts.resist + 1] = { id = pick.id, kind = "Suffix", group = group, why = "resistance" }
+          swap(piece, fillFromTemplate(parts, parts.resist))
+          recalculate()
+          if resistanceState()[element.index].total >= state[element.index].cap then
+            kept[#kept + 1] = { slot = slotName, element = RESISTANCE_ELEMENTS[element.index] }
+          else
+            parts.resist = oldResist
+            swap(piece, oldPicks)
+            recalculate()
+          end
+          break
+        end
+      end
+    end
+  end
+  return kept
+end
+
 -- Equips typical gear and returns the list of what was put where, plus the base types that had no template. The four armour
 -- pieces carry rune sockets as the tier says and resistance runes in them, up to the caps (fillRunes, once, after all pieces
--- carry the template's mods and before the choice by measurement). Unless
+-- carry the template's mods and before the choice by measurement); then, for each element still below its cap, one more
+-- resistance suffix on the first piece of CAP_SUFFIX_ORDER that can take it, kept only when the calculation puts the element at
+-- its cap (capSuffixes). The order of a piece's resistances: the template's suffixes, then runes, then that one suffix, then the
+-- choice by measurement. Unless
 -- `handsOnly`, the mods of the pieces are then chosen by measurement (chooseGear) on the damage figure of the build as it stands,
 -- one piece after the other in GEAR_PIECE_ORDER, each calculated while the pieces before it are chosen and the ones after it
 -- carry the template's mods; a build without a damage figure keeps the template. The items carry `plannerPlan` (planPiece).
@@ -1649,6 +1705,9 @@ local function equipGear(level, effect, skillTags, attribute, handsOnly, tier)
     end
   end
   recalculate()
+  capSuffixes(pieceList, tier, function(piece, picks)
+    replacePiece(piece, assembleRare(piece.slot, piece.base, picks, tier.range, piece.parts.socketed), picks)
+  end)
 
   -- the choice by measurement: the pieces in the fixed order, each on the build as it stands
   local main = build.calcsTab.mainOutput
@@ -2756,7 +2815,8 @@ function engine_api.rules()
       "supportTier", stepRanges(SUPPORT_TIER_STEPS), "gearTiers", gearTierList(), "modLevelDivisor", MOD_LEVEL_DIVISOR,
       "gearChoice", O("pickMin", GEAR_PICK_MIN, "pieceOrder", GEAR_PIECE_ORDER, "rankingMax", GEAR_RANKING_MAX,
         "weaponCandidates", WEAPON_CANDIDATES,
-        "note", "The mods of each piece are chosen by calculation on the main skill's damage figure and the total effective hit points: resistance suffixes first, then the free places in turns, damage first, each time the best group that gains at least pickMin; the places still free take the template's groups. The weapon base is chosen by calculation too: of the bases of the weapon type the character can carry, the weaponCandidates with the highest level requirement are each made as the tier's rare and calculated; the best damage figure wins, then the higher level requirement, then the name. The armour pieces (helmet, body armour, gloves, boots) carry the tier's rune sockets (sockets; socketsBody on the body armour; never more than the base's socket limit) with resistance runes, filled once after the pieces carry the template's mods and before the choice by calculation: per element the rune is the one runeBelow places below the best the character level allows (the lowest when there is none below), and going through the sockets from helmet to boots each takes the rune of the element furthest below its resistance cap (ties: fire, cold, lightning), the rune's value added to a running total; when no element is below its cap the socket and all later ones stay empty."),
+        "capSuffixOrder", CAP_SUFFIX_ORDER,
+        "note", "The mods of each piece are chosen by calculation on the main skill's damage figure and the total effective hit points: resistance suffixes first, then the free places in turns, damage first, each time the best group that gains at least pickMin; the places still free take the template's groups. The weapon base is chosen by calculation too: of the bases of the weapon type the character can carry, the weaponCandidates with the highest level requirement are each made as the tier's rare and calculated; the best damage figure wins, then the higher level requirement, then the name. The armour pieces (helmet, body armour, gloves, boots) carry the tier's rune sockets (sockets; socketsBody on the body armour; never more than the base's socket limit) with resistance runes, filled once after the pieces carry the template's mods and before the choice by calculation: per element the rune is the one runeBelow places below the best the character level allows (the lowest when there is none below), and going through the sockets from helmet to boots each takes the rune of the element furthest below its resistance cap (ties: fire, cold, lightning), the rune's value added to a running total; when no element is below its cap the socket and all later ones stay empty. Then each element still below its cap gets one more resistance suffix, on the first piece of capSuffixOrder that has a suffix place left, does not carry the element yet and can carry it, kept only when the calculation puts the element at its cap."),
       "companions", companionRules()))
   return jsonText(reply)
 end
