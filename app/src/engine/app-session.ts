@@ -461,6 +461,13 @@ export const optimise = createOptimise({
   freePoints: freePassivePoints,
   freeAscendancyPoints,
   verify: session.verify,
+  fit: session.fitProposal,
+  canRound: () => {
+    const pool = session.evaluationPool();
+    return session.assumedGear.peek() !== null && !!pool?.fitOnHelper && !!pool.setFrame;
+  },
+  screenChoice: session.screenChoice,
+  setFrame: session.setFrame,
   outside: outsideNodes,
   outsideGroups: weaponSetIndices,
   fixed: fixedNodes,

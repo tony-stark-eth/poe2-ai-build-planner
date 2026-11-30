@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryStore } from "../data/kv";
 import { EngineError, EngineWorkerError, type WorkerLike } from "./client";
-import { decodePobCode } from "./pob-code";
+import { decodePobCode, encodePobCode } from "./pob-code";
 import {
   EnginePool,
   EngineTimeoutError,
@@ -1205,6 +1205,67 @@ describe("EnginePool", () => {
         await pool.setMainSkill(2);
         helper.release();
         await expect(running).resolves.toEqual({ status: "superseded" });
+        pool.dispose();
+      });
+    });
+
+    describe("frame", () => {
+      const xmlsLoaded = (w: FakeWorker): string[] =>
+        w.received.flatMap((r) => (r.type === "loadBuild" ? [r.xml] : []));
+
+      it("makes the helpers calculate on another build and sets them back when it ends", async () => {
+        const { workers, start } = setup({ size: 2 });
+        const pool = await start();
+        await pool.loadBuild("<screen/>");
+        await pool.setTree(tree(7));
+        const display = workers[0] as FakeWorker;
+        const helper = workers[1] as FakeWorker;
+        await pool.setFrame(await encodePobCode("<framed/>"));
+        const shown = display.received.length;
+        // candidates are differences to the frame's own tree: the helper loads it and takes no setTree after it
+        expect(ok(await pool.evaluateMany([{ add: [1], remove: [] }]))[0]?.Life).toBe(501);
+        expect(xmlsLoaded(helper).at(-1)).toBe("<framed/>");
+        expect(helper.types().at(-2)).toBe("loadBuild");
+        // asked again, it is already there
+        const loads = xmlsLoaded(helper).length;
+        ok(await pool.evaluateMany([{ add: [1], remove: [] }]));
+        expect(xmlsLoaded(helper)).toHaveLength(loads);
+        expect(display.received.length).toBe(shown);
+        await pool.setFrame(null);
+        await settle();
+        // back to the build and the tree on screen
+        expect(xmlsLoaded(helper).at(-1)).toBe("<screen/>");
+        expect(helper.nodes).toBe(7);
+        expect(ok(await pool.evaluateMany([{ add: [1], remove: [] }]))[0]?.Life).toBe(701);
+        pool.dispose();
+      });
+
+      it("is not needed to be cleared first: the next job after the end finds the screen's build", async () => {
+        const { workers, start } = setup({ size: 2 });
+        const pool = await start();
+        await pool.loadBuild("<screen/>");
+        await pool.setTree(tree(7));
+        await pool.setFrame(await encodePobCode("<framed/>"));
+        ok(await pool.evaluateMany([{ add: [1], remove: [] }]));
+        void pool.setFrame(null);
+        expect(ok(await pool.evaluateMany([{ add: [1], remove: [] }]))[0]?.Life).toBe(701);
+        expect(xmlsLoaded(workers[1] as FakeWorker).at(-1)).toBe("<screen/>");
+        pool.dispose();
+      });
+
+      it("takes the display worker of a pool of one, and the next display command brings the screen back", async () => {
+        const { workers, start } = setup();
+        const pool = await start();
+        await pool.loadBuild("<screen/>");
+        await pool.setTree(tree(7));
+        await pool.setFrame(await encodePobCode("<framed/>"));
+        ok(await pool.evaluateMany([{ add: [1], remove: [] }]));
+        const w = workers[0] as FakeWorker;
+        expect(xmlsLoaded(w).at(-1)).toBe("<framed/>");
+        await pool.setFrame(null);
+        await settle();
+        expect(xmlsLoaded(w).at(-1)).toBe("<screen/>");
+        expect(w.nodes).toBe(7);
         pool.dispose();
       });
     });

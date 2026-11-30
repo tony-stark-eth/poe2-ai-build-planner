@@ -183,6 +183,13 @@ class FakePool implements PoolLike {
   async rules(): Promise<string> {
     return this.rulesAnswer;
   }
+  /** What a fit says it chose (`choiceKey`). */
+  choiceAnswer = "chose-a";
+  /** The frames the helpers were told to calculate on, in order (null ends one). */
+  frames: (string | null)[] = [];
+  async setFrame(code: string | null): Promise<void> {
+    this.frames.push(code);
+  }
   /** The fits calculated beside the display, for proposals. */
   helperFits: CheckpointRequest[] = [];
   async fitOnHelper(request: CheckpointRequest): Promise<Outcome<NewBuildCode>> {
@@ -206,6 +213,7 @@ class FakePool implements PoolLike {
           `<PathOfBuilding2><Build created="1" tier="${request.tier}" supports="${request.exclude.join(",")}" companions="${left.join(",")}"/></PathOfBuilding2>`,
         ),
         gear: [],
+        choice: this.choiceAnswer,
         gearTier: request.tier,
         level: this.gearLevel ?? request.level,
         supports: this.supportsAnswer ?? this.supports,
@@ -1030,6 +1038,30 @@ describe("new build", () => {
       edit(t.history, IDS.b);
       await t.session.applyFit();
       expect(t.pool.fitRequests.length + t.pool.helperFits.length).toBeGreaterThan(1);
+    });
+
+    it("tells the rounds of Optimise what a fit chose, and what the build on screen has", async () => {
+      const t = setup();
+      // nothing is known of a build that came from somewhere else
+      expect(t.session.screenChoice()).toBeNull();
+      await (await t.session.createBuild(request)).done;
+      expect(t.session.screenChoice()).toBe("chose-a");
+      t.pool.choiceAnswer = "chose-b";
+      const was = present(t.history);
+      for (const id of Object.values(IDS)) if (present(t.history) === was) edit(t.history, id);
+      const fitted = await t.session.fitProposal(present(t.history));
+      expect(fitted?.choice).toBe("chose-b");
+      expect(fitted?.stats.TotalDPS).toBe(1234);
+      expect(typeof fitted?.code).toBe("string");
+      // asking for the proposal's fit does not change what is on screen
+      expect(t.session.screenChoice()).toBe("chose-a");
+      await t.session.setFrame(fitted?.code ?? null);
+      await t.session.setFrame(null);
+      expect(t.pool.frames).toEqual([fitted?.code, null]);
+      // a pasted build forgets it
+      await (await t.session.importCode(await code())).done;
+      expect(t.session.screenChoice()).toBeNull();
+      expect(await t.session.fitProposal(present(t.history))).toBeNull();
     });
 
     it("leaves a build with its own items to setTree, and applies nothing for it", async () => {
