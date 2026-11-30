@@ -189,51 +189,45 @@ export const input = (over: Partial<GuideInput> = {}): GuideInput => ({
 });
 
 /** Invented gear plan and check for the guide's gear block (the stat names are made up). */
-export const gearPlan = (): NonNullable<CheckpointInfo["gearPlan"]> => {
-  const ranking = [
-    { id: "mod.a", text: "Invented damage stat A", kind: "prefix" as const, damage: 0.25, ehp: 0 },
-    { id: "mod.b", text: "Invented damage stat B", kind: "suffix" as const, damage: 0.1, ehp: 0.02 },
-    { id: "mod.c", text: "Invented life stat C", kind: "prefix" as const, damage: 0, ehp: 0.3 },
-    { id: "mod.d", text: "Invented life stat D", kind: "prefix" as const, damage: 0, ehp: 0.2 },
-  ];
-  return [
-    {
-      slot: "Slot One",
-      base: "Invented Base One",
-      mods: [
-        {
-          id: "m1",
-          text: "+10% to Invented Resistance",
-          kind: "suffix",
-          why: "resistance",
-          damage: null,
-          ehp: null,
-        },
-        { id: "m2", text: "Invented damage stat A", kind: "prefix", why: "damage", damage: 0.25, ehp: 0 },
-      ],
-      ranking,
-      damage: 0.3,
-      ehp: 0.1,
-    },
-    {
-      slot: "Slot Two",
-      base: "Invented Base Two",
-      mods: [
-        { id: "m3", text: "Invented life stat C", kind: "prefix", why: "defence", damage: 0, ehp: 0.3 },
-        {
-          id: "m4",
-          text: "Invented template stat",
-          kind: "prefix",
-          why: "template",
-          damage: null,
-          ehp: null,
-        },
-      ],
-      damage: null,
-      ehp: null,
-    },
-  ];
-};
+export const gearPlan = (): NonNullable<CheckpointInfo["gearPlan"]> => [
+  {
+    slot: "Slot One",
+    base: "Invented Base One",
+    mods: [
+      {
+        id: "m1",
+        text: "+10% to Invented Resistance",
+        kind: "suffix",
+        why: "resistance",
+        damage: null,
+        ehp: null,
+      },
+      { id: "m2", text: "Invented damage stat 25", kind: "prefix", why: "damage", damage: 0.25, ehp: 0 },
+    ],
+    ranking: [
+      { id: "mod.a", text: "Invented damage stat 25", kind: "prefix", damage: 0.25, ehp: 0 },
+      { id: "mod.b", text: "Invented speed stat 8", kind: "suffix", damage: 0.1, ehp: 0.02 },
+    ],
+    damage: 0.3,
+    ehp: 0.1,
+  },
+  {
+    slot: "Slot Two",
+    base: "Invented Base Two",
+    mods: [
+      { id: "m3", text: "Invented life stat 30", kind: "prefix", why: "defence", damage: 0, ehp: 0.3 },
+      { id: "m4", text: "Invented template stat", kind: "prefix", why: "template", damage: null, ehp: null },
+    ],
+    // another piece, another ranking: the same stat at another roll counts once, at its best figure
+    ranking: [
+      { id: "mod.a2", text: "Invented damage stat 30", kind: "prefix", damage: 0.4, ehp: 0 },
+      { id: "mod.c", text: "Invented life stat 30", kind: "prefix", damage: 0, ehp: 0.3 },
+      { id: "mod.d", text: "Invented ward stat 5", kind: "prefix", damage: 0, ehp: 0.2 },
+    ],
+    damage: null,
+    ehp: null,
+  },
+];
 
 export const gearCheck = (): NonNullable<CheckpointInfo["gearCheck"]> => [
   { element: "fire", resist: 75, cap: 75, atCap: true },

@@ -4,8 +4,8 @@ import {
   gearCheckLines,
   gearCheckSentences,
   gearIntro,
-  gearModText,
   gearPriorities,
+  gearSlotLines,
 } from "./gear";
 import type { Guide, GuideHelper, GuideQuestReward, GuideSection, HowToPlayStep, OrderNode } from "./guide";
 import { ROTATION_SENTENCE } from "./roles";
@@ -198,7 +198,11 @@ function gearBlocks(gear: GuideGear): GuideBlock[] {
   out.push(h3("Per slot"));
   for (const piece of gear.pieces) {
     out.push({ kind: "item", text: `${piece.slot}: ${piece.base}`, marker: "-", depth: 0 });
-    for (const mod of piece.mods) out.push({ kind: "item", text: gearModText(mod), marker: "-", depth: 1 });
+    const { lookFor, alsoAssumed } = gearSlotLines(piece);
+    if (lookFor.length > 0)
+      out.push({ kind: "item", text: `Look for: ${lookFor.join(", ")}`, marker: "-", depth: 1 });
+    if (alsoAssumed.length > 0)
+      out.push({ kind: "item", text: `Also assumed: ${alsoAssumed.join(", ")}`, marker: "-", depth: 1 });
   }
   if (gear.check.length > 0) {
     out.push(h3("Resistances"), ...bullets(gearCheckLines(gear)));

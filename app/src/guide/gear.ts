@@ -1,11 +1,4 @@
-import type {
-  GearCheckElement,
-  GearModWhy,
-  GearPlanMod,
-  GearPlanPiece,
-  GearRankingEntry,
-  GearTier,
-} from "../engine/protocol";
+import type { GearCheckElement, GearModWhy, GearPlanPiece, GearTier } from "../engine/protocol";
 
 /** The assumed gear of the guide's last step: what the numbers of the guide were calculated with. */
 export type GuideGear = {
@@ -31,54 +24,77 @@ export function gearOf(
   return { tier: answer.gearTier, pieces, check: answer.gearCheck ?? [] };
 }
 
-/** A gain (ratio minus one) as a percentage in the guide's number form: at most one decimal. */
+/** A gain (ratio minus one) as a whole percentage, as in "about 7 %". */
 function percent(ratio: number): string {
-  const tenths = Math.round(ratio * 1000);
-  const whole = Math.floor(Math.abs(tenths) / 10);
-  const decimal = Math.abs(tenths) % 10;
-  return `${tenths < 0 ? "-" : ""}${whole}${decimal > 0 ? `.${decimal}` : ""}%`;
+  return `${Math.round(ratio * 100)} %`;
 }
 
-/** The ranking: it is the same on every piece that has one, so the first is taken. */
-function rankingOf(gear: GuideGear): GearRankingEntry[] {
-  return gear.pieces.find((p) => p.ranking !== undefined && p.ranking.length > 0)?.ranking ?? [];
+/** The same stat on another piece or at another roll: the text with its numbers taken out. */
+const statKey = (text: string): string => text.replace(/\d+(\.\d+)?/g, "#");
+
+type Gain = { text: string; damage: number; ehp: number };
+
+/**
+ * What every stat brings, best over all slots: the engine's measurement of each group alone on each piece (`ranking`, which
+ * differs per piece because the bases carry different groups) and the worth of each chosen mod. The same stat on several
+ * pieces counts once, at its best figure.
+ */
+function gainsOf(gear: GuideGear): Gain[] {
+  const best = new Map<string, Gain>();
+  const add = (text: string, damage: number | null, ehp: number | null) => {
+    const key = statKey(text);
+    const now = best.get(key);
+    const d = damage ?? 0;
+    const e = ehp ?? 0;
+    if (now === undefined) best.set(key, { text, damage: d, ehp: e });
+    else {
+      // the text follows the larger gain, so that the roll shown is the one that was measured
+      if (d + e > now.damage + now.ehp) now.text = text;
+      now.damage = Math.max(now.damage, d);
+      now.ehp = Math.max(now.ehp, e);
+    }
+  };
+  for (const piece of gear.pieces) {
+    for (const r of piece.ranking ?? []) add(r.text, r.damage, r.ehp);
+    for (const m of piece.mods) add(m.text, m.damage, m.ehp);
+  }
+  return [...best.values()];
 }
 
 /**
- * The stat groups that bring most, damage first and then hit points, at most `PRIORITY_MAX` lines. Each line names the
- * stat in the engine's words and what the engine measured for it; the app only turns the ratios into percentages.
+ * The stats that bring most over the whole gear, at most `PRIORITY_MAX` lines: up to four by damage, then by effective hit
+ * points. Each line says what the engine measured for the stat, rounded to whole percent.
  */
 export function gearPriorities(gear: GuideGear): string[] {
-  const ranking = rankingOf(gear);
-  const byDamage = [...ranking]
-    .filter((r) => r.damage > 0)
-    .sort((a, b) => b.damage - a.damage)
+  const gains = gainsOf(gear);
+  const byDamage = gains
+    .filter((g) => g.damage > 0)
+    .sort((a, b) => b.damage - a.damage || (a.text < b.text ? -1 : 1))
     .slice(0, PRIORITY_BY_DAMAGE);
-  const taken = new Set(byDamage.map((r) => r.id));
-  const byHitPoints = [...ranking]
-    .filter((r) => r.ehp > 0 && !taken.has(r.id))
-    .sort((a, b) => b.ehp - a.ehp)
+  const taken = new Set(byDamage);
+  const byHitPoints = gains
+    .filter((g) => g.ehp > 0 && !taken.has(g))
+    .sort((a, b) => b.ehp - a.ehp || (a.text < b.text ? -1 : 1))
     .slice(0, PRIORITY_MAX - byDamage.length);
-  const line = (r: GearRankingEntry): string => {
-    const gains = [
-      ...(r.damage > 0 ? [`${percent(r.damage)} damage`] : []),
-      ...(r.ehp > 0 ? [`${percent(r.ehp)} hit points`] : []),
-    ];
-    return `${r.text}: ${gains.join(", ")}`;
-  };
-  return [...byDamage, ...byHitPoints].map(line);
+  return [
+    ...byDamage.map((g) => `${g.text} \u2014 about ${percent(g.damage)} more damage`),
+    ...byHitPoints.map((g) => `${g.text} \u2014 about ${percent(g.ehp)} more effective hit points`),
+  ].filter((line) => !line.includes("about 0 %"));
 }
 
 const WHY: Record<GearModWhy, string> = {
   resistance: "resistance",
   damage: "damage",
   defence: "hit points",
-  template: "from the template",
+  template: "",
 };
 
-/** The mod's text and the short reason it is there: "+10% to Fire Resistance (suffix, resistance)". */
-export function gearModText(mod: GearPlanMod): string {
-  return `${mod.text} (${mod.kind}, ${WHY[mod.why] ?? mod.why})`;
+/** What to look for on a piece (the mods the engine chose by measurement, with the reason) and what is only assumed (the template's). */
+export function gearSlotLines(piece: GearPlanPiece): { lookFor: string[]; alsoAssumed: string[] } {
+  return {
+    lookFor: piece.mods.filter((m) => m.why !== "template").map((m) => `${m.text} (${WHY[m.why]})`),
+    alsoAssumed: piece.mods.filter((m) => m.why === "template").map((m) => m.text),
+  };
 }
 
 const capital = (s: string) => `${s.charAt(0).toUpperCase()}${s.slice(1)}`;
