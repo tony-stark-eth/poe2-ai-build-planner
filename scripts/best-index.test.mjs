@@ -109,7 +109,7 @@ test("the first run works when Pages has no index.json", () => {
   writeFileSync(join(d.added, "notes.txt"), "ignored");
   writeFileSync(join(d.added, "best.broken.json"), "{not json");
   const result = mergeDirs({ existingDir: d.existing, newDir: d.added, outDir: d.out, release: true });
-  assert.deepEqual(result, { added: 2, dropped: 0, kept: 2, changed: true });
+  assert.deepEqual(result, { added: 2, marked: 0, dropped: 0, kept: 2, changed: true });
   const index = JSON.parse(readFileSync(join(d.out, "index.json"), "utf8"));
   assert.equal(index.format, 1);
   assert.equal(index.files.length, 2);
@@ -129,13 +129,57 @@ test("a later run adds to what Pages has, leaves out entries whose file is gone,
     }),
   );
   const none = mergeDirs({ existingDir: d.existing, newDir: d.added, outDir: join(d.out, "a") });
-  assert.deepEqual(none, { added: 0, dropped: 0, kept: 1, changed: false });
+  assert.deepEqual(none, { added: 0, marked: 0, dropped: 0, kept: 1, changed: false });
   put(d.added, keyOf("c2", "r2", "Witch"), "2026-12-05T00:00:00Z");
   const result = mergeDirs({ existingDir: d.existing, newDir: d.added, outDir: join(d.out, "b") });
-  assert.deepEqual(result, { added: 1, dropped: 0, kept: 2, changed: true });
+  assert.deepEqual(result, { added: 1, marked: 0, dropped: 0, kept: 2, changed: true });
   const files = readdirSync(join(d.out, "b"));
   assert.ok(files.includes(first));
   assert.ok(!files.includes(gone));
   const index = JSON.parse(readFileSync(join(d.out, "b", "index.json"), "utf8"));
   assert.equal(index.files[0].commit, "c2", "newest first");
+});
+
+test("release sets do not count towards the 30", () => {
+  const day = (n) => `2026-10-${String(n).padStart(2, "0")}T00:00:00Z`;
+  const entries = [];
+  for (let n = 1; n <= 5; n++) entries.push(entry(`r${n}`, "r", "Witch", day(n), true));
+  for (let n = 10; n <= 14; n++) entries.push(entry(`c${n}`, "r", "Witch", day(n)));
+  const { entries: kept, dropped } = mergeEntries(entries, [], 2);
+  assert.deepEqual(
+    [...new Set(kept.map((e) => e.commit))].sort(),
+    ["c13", "c14", "r1", "r2", "r3", "r4", "r5"],
+  );
+  assert.deepEqual(dropped.map((e) => e.commit).sort(), ["c10", "c11", "c12"]);
+});
+
+test("a tag run marks the existing set that holds a plan key, also without a new file", () => {
+  const witch = entry("c1", "r1", "Witch", "2026-12-01T00:00:00Z");
+  const ranger = entry("c1", "r1", "Ranger", "2026-12-01T00:00:00Z");
+  const older = entry("c0", "r0", "Witch", "2026-11-01T00:00:00Z");
+  const { entries, newlyMarked, dropped } = mergeEntries([witch, ranger, older], [], 0, [witch.key]);
+  assert.equal(newlyMarked, 2, "both entries of the set");
+  assert.ok(entries.filter((e) => e.commit === "c1").every((e) => e.release));
+  assert.ok(entries.find((e) => e.commit === "c0") === undefined, "the other set (keep 0, no release) goes");
+  assert.equal(dropped.length, 1);
+  // marking an already marked set changes nothing
+  assert.equal(mergeEntries(entries, [], 0, [witch.key]).newlyMarked, 0);
+});
+
+test("a run without release keys never unmarks", () => {
+  const marked = entry("c1", "r1", "Witch", "2026-12-01T00:00:00Z", true);
+  const fresh = { ...marked, release: false, publishedAt: "2026-12-02T00:00:00Z" };
+  const { entries } = mergeEntries([marked], [fresh], 0);
+  assert.equal(entries[0].release, true);
+  assert.equal(mergeEntries([marked], [], 0).entries[0].release, true);
+});
+
+test("mergeDirs with release keys: index changes, so changed is true, with no new file", () => {
+  const d = scratch();
+  const key = keyOf("c1", "r1", "Witch");
+  put(d.existing, key, "2026-12-01T00:00:00Z");
+  writeFileSync(join(d.existing, "index.json"), JSON.stringify({ format: 1, files: [entry("c1", "r1", "Witch", "2026-12-01T00:00:00Z")] }));
+  const result = mergeDirs({ existingDir: d.existing, newDir: d.added, outDir: d.out, releaseKeys: [key] });
+  assert.deepEqual(result, { added: 0, marked: 1, dropped: 0, kept: 1, changed: true });
+  assert.equal(JSON.parse(readFileSync(join(d.out, "index.json"), "utf8")).files[0].release, true);
 });
