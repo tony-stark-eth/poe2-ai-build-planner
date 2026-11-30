@@ -418,7 +418,7 @@ test.describe("optimiser, desktop", () => {
   }) => {
     await open(page);
     await importBuild(page);
-    await expect(dps(page)).toHaveText("1,000");
+    await expect(dps(page)).toHaveText("10,000");
     const before = Number(await used(page).textContent());
     await page.getByTestId("optimise-open").click();
     await page.getByTestId("optimise-start").click();
@@ -428,15 +428,15 @@ test.describe("optimiser, desktop", () => {
     expect(added).toBeGreaterThan(0);
     const row = page.getByTestId("optimise-row-TotalDPS");
     await expect(row).toContainText("DPS");
-    await expect(row).toContainText("1,000");
+    await expect(row).toContainText("10,000");
     const after = ((await row.locator("td").first().textContent()) ?? "")
       .split("→")
       .pop()
       ?.replace(/[^\d]/g, "");
-    expect(Number(after)).toBeGreaterThan(1000);
+    expect(Number(after)).toBeGreaterThan(10_000);
     // a change of 1,000 % or more shows the two values and no per cent
     const change = row.locator(".optimise-change");
-    if (Number(after) >= 11 * 1000) await expect(change).toHaveText("");
+    if (Number(after) >= 11 * 10_000) await expect(change).toHaveText("");
     else await expect(change).toHaveText(/^\+\d+\.\d %$/);
     await expect(change).toHaveClass(/gain/);
 
@@ -455,7 +455,7 @@ test.describe("optimiser, desktop", () => {
 
     await page.getByTestId("undo").click();
     await expect(used(page)).toHaveText(String(before));
-    await expect(dps(page)).toHaveText("1,000");
+    await expect(dps(page)).toHaveText("10,000");
     expect(await allocatedIds(page)).toEqual([N.A1, N.A2]);
   });
 
@@ -468,7 +468,7 @@ test.describe("optimiser, desktop", () => {
     await page.getByTestId("optimise-discard").click();
     await expect(page.getByTestId("optimise-panel")).toHaveCount(0);
     expect(await allocatedIds(page)).toEqual([N.A1, N.A2]);
-    await expect(dps(page)).toHaveText("1,000");
+    await expect(dps(page)).toHaveText("10,000");
     // next to the build again, not planned
     expect(await look(page, N.T)).toBe(1);
     await expect(page.getByTestId("undo")).toBeDisabled();

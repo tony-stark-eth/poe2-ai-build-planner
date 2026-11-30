@@ -259,29 +259,29 @@ for (const size of [
       expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
 
       // balanced: Alpha and Beta
-      await expect(row(page, "TotalDPS")).toContainText("11,000");
+      await expect(row(page, "TotalDPS")).toContainText("110,000");
       await expect(page.getByTestId("optimise-headline")).toHaveText(/^14 nodes added, \d+ removed$/);
       await expect(page.locator('[data-testid="optimise-branch"][data-kind="added"]')).toHaveCount(2);
       expect(await look(page, PEAK(ARMS[2] as (typeof ARMS)[number]))).not.toBe(ADD);
 
       await page.getByTestId("candidate-bold").click();
       await expect(page.getByTestId("candidate-bold")).toHaveAttribute("aria-checked", "true");
-      await expect(row(page, "TotalDPS")).toContainText("13,000");
+      await expect(row(page, "TotalDPS")).toContainText("130,000");
       await expect(page.getByTestId("optimise-headline")).toHaveText(/^21 nodes added, \d+ removed$/);
       await expect(page.locator('[data-testid="optimise-branch"][data-kind="added"]')).toHaveCount(3);
       expect(await look(page, PEAK(ARMS[2] as (typeof ARMS)[number]))).toBe(ADD);
       await shot(page, `candidates-bold-${size.width}.png`);
 
       await page.getByTestId("candidate-safe").click();
-      await expect(row(page, "TotalDPS")).toContainText("7,000");
+      await expect(row(page, "TotalDPS")).toContainText("70,000");
       await expect(page.locator('[data-testid="optimise-branch"][data-kind="added"]')).toHaveCount(1);
 
       // Apply takes the chosen proposal: bold again
       await page.getByTestId("candidate-bold").click();
-      await expect(row(page, "TotalDPS")).toContainText("13,000");
+      await expect(row(page, "TotalDPS")).toContainText("130,000");
       await page.getByTestId("optimise-apply").click();
       await expect(page.getByTestId("optimise-panel")).toHaveCount(0);
-      await expect(dps(page)).toHaveText("13,000");
+      await expect(dps(page)).toHaveText("130,000");
       expect(await allocatedIds(page)).toContain(PEAK(ARMS[2] as (typeof ARMS)[number]));
     });
 

@@ -490,7 +490,7 @@ for (const size of [
       await page.getByTestId("newbuild-create").click();
       await expect(page.getByTestId("newbuild-dialog")).toBeHidden();
       await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready");
-      await expect(page.getByTestId("stat-TotalDPS-value")).toHaveText("1,000");
+      await expect(page.getByTestId("stat-TotalDPS-value")).toHaveText("10,000");
       await expect(page.getByTestId("class-select")).toHaveValue(/\d+/);
       await expect(page.getByTestId("class-select").locator("option:checked")).toHaveText("Mocker");
       await openMore(page);
@@ -690,7 +690,7 @@ for (const size of [
       await makeBuild(page, "strong");
       expect((await requests(page))[0]).toMatchObject({ skill: "SkillZetaBolt", level: 34, gear: "strong" });
       await expect(page.getByTestId("gear-note")).toContainText("level 34");
-      await expect(damage(page)).toHaveText("2,000");
+      await expect(damage(page)).toHaveText("20,000");
       await expect(page.getByTestId("gear-tier-strong")).toBeChecked();
     });
 
@@ -711,7 +711,7 @@ for (const size of [
       await makeBuild(page);
       await expect(page.getByTestId("gear-note")).toContainText("for level 34");
       await expect(page.getByTestId("gear-tier-typical")).toBeChecked();
-      await expect(damage(page)).toHaveText("1,000");
+      await expect(damage(page)).toHaveText("10,000");
 
       // the new build is fitted once on its own tree first
       await expect(page.getByTestId("gear-tier-starter")).toBeEnabled();
@@ -719,13 +719,13 @@ for (const size of [
       // while the engine chooses, the buttons are disabled and a text says so
       await expect(page.getByTestId("gear-tier-busy")).toHaveText("Choosing gear and gems…");
       await expect(page.getByTestId("gear-tier-strong")).toBeDisabled();
-      await expect(damage(page)).toHaveText("100");
+      await expect(damage(page)).toHaveText("1,000");
       await expect(page.getByTestId("gear-tier-busy")).toHaveCount(0);
       await expect(page.getByTestId("gear-tier-starter")).toBeChecked();
       await shot(page, `gear-switch-${size.width}.png`);
 
       await page.getByTestId("gear-tier-strong").check({ force: true });
-      await expect(damage(page)).toHaveText("2,000");
+      await expect(damage(page)).toHaveText("20,000");
       expect(await page.evaluate(() => (window as unknown as { __fake: FakeHook }).__fake.tiers)).toEqual([
         "starter",
         "strong",
@@ -787,7 +787,7 @@ for (const size of [
       await expect(page.getByTestId("gear-tier-typical")).toBeChecked();
       await expect(page.getByTestId("gear-tier-busy")).toHaveCount(0);
       await expect(page.getByTestId("gear-tier-typical")).toBeEnabled();
-      await expect(damage(page)).toHaveText("1,000");
+      await expect(damage(page)).toHaveText("10,000");
     });
   });
 }
