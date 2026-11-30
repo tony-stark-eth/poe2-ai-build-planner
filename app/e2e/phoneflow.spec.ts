@@ -141,10 +141,21 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
     created["newbuild-progress"]?.some((t) => steps.test(t)),
     JSON.stringify(created),
   ).toBe(true);
-  const panel = created["optimise-status"] ?? [];
-  const firstChecking = panel.findIndex((t) => t.startsWith("Checking the result"));
-  expect(firstChecking, JSON.stringify(panel)).toBeGreaterThan(-1);
-  expect(panel.slice(firstChecking).some((t) => t.startsWith("Preparing"))).toBe(false);
+  // The panel names the round ("Round 2 of up to 3: ..."); within a round "Preparing" never follows "Checking the result".
+  const panel = (created["optimise-status"] ?? []).map((t) => {
+    const named = /^Round (\d+) of up to \d+: ([\s\S]*)$/.exec(t);
+    return { round: named ? Number(named[1]) : 1, text: named ? (named[2] as string) : t };
+  });
+  expect(
+    panel.some((p) => p.text.startsWith("Checking the result")),
+    JSON.stringify(panel),
+  ).toBe(true);
+  for (const round of new Set(panel.map((p) => p.round))) {
+    const own = panel.filter((p) => p.round === round);
+    const firstChecking = own.findIndex((p) => p.text.startsWith("Checking the result"));
+    if (firstChecking >= 0)
+      expect(own.slice(firstChecking).some((p) => p.text.startsWith("Preparing"))).toBe(false);
+  }
   if (out) await page.screenshot({ path: join(out, "phoneflow-header.png") });
 
   // 2. the header
