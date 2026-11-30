@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
-import { ready } from "./support";
+import { PUBLISHED_URL, ready } from "./support";
 
 // The fixed rule "best build for a class" through the interface only, on the real engine, on a phone-size touch screen, for the
 // Witch: tap the button, cancel in the pre-selection and tap again once (the run goes on from what it kept), wait for the
@@ -63,6 +63,10 @@ test("the best build for the Witch, cancelled and continued, then asked again @l
       "--host-resolver-rules=MAP api.github.com 127.0.0.1:9",
     ],
   });
+  // a result calculated in advance would end this run before it starts: the spec tests the rule, so the address answers 404
+  await context.route(PUBLISHED_URL, (route) =>
+    route.fulfill({ status: 404, headers: { "access-control-allow-origin": "*" }, body: "" }),
+  );
   const page = context.pages()[0] ?? (await context.newPage());
   const cancelMark = out ? join(out, "cancel-done") : null;
   const consoleErrors: string[] = [];

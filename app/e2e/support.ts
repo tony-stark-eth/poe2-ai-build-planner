@@ -5,6 +5,8 @@ import { expect, type Page } from "@playwright/test";
 
 export const DATA_URL = "https://raw.githubusercontent.com/grindinggear/poe2-skilltree-export/**/data.json";
 export const ATLAS_URL = "https://raw.githubusercontent.com/grindinggear/poe2-skilltree-export/**/assets/**";
+/** Best builds calculated in advance (GitHub Pages). Fixed specs answer 404 so that no test depends on the network. */
+export const PUBLISHED_URL = "https://tony-stark-eth.github.io/poe2-ai-build-planner/best/**";
 const cors = { "access-control-allow-origin": "*" };
 
 interface Spec {
@@ -193,6 +195,7 @@ export async function serveFixture(
   options: { atlas?: boolean; tree?: string } = {},
 ): Promise<void> {
   const body = options.tree ?? fixtureTree();
+  await page.route(PUBLISHED_URL, (route) => route.fulfill({ status: 404, headers: cors, body: "" }));
   await page.route(DATA_URL, (route) =>
     route.fulfill({ status: 200, contentType: "application/json", headers: cors, body }),
   );

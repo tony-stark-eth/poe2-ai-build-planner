@@ -1,8 +1,16 @@
 // The best-build rule's access to the app: the same session, optimiser, ranking and library the interface and the tools use.
 // Kept apart from `best/run.ts` so that the steps stay testable with fakes.
 import { effect } from "@preact/signals";
+import { fetchPublished, withPublished } from "../best/published";
 import { figureOfStats } from "../best/rule";
-import { type BestDeps, type BestOutcome, type BuildNumbers, kvBestStore, type Snapshot } from "../best/run";
+import {
+  type BestDeps,
+  type BestOutcome,
+  type BestStore,
+  type BuildNumbers,
+  kvBestStore,
+  type Snapshot,
+} from "../best/run";
 import { createBestSession } from "../best/session";
 import { appLibrary } from "../library/app-library";
 import { publishIndex } from "../library/library-state";
@@ -306,12 +314,17 @@ const deps: BestDeps = {
   now: () => performance.now(),
 };
 
+let publishedFor: { kv: NonNullable<ReturnType<typeof store>>; store: BestStore } | null = null;
+
 /** The best-build rule: one run at a time, blocked while Optimise, the guide or a ranking runs. */
 export const bestSession = createBestSession({
   deps: () => (session.evaluationPool() ? deps : null),
   store: () => {
     const kv = store();
-    return kv ? kvBestStore(kv) : null;
+    if (!kv) return null;
+    // one wrapper per store, so that a published file is asked for once per key and app start
+    if (publishedFor?.kv !== kv) publishedFor = { kv, store: withPublished(kvBestStore(kv), fetchPublished) };
+    return publishedFor.store;
   },
   blocked: () =>
     optimiseBlocked()
