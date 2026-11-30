@@ -59,3 +59,12 @@ describe("get_rules", () => {
     }
   });
 });
+
+describe("get_rules and the note about the data", () => {
+  it("answers the note of the pack when there is one", async () => {
+    const pack = fakeRulesPack().pack;
+    const deps = fakeDeps({ rules: async () => ({ pack: { ...pack, dataNote: "Invented note." } }) });
+    const answer = await createTools(deps).callTool("get_rules", {});
+    expect(answer.ok && (answer.result as { dataNote?: string }).dataNote).toBe("Invented note.");
+  });
+});

@@ -24,6 +24,6 @@ done
 docker image inspect poe2-planner-app:latest >/dev/null 2>&1 || "$APP/build.sh" image
 # Output files of the script go to app/src/engine and app/engine/reference, mounted writable; the rest of the app
 # stays read-only.
-docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e DATA_NOTE \
   -v "$APP":/app:ro -v "$APP/src/engine":/app/src/engine -v "$APP/engine/reference":/app/engine/reference -v "$CLONE":/clone:ro ${MOUNTS[@]+"${MOUNTS[@]}"} -w /app/engine/node \
   poe2-planner-app:latest node --stack-size=4000 "$SCRIPT" /clone "$@" ${PATHS[@]+"${PATHS[@]}"}

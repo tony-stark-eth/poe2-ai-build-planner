@@ -11,7 +11,7 @@ import { missingAttributes, requirementText } from "./requirements";
 import { SupportGems } from "./SupportGems";
 import { skillGroupName } from "./skill-name";
 import { formatNumber, PAIRS } from "./stat-pairs";
-import { build, chooseVersion, engineOn, extraPoints, graph, numbersSource } from "./state";
+import { build, chooseVersion, dataNoteText, engineOn, extraPoints, graph, numbersSource } from "./state";
 import { exportTreeForGame, treeBuildHasNodes } from "./tree-game-export";
 import { uncountedOpen } from "./UncountedSheet";
 import { uncountedLabel } from "./uncounted";
@@ -192,9 +192,24 @@ function TreeModeBar() {
   );
 }
 
+/** The warning about the pinned data, above the numbers (and above the tree mode sentence); nothing when the app carries none. */
+function DataNote() {
+  const note = dataNoteText();
+  if (!note) return null;
+  return (
+    <p class="data-note" data-testid="data-note" role="status">
+      {note}
+    </p>
+  );
+}
+
 export function StatsBar() {
-  if (!engineOn.value) return <TreeModeBar />;
-  return <StatsBarWithNumbers />;
+  return (
+    <>
+      <DataNote />
+      {engineOn.value ? <StatsBarWithNumbers /> : <TreeModeBar />}
+    </>
+  );
 }
 
 function StatsBarWithNumbers() {

@@ -4,7 +4,9 @@ import { sha256Hex } from "./files";
 import type { PobManifest } from "./manifest";
 
 /** The part of the manifest a pack names: the pinned commit of the fork and the upstream commit it is based on. */
-export type PobPin = Pick<PobManifest, "commit"> & { upstream: Pick<PobManifest["upstream"], "commit"> };
+export type PobPin = Pick<PobManifest, "commit" | "dataNote"> & {
+  upstream: Pick<PobManifest["upstream"], "commit">;
+};
 
 export type PobNames = {
   /** The pinned commit of the fork the rules come from. */
@@ -28,6 +30,8 @@ export type RulesPack = {
   campaignId: string | null;
   /** A sentence that says so when there are no campaign facts; null otherwise. */
   campaignNote: string | null;
+  /** The manifest's warning about the pinned data; left out when the manifest has none. */
+  dataNote?: string;
 };
 
 /** The rules of one skill with the pin they come from. */
@@ -69,6 +73,7 @@ export async function rulesPack(text: string, pin: PobPin): Promise<RulesPack> {
     campaignNote: stored
       ? null
       : `No campaign facts are stored for tree version ${treeVersion ?? "unknown"}. Only the rules derived from Path of Building 2 are given; do not fill the gap from memory.`,
+    ...(pin.dataNote && { dataNote: pin.dataNote }),
   };
 }
 

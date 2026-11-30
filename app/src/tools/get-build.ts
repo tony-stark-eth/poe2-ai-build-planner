@@ -29,6 +29,7 @@ export function buildSummary(deps: ToolDeps): JsonValue {
   const held = describeNodes(graph, build.allocated);
   const made = deps.made();
   return {
+    ...(deps.dataNote && { dataNote: deps.dataNote }),
     class: graph.classes[build.classIndex]?.name ?? null,
     ascendancy: graph.ascendancies[build.ascendancyIndex]?.name ?? null,
     level: build.level,

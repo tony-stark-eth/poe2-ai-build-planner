@@ -196,6 +196,7 @@ export function rankSkillsTool(deps: ToolDeps): Tool {
         const without = s.result.rows.filter((r) => r.figure <= 0).map((r) => r.name);
         return {
           status: "ready",
+          ...(rules.pack.dataNote && { dataNote: rules.pack.dataNote }),
           className,
           level: request.level,
           gearTier,

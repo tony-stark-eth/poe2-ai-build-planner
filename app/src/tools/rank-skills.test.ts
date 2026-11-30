@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { type RankRow, rankKey } from "../engine/rank-session";
-import { fakeAssistant, fakeDeps, fakeRank } from "./fakes";
+import { fakeAssistant, fakeDeps, fakeRank, fakeRulesPack } from "./fakes";
 import { createTools } from "./index";
 import { RANK_WAIT_SECONDS } from "./rank-skills";
 
@@ -254,5 +254,19 @@ describe("rank_skills", () => {
       withoutFigure: string[];
     };
     expect(r.withoutFigure).toEqual(["Skill 2"]);
+  });
+});
+
+describe("rank_skills and the note about the data", () => {
+  it("answers the note of the rules when there is one", async () => {
+    const pack = fakeRulesPack().pack;
+    const rank = fakeRank();
+    rank.hooks.onStart = (_request, key) => {
+      rank.state.value = { kind: "ready", key, result: { rows: [row(1)] } };
+    };
+    const rules = async () => ({ pack: { ...pack, rulesId: RULES, dataNote: "Invented note." } });
+    const tools = createTools(fakeDeps({ rank: rank.handle, assistant: fakeAssistant(), rules }));
+    const r = (await call(tools, { className: "tester", level: 40 })) as unknown as { dataNote?: string };
+    expect(r.dataNote).toBe("Invented note.");
   });
 });

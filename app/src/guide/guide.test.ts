@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { answer, checkpoints, counted, exactAnswers, input, order, pack, points, stats } from "./fixtures";
 import { assembleGuide, guideRequests, inputIdOf, inputRequestOf, treeAtLevel } from "./guide";
+import { guideText } from "./text";
 
 const pointAt = (i: number) => points[i] ?? { passive: 0, ascendancy: 0, assumed: [] };
 
@@ -301,5 +302,20 @@ describe("assembleGuide", () => {
     const guide = assembleGuide(input());
     expect(JSON.parse(JSON.stringify(guide))).toEqual(guide);
     expect(checkpoints).toHaveLength(guide.sections.length);
+  });
+});
+
+describe("the note about the data", () => {
+  const NOTE = "Invented note: the skill gems are from the old game version.";
+  it("is the first paragraph, in the data and in the text, and a guide without one is unchanged", () => {
+    const plain = assembleGuide(input({ answers: exactAnswers() }));
+    const noted = assembleGuide(input({ answers: exactAnswers(), pack: pack({ dataNote: NOTE }) }));
+    expect(noted.header.dataNote).toBe(NOTE);
+    expect(Object.keys(plain.header)).not.toContain("dataNote");
+    const lines = guideText(noted).split("\n\n");
+    expect(lines[0]).toMatch(/^# Leveling guide/);
+    expect(lines[1]).toBe(NOTE);
+    expect(guideText(plain)).not.toContain(NOTE);
+    expect(guideText(noted).replace(`${NOTE}\n\n`, "")).toBe(guideText(plain));
   });
 });

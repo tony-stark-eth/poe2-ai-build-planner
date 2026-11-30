@@ -106,6 +106,7 @@ export async function makeGuide(deps: GuideDeps, options: GuideOptions = {}): Pr
       upstreamCommit: pack.pob.baseCommit,
       rulesId: pack.rulesId,
       campaignId: pack.campaignId,
+      ...(pack.dataNote && { dataNote: pack.dataNote }),
       rules,
       campaign: pack.campaign,
     };

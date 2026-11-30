@@ -54,6 +54,8 @@ export type GuidePack = {
   upstreamCommit: string;
   rulesId: string;
   campaignId: string | null;
+  /** The manifest's warning about the pinned data, when it has one. */
+  dataNote?: string;
   rules: GuideRules;
   campaign: CampaignFile | null;
 };
@@ -111,6 +113,8 @@ export type GuideHeader = {
   /** Whether the guide was made with helper skills, and the ids of those the player left out (ascending). */
   helpers: boolean;
   excludedHelpers: string[];
+  /** The warning about the pinned data; left out of the data when there is none, so a guide without one is unchanged. */
+  dataNote?: string;
 };
 
 export type GuideQuestReward = {
@@ -553,6 +557,7 @@ export function assembleGuide(input: GuideInput): Guide {
       goal: build.goal,
       helpers: withHelpers,
       excludedHelpers: [...(build.companions?.exclude ?? [])].sort(),
+      ...(pack.dataNote && { dataNote: pack.dataNote }),
     },
     assumptions,
     sections,

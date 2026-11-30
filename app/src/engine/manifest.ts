@@ -18,6 +18,11 @@ export interface PobManifest {
   upstream: { repo: string; commit: string };
   /** Own patches on top of the upstream commit (subjects). */
   patches: string[];
+  /**
+   * A warning about the data, shipped with the app: set when a part of the pinned data is known to be behind (for example
+   * the skill gems after a game version change). Written by `engine-manifest` only when DATA_NOTE is set; absent otherwise.
+   */
+  dataNote?: string;
   files: ManifestFile[];
   /** Paths PoB2 only probes for existence (tree images); never downloaded. */
   probes: string[];

@@ -266,6 +266,29 @@ test.describe("tree mode", () => {
     await expect(page.getByTestId("version-select")).toHaveValue("9.9.0");
   });
 
+  test("a note about the data shows as a warning line, in tree mode and with numbers, on a phone too", async ({
+    page,
+  }) => {
+    const note =
+      "Invented note: the skill gems are still from the old game version, so numbers may be wrong.";
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript((text) => {
+      (window as unknown as Record<string, unknown>).__plannerDataNote = text;
+    }, note);
+    await setup(page, [UNKNOWN, KNOWN]);
+    await open(page);
+    await expect(page.getByTestId("tree-mode")).toBeVisible();
+    await expect(page.getByTestId("data-note")).toHaveText(note);
+    await expect(page.getByTestId("data-note")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await shot(page, "data-note-390.png");
+    await page.getByTestId("tree-mode-switch").click();
+    await ready(page);
+    await expect(page.getByTestId("tree-mode")).toHaveCount(0);
+    await expect(page.getByTestId("data-note")).toHaveText(note);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+
   test("a build stored before builds were kept per version belongs to 0.5.5", async ({ page }) => {
     await setup(page, [UNKNOWN, KNOWN]);
     await open(page);

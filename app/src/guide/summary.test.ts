@@ -91,3 +91,15 @@ describe("guidePages", () => {
     for (const page of flatPages) expect(page.length).toBeLessThanOrEqual(PAGE_CHARS);
   });
 });
+
+describe("guideSummary and the note about the data", () => {
+  it("names the note first when the guide has one and leaves it out otherwise", () => {
+    const base = bigInput();
+    const noted = guideSummary(
+      assembleGuide({ ...base, pack: { ...base.pack, dataNote: "Invented note." } }),
+    );
+    expect(noted.dataNote).toBe("Invented note.");
+    expect(Object.keys(noted)[0]).toBe("dataNote");
+    expect(Object.keys(guideSummary(assembleGuide(base)))).not.toContain("dataNote");
+  });
+});

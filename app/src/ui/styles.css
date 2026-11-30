@@ -629,6 +629,16 @@ button[data-testid="export-game"] {
   color: var(--muted);
   font-size: 0.8rem;
 }
+.data-note {
+  margin: 0;
+  padding: 0.3rem 0.75rem;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  border-left: 3px solid var(--error);
+  color: var(--fg);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
 .stats-fallback {
   display: flex;
   gap: 0.5rem;

@@ -77,6 +77,7 @@ export function guideSummary(guide: Guide): { [key: string]: Json } {
   const h = guide.header;
   const last = [...guide.sections].reverse().find((s) => s.answer !== null)?.answer ?? null;
   return {
+    ...(h.dataNote && { dataNote: h.dataNote }),
     build: {
       class: h.className,
       ascendancy: h.ascendancyName === "" ? null : h.ascendancyName,

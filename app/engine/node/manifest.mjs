@@ -44,6 +44,7 @@ const manifest = {
   commit,
   upstream: { repo: "PathOfBuildingCommunity/PathOfBuilding-PoE2", commit: upstream },
   patches: [],
+  ...(process.env.DATA_NOTE ? { dataNote: process.env.DATA_NOTE } : {}),
   files,
   probes: [...probed].sort(),
 };
