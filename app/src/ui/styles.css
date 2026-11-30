@@ -1041,6 +1041,9 @@ button[data-testid="export-game"] {
   flex-direction: column;
   gap: 0.6rem;
 }
+.newbuild-dialog form[hidden] {
+  display: none;
+}
 .newbuild-pick {
   display: flex;
   flex-wrap: wrap;
@@ -1130,7 +1133,7 @@ button[data-testid="export-game"] {
   .newbuild-list-area {
     flex: 1;
     max-height: none;
-    min-height: 8rem;
+    min-height: 6rem;
   }
 }
 
