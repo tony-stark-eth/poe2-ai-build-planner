@@ -47,10 +47,10 @@ describe("the gear part of the guide", () => {
     expect(at).toBeLessThan(text.indexOf("## About this guide"));
     expect(text).toContain("assume gear with these stats (tier typical)");
     expect(text).toContain(
-      "- Slot One: Invented Base One\n- Requires level 58, 121 Intelligence\n- Look for: +10% to Invented Resistance (resistance), Invented damage stat 25 (damage, tier 1 of 5, item level 81)",
+      "- Slot One: Invented Base One\n  - Requires level 58, 121 Intelligence\n  - Look for: +10% to Invented Resistance (resistance), Invented damage stat 25 (damage, tier 1 of 5, item level 81)",
     );
     expect(text).toContain(
-      "- Look for: Invented life stat 30 (hit points, tier 2 of 4, item level 45)\n- Also assumed: Invented template stat (tier 3 of 4, item level 30)",
+      "  - Look for: Invented life stat 30 (hit points, tier 2 of 4, item level 45)\n  - Also assumed: Invented template stat (tier 3 of 4, item level 30)",
     );
     expect(text).not.toMatch(/\(prefix|\(suffix|from the template/);
     expect(text).toContain("- Cold: 63%, under the cap of 75%");

@@ -94,7 +94,7 @@ Take these with the last checkpoint, in any order that stays connected.
 
 ## About this guide
 
-- Format: 13
+- Format: 14
 - Game version: 9.9.9
 - App version: 0.0.0-test
 - Path of Building 2 commit: pob0000
@@ -126,8 +126,15 @@ Take these with the last checkpoint, in any order that stays connected.
   it("puts the technical list after the last section", () => {
     const text = guideText(small());
     expect(text.indexOf("## About this guide")).toBeGreaterThan(text.indexOf("## Not placed in the order"));
-    expect(text.indexOf("- Format: 13")).toBeGreaterThan(text.indexOf("## End of Act 1"));
+    expect(text.indexOf("- Format: 14")).toBeGreaterThan(text.indexOf("## End of Act 1"));
     expect(text.indexOf("## Assumptions")).toBeGreaterThan(text.indexOf("## About this guide"));
+  });
+
+  it("indents the options of a choice under their quest", () => {
+    const text = guideText(assembleGuide(input()));
+    expect(text).toContain(
+      "- Act 2, area level 12, Quest B: choose one (2 passive points)\n  - Choice 1\n  - Choice 2\n",
+    );
   });
 
   it("leaves the damage out when the skill cannot be used and says from when", () => {
