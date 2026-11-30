@@ -49,7 +49,7 @@ Every number comes from the calculation engine of [Path of Building 2](https://g
 - **Keep or avoid nodes.** Mark a node you want to keep, or one you do not want, and Optimise respects it.
 - **Up to three proposals.** For more damage or more defence, Optimise offers a safe, a balanced and a bold tree to choose from.
 - **Levelling order.** A proposal tells you which points to take first.
-- **Leveling guide.** A step-by-step plan from level 1 to your build's level, with the helper skills at each step, the gear stats to look for and a short "How to play"; read it in the app, copy it as text or save it as a PDF.
+- **Leveling guide.** A step-by-step plan from level 1 to your build's level, with the skills to play until your main skill can be used, the helper skills at each step, the gear stats to look for and a short "How to play"; read it in the app, copy it as text or save it as a PDF.
 - **Node value.** Every node you do not have yet glows by how much it would add to your build.
 - **Several builds.** The planner keeps a list of your builds: open, rename, copy and delete them; a new build or an import never replaces another.
 - **Import and export.** Paste a Path of Building 2 code, see damage, life and defences, change the tree, copy the build back out.
@@ -87,7 +87,7 @@ The Windows installer is not signed yet, so Windows may show a blue "Windows pro
 ## Progress
 
 <!-- status:start -->
-**First release (M0 to M5): 54 of 74 tasks done** `███████░░░`
+**First release (M0 to M5): 55 of 75 tasks done** `███████░░░`
 
 | | Milestone | Target (2026) | Tasks | State |
 |---|---|---|---|---|
@@ -96,7 +96,7 @@ The Windows installer is not signed yet, so Windows may show a blue "Windows pro
 | M2 | Calculation engine | 5 Dec | `██████████` 11/11 | ✅ done |
 | M3 | Optimizer: best build for a class from a given level | 8 Dec | `██████████` 12/12 | ✅ done |
 | M4 | 1.0 data and packaging | 10 Dec | `██████░░░░` 5/8 | 🚧 in progress |
-| M4b | Leveling guide and AI assistant | 10 Dec | `█████░░░░░` 14/24 | 🚧 in progress |
+| M4b | Leveling guide and AI assistant | 10 Dec | `██████░░░░` 15/25 | 🚧 in progress |
 | M5 | Launch day, version 0.1 | 11 Dec | `░░░░░░░░░░` 0/6 | ⏳ planned |
 | M6 | After launch: plan backwards from a skill, chat in the app, faster engine | about 24 Dec | `░░░░░░░░░░` 0/6 | ⏳ planned |
 | M7 | Android polish | open | `░░░░░░░░░░` 0/3 | ⏳ planned |
@@ -106,6 +106,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
+- **30 Nov** · The guide says what to play before your main skill exists. Many skills can only be used from a higher level (Comet from level 41, Raging Spirits from level 10), and until now the guide had no advice for the levels before. It now measures the skills that are like your main skill, as each becomes usable, and lists the strongest: for a Witch with a skill from level 41, one skill for levels 1 to 5, a second for 6 to 13, a third for 14 to 40. The steps before the change are calculated with that skill and say so. The planner also knows now from which level each skill can be used: "New build" shows it in the list, and "Best build for my class" no longer considers a skill your level cannot use yet.
 - **30 Nov** · The app checks its two trees against each other. The tree on screen comes from the game's publisher, the numbers come from Path of Building, and after a patch the two can drift apart for a few days. At every start the app now compares them node by node; when they differ, the header, the guide and every answer to an assistant say in how many nodes, and About names them. Today they are equal and nothing shows. About also has a new page "Third-party licences" with the licences of all the code the app ships.
 - **30 Nov** · Ready for the days after a new game version. Path of Building usually knows the new passive tree before it knows the new skill gems; in that gap numbers can look right and be wrong. The planner can now carry a note about its data, and shows it in the header, at the top of the guide and in every answer to an assistant. While Path of Building does not know a tree at all, the header says why there are no numbers, what works meanwhile and how to switch to the older version with numbers. A build Path of Building cannot calculate gets a sentence instead of a program error. The guide and About name the app version and an id of the planner's own engine code, so two guides with the same ids were calculated the same way.
 - **30 Nov** · The guide says which gear stats to look for. A new section "Gear" lists the stats that bring most for your skill, each with what Path of Building measured for it (for a Raging Spirits build: "+3 to Level of all Minion Skills, about 48 % more damage"), then per slot what to look for and what else was assumed, and whether the three elemental resistances reach their cap. These are the stats the guide's numbers were calculated with, so the advice and the numbers match. It is in the app, the text, the PDF and the assistant's summary.
@@ -113,7 +114,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **30 Nov** · A slow phone no longer runs into "The engine did not answer". Every calculation had a fixed number of seconds; a slow phone needed longer and got an error although the engine was still working. Now the engine sends a sign of life while it calculates. The app waits as long as signs arrive and gives up after 30 seconds of silence. The screen stays on during long runs, and time the app spends in the background does not count. With one processor core for the whole browser the leveling guide failed at 120 seconds before; now it is ready after 78 seconds.
 - **30 Nov** · The same proposal on every device. Optimise used to search for 45 seconds, so a slow phone tried fewer trees than a desktop and proposed a weaker tree. Now it tries a fixed number of trees (2,000, chosen by measurement on six builds) and the clock is only a safety net: the same build gets the same proposal everywhere, and twice in a row. On a desktop this is also faster for a new build: 54 seconds instead of 72 until everything stands. The progress bar shows trees tried, not seconds.
 - **30 Nov** · What a skill needs stands next to its damage figure. A skill can show a high number and still be a poor choice: it may need a corpse, use up a freeze on the enemy, or hit one target only. The engine now says for every skill how long one use takes, whether it has a cooldown, how it reaches several enemies (area, chain, projectile) and what it needs, and the assistant's tools pass that on with the ranking of a class's skills and with a build. Path of Building's own description of the skill comes along when the assistant asks for one skill. This is the ground for the planned button "Best build for my class".
-- **30 Nov** · One build, one calculation. On a phone the header of a new build showed 753 damage per minion and the last step of its guide 2,336: the build on screen kept choices from different moments (gear from the empty tree, gems from a later one), the guide chose everything fresh. Now both ask the engine the same question, so gear, support gems and helper skills are always chosen together for the tree in place. The header equals the guide's last step figure for figure, a proposal of Optimise shows what you get after Apply, and changing the gear and back gives the same numbers. After a change by hand the strip offers "Choose again". The header counts the points a character has at its level (75 passive points at level 60, not 83). The price: a change of the gear now takes about 11 seconds on a desktop. A fixed test plays this flow on a phone-size screen, also at reduced speed; that run found two time limits that were too short for a slow phone, both fixed.
 
 ## For developers
 
@@ -157,7 +157,7 @@ flowchart LR
 | Try one changed tree (candidate for the optimizer) | 9 to 18 ms under Node (0.28 to 0.47 s the slow way) | not measured yet |
 | Node value for the whole tree (1,529 groups of nodes, one ladder build) | about 10 s on 4 workers, first glows after 0.6 to 2 s, frames stay at 16.7 ms | not measured yet |
 | Optimise a ladder build (move 10 points) | a fixed 2,000 trees, plus up to 500 for a bolder proposal; 25 to 52 s under Node on one engine for three ladder builds (30 Nov), less on several workers; frames stay at 16.7 ms | not measured yet |
-| New build from class, level and skill, then fill the tree | list of skills after 4 s (cold start); with the tree filled the build stands after 54 s; a change of the gear tier takes 12 s, the leveling guide 41 s (level 60 minion build on a phone-size screen, 30 Nov; with two processor cores for the whole browser 52 s, 12 s and 41 s, and the same numbers on screen; with one core 71 s, 13 s and 78 s) | not measured yet |
+| New build from class, level and skill, then fill the tree | list of skills after 4 s (cold start); with the tree filled the build stands after 54 s; a change of the gear tier takes 12 s, the leveling guide 59 s including the choice of the skills while leveling (level 60 minion build on a phone-size screen, 30 Nov; with two processor cores for the whole browser the guide takes 61 s, and the numbers on screen are the same) | not measured yet |
 | Rank all 162 usable skills for a class and level (one build per skill, no support gems) | 183 s on 4 workers | not measured yet |
 | Best build for a class by the fixed rule (ranking, 12 short builds, 9 full builds; Witch, phone-size screen) | about 18 minutes the first time, under a second when asked again | not measured yet |
 | WebAssembly memory after the start | 330 to 397 MB | 331 MB |
