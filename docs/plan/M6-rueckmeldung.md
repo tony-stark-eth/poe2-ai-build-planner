@@ -87,9 +87,55 @@ Regel „bestes Build“; README und Messwerte werden im selben Pull Request nac
 
 ## Teil C: Qualität des Leitfadens
 
-Eigene Befunde am Beispiel (Format 6): Akt 1 nennt 18 Weg- und Attributknoten, fast alle Strength, kein großer Knoten,
-die Liste beginnt mit „Then“. Der Schaden fällt von Level 53 auf 60 und von 80 auf 90; von 90 auf 100 bleibt er gleich,
-alle Punkte gehen in Verteidigung, obwohl das Ziel Schaden ist. Elemental Weakness kommt und geht. Quest-Zeilen haben
-keinen Namen und kaputte Umbrüche. Kein Wort zu Attribut-Anforderungen; auf dem Telefon fehlten mit Stufe „Strong“ 67
-Intelligence. Die Ursachen misst ein Agent am nachgebauten Beispiel (Bericht im Scratchpad); der Detailplan folgt aus
-dem Bericht.
+### Eigene Befunde am Beispiel (Format 6)
+
+Akt 1 nennt 18 Weg- und Attributknoten, fast alle Strength, kein großer Knoten, die Liste beginnt mit „Then“. Der
+Schaden fällt von Level 53 auf 60 und von 80 auf 90; von 90 auf 100 bleibt er gleich, alle Punkte gehen in Verteidigung,
+obwohl das Ziel Schaden ist. Elemental Weakness kommt und geht. Quest-Zeilen haben keinen Namen und kaputte Umbrüche.
+Auf dem Telefon fehlten mit Stufe „Strong“ 67 Intelligence.
+
+### Messung (30. November, Agent, sieben Läufe am nachgebauten Beispiel; Bericht im Scratchpad, selbst gelesen)
+
+Der Nachbau auf dem Stand nach Pull Request 98 gibt bei gleichen Eingaben viermal denselben Leitfaden, Byte für Byte.
+
+1. **Schaden fällt von Level 53 auf 60: die Waffe.** Die Ausrüstung wird je Schritt neu gewählt; `bestBase` nimmt die
+   Basis mit dem höchsten Level, das der Charakter tragen kann. Zwischen Level 56 und 64 ist das ein Zauberstab, der
+   laut PoB2s Daten keine Feuer-Werte tragen kann. Probe: derselbe Baum bei Level 62 und 64 gibt 15.929 und 21.450, bei
+   66 und 68 dann 51.724.
+2. **Hilfs-Skills kommen und gehen.** Jeder Schritt wählt sie neu, mit einer festen Schwelle (Fluch 5 %), gemessen gegen
+   die Support Gems des Schritts. Mit Fire Penetration II bringt Elemental Weakness noch 8 % und fällt bei Level 70
+   unter die Schwelle. Der Text „No longer: Elemental Weakness“ liest sich wie ein Rat, obwohl der Skill dort 8 % bringt.
+3. **Reihenfolge der Knoten.** `orderWholeTree` schält vom fertigen Baum Blätter ab (das mit dem geringsten Verlust
+   zuerst) und dreht die Liste um. Die ersten 18 Punkte sind deshalb der Stamm am Start: im Nachbau 12 Attributknoten,
+   ein großer Knoten. Kleine Knoten nach dem letzten großen stehen als „Then: …“; ohne großen Knoten ist das die ganze
+   Liste.
+4. **Die letzten zehn Punkte bringen keinen Schaden** (Level 90 auf 100: Schaden bis zur letzten Stelle gleich). Die
+   Suche gibt alle Punkte aus; warum sie dafür keine Schadensknoten findet, ist noch nicht gemessen.
+5. **Nur 2 von 8 Aufstiegspunkten** sind im Nachbau nach einem Lauf vergeben (beim Auftraggeber 8 von 8). Ursache
+   offen, Nachmessung läuft.
+6. **Quest-Zeilen.** PoB2 liefert Gebiet und Geber („Clearfell“, „Beira“); der Leitfaden wirft beides weg und druckt
+   nur „Act 1“. Optionen enthalten Umbrüche und Tabulatoren (weitere Zeilen derselben Option); der Leitfaden druckt sie
+   roh. Die Reihenfolge folgt den Daten, nicht dem Gebiets-Level.
+7. **Zwei Zahlen.** Support Gems und Hilfs-Skills werden nach der größeren von zwei Schadenszahlen gewählt, gedruckt
+   wird die kleinere (bei Level 90: 141.989 gegen 115.954).
+8. Nicht nachgestellt: die Strength-Knoten und die fehlenden 67 Intelligence (ältere Fassung; im Nachbau sind alle 34
+   Attributknoten Intelligence und alle Anforderungen erfüllt, auch nach Wechsel auf „Strong“). Freezing Mark ist weg.
+9. Nebenbefund: Das Optimise-Fenster zeigte in zwei gleichen Läufen verschiedene Zahlen für denselben Vorschlag (die
+   Zahl der Suche statt der geprüften); das angewandte Build war gleich.
+
+### Entscheidung, in dieser Reihenfolge
+
+- **C1, Waffe nach Messung.** Unter den Basen, die der Charakter tragen kann, wählt die Engine die mit dem höchsten
+  gemessenen Schaden (die besten drei nach Level werden gemessen; Gleichstand: höheres Level, dann Name). Damit fällt
+  keine Basis mehr, die den Schadenstyp des Skills nicht tragen kann. Ändert Zahlen, also die Regel-Kennung.
+- **C2, Hilfs-Skills einmal wählen.** Sie werden für das fertige Build gewählt (wie heute im Kopf). Jeder Schritt nimmt
+  davon, was auf seinem Level nutzbar ist (Gem-Stufe, Attribute, Spirit), in der Reihenfolge der Wahl. Ein Hilfs-Skill
+  kommt dazu und geht nicht wieder. Der Text „No longer“ entfällt für Hilfs-Skills.
+- **C3, Text.** Quest-Zeile: „Act 1, Clearfell (area level 2), Beira: …“; eine Wahl als Unterpunkte, weitere Zeilen
+  einer Option als „(also: …)“; nach Gebiets-Level sortiert. Attributknoten eines Abschnitts als eine Angabe
+  („Intelligence ×12“). Keine Liste beginnt mit „Then“.
+- **C4, Stolperdraht.** Ein Live-Test hält fest: Im Leitfaden des Telefon-Ablaufs fällt der Schaden von Schritt zu
+  Schritt nicht. Fällt er doch, sagt der Schritt in einem Satz, warum (welche Wahl sich geändert hat).
+- **C5, Suche** (nach der Nachmessung): Aufstiegspunkte vollständig vergeben; letzte Punkte nicht verschenken.
+- **Später:** eine Schadenszahl überall (die, nach der gewählt wird); Reihenfolge der Knoten mit frühem starkem Knoten;
+  Hinweis „Optimise again“ an der Meldung über fehlende Attribute; Zahl im Optimise-Fenster immer die geprüfte.
