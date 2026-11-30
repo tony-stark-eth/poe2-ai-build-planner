@@ -74,7 +74,10 @@ describe("checkpoint with preferred Support Gems", { skip: !clone && "POB2_CLONE
     const positions = ids(answer)
       .filter((id) => reversed.includes(id))
       .map((id) => reversed.indexOf(id));
-    assert.deepEqual(positions, [...positions].sort((a, b) => a - b));
+    assert.deepEqual(
+      positions,
+      [...positions].sort((a, b) => a - b),
+    );
   });
 
   it("does not place a gem above the level's tier cap or an excluded gem", () => {
@@ -82,7 +85,10 @@ describe("checkpoint with preferred Support Gems", { skip: !clone && "POB2_CLONE
     const high = plain.supports.filter((s) => s.tier > 1);
     assert.ok(high.length > 0, "the build holds a gem above the first tier");
     const low = checkpoint(10, { prefer: high.map((s) => s.id) });
-    assert.ok(low.supports.every((s) => s.tier <= 1), "level 10 allows the first tier only");
+    assert.ok(
+      low.supports.every((s) => s.tier <= 1),
+      "level 10 allows the first tier only",
+    );
     assert.ok(!ids(low).some((id) => high.some((h) => h.id === id)));
     const gone = plain.supports[0].id;
     const without = checkpoint(100, { prefer: [gone], exclude: [gone] });
