@@ -10,6 +10,10 @@ export interface RoundTiming {
   seconds: number;
   /** The checked gain of the goal's figure against the build on screen, in per cent; null when no tree of the round was kept. */
   gain: number | null;
+  /** The damage figure of the header (`TotalDPS`) for the round's checked tree; null when no tree was kept. */
+  damage: number | null;
+  /** Ascendancy points the round's checked tree spends; null when no tree was kept. */
+  ascendancy: number | null;
   /** Points the clean-up took out of the tree and gave to takes; null when none ran. */
   cleaned: number | null;
   /** Why the run went on to another round, or ended: "next round", "fit repeated", "three rounds", "nothing better", "stopped", "no fit", "stopped early", "single". */
@@ -159,7 +163,9 @@ function runLine(r: SearchTiming): string {
 
 function roundLine(r: RoundTiming): string {
   const cleaned = r.cleaned === null ? "no clean-up" : `clean-up moved ${r.cleaned} points`;
-  return `round ${r.round}: ${r.evaluations} evaluations, ${sec(r.seconds)}, checked gain ${percent(r.gain)}, ${cleaned}, ${r.next}${r.shown ? ", shown" : ""}`;
+  const figure = r.damage === null ? "" : `, header damage ${Math.round(r.damage)}`;
+  const spent = r.ascendancy === null ? "" : `, ascendancy ${r.ascendancy} points`;
+  return `round ${r.round}: ${r.evaluations} evaluations, ${sec(r.seconds)}, checked gain ${percent(r.gain)}${figure}${spent}, ${cleaned}, ${r.next}${r.shown ? ", shown" : ""}`;
 }
 
 function verifyLine(v: SearchTiming["verify"]): string {

@@ -730,11 +730,14 @@ export function createOptimise(deps: OptimiseDeps): {
     const from = roundFrom ?? base;
     const found = at === 1 ? searched : onScreen(searched, screen);
     const cleaned = found.cleanup ? found.cleanup.dropped : null;
-    const row = (gain: number | null, then: string): RoundTiming => ({
+    const g = deps.graph.peek();
+    const row = (gain: number | null, then: string, kept: SearchResult | null = null): RoundTiming => ({
       round: at,
       evaluations: found.evaluations,
       seconds: (performance.now() - roundStarted) / 1000,
       gain,
+      damage: kept?.stats.TotalDPS ?? null,
+      ascendancy: kept && g ? points(g, kept.state).ascendancy.used : null,
       cleaned,
       next: then,
       shown: false,
@@ -776,7 +779,7 @@ export function createOptimise(deps: OptimiseDeps): {
     else if (!checked.fit || checked.fit.choice === "") then = "no fit";
     else if (checked.fit.choice === frameChoice) then = "fit repeated";
     else then = "next round";
-    roundLog.push(row(gain, then));
+    roundLog.push(row(gain, then, checked.kept ? checked.result : null));
 
     if (then === "next round" && checked.fit) {
       try {
@@ -786,7 +789,7 @@ export function createOptimise(deps: OptimiseDeps): {
         console.warn(
           `The helpers could not take the fitted build: ${e instanceof Error ? e.message : String(e)}`,
         );
-        roundLog[roundLog.length - 1] = row(gain, "no fit");
+        roundLog[roundLog.length - 1] = row(gain, "no fit", checked.kept ? checked.result : null);
       }
       if (phase.peek() !== "running" || startBase !== base || roundAt !== at) return;
       if (framed) {
@@ -857,6 +860,8 @@ export function createOptimise(deps: OptimiseDeps): {
             evaluations: 0,
             seconds: 0,
             gain: null,
+            damage: null,
+            ascendancy: null,
             cleaned: null,
             next: "stopped",
             shown: false,
