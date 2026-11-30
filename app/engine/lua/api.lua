@@ -1033,14 +1033,19 @@ end
 -- when fewer exist); `resists` is the number of elemental resistance suffixes on each armour and jewellery piece (they come
 -- first and count towards `suffixes`; see RESISTANCE_GROUPS); `picks` is how many of the free places the choice by measurement
 -- may fill (chooseGear; the places left take the template's mods); the last pieces carry one more resistance so that fire, cold
--- and lightning come out even (see equipGear).
+-- and lightning come out even (see equipGear); `sockets` is the number of rune sockets the helmet, gloves and boots are assumed to
+-- have, `socketsBody` the body armour's (never more than the base's socket limit; no other slot has any), and `runeBelow` how many
+-- places below the best resistance rune the character level allows the runes put in them are (see fillRunes).
 -- starter: what drops while levelling and in the first maps; typical: solid gear after some weeks, bought cheaply or crafted
 -- simply; strong: what level-100 ladder characters wear (measured on three ladder builds on 30 November 2026: six stats per
 -- rare piece, many at the best tier, rolls well above the middle).
 local GEAR_TIERS = {
-  starter = { below = 3, belowPicked = 3, range = "0.25", prefixes = 2, suffixes = 2, resists = 1, picks = 1 },
-  typical = { below = 2, belowPicked = 1, range = "0.5", prefixes = 3, suffixes = 2, resists = 1, picks = 3 },
-  strong = { below = 1, belowPicked = 0, range = "0.8", prefixes = 3, suffixes = 3, resists = 1, picks = 4 },
+  starter = { below = 3, belowPicked = 3, range = "0.25", prefixes = 2, suffixes = 2, resists = 1, picks = 1,
+    sockets = 1, socketsBody = 1, runeBelow = 1 },
+  typical = { below = 2, belowPicked = 1, range = "0.5", prefixes = 3, suffixes = 2, resists = 1, picks = 3,
+    sockets = 1, socketsBody = 2, runeBelow = 1 },
+  strong = { below = 1, belowPicked = 0, range = "0.8", prefixes = 3, suffixes = 3, resists = 1, picks = 4,
+    sockets = 2, socketsBody = 2, runeBelow = 0 },
 }
 
 -- The choice of the mods by measurement (chooseGear): a mod group counts only when it raises the damage figure or the total
@@ -1227,9 +1232,17 @@ local function rareParts(slotName, baseName, level, skillTags, tier, resistGroup
 end
 
 -- The item of a slot with exactly these entries (as rareParts makes them), in this order, rolled as the tier says; the base's
--- implicit as the loader of PoB2's own rare list adds it.
-local function assembleRare(slotName, baseName, picks, range)
+-- implicit as the loader of PoB2's own rare list adds it. `socketed` ({count, runes = {rune names}}, optional) gives the item
+-- that many rune sockets with those runes in the first of them, as the item text of PoB2 says it ("Sockets:" and "Rune:" lines,
+-- which PoB2's own parser turns into the rune's mod lines).
+local function assembleRare(slotName, baseName, picks, range, socketed)
   local head = "Gear " .. slotName .. "\n" .. baseName .. "\nCrafted: true\n"
+  if socketed and socketed.count > 0 then
+    local sockets = {}
+    for i = 1, socketed.count do sockets[i] = "S" end
+    head = head .. "Sockets: " .. table.concat(sockets, " ") .. "\n"
+    for _, rune in ipairs(socketed.runes or {}) do head = head .. "Rune: " .. rune .. "\n" end
+  end
   local lines = {}
   for i, pick in ipairs(picks) do lines[i] = pick.kind .. ": {range:" .. range .. "}" .. pick.id end
   local item = new("Item"):Item(head .. table.concat(lines, "\n") .. (#lines > 0 and "\n" or ""), "RARE", true)
@@ -1345,7 +1358,7 @@ local function chooseGear(calcFunc, parts, choose)
   end
   local damageList, defenceList, measured = {}, {}, {}
   if free.Prefix > 0 or free.Suffix > 0 then
-    local figure0, ehp0 = measureItem(calcFunc, slotName, assembleRare(slotName, baseName, parts.resist, range))
+    local figure0, ehp0 = measureItem(calcFunc, slotName, assembleRare(slotName, baseName, parts.resist, range, parts.socketed))
     for _, group in ipairs(parts.groups) do
       for _, kind in ipairs({ "Prefix", "Suffix" }) do
         local pick = not used[group] and free[kind] > 0 and parts.pickOf(group, kind, parts.tier.belowPicked)
@@ -1353,7 +1366,7 @@ local function chooseGear(calcFunc, parts, choose)
           local picks = copyList(parts.resist)
           local entry = { id = pick.id, kind = kind, group = group }
           picks[#picks + 1] = entry
-          local figure, ehp = measureItem(calcFunc, slotName, assembleRare(slotName, baseName, picks, range))
+          local figure, ehp = measureItem(calcFunc, slotName, assembleRare(slotName, baseName, picks, range, parts.socketed))
           entry.damage, entry.ehp = gainOf(figure, figure0), gainOf(ehp, ehp0)
           measured[#measured + 1] = entry
           if entry.damage >= GEAR_PICK_MIN then damageList[#damageList + 1] = entry end
@@ -1438,12 +1451,12 @@ local function planPiece(calcFunc, piece, figure, ehp)
   for i, pick in ipairs(picks) do
     local rest = {}
     for j, other in ipairs(picks) do if j ~= i then rest[#rest + 1] = other end end
-    local f, e = measureItem(calcFunc, piece.slot, assembleRare(piece.slot, piece.base, rest, range))
+    local f, e = measureItem(calcFunc, piece.slot, assembleRare(piece.slot, piece.base, rest, range, parts.socketed))
     local tier, tiers, itemLevel = parts.tierOf(pick.id)
     mods[i] = { id = pick.id, text = entryText(piece.slot, piece.base, pick, range), kind = pick.kind:lower(), why = pick.why,
       damage = gainOf(figure, f), ehp = gainOf(ehp, e), tier = tier, tiers = tiers, itemLevel = itemLevel }
   end
-  local f, e = measureItem(calcFunc, piece.slot, assembleRare(piece.slot, piece.base, {}, range))
+  local f, e = measureItem(calcFunc, piece.slot, assembleRare(piece.slot, piece.base, {}, range, parts.socketed))
   local ranking = {}
   for i, entry in ipairs(piece.ranking or {}) do
     ranking[i] = { id = entry.id, text = entryText(piece.slot, piece.base, entry, range), kind = entry.kind:lower(), damage = entry.damage, ehp = entry.ehp }
@@ -1453,7 +1466,84 @@ local function planPiece(calcFunc, piece, figure, ehp)
     requires = { level = req.level, str = req.str, dex = req.dex, int = req.int } }
 end
 
--- Equips typical gear and returns the list of what was put where, plus the base types that had no template. Unless
+-- The three elemental resistances as the last calculation has them (with the penalty), in the order of RESISTANCE_ELEMENTS: per
+-- element {element, total, cap}. PoB2 keeps no output for the cap itself: the resistance it counts (capped) plus what is missing
+-- to the cap is the cap. gearCheckJson and fillRunes both read them here.
+local RESISTANCE_ELEMENTS = { "Fire", "Cold", "Lightning" }
+local function resistanceState()
+  local o = build.calcsTab.mainOutput
+  local out = {}
+  for i, element in ipairs(RESISTANCE_ELEMENTS) do
+    out[i] = { element = element, total = tonumber(o[element .. "ResistTotal"]) or 0,
+      cap = (tonumber(o[element .. "Resist"]) or 0) + (tonumber(o["Missing" .. element .. "Resist"]) or 0) }
+  end
+  return out
+end
+
+-- The resistance runes PoB2 knows for armour, per element (in the order of RESISTANCE_ELEMENTS) from its rune data at run time:
+-- every rune whose armour entry is of type "Rune" and has exactly one mod line "+N% to <element> Resistance". Each list is sorted
+-- by level requirement, then N, then name; an entry is {name, n, levelReq, text}.
+local function resistanceRunes()
+  local lists = {}
+  for i = 1, #RESISTANCE_ELEMENTS do lists[i] = {} end
+  for name, entry in pairs(data.itemMods.Runes) do
+    local armour = entry.armour
+    if armour and armour.type == "Rune" and #armour == 1 then
+      local n, element = armour[1]:match("^%+(%d+)%% to (%a+) Resistance$")
+      for i, wanted in ipairs(RESISTANCE_ELEMENTS) do
+        if element == wanted then
+          local list = lists[i]
+          list[#list + 1] = { name = name, n = tonumber(n), levelReq = armour.levelReq or 0, text = armour[1] }
+        end
+      end
+    end
+  end
+  for _, list in ipairs(lists) do
+    table.sort(list, function(a, b)
+      if a.levelReq ~= b.levelReq then return a.levelReq < b.levelReq end
+      if a.n ~= b.n then return a.n < b.n end
+      return a.name < b.name
+    end)
+  end
+  return lists
+end
+
+-- The runes of the armour sockets of the equipped pieces, once, as the tier says (rule 4 of the plan): the pieces `pieces` (in
+-- the order helmet, body armour, gloves, boots; each {sockets = n}) get `runes`, a list of rune names, from the build as it
+-- stands (calculated, with every piece carrying the template's mods). Per element the rune is the one `tier.runeBelow` places
+-- below the best the character level allows (the lowest when there is none below; an element with no rune the level allows gets
+-- none). Going through the sockets in order, each takes the rune of the element furthest below its cap (ties: fire, cold,
+-- lightning), the rune's N added to a running total without calculating; when no element is below its cap this socket and every
+-- later one stays empty.
+local function fillRunes(pieces, level, tier)
+  local lists = resistanceRunes()
+  local rune = {}
+  for i, list in ipairs(lists) do
+    local best = 0
+    for j, entry in ipairs(list) do
+      if entry.levelReq <= level then best = j end
+    end
+    rune[i] = best > 0 and list[math.max(1, best - (tier.runeBelow or 0))] or nil
+  end
+  local state = resistanceState()
+  for _, piece in ipairs(pieces) do
+    piece.runes = {}
+    for _ = 1, piece.sockets do
+      local pick, largest = nil, 0
+      for i, entry in ipairs(state) do
+        local missing = entry.cap - entry.total
+        if rune[i] and missing > largest then pick, largest = i, missing end
+      end
+      if not pick then return end
+      piece.runes[#piece.runes + 1] = rune[pick].name
+      state[pick].total = state[pick].total + rune[pick].n
+    end
+  end
+end
+
+-- Equips typical gear and returns the list of what was put where, plus the base types that had no template. The four armour
+-- pieces carry rune sockets as the tier says and resistance runes in them, up to the caps (fillRunes, once, after all pieces
+-- carry the template's mods and before the choice by measurement). Unless
 -- `handsOnly`, the mods of the pieces are then chosen by measurement (chooseGear) on the damage figure of the build as it stands,
 -- one piece after the other in GEAR_PIECE_ORDER, each calculated while the pieces before it are chosen and the ones after it
 -- carry the template's mods; a build without a damage figure keeps the template. The items carry `plannerPlan` (planPiece).
@@ -1484,6 +1574,16 @@ local function equipGear(level, effect, skillTags, attribute, handsOnly, tier)
     pieceList[#pieceList + 1] = { slot = slotName, base = baseName, item = item, picks = picks, parts = parts }
     if missing then untemplated[#untemplated + 1] = missing end
     return item
+  end
+  -- puts a made item in the place of a piece's item (the old one is deleted) and records it
+  local function replacePiece(piece, item, picks)
+    local old = piece.item
+    build.itemsTab:AddItem(item, true)
+    build.itemsTab.slots[piece.slot]:SetSelItemId(item.id)
+    build.itemsTab:DeleteItem(old, true)
+    item.plannerSlot = piece.slot
+    for i, kept in ipairs(items) do if kept == old then items[i] = item end end
+    piece.item, piece.picks = item, picks
   end
   local armourType = ARMOUR_BY_ATTRIBUTE[attribute]
   local weapon = weaponChoice(effect, level)
@@ -1527,8 +1627,30 @@ local function equipGear(level, effect, skillTags, attribute, handsOnly, tier)
   extra = (#RESISTANCE_GROUPS - total % #RESISTANCE_GROUPS) % #RESISTANCE_GROUPS
   for _, piece in ipairs(pieces) do equip(piece[1], piece[2], nextResists()) end
 
-  -- the choice by measurement: the pieces in the fixed order, each on the build as it stands
+  -- the runes of the armour sockets, once, on the build as it stands: the four pieces get their sockets (as many as the tier
+  -- says, never more than the base has), the runes fill them up to the resistance caps (fillRunes), and each piece is made again
+  -- with its sockets and runes. They stay as they are from here on: every item made for the piece carries them (`parts.socketed`).
   recalculate()
+  local armourPieces = {}
+  for _, slot in ipairs(ARMOUR_SLOTS) do
+    for _, piece in ipairs(pieceList) do
+      if piece.slot == slot[1] then
+        local wanted = slot[1] == "Body Armour" and tier.socketsBody or tier.sockets
+        piece.sockets = math.min(wanted or 0, data.itemBases[piece.base].socketLimit or 0)
+        armourPieces[#armourPieces + 1] = piece
+      end
+    end
+  end
+  fillRunes(armourPieces, level, tier)
+  for _, piece in ipairs(armourPieces) do
+    if piece.sockets > 0 then
+      piece.parts.socketed = { count = piece.sockets, runes = piece.runes }
+      replacePiece(piece, assembleRare(piece.slot, piece.base, piece.picks, tier.range, piece.parts.socketed), piece.picks)
+    end
+  end
+  recalculate()
+
+  -- the choice by measurement: the pieces in the fixed order, each on the build as it stands
   local main = build.calcsTab.mainOutput
   local ordered = {}
   for _, name in ipairs(GEAR_PIECE_ORDER) do
@@ -1544,14 +1666,7 @@ local function equipGear(level, effect, skillTags, attribute, handsOnly, tier)
       if picks[i].id ~= piece.picks[i].id then same = false end
     end
     if not same then
-      local item = assembleRare(piece.slot, piece.base, picks, tier.range)
-      local old = piece.item
-      build.itemsTab:AddItem(item, true)
-      build.itemsTab.slots[piece.slot]:SetSelItemId(item.id)
-      build.itemsTab:DeleteItem(old, true)
-      item.plannerSlot = piece.slot
-      for i, kept in ipairs(items) do if kept == old then items[i] = item end end
-      piece.item, piece.picks = item, picks
+      replacePiece(piece, assembleRare(piece.slot, piece.base, picks, tier.range, piece.parts.socketed), picks)
       recalculate()
     end
   end
@@ -2025,9 +2140,16 @@ local function gearPlanJson(unordered)
       end
     end
     local req = (plan and plan.requires) or item.requirements or {}
-    out[i] = string.format('{"slot":%s,"base":%s,"mods":[%s],"damage":%s,"ehp":%s,"requires":{"level":%s,"str":%s,"dex":%s,"int":%s}}',
+    -- the sockets the item has and the runes in them (an empty socket is not listed), from the item itself so that a loaded item says it too
+    local runes = {}
+    for _, name in ipairs(item.runes or {}) do
+      local entry = name ~= "None" and data.itemMods.Runes[name]
+      local text = entry and entry.armour and entry.armour[1]
+      if text then runes[#runes + 1] = string.format('{"name":%s,"text":%s}', jstr(name), jstr(text)) end
+    end
+    out[i] = string.format('{"slot":%s,"base":%s,"mods":[%s],"damage":%s,"ehp":%s,"requires":{"level":%s,"str":%s,"dex":%s,"int":%s},"sockets":%d,"runes":[%s]}',
       jstr(item.plannerSlot), jstr(item.baseName), table.concat(mods, ","), jnum(plan and plan.damage), jnum(plan and plan.ehp),
-      jnum(req.level), jnum(req.str), jnum(req.dex), jnum(req.int))
+      jnum(req.level), jnum(req.str), jnum(req.dex), jnum(req.int), item.itemSocketCount or 0, table.concat(runes, ","))
     -- the ranking of the groups measured alone, in a step of its own
     local ranking = {}
     for j, entry in ipairs(plan and plan.ranking or {}) do
@@ -2042,13 +2164,9 @@ end
 -- The "gearCheck" of an answer: the three elemental resistances as the last calculation has them (with the penalty), the cap PoB2
 -- gives for each (the resistance it counts plus the part missing to the cap) and whether the resistance stands at the cap.
 local function gearCheckJson()
-  local o = build.calcsTab.mainOutput
   local out = {}
-  for i, element in ipairs({ "Fire", "Cold", "Lightning" }) do
-    -- PoB2 keeps no output for the cap itself: the resistance it counts (capped) plus what is missing to the cap is the cap
-    local total = tonumber(o[element .. "ResistTotal"]) or 0
-    local cap = (tonumber(o[element .. "Resist"]) or 0) + (tonumber(o["Missing" .. element .. "Resist"]) or 0)
-    out[i] = string.format('{"element":%s,"resist":%s,"cap":%s,"atCap":%s}', jstr(element:lower()), jnum(total), jnum(cap), tostring(total >= cap))
+  for i, entry in ipairs(resistanceState()) do
+    out[i] = string.format('{"element":%s,"resist":%s,"cap":%s,"atCap":%s}', jstr(entry.element:lower()), jnum(entry.total), jnum(entry.cap), tostring(entry.total >= entry.cap))
   end
   return "[" .. table.concat(out, ",") .. "]"
 end
@@ -2085,8 +2203,8 @@ local function madeReply(items, untemplated, chosen, tierName)
   reply = reply:sub(1, -2) .. ',"gearPlan":' .. gearPlanJson(items) .. "}"
   -- the facts of the tier the gear was made at, so that no text has to hold them as a constant
   local used = tierName and GEAR_TIERS[tierName]
-  reply = reply:sub(1, -2) .. ',"gearFacts":' .. (used and string.format('{"prefixes":%d,"suffixes":%d,"roll":%s,"below":%d,"belowPicked":%d,"resists":%d,"picks":%d}', used.prefixes, used.suffixes,
-    jnum(tonumber(used.range)), used.below, used.belowPicked, used.resists, used.picks) or "null") .. "}"
+  reply = reply:sub(1, -2) .. ',"gearFacts":' .. (used and string.format('{"prefixes":%d,"suffixes":%d,"roll":%s,"below":%d,"belowPicked":%d,"resists":%d,"picks":%d,"sockets":%d,"socketsBody":%d,"runeBelow":%d}', used.prefixes, used.suffixes,
+    jnum(tonumber(used.range)), used.below, used.belowPicked, used.resists, used.picks, used.sockets, used.socketsBody, used.runeBelow) or "null") .. "}"
   reply = reply:sub(1, -2) .. ',"gearCheck":' .. gearCheckJson() .. "}"
   plannerStep("numbers", 1, 1)
   return companionFields(reply)
@@ -2606,7 +2724,8 @@ local function gearTierList()
   local out = {}
   for i, name in ipairs(GEAR_TIER_ORDER) do
     local tier = GEAR_TIERS[name]
-    out[i] = O("name", name, "below", tier.below, "belowPicked", tier.belowPicked, "range", tonumber(tier.range), "prefixes", tier.prefixes, "suffixes", tier.suffixes, "resists", tier.resists, "picks", tier.picks)
+    out[i] = O("name", name, "below", tier.below, "belowPicked", tier.belowPicked, "range", tonumber(tier.range), "prefixes", tier.prefixes, "suffixes", tier.suffixes, "resists", tier.resists, "picks", tier.picks,
+      "sockets", tier.sockets, "socketsBody", tier.socketsBody, "runeBelow", tier.runeBelow)
   end
   return out
 end
@@ -2637,7 +2756,7 @@ function engine_api.rules()
       "supportTier", stepRanges(SUPPORT_TIER_STEPS), "gearTiers", gearTierList(), "modLevelDivisor", MOD_LEVEL_DIVISOR,
       "gearChoice", O("pickMin", GEAR_PICK_MIN, "pieceOrder", GEAR_PIECE_ORDER, "rankingMax", GEAR_RANKING_MAX,
         "weaponCandidates", WEAPON_CANDIDATES,
-        "note", "The mods of each piece are chosen by calculation on the main skill's damage figure and the total effective hit points: resistance suffixes first, then the free places in turns, damage first, each time the best group that gains at least pickMin; the places still free take the template's groups. The weapon base is chosen by calculation too: of the bases of the weapon type the character can carry, the weaponCandidates with the highest level requirement are each made as the tier's rare and calculated; the best damage figure wins, then the higher level requirement, then the name."),
+        "note", "The mods of each piece are chosen by calculation on the main skill's damage figure and the total effective hit points: resistance suffixes first, then the free places in turns, damage first, each time the best group that gains at least pickMin; the places still free take the template's groups. The weapon base is chosen by calculation too: of the bases of the weapon type the character can carry, the weaponCandidates with the highest level requirement are each made as the tier's rare and calculated; the best damage figure wins, then the higher level requirement, then the name. The armour pieces (helmet, body armour, gloves, boots) carry the tier's rune sockets (sockets; socketsBody on the body armour; never more than the base's socket limit) with resistance runes, filled once after the pieces carry the template's mods and before the choice by calculation: per element the rune is the one runeBelow places below the best the character level allows (the lowest when there is none below), and going through the sockets from helmet to boots each takes the rune of the element furthest below its resistance cap (ties: fire, cold, lightning), the rune's value added to a running total; when no element is below its cap the socket and all later ones stay empty."),
       "companions", companionRules()))
   return jsonText(reply)
 end
