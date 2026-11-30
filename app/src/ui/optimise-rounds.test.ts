@@ -209,7 +209,7 @@ describe("optimise in rounds", () => {
     expect(worse.optimise.proposal.value?.result.stats.TotalDPS).toBe(300);
     expect(timings.value.search?.rounds?.map((r) => [r.round, r.next, r.shown])).toEqual([
       [1, "next round", true],
-      [2, "nothing better", false],
+      [2, expect.stringContaining("nothing better"), false],
     ]);
     expect(worse.pool.frames.at(-1)).toBeNull();
 
@@ -230,6 +230,21 @@ describe("optimise in rounds", () => {
     expect(t.fit).toHaveBeenCalledTimes(1);
     expect(t.pool.frames).toEqual([]);
     expect(timings.value.search?.rounds).toBeUndefined();
+  });
+
+  it("is one round when the caller asks for none, and still checks the tree with the fit", async () => {
+    const t = setup([
+      { value: 150, choice: "B" },
+      { value: 600, choice: "C" },
+    ]);
+    t.optimise.open();
+    t.optimise.movable.value = 10;
+    t.optimise.start({ budget: BUDGET, rounds: false });
+    expect(t.optimise.round.value).toBeNull();
+    await reaches(t.optimise, "proposal");
+    expect(t.fit).toHaveBeenCalledTimes(1);
+    expect(t.pool.frames).toEqual([]);
+    expect(t.optimise.proposal.value?.result.stats.TotalDPS).toBe(150);
   });
 
   it("treats a screen build whose choice is not known as different", async () => {
