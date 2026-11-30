@@ -8,7 +8,7 @@ import { OPTIMISE_BUDGET, type RunBudget } from "../optimizer/budget";
 import type { SkillFactsFile } from "../rules/skill-facts";
 
 /** Counts every answer of the rule names, so that a change of the rule is visible in the key results are kept under. */
-export const BEST_RULE_VERSION = 1;
+export const BEST_RULE_VERSION = 2;
 /** The character level the build is made for. */
 export const BEST_BUILD_LEVEL = 90;
 /** How many candidates are tried with a small budget. */

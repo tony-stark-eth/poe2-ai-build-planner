@@ -390,3 +390,79 @@ export function libraryBuild(
     gameVersion,
   );
 }
+
+/** One step of the leveling guide as the dialog shows it, read for the tripwire specs. */
+export interface GuideStepFacts {
+  heading: string;
+  /** The damage figure of the step ("DPS" or "DPS per minion" row), or null when the step shows none. */
+  dps: number | null;
+  /** The skill the step is calculated with: the stand-in's name, or "main" for the build's own skill. */
+  skill: string;
+  /** The helper skills of the step by name, in the order the guide gives them. */
+  helpers: string[];
+}
+
+/**
+ * The steps of the guide that is open in the dialog, in order. The text is read with `textContent` so that closed sections
+ * count. "Helper skills: as before" keeps the list of the step before; a step with no helper line has none.
+ */
+export async function guideSteps(page: Page): Promise<GuideStepFacts[]> {
+  const raw = await page.evaluate(() =>
+    [...document.querySelectorAll('[data-testid="guide-section"]')].map((section) => {
+      const text = (el: Element) => (el.textContent ?? "").trim();
+      const items = [...section.querySelectorAll("p, li")].map(text);
+      return { heading: text(section.querySelector("summary") as Element), items };
+    }),
+  );
+  const out: GuideStepFacts[] = [];
+  let skill = "main";
+  let helpers: string[] = [];
+  for (const { heading, items } of raw) {
+    for (const t of items) {
+      const stand = /^Skill for this step: (.+?)\. The numbers below/.exec(t);
+      if (stand) skill = stand[1] as string;
+      else if (t.startsWith("From here you play")) skill = "main";
+    }
+    const line = items.find((t) => t.startsWith("Helper skills:"));
+    if (line === undefined) helpers = [];
+    else if (!/^Helper skills: (as before|none yet)/.test(line))
+      helpers = [...line.slice("Helper skills:".length).matchAll(/\s*([^,(]+?) \([^)]*\)/g)].map((m) =>
+        (m[1] as string).trim(),
+      );
+    else if (line.includes("none yet")) helpers = [];
+    const dpsRow = items.find((t) => /^DPS( per minion)?: /.test(t));
+    const dps = dpsRow ? Number(dpsRow.replace(/^[^:]+: /, "").replace(/,/g, "")) : null;
+    out.push({
+      heading,
+      dps: dps !== null && Number.isFinite(dps) ? dps : null,
+      skill,
+      helpers: [...helpers],
+    });
+  }
+  return out;
+}
+
+/** The steps whose damage is lower than the step before's while the skill stays the same: "heading: from to". */
+export function damageFalls(steps: readonly GuideStepFacts[]): string[] {
+  const falls: string[] = [];
+  for (let i = 1; i < steps.length; i++) {
+    const a = steps[i - 1] as GuideStepFacts;
+    const b = steps[i] as GuideStepFacts;
+    if (a.skill === b.skill && a.dps !== null && b.dps !== null && b.dps < a.dps)
+      falls.push(`${b.heading}: ${a.dps} to ${b.dps}`);
+  }
+  return falls;
+}
+
+/** The steps whose helper skills are not a superset of the step before's while the skill stays the same. */
+export function helpersDropped(steps: readonly GuideStepFacts[]): string[] {
+  const dropped: string[] = [];
+  for (let i = 1; i < steps.length; i++) {
+    const a = steps[i - 1] as GuideStepFacts;
+    const b = steps[i] as GuideStepFacts;
+    if (a.skill !== b.skill) continue;
+    const gone = a.helpers.filter((h) => !b.helpers.includes(h));
+    if (gone.length > 0) dropped.push(`${b.heading}: ${gone.join(", ")}`);
+  }
+  return dropped;
+}

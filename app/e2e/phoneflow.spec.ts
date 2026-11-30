@@ -1,7 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
-import { openMore, ready } from "./support";
+import { damageFalls, guideSteps, openMore, ready } from "./support";
 
 // The flow of the project owner on his phone, through the interface only, on the real engine: new build with its fill, the gear
 // tier to Strong and back, the leveling guide. The header must equal itself after the round trip and the guide's last step;
@@ -340,6 +340,12 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
     );
 
   expect(noteLines).toEqual([]);
+  // the tripwire: from one step to the next the damage never falls while the skill stays the same
+  const facts = await guideSteps(page);
+  known.guideSteps = facts;
+  if (out) writeFileSync(join(out, "phoneflow-steps.json"), JSON.stringify(facts, null, 2));
+  expect(facts.filter((s) => s.dps !== null).length).toBeGreaterThan(1);
+  expect(damageFalls(facts), JSON.stringify(facts.map((s) => [s.heading, s.skill, s.dps]))).toEqual([]);
   for (const [label, c] of Object.entries(compared)) expect(c.guide, `${label}`).toBe(c.header);
   expect(problems).toEqual([]);
   expect(consoleErrors).toEqual([]);
