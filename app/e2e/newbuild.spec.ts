@@ -848,7 +848,7 @@ for (const size of [
       await expect(stats.nth(0)).toContainText("Invented spell stat 20");
       await expect(stats.nth(0)).toContainText("damage");
       await expect(stats.nth(0)).toContainText("tier 2 of 6, item level 60");
-      await expect(stats.nth(1)).toContainText("also assumed");
+      await expect(stats.nth(1)).toContainText("extra");
       await expect(stats.nth(1)).toContainText("tier 3 of 5, item level 40");
       await expect(page.getByTestId("gear-view-resistances")).toContainText(
         "Cold: 60%, under the cap of 75%",

@@ -53,11 +53,12 @@ export function GearDialog(props: {
             <ul>
               {slot.stats.map((stat, i) => (
                 <li key={i} data-testid="gear-view-stat">
-                  <span class="gear-view-text">{stat.text}</span>{" "}
+                  <span class="gear-view-text">{stat.text}</span>
+                  {" · "}
                   <span class="gear-view-tag">{stat.tag}</span>
                   {stat.tier !== "" && (
                     <>
-                      {" "}
+                      {" · "}
                       <span class="gear-view-tier" data-testid="gear-view-tier">
                         {stat.tier}
                       </span>
