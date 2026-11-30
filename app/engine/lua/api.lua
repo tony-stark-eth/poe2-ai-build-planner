@@ -2229,8 +2229,9 @@ local function resistancePenaltyValues()
   return out
 end
 
--- {level, tree, tier, exclude = [gem id, ...]} -> like createBuild: the build as it would be at the character level with the
--- partial tree. `tree` is what setTree takes (its own `level` is overridden by `level`). The main skill's gem gets the gem
+-- {level, tree, tier, exclude = [gem id, ...], skill?} -> like createBuild: the build as it would be at the character level with the
+-- partial tree. The optional `skill` (a gem id of an active skill) is the main skill to calculate with instead of the build's
+-- own (a stand-in while the main skill cannot be used yet); a request without it calculates with the build's own skill again. `tree` is what setTree takes (its own `level` is overridden by `level`). The main skill's gem gets the gem
 -- level the character level allows (gemLevelFor), the gear of `tier` is made again for the level (as setGearTier does) and the
 -- support gems are chosen again for the level without the excluded ones (as setSupports does, without onlyIfBetter). Nothing of
 -- what the build held before the call goes into the answer: tree, level, gem level, gear and supports are all set from the
@@ -2271,6 +2272,34 @@ function engine_api.checkpoint(text)
   local questsUpTo = req.questsUpTo
   if questsUpTo ~= nil and (type(questsUpTo) ~= "number" or questsUpTo ~= math.floor(questsUpTo) or questsUpTo < 1) then
     error("questsUpTo must be a whole number of at least 1: " .. tostring(questsUpTo), 0)
+  end
+  -- The main skill: the request's `skill` stands in for the build's own (a gem id, an active skill gem), or the build's own
+  -- skill is put back when an earlier call swapped it (the group keeps the gem it had as `plannerStandInOriginal`; a build
+  -- that is loaded again has new groups, so the field never outlives its build). Done before ownGear reads the group's gem.
+  do
+    local swapGroup = build.skillsTab.socketGroupList[build.mainSocketGroup or 1]
+    local firstGem = swapGroup and swapGroup.gemList[1]
+    local wanted = req.skill
+    if wanted ~= nil then
+      local gem, effect = entryOfGem(wanted, "skill")
+      if effect.support or not effect.levels then error("not an active skill gem: " .. tostring(wanted), 0) end
+    end
+    if firstGem and (wanted ~= nil or swapGroup.plannerStandInOriginal) then
+      local original = swapGroup.plannerStandInOriginal or firstGem
+      local target = original
+      if wanted ~= nil and wanted ~= original.gemId then
+        local gem = entryOfGem(wanted, "skill")
+        target = swapGroup.gemList[1] ~= original and swapGroup.gemList[1].gemId == wanted and swapGroup.gemList[1]
+          or { gemId = wanted, nameSpec = gem.name, level = 1, quality = 0, enabled = true, count = 1, enableGlobal1 = true, enableGlobal2 = true }
+        swapGroup.plannerStandInOriginal = original
+      else
+        swapGroup.plannerStandInOriginal = nil
+      end
+      if swapGroup.gemList[1] ~= target then
+        swapGroup.gemList[1] = target
+        swapGroup.mainActiveSkill, swapGroup.mainActiveSkillCalcs = nil, nil
+      end
+    end
   end
   local made, group, skillGem, skillEffect = ownGear()
   -- helper skills of an earlier call go: the answer depends on the request alone
