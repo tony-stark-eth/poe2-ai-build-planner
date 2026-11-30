@@ -64,7 +64,7 @@ export interface BestDeps {
     gearTier: GearTier;
   }): Promise<BestOutcome<null>>;
   /** Optimise with goal damage and the budget, until a proposal stands (the balanced one is shown); its verified numbers. */
-  optimise(budget: RunBudget): Promise<BestOutcome<BuildNumbers>>;
+  optimise(budget: RunBudget, options?: { rounds?: boolean }): Promise<BestOutcome<BuildNumbers>>;
   /** Applies the shown proposal and waits until the build is fitted; the numbers of the build then. */
   apply(): Promise<BestOutcome<BuildNumbers>>;
   /** The build on screen as the library would keep it (and its code), null when it cannot be read. */
@@ -434,7 +434,8 @@ async function buildOne(
   if (!made.ok) return { error: made.error };
   // a cancel during the making stops here: the search is not started for a run that has ended
   if (stopped()) return { error: "The run was cancelled." };
-  const filled = await deps.optimise(budget);
+  // only the final round of the rule (the one that applies) searches in rounds; the pre-selection compares builds, one round is enough
+  const filled = await deps.optimise(budget, { rounds: apply });
   if (!filled.ok) return { error: filled.error };
   if (!apply) return { numbers: filled.value, code: null, snapshot: null };
   if (stopped()) return { error: "The run was cancelled." };
