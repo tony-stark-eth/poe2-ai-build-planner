@@ -35,12 +35,17 @@ zwischen dem 11. und dem 24. Dezember vier bis sechs.
    `api.lua` und `tree-format.ts` bricht und was die App bei „Baum ohne Gems“ zeigt. Nichts davon kommt ins Repository.
 2. **Vorwarnung.** Der Abgleich des Forks (`sync-pob2-fork.yml`) lässt bisher nur PoB2s eigene Tests unter LuaJIT laufen. Er
    bekommt den Schritt, den die Risikotabelle schon behauptet hat: die Engine-Tests und ein neuer Build je Klasse in
-   WebAssembly gegen den Kopf von `dev`, mit einem Issue bei Fehler.
+   WebAssembly gegen den Kopf von `dev`, mit einem Issue bei Fehler. **Erledigt am 30. November (Pull Request 93):** Job
+   `engine-on-head` im Abgleich; Test `app/engine/test/head-smoke.test.mjs` (61 Prüfungen, 111 Sekunden am festgelegten
+   Stand, nur Formen, keine Werte); je Klasse `createBuild`, `describe`, `checkpoint`, `nodePower`, `evaluate`, `setTree`
+   und der Export, jede Prüfung nach Befehl und Klasse benannt. Beweis: Ein umbenannter PoB2-Aufruf ließ `createBuild`
+   für alle acht Klassen scheitern, mit Datei und Zeile im Issue-Text. Der Job läuft auch, wenn PoB2s eigene Tests rot sind.
 3. **Baum gegen Baum.** Beim Start der Engine wird die Knotenmenge des Exports mit dem Baum verglichen, mit dem PoB2 rechnet;
    Abweichungen werden angezeigt. PoB2 hat bei 0.5 Fehler des Exports mit eigenen Daten überdeckt, und Hotfixes landen im
    selben Ordner.
 4. **Wächter des Exports.** Er liest den festgelegten Commit mit einem Muster, das jede `commit`-Zeile trifft. Sobald zwei
-   Spielversionen in `TREE_SOURCES` stehen, fällt er aus. Er wird auf den ersten Eintrag begrenzt.
+   Spielversionen in `TREE_SOURCES` stehen, fällt er aus. Er wird auf den ersten Eintrag begrenzt. **Erledigt am
+   30. November (Pull Request 93).**
 5. **Kennzeichnung.** Leitfaden, Rangliste und Build-Antworten nennen die Spielversion des Baums und die der Gem-Daten,
    solange sie verschieden sind. Dazu kommen die Version der App und eine Prüfsumme der eigenen Lua-Dateien in jede Ausgabe,
    damit zwei Ausgaben mit gleichen Kennungen wirklich gleich gerechnet sind.
