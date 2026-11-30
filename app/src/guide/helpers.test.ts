@@ -43,7 +43,7 @@ describe("role sentences", () => {
 });
 
 describe("guide data with helper skills", () => {
-  it("has format 13", () => {
+  it("has format 14", () => {
     expect(GUIDE_FORMAT).toBe(14);
     expect(assembleGuide(input()).header.format).toBe(14);
   });

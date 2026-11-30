@@ -3,7 +3,7 @@ import type { CheckpointInfo, CheckpointRequest, SkillInfo, Stats } from "../eng
 import type { RankRow } from "../engine/rank-session";
 import { type PobPin, rulesPack } from "../engine/rules-pack";
 import type { GoalOptions } from "../optimizer/goal";
-import { FallbackEvaluator, orderWholeTree } from "../optimizer/leveling-order";
+import { FallbackEvaluator, orderWholeTree, type PassivePass } from "../optimizer/leveling-order";
 import { BuildChangedError } from "../optimizer/pool-evaluator";
 import type { Candidate, Evaluator } from "../optimizer/types";
 import type { SkillFactsFile } from "../rules/skill-facts";
@@ -142,6 +142,13 @@ async function standInOf(deps: GuideDeps, build: GuideBuild, options: GuideOptio
 }
 
 /**
+ * The passive pass of a build's order: forward in chunks for a build the planner made (assumed gear), backward for a build
+ * with its own items. Measured on the eight published best builds (`leveling-order-passes-measure.test.ts`).
+ */
+export const passOf = (build: Pick<GuideBuild, "gearTier">): PassivePass =>
+  build.gearTier !== null ? "forward" : "backward";
+
+/**
  * The whole run that makes a leveling guide: rules, checkpoint levels, the order of the points, the engine's answer per
  * checkpoint (for a build with assumed gear), assembly. No clock here: the caller measures time through `onProgress`.
  */
@@ -173,6 +180,7 @@ export async function makeGuide(deps: GuideDeps, options: GuideOptions = {}): Pr
       state,
       goal: deps.goal,
       evaluator,
+      pass: passOf(build),
       ...(deps.notOrdered && { notOrdered: deps.notOrdered }),
       ...(deps.held && { held: deps.held }),
       ...(signal && { signal }),
