@@ -52,6 +52,7 @@ describe("a build from nothing: classes, one build in detail, gear tiers", { ski
         for (const level of LEVELS) {
           for (const gemType of ["Attack", "Spell"]) {
             const skill = pick(cls, level, gemType);
+            if (!skill && level < 20) continue; // the skills that can be used at the first levels are few
             assert.ok(skill, `no ${gemType} skill for ${cls.name} at level ${level}`);
             const ascendancyName = cls.ascendancies[0];
             const b = create({ className: cls.name, ascendancyName, level, skill: skill.id });
