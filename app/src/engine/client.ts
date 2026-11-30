@@ -8,9 +8,17 @@ import type {
   RequestMap,
   RequestType,
   ResultMap,
+  StepKey,
   TreeSpec,
   WorkerMessage,
 } from "./protocol";
+
+/** One step report of a running command: `done` of `total` parts of the step `key`. */
+export interface StepInfo {
+  key: StepKey;
+  done: number;
+  total: number;
+}
 
 /** The part of Worker that the client uses; tests pass a fake. */
 export interface WorkerLike {
@@ -43,6 +51,7 @@ export class EngineClient {
   /** The measure of the first loadBuild after the start (it is the slow one: PoB2 loads its data on first use). */
   firstLoad?: Omit<ResultMap["loadBuild"], "build">;
   private readonly signListeners = new Set<() => void>();
+  private readonly stepListeners = new Set<(step: StepInfo) => void>();
   private readonly pending = new Map<number, { resolve: (r: never) => void; reject: (e: Error) => void }>();
 
   constructor(private readonly worker: WorkerLike) {
@@ -55,6 +64,12 @@ export class EngineClient {
   watch(listener: () => void): () => void {
     this.signListeners.add(listener);
     return () => this.signListeners.delete(listener);
+  }
+
+  /** Calls `listener` at every step report of a running command; returns a function that stops it. */
+  watchSteps(listener: (step: StepInfo) => void): () => void {
+    this.stepListeners.add(listener);
+    return () => this.stepListeners.delete(listener);
   }
 
   /** A client on a new bundled module worker. */
@@ -172,6 +187,11 @@ export class EngineClient {
   private onReply(reply: WorkerMessage): void {
     for (const listener of [...this.signListeners]) listener();
     if (reply.type === "alive") return;
+    if (reply.type === "step") {
+      const { key, done, total } = reply;
+      for (const listener of [...this.stepListeners]) listener({ key, done, total });
+      return;
+    }
     const entry = this.pending.get(reply.id);
     if (!entry) return;
     this.pending.delete(reply.id);

@@ -116,3 +116,16 @@ do
     end, "", ALIVE_COUNT)
   end
 end
+
+-- 10. Step reports. plannerStep(key, done, total) prints one line, "@@step@@ key done total", that host.ts (STEP_PREFIX) turns
+--     into a `step` message, so the page can say what a long command is doing. The shared choosing functions in api.lua call it;
+--     a long run of steps is thinned to about 30 lines per key (always the first and the last) so a command stays under about 60
+--     lines. It changes no result: it only prints.
+do
+  local print_, ceil = print, math.ceil
+  local MAX_LINES = 30
+  function plannerStep(key, done, total)
+    if total > MAX_LINES and done > 0 and done < total and done % ceil(total / MAX_LINES) ~= 0 then return end
+    print_(string.format("@@step@@ %s %d %d", key, done, total))
+  end
+end

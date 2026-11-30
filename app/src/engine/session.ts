@@ -27,6 +27,7 @@ import type { TreeGraph } from "../tree/model";
 import { type ExtraPoints, extraPointsOf, NO_EXTRA_POINTS } from "../tree/rules";
 import { type SaveWays, saveGameFile } from "../ui/game-file";
 import { skillGroupName } from "../ui/skill-name";
+import type { StepInfo } from "./client";
 import { decodePobCode, encodePobCode } from "./pob-code";
 import type { NewBuildCode, Outcome, RankMeasure, RankMeasureRequest } from "./pool";
 import type {
@@ -62,6 +63,8 @@ export interface PoolLike {
   verifyTree?(tree: TreeSpec): Promise<Outcome<Stats>>;
   /** The ids of the skills that give a damage figure. */
   usableSkills?(): Promise<string[]>;
+  /** Calls `listener` with the step of the command the player waits for (create, gear change, fit), null when it ends. */
+  onStep?(listener: (step: StepInfo | null) => void): () => void;
   /** One build from nothing per skill, measured on the helpers; the build on screen is not changed. */
   rankSkills?(
     request: RankMeasureRequest,
@@ -437,6 +440,8 @@ export function createSession(deps: SessionDeps) {
   const hasBuild = computed(() => stats.value !== null);
   /** True while gear, gems and helper skills are being chosen (a fit); the strip says so. */
   const fitting = signal(false);
+  /** The step of the command the player waits for (create, gear change, fit) as the engine reports it; null when none runs. */
+  const step = signal<StepInfo | null>(null);
   /** False when the engine in use cannot fit (an older engine): nothing is then offered or done about it. */
   const canFit = signal(true);
   /** Fits calculated for proposals (`verify`), by their request, until a proposal is applied. */
@@ -515,6 +520,9 @@ export function createSession(deps: SessionDeps) {
         .then((p) => {
           pool = p;
           canFit.value = p.fitCode !== undefined;
+          p.onStep?.((s) => {
+            step.value = s;
+          });
           return p;
         })
         .catch((e) => {
@@ -1404,6 +1412,7 @@ export function createSession(deps: SessionDeps) {
     setCompanions,
     fit: fitBuild,
     fitting,
+    step,
     applyFit,
     fitRequestFor,
     endgamePenalty,
