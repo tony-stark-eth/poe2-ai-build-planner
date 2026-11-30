@@ -15,6 +15,16 @@ import { assistantOf, matchName, unknownName } from "./write-tools";
 const MAX_SET_ASIDE = 60;
 const GEAR_TIERS = ["starter", "typical", "strong"];
 
+/**
+ * What a waiting assistant must know: the steps are not equal in length, so `done` of `total` says nothing about the time
+ * left. In the third acceptance run an assistant read 0.6 of 22 after three minutes as "one to two hours" and gave up.
+ * The seconds are measured ones (desktop, first run: ranking 290 s of 1,070 s).
+ */
+export const RUNNING_NOTE =
+  "The steps are not equal in length: step 1, the ranking, alone takes about a quarter of the whole run, so do not " +
+  "extrapolate from done and total. A first run takes about 20 minutes on a desktop computer and longer on a phone. " +
+  "The run goes on between calls: keep calling until the status is ready, and tell the player how long it takes.";
+
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 const round = (n: number | null): number | null => (n === null ? null : Math.round(n));
@@ -83,8 +93,10 @@ export function bestBuildTool(deps: ToolDeps): Tool {
       KIND_SENTENCE +
       " The rule cannot know: the figure is for one target and assumes the skill works without preparation; it does not measure clear " +
       "speed or feel. You may deviate from its choice with reasons: the table of the final round and the set-aside list are in the answer. " +
-      "Input: className (required), gearTier (default typical). A first run takes several minutes: the call waits up to " +
-      `${TOOL_WAIT_SECONDS} seconds and then answers { status: "running", step, done, total, leader }; call again, it keeps running and ` +
+      "Input: className (required), gearTier (default typical). A first run takes about 20 minutes on a desktop computer (the " +
+      "steps are not equal in length; the ranking alone is a quarter of it): the call waits up to " +
+      `${TOOL_WAIT_SECONDS} seconds and then answers { status: "running", step, done, total, leader, note }; keep calling until it is ` +
+      "ready, it keeps running between calls, and " +
       "a cancelled or interrupted run goes on from what it finished. A finished result is kept per game build, class and tier, so asking " +
       'again answers at once and opens the saved build. Answers { status: "ready", build, finalRound, preselection, setAside, ... }, ' +
       '{ status: "busy" } while Optimise, the leveling guide or a ranking runs, { status: "failed", message }. ' +
@@ -129,6 +141,7 @@ export function bestBuildTool(deps: ToolDeps): Tool {
             status: "running",
             className,
             step: s.progress?.text ?? "Starting",
+            note: RUNNING_NOTE,
             done: s.progress ? Math.round(s.progress.done * 10) / 10 : 0,
             total: s.progress?.total ?? 0,
             leader: s.progress?.leader
