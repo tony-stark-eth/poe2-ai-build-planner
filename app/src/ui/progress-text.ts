@@ -1,4 +1,5 @@
 import type { StepInfo } from "../engine/client";
+import { damageKeyOf } from "../engine/figure";
 import type { Stats, StepKey } from "../engine/protocol";
 import type { EngineState } from "../engine/session";
 import type { RunGoal } from "../optimizer";
@@ -41,7 +42,7 @@ export function bestText(
 ): string | null {
   if (score === null || !Number.isFinite(score)) return null;
   if (goal === "balanced" && figures?.best && figures.base) {
-    const damageKey = figures.base.CombinedDPS ? "CombinedDPS" : "TotalDPS";
+    const damageKey = damageKeyOf(figures.base);
     const damage = stepGain("damage", figures.base, figures.best, damageKey);
     const defence = stepGain("defence", figures.base, figures.best, damageKey);
     if (damage !== null && defence !== null)

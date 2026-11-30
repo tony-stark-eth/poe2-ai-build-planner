@@ -10,7 +10,7 @@ export interface RoundTiming {
   seconds: number;
   /** The checked gain of the goal's figure against the build on screen, in per cent; null when no tree of the round was kept. */
   gain: number | null;
-  /** The damage figure of the header (`TotalDPS`) for the round's checked tree; null when no tree was kept. */
+  /** The damage figure of the header for the round's checked tree; null when no tree was kept. */
   damage: number | null;
   /** Ascendancy points the round's checked tree spends; null when no tree was kept. */
   ascendancy: number | null;

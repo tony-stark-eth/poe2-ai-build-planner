@@ -1,5 +1,6 @@
 import { computed, type ReadonlySignal, type Signal, signal } from "@preact/signals";
 import type { KeyValueStore } from "../data/kv";
+import { figureNumber } from "./figure";
 import type { RankMeasure, RankMeasureRequest } from "./pool";
 import type { DamageKind, GearTier, NewBuildInfo, SkillInfo } from "./protocol";
 
@@ -106,8 +107,7 @@ export function rankKey(commit: string, r: RankRequest): string {
 }
 
 /** The figure of a build's numbers as the engine defines it: the larger of TotalDPS and CombinedDPS. */
-const figureOf = (build: NewBuildInfo): number =>
-  Math.max(0, build.stats.TotalDPS ?? 0, build.stats.CombinedDPS ?? 0);
+const figureOf = (build: NewBuildInfo): number => figureNumber(build.stats);
 
 export function rowOf(skill: SkillInfo, measure: RankMeasure): RankRow {
   const base = {
