@@ -31,6 +31,13 @@ describe("fitRequest", () => {
     });
   });
 
+  it("asks the engine to choose the quest rewards unless it is given the choices to apply", () => {
+    expect(fitRequest(base)).not.toHaveProperty("questChoices");
+    const given = [{ key: "q", option: "a", why: "damage" as const }];
+    expect(fitRequest({ ...base, questChoices: given }).questChoices).toEqual(given);
+    expect(fitRequest({ ...base, questChoices: [] }).questChoices).toEqual([]);
+  });
+
   it("asks for helper skills only when they are on, with the left-out ones sorted", () => {
     expect(fitRequest({ ...base, companions: { exclude: ["y", "x"] } }).companions).toEqual({
       exclude: ["x", "y"],

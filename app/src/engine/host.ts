@@ -83,7 +83,13 @@ export const ALIVE_LINE = "@@alive@@";
 export const STEP_PREFIX = "@@step@@ ";
 
 // A Record, so the compiler asks for every key of StepKey; host.ts imports types only, so it cannot use protocol.ts's list.
-const STEP_KEY_SET: Record<StepKey, true> = { gear: true, supports: true, helpers: true, numbers: true };
+const STEP_KEY_SET: Record<StepKey, true> = {
+  gear: true,
+  supports: true,
+  helpers: true,
+  quests: true,
+  numbers: true,
+};
 
 /** Reads a step line; null for any other text, an unknown key or numbers that make no sense. */
 export function parseStepLine(line: string): { key: StepKey; done: number; total: number } | null {

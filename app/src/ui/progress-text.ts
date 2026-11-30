@@ -53,7 +53,7 @@ export function bestText(
 }
 
 /** The steps in the order a command takes them; the bar of a command counts them. */
-const STEP_ORDER: readonly StepKey[] = ["gear", "supports", "helpers", "numbers"];
+const STEP_ORDER: readonly StepKey[] = ["gear", "supports", "helpers", "quests", "numbers"];
 
 /** What a step of the engine says, with `(n of m)` where the step counts something a person knows (gear pieces, gem rounds). */
 export function stepText(step: StepInfo): string {
@@ -65,6 +65,8 @@ export function stepText(step: StepInfo): string {
       return `Choosing Support Gems (${at} of ${step.total})`;
     case "helpers":
       return "Choosing helper skills";
+    case "quests":
+      return "Choosing quest rewards";
     case "numbers":
       return "Calculating the numbers";
   }

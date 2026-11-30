@@ -39,6 +39,7 @@ export const pack = (over: Partial<GuidePack> = {}): GuidePack => ({
       entries: [
         { act: 1, areaLevel: 5, weaponSetPoints: 0, description: "Quest A", reward: "Reward A" },
         {
+          key: "quest-b",
           act: 2,
           areaLevel: 12,
           weaponSetPoints: 2,

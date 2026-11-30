@@ -161,6 +161,11 @@ function questBlocks(q: GuideQuestReward): GuideBlock[] {
   head += parts.length > 0 ? `: ${parts.join(", and ")}` : "";
   if (q.weaponSetPoints > 0) head += ` (${plural(q.weaponSetPoints, "passive point", "passive points")})`;
   const out: GuideBlock[] = [{ kind: "item", text: head, marker: "-", depth: 0 }];
+  // the option to take comes first, the options as they are follow it under the quest; a quest that stayed open reads as before
+  if (q.choice?.option) {
+    const reason = q.choice.why === "survival" ? "more survival" : "more damage";
+    out.push({ kind: "item", text: `take: ${oneLine(q.choice.option)} (${reason})`, marker: "-", depth: 1 });
+  }
   for (const option of q.options) out.push({ kind: "item", text: oneLine(option), marker: "-", depth: 1 });
   return out;
 }

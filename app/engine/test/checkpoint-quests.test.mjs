@@ -195,7 +195,9 @@ describe("checkpoint with questsUpTo", { skip: !clone && "POB2_CLONE is not set"
   it("applies the given choices exactly and does not choose", () => {
     made();
     const chosen = checkpoint(100);
-    const given = chosen.questChoices.filter((c) => c.option !== null).map(({ key, option }) => ({ key, option }));
+    const given = chosen.questChoices
+      .filter((c) => c.option !== null)
+      .map(({ key, option }) => ({ key, option }));
     assert.ok(given.length > 0, "at least one quest takes an option");
     const again = checkpoint(100, { questChoices: given });
     assert.deepEqual(
@@ -215,7 +217,10 @@ describe("checkpoint with questsUpTo", { skip: !clone && "POB2_CLONE is not set"
     const first = choiceEntries()[0];
     const one = checkpoint(100, { questChoices: [{ key: first.key, option: first.options.at(-1) }] });
     assert.equal(one.questChoices[0].option, first.options.at(-1));
-    assert.ok(one.questChoices.slice(1).every((c) => c.option === null), "the others stay none");
+    assert.ok(
+      one.questChoices.slice(1).every((c) => c.option === null),
+      "the others stay none",
+    );
   });
 
   it("holds a given choice back above questsUpTo", () => {
@@ -239,7 +244,10 @@ describe("checkpoint with questsUpTo", { skip: !clone && "POB2_CLONE is not set"
     for (const bad of [
       [{ key: "nothing", option: "x" }],
       [{ key: first.key, option: "not an option of it" }],
-      [{ key: first.key, option: first.options[0] }, { key: first.key, option: first.options[0] }],
+      [
+        { key: first.key, option: first.options[0] },
+        { key: first.key, option: first.options[0] },
+      ],
       [{ option: "x" }],
       "text",
       ...(check ? [[{ key: check.key, option: "x" }]] : []),

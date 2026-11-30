@@ -23,6 +23,7 @@ import type {
   NewBuildInfo,
   NodeChange,
   PowerStat,
+  QuestChoice,
   RejectedCompanion,
   RequestMap,
   ResultMap,
@@ -97,6 +98,8 @@ export interface NewBuildCode {
   /** The skills the request left out. */
   companionsExcluded?: { id: string; name: string }[];
   skillDisabled: string | null;
+  /** The quest rewards with a choice that a fit took (checkpoint); absent when the engine did not say. */
+  questChoices?: QuestChoice[];
   /** What a fit chose (`choiceKey`): equal for two fits exactly when they chose the same gems, helper skills and gear mods. Only the fits (checkpoint) carry it. */
   choice?: string;
 }
@@ -691,7 +694,10 @@ export class EnginePool {
   }
 
   /** The answer of a change of the made build: the code of its XML and what the engine said about it. */
-  private async codeOf(xml: string, build: NewBuildInfo & { changed?: boolean }): Promise<NewBuildCode> {
+  private async codeOf(
+    xml: string,
+    build: NewBuildInfo & { changed?: boolean; questChoices?: QuestChoice[] },
+  ): Promise<NewBuildCode> {
     return {
       code: await encodePobCode(xml),
       choice: choiceKey(build),
@@ -703,6 +709,7 @@ export class EnginePool {
       supports: build.supports,
       ...gearPlanOf(build),
       ...companionsOf(build),
+      ...(build.questChoices !== undefined && { questChoices: build.questChoices }),
       skillDisabled: build.skillDisabled,
     };
   }

@@ -1,4 +1,4 @@
-import type { ChosenCompanion, ChosenSupport, GearItem, GearPlanPiece } from "./protocol";
+import type { ChosenCompanion, ChosenSupport, GearItem, GearPlanPiece, QuestChoice } from "./protocol";
 
 /** What a fit chose, as far as it can change a build's numbers: the parts of the build that are not its tree. */
 export interface FitChoice {
@@ -6,6 +6,7 @@ export interface FitChoice {
   companions?: readonly Pick<ChosenCompanion, "id" | "name">[];
   gearPlan?: readonly Pick<GearPlanPiece, "slot" | "base" | "mods">[];
   gear?: readonly GearItem[];
+  questChoices?: readonly Pick<QuestChoice, "key" | "option">[];
 }
 
 const sortedText = (list: readonly string[]): string[] =>
@@ -24,5 +25,9 @@ export function choiceKey(build: FitChoice): string {
     supports: sortedText((build.supports ?? []).map((x) => x.id || x.name)),
     companions: sortedText((build.companions ?? []).map((x) => x.id || x.name)),
     gear: sortedText(gear),
+    // only a fit that answers quest choices adds them, so a text made without them stays as it was
+    ...(build.questChoices && {
+      quests: build.questChoices.map((c) => `${c.key}=${c.option ?? ""}`),
+    }),
   });
 }

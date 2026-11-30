@@ -144,7 +144,7 @@ Take these with the last checkpoint, in any order that stays connected.
 
 ## About this guide
 
-- Format: 17
+- Format: 18
 - Game version: 9.9.9
 - App version: 0.0.0-test
 - Path of Building 2 commit: pob0000
@@ -179,7 +179,7 @@ describe("guideBlocks", () => {
     expect(blocks[0]).toEqual({ kind: "title", text: "Leveling guide: Class X / Ascendancy Y, Skill Z" });
     expect(blocks.find((b) => b.kind === "item" && b.text.startsWith("Format:"))).toEqual({
       kind: "item",
-      text: "Format: 17",
+      text: "Format: 18",
       marker: "-",
       depth: 0,
     });
@@ -377,5 +377,36 @@ describe("quest reward lines", () => {
       "Act 1, Place A (area level 7), Late",
     ]);
     for (const l of lines) expect(l).not.toMatch(/[\t\n]/);
+  });
+});
+
+describe("quest choice line", () => {
+  const withChoice = (choice?: { option: string | null; why: "damage" | "survival" | null }) => {
+    const guide = assembleGuide(input());
+    const quest = guide.sections.flatMap((x) => x.questRewards).find((q) => q.options.length > 0);
+    if (quest && choice) quest.choice = choice;
+    return guideBlocks(guide).flatMap((b) => (b.kind === "item" ? [`${b.depth}:${b.text}`] : []));
+  };
+  const lines = (list: string[]) => {
+    const at = list.findIndex((l) => l.includes("choose one"));
+    return list.slice(at, at + 4);
+  };
+
+  it("says which option to take and why, then lists the options as before", () => {
+    expect(lines(withChoice({ option: "Choice 2", why: "damage" }))).toEqual([
+      "0:Act 2, area level 12, Quest B: choose one (2 passive points)",
+      "1:take: Choice 2 (more damage)",
+      "1:Choice 1",
+      "1:Choice 2",
+    ]);
+    expect(lines(withChoice({ option: "Choice 1", why: "survival" }))[1]).toBe(
+      "1:take: Choice 1 (more survival)",
+    );
+  });
+
+  it("reads as before for a quest that stayed open or has no answer", () => {
+    const plain = lines(withChoice());
+    expect(plain[1]).toBe("1:Choice 1");
+    expect(lines(withChoice({ option: null, why: null }))).toEqual(plain);
   });
 });

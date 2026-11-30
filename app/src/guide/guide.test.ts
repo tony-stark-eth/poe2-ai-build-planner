@@ -131,6 +131,16 @@ describe("guideRequests", () => {
     expect(guideRequests(base).map((r) => r.questsUpTo)).toEqual([5, 12, 20]);
   });
 
+  it("passes the finished build's quest choices to every step but the last, which chooses its own", () => {
+    const choices = [{ key: "quest-b", option: "Choice 2", why: "damage" as const }];
+    const reqs = guideRequests({ ...base, build: { ...base.build, questChoices: choices } });
+    expect(reqs.map((r) => r.questChoices)).toEqual([choices, choices, undefined]);
+    expect(guideRequests(base).every((r) => r.questChoices === undefined)).toBe(true);
+    expect(
+      guideRequests({ ...base, build: { ...base.build, questChoices: [] } }).map((r) => r.questChoices),
+    ).toEqual([[], [], undefined]);
+  });
+
   it("gives none for a build without assumed gear", () => {
     expect(guideRequests({ ...base, build: { ...base.build, gearTier: null } })).toEqual([]);
   });
@@ -163,6 +173,9 @@ describe("inputIdOf", () => {
       { ...r, tier: "strong" as const },
       { ...r, exclude: [...r.exclude, "sup.r"] },
       { ...r, goal: "Life" },
+      { ...r, questChoices: [] },
+      { ...r, questChoices: [{ key: "quest-b", option: "Choice 1", why: "damage" as const }] },
+      { ...r, questChoices: [{ key: "quest-b", option: "Choice 2", why: "damage" as const }] },
     ];
     const ids = await Promise.all(variants.map(inputIdOf));
     for (const other of ids) expect(other).not.toBe(id);
@@ -238,6 +251,18 @@ describe("assembleGuide", () => {
       options: ["Choice 1", "Choice 2"],
       weaponSetPoints: 2,
     });
+  });
+
+  it("names what the engine chose at a quest with a choice, by the key of the rules' entry", () => {
+    const answers = exactAnswers().map((a, i) =>
+      i === 1
+        ? { ...a, questChoices: [{ key: "quest-b", option: "Choice 2", why: "survival" as const }] }
+        : a,
+    );
+    const guide = assembleGuide(input({ answers }));
+    expect(guide.sections[1]?.questRewards[0]?.choice).toEqual({ option: "Choice 2", why: "survival" });
+    expect(guide.sections[0]?.questRewards[0]).not.toHaveProperty("choice");
+    expect(guide.assumptions.length).toBe(assembleGuide(input()).assumptions.length + 1);
   });
 
   it("names the resistance penalty of the act, and the list's last one after the campaign", () => {
@@ -350,7 +375,7 @@ describe("which app and engine made the guide", () => {
     const text = guideText(assembleGuide(input({ answers: exactAnswers() })));
     expect(text).toContain("- App version: 0.0.0-test");
     expect(text).toContain("- Engine id: eeee0000ffff1111");
-    expect(text).toContain("- Format: 17");
+    expect(text).toContain("- Format: 18");
   });
 });
 

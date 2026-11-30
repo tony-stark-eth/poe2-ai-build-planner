@@ -61,13 +61,15 @@ describe("step texts", () => {
     expect(stepText({ key: "gear", done: 9, total: 9 })).toBe("Choosing gear (9 of 9)");
     expect(stepText({ key: "supports", done: 0, total: 5 })).toBe("Choosing Support Gems (1 of 5)");
     expect(stepText({ key: "helpers", done: 4, total: 30 })).toBe("Choosing helper skills");
+    expect(stepText({ key: "quests", done: 2, total: 8 })).toBe("Choosing quest rewards");
     expect(stepText({ key: "numbers", done: 0, total: 1 })).toBe("Calculating the numbers");
   });
 
   it("counts the steps behind a command and, inside one, done of total", () => {
     expect(stepFraction({ key: "gear", done: 0, total: 8 })).toBe(0);
-    expect(stepFraction({ key: "gear", done: 4, total: 8 })).toBe(0.125);
-    expect(stepFraction({ key: "supports", done: 0, total: 5 })).toBe(0.25);
+    expect(stepFraction({ key: "gear", done: 4, total: 8 })).toBe(0.1);
+    expect(stepFraction({ key: "supports", done: 0, total: 5 })).toBe(0.2);
+    expect(stepFraction({ key: "quests", done: 0, total: 8 })).toBe(0.6);
     expect(stepFraction({ key: "numbers", done: 1, total: 1 })).toBe(1);
   });
 });

@@ -1,4 +1,4 @@
-import type { Attribute, CheckpointRequest, GearTier, TreeSpec } from "../engine/protocol";
+import type { Attribute, CheckpointRequest, GearTier, QuestChoice, TreeSpec } from "../engine/protocol";
 
 /**
  * What the engine's `checkpoint` needs for one build at one level with one tree. A made build on screen and every step of the
@@ -20,6 +20,11 @@ export interface FitInput {
    * order) they are placed where the level allows instead of chosen.
    */
   companions: { exclude: readonly string[]; use?: readonly string[] | undefined } | null;
+  /**
+   * The quest rewards with a choice, as the finished build took them: applied exactly (the quests above the level stay open).
+   * Left out: the engine chooses them by measurement, which is what the build on screen and the last step of the guide do.
+   */
+  questChoices?: readonly QuestChoice[] | undefined;
   /** One of PoB2's resistance penalties; left out: PoB2's default (the endgame penalty). */
   resistancePenalty?: number | undefined;
   /** Weapon sets of the tree on screen; left out for a step of the guide. */
@@ -46,6 +51,9 @@ export function fitRequest(input: FitInput): CheckpointRequest {
     tier: input.tier,
     exclude: [...input.exclude].sort(),
     questsUpTo: input.level,
+    ...(input.questChoices && {
+      questChoices: input.questChoices.map((c) => ({ key: c.key, option: c.option, why: c.why })),
+    }),
     ...(input.resistancePenalty !== undefined && { resistancePenalty: input.resistancePenalty }),
     ...(input.skill !== undefined && { skill: input.skill }),
     ...(input.companions && {
