@@ -12,7 +12,7 @@ local function usable(v) return type(v) == "number" and v == v and v ~= math.hug
 -- The minion's damage figure when the main skill is a minion skill: PoB2 puts it under output.Minion (its own sidebar shows
 -- it in place of the skill's damage when the skill itself deals none), and TotalDPS/CombinedDPS stay 0. nil when there is none.
 local function minionFigure(o)
-  local m = o.Minion
+  local m = (o or {}).Minion
   if type(m) ~= "table" then return nil end
   for _, k in ipairs({ "CombinedDPS", "TotalDPS" }) do
     if usable(m[k]) and m[k] > 0 then return m[k] end
@@ -20,7 +20,9 @@ local function minionFigure(o)
 end
 
 -- The value reported for a key: TotalDPS and CombinedDPS give the minion's figure when the skill's own figures are both 0.
+-- A missing output (PoB2 calculated nothing) reads as an output without values: no function here indexes nil.
 local function value(o, k)
+  o = o or {}
   if k == "TotalDPS" or k == "CombinedDPS" then
     local own = (usable(o.TotalDPS) and o.TotalDPS > 0) or (usable(o.CombinedDPS) and o.CombinedDPS > 0)
     if not own then return minionFigure(o) or o[k] end
@@ -38,6 +40,7 @@ end
 -- skill's own hit damage (TotalDPS) is above 0, "damage over time" when it has only damage over time (CombinedDPS or
 -- TotalDot above 0 without a hit); nil when there is no figure.
 function M.kind(o)
+  o = o or {}
   local hit = usable(o.TotalDPS) and o.TotalDPS > 0
   local combined = usable(o.CombinedDPS) and o.CombinedDPS > 0
   if not hit and not combined and minionFigure(o) then return "per minion" end
@@ -48,6 +51,7 @@ end
 
 -- PoB2's limit of active minions (output.ActiveMinionLimit) for a minion skill that has one above nothing; nil otherwise.
 function M.minionLimit(o)
+  o = o or {}
   local n = o.ActiveMinionLimit
   if M.kind(o) == "per minion" and usable(n) and n > 0 then return n end
   return nil
@@ -107,6 +111,7 @@ end
 -- description = text | nil }. `names` maps a skill type's number to its name (SkillTypeName). The cast time is the output's
 -- own (1 / Speed) when PoB2 gives a usable speed, else the skill data's castTime.
 function M.skillUse(effect, o, names)
+  o = o or {}
   local reach, needs = {}, {}
   for t in pairs(effect.skillTypes or {}) do
     local name = names[t]

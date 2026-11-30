@@ -44,11 +44,25 @@ local function checkHealthy()
   end
 end
 
+-- The sentence for a build PoB2 calculated nothing for (mainOutput stays nil, for example when the build asks for a tree
+-- version PoB2 does not know): the tree version the build asks for and the newest one PoB2 knows, when both are known.
+local askedTreeVersion = nil -- the tree version of the last XML loaded (PoB2 may not keep it when it fails)
+local function noResult()
+  local msg = "Path of Building 2 gave no result for this build."
+  local ok, asks = pcall(function() return askedTreeVersion or (build.spec and build.spec.treeVersion) end)
+  local knows = latestTreeVersion
+  if ok and type(asks) == "string" and type(knows) == "string" and asks ~= knows then
+    msg = msg .. " The build asks for tree version " .. asks .. ", Path of Building 2 knows " .. knows .. "."
+  end
+  error(msg, 0)
+end
+
 local function recalculate()
   checkHealthy()
   build.buildFlag = true
   runCallback("OnFrame")
   checkHealthy()
+  if type(build.calcsTab and build.calcsTab.mainOutput) ~= "table" then noResult() end
 end
 
 -- The quest reward values a checkpoint with `questsUpTo` overwrote in the held build's configuration, by variable name (see
@@ -325,6 +339,7 @@ function engine_api.loadBuild(xml)
   checkHealthy()
   collectorPause()
   questSaved = nil
+  askedTreeVersion = xml:match('<Spec[^>]-treeVersion="([^"]*)"')
   loadBuildFromXML(xml, "engine")
   recalculate()
   return describe()
@@ -461,6 +476,7 @@ end
 function engine_api.loadBuildLines(xml)
   checkHealthy()
   questSaved = nil
+  askedTreeVersion = xml:match('<Spec[^>]-treeVersion="([^"]*)"')
   loadBuildFromXML(xml, "engine")
   recalculate()
   return report.lines(build.calcsTab.mainOutput)
