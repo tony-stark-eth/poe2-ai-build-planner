@@ -92,6 +92,10 @@ export class EngineClient {
     return this.request("rules", {});
   }
 
+  treeNodeIds(version?: string) {
+    return this.request("treeNodeIds", version ? { version } : {});
+  }
+
   skillRules(skill: string) {
     return this.request("skillRules", { skill });
   }

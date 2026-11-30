@@ -2451,6 +2451,24 @@ function engine_api.rules()
   return jsonText(reply)
 end
 
+-- {version} (a PoB2 tree folder name such as "0_5"; default: the newest tree) -> JSON text {"version", "ids"}: the ids of the passive
+-- nodes of that tree that carry stat lines, sorted numerically, as PoB2 holds them. The app compares them with the tree export on
+-- screen. The build is not touched (the tree is loaded as `rules` loads it).
+function engine_api.treeNodeIds(text)
+  checkHealthy()
+  json = json or require("dkjson")
+  local req = (text and text ~= "") and assert(json.decode(text)) or {}
+  local version = req.version or latestTreeVersion
+  local tree = main:LoadTree(version)
+  if not tree then error("Path of Building 2 does not know tree version " .. tostring(version), 0) end
+  local ids = {}
+  for id, node in pairs(tree.nodes) do
+    if type(id) == "number" and node.stats and node.stats[1] ~= nil then ids[#ids + 1] = id end
+  end
+  table.sort(ids)
+  return jsonText(O("version", version, "ids", ids))
+end
+
 -- {skill} (a gem id as createBuild takes it, or an exact skill name) -> JSON text: per gem level the character level the gem needs and its attribute
 -- requirements as PoB2 calculates them (calcLib.getGemStatRequirement), and the support gems PoB2 lets support it (Tier 1 and
 -- up, as createBuild chooses among them) with the character level each needs, sorted by id. The skill is tested as it stands

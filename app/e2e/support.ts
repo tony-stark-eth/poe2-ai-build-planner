@@ -232,71 +232,81 @@ export async function allocatedIds(page: Page): Promise<number[]> {
 export async function plainEngine(
   page: Page,
   who: { className: string; ascendancyName: string } = { className: "Tester", ascendancyName: "" },
+  /** The ids the engine's tree has with stat lines (answers `treeNodeIds`); without it the engine cannot say. */
+  pobTreeIds?: number[],
 ): Promise<void> {
-  await page.addInitScript((who) => {
-    const stats = (dps: number) => ({
-      TotalDPS: dps,
-      CombinedDPS: 0,
-      AverageDamage: 0,
-      Life: 4321.4,
-      Mana: 812,
-      EnergyShield: 150,
-      Spirit: 100,
-      TotalEHP: 123456.6,
-      Armour: 2500,
-      Evasion: 900,
-      FireResist: 75,
-      ColdResist: 75,
-      LightningResist: -10,
-      ChaosResist: 0,
-      Str: 0,
-      Dex: 0,
-      Int: 0,
-      Ward: 0,
-      ReqStr: 0,
-      ReqDex: 0,
-      ReqInt: 0,
-      SpiritUnreserved: 100,
-    });
-    const none = { extra: 0, freeNodes: [] };
-    const pool = {
-      async loadBuild() {
-        return {
-          status: "ok",
-          value: {
-            className: who.className,
-            ascendancyName: who.ascendancyName,
-            level: 60,
-            nodes: [],
-            weaponSetNodes: {},
-            attributeChoices: {},
-            skillGroups: [{ index: 1, label: "Fireball", enabled: true, skills: ["Fireball"] }],
-            mainSkillGroup: 1,
-            stats: stats(1234567.4),
-            points: none,
+  await page.addInitScript(
+    ({ who, pobTreeIds }) => {
+      const stats = (dps: number) => ({
+        TotalDPS: dps,
+        CombinedDPS: 0,
+        AverageDamage: 0,
+        Life: 4321.4,
+        Mana: 812,
+        EnergyShield: 150,
+        Spirit: 100,
+        TotalEHP: 123456.6,
+        Armour: 2500,
+        Evasion: 900,
+        FireResist: 75,
+        ColdResist: 75,
+        LightningResist: -10,
+        ChaosResist: 0,
+        Str: 0,
+        Dex: 0,
+        Int: 0,
+        Ward: 0,
+        ReqStr: 0,
+        ReqDex: 0,
+        ReqInt: 0,
+        SpiritUnreserved: 100,
+      });
+      const none = { extra: 0, freeNodes: [] };
+      const pool = {
+        async loadBuild() {
+          return {
+            status: "ok",
+            value: {
+              className: who.className,
+              ascendancyName: who.ascendancyName,
+              level: 60,
+              nodes: [],
+              weaponSetNodes: {},
+              attributeChoices: {},
+              skillGroups: [{ index: 1, label: "Fireball", enabled: true, skills: ["Fireball"] }],
+              mainSkillGroup: 1,
+              stats: stats(1234567.4),
+              points: none,
+            },
+          };
+        },
+        async setTree(tree: { nodes: number[] }) {
+          return {
+            status: "ok",
+            value: { stats: stats(tree.nodes.length * 1000), unknownNodes: [], points: none },
+          };
+        },
+        async setMainSkill(index: number) {
+          return { status: "ok", value: stats(index * 4242) };
+        },
+        async uncounted() {
+          return { status: "ok", value: [] };
+        },
+        ...(pobTreeIds && {
+          async treeNodeIds(folder: string) {
+            return JSON.stringify({ version: folder, ids: pobTreeIds });
           },
-        };
-      },
-      async setTree(tree: { nodes: number[] }) {
-        return {
-          status: "ok",
-          value: { stats: stats(tree.nodes.length * 1000), unknownNodes: [], points: none },
-        };
-      },
-      async setMainSkill(index: number) {
-        return { status: "ok", value: stats(index * 4242) };
-      },
-      async uncounted() {
-        return { status: "ok", value: [] };
-      },
-    };
-    (window as unknown as Record<string, unknown>).__plannerEngine = async (
-      onProgress: (p: unknown) => void,
-    ) => {
-      onProgress("start");
-      return pool;
-    };
-  }, who);
+        }),
+      };
+      (window as unknown as Record<string, unknown>).__plannerEngine = async (
+        onProgress: (p: unknown) => void,
+      ) => {
+        onProgress("start");
+        return pool;
+      };
+    },
+    { who, pobTreeIds },
+  );
 }
 
 /** Imports any code through the dialog and waits for the numbers. */

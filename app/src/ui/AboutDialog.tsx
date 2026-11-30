@@ -2,16 +2,49 @@ import { signal } from "@preact/signals";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { engineIdNow, loadEngineId } from "../engine/engine-id";
 import { POB_MANIFEST } from "../engine/manifest";
+import { treeDifferenceSentence } from "../tree/tree-check";
 import { APP_VERSION, LICENSE_URL, PROJECT_URL } from "../version";
 import { ExternalLink } from "./ExternalLink";
 import { McpSettings } from "./McpSettings";
-import { source } from "./state";
+import { graph, source, treeComparison } from "./state";
 
 export const aboutOpen = signal(false);
 
 const TREE_REPO = "grindinggear/poe2-skilltree-export";
 
 const short = (commit: string) => commit.slice(0, 8);
+
+/** Names of the nodes of one side: from the export where it knows the node, else the id. */
+function NodeNames({ title, ids, count }: { title: string; ids: readonly number[]; count: number }) {
+  const g = graph.value;
+  const names = ids.map((id) => {
+    const name = g?.nodes.find((n) => n.id === id)?.name;
+    return name ? `${name} (${id})` : String(id);
+  });
+  return (
+    <p>
+      {title}: {count}. {names.join(", ")}
+      {count > names.length ? ", ..." : ""}
+    </p>
+  );
+}
+
+/** Only when the export on screen and the tree PoB2 calculates with differ: the sentence, the counts and some names. */
+function TreeCheck() {
+  const c = treeComparison.value;
+  const sentence = c ? treeDifferenceSentence(c) : undefined;
+  if (!c || !sentence) return null;
+  return (
+    <>
+      <dt>Tree check</dt>
+      <dd data-testid="about-tree-check">
+        {sentence}
+        <NodeNames title="Only on screen" ids={c.exportOnly.first} count={c.exportOnly.count} />
+        <NodeNames title="Only in Path of Building" ids={c.pobOnly.first} count={c.pobOnly.count} />
+      </dd>
+    </>
+  );
+}
 
 /** One place for what the app is made of: its own version, the calculation engine and the tree data. */
 export function AboutDialog() {
@@ -91,6 +124,7 @@ export function AboutDialog() {
           </ExternalLink>
           .
         </dd>
+        <TreeCheck />
       </dl>
       <p data-testid="about-disclaimer">Not affiliated with or endorsed by Grinding Gear Games.</p>
       <p>

@@ -778,6 +778,13 @@ test.describe("live", () => {
     await page.getByTestId("import-submit").click();
     await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready", { timeout: 300_000 });
     await expect(value(page, "TotalDPS")).toHaveText(dps);
+    // tree against tree: on the pinned state the check ran, and found nothing, so no new sentence shows
+    await expect
+      .poll(() =>
+        page.evaluate(() => (window as unknown as { __plannerTreeCheck?: unknown }).__plannerTreeCheck),
+      )
+      .toMatchObject({ differs: false, exportOnly: { count: 0 }, pobOnly: { count: 0 } });
+    await expect(page.getByTestId("data-note")).toHaveCount(0);
     console.log(
       "notice:",
       await page
