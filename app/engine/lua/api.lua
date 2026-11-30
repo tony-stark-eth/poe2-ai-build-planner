@@ -936,6 +936,20 @@ end
 local ATTRIBUTE_ORDER = { "str", "dex", "int" }
 local ATTRIBUTE_KEY = { strength = "str", dexterity = "dex", intelligence = "int" }
 
+-- The gem level an active skill gem starts at. A skill gem is made from an uncut gem of at least the level PoB2 names as the gem's
+-- `Tier` (data.gems), so an active skill with a Tier above 1 whose levels hold that level starts there and cannot be used before
+-- the character level that gem level asks for; every other gem starts at its lowest level. (A support gem's `Tier` is its rank,
+-- not a gem level: supports always start at their lowest level.)
+local function firstGemLevel(gem, effect)
+  local lowest
+  for level in pairs(effect.levels) do
+    if type(level) == "number" and (not lowest or level < lowest) then lowest = level end
+  end
+  local tier = gem.Tier
+  if not effect.support and type(tier) == "number" and tier > 1 and effect.levels[tier] then return tier end
+  return lowest
+end
+
 -- The skill gems a player can choose as a main skill: active (not support), not a default attack (Tier 0: granted by
 -- weapons and items) and not hidden from the skill list. Each entry also keeps the gem and its granted effect. Sorted by name,
 -- then id. Static for the loaded data, so computed once.
@@ -947,10 +961,7 @@ local function playerSkills()
     local effect = gem.grantedEffect
     if effect and effect.levels and next(effect.levels) and not effect.support and not (gem.tags and gem.tags.support)
       and gem.Tier ~= 0 and not effect.hideFromSideBar then
-      local firstLevel
-      for level in pairs(effect.levels) do
-        if not firstLevel or level < firstLevel then firstLevel = level end
-      end
+      local firstLevel = firstGemLevel(gem, effect)
       local attribute, best = nil, 0
       for _, a in ipairs(ATTRIBUTE_ORDER) do
         local weight = gem["req" .. a:sub(1, 1):upper() .. a:sub(2)] or 0
@@ -979,7 +990,7 @@ local function playerSkills()
 end
 
 -- [{id,name,gemType,tags,weaponTypes,minLevel,attribute}]: `id` is the key of PoB2's gem table, `minLevel` the character level
--- the gem's first level needs, `attribute` its main attribute ("str", "dex", "int") or null (the first when several tie),
+-- the gem's first usable level needs (the level it starts at, see firstGemLevel), `attribute` its main attribute ("str", "dex", "int") or null (the first when several tie),
 -- `attributes` all the attributes that tie for the largest requirement (empty when the gem needs none).
 function engine_api.listSkills()
   checkHealthy()
@@ -994,13 +1005,14 @@ end
 
 -- The highest level of a gem whose requirement the character level meets, within the gem's natural maximum (the rule of
 -- PoB2's "character level" gem level mode, SkillsTab:ProcessGemLevel, without switching the mode). A character level below
--- the first level's requirement gets the first level.
+-- the first level's requirement gets the first level; never a level below the one the gem starts at (firstGemLevel), and the
+-- build then says the skill cannot be used yet (madeReply).
 local function gemLevelFor(gem, effect, characterLevel)
   local maxLevel = gem.naturalMaxLevel or math.huge
-  local first, best
+  local first = firstGemLevel(gem, effect)
+  local best
   for level, data_ in pairs(effect.levels) do
-    if not first or level < first then first = level end
-    if level <= maxLevel and (data_.levelRequirement or 0) <= characterLevel and (not best or level > best) then best = level end
+    if level >= first and level <= maxLevel and (data_.levelRequirement or 0) <= characterLevel and (not best or level > best) then best = level end
   end
   return best or first
 end
@@ -1643,8 +1655,9 @@ end
 local function companionLevel(gem, effect, characterLevel, limits)
   local maxLevel = gem.naturalMaxLevel or math.huge
   local levels = {}
+  local first = firstGemLevel(gem, effect)
   for level, row in pairs(effect.levels) do
-    if type(level) == "number" and level <= maxLevel and (row.levelRequirement or 0) <= characterLevel then levels[#levels + 1] = level end
+    if type(level) == "number" and level >= first and level <= maxLevel and (row.levelRequirement or 0) <= characterLevel then levels[#levels + 1] = level end
   end
   table.sort(levels, function(a, b) return a > b end)
   for _, level in ipairs(levels) do
@@ -1921,6 +1934,14 @@ local function madeReply(items, untemplated, chosen, tierName)
   local effect = main and main.activeEffect
   local flags = effect and ((effect.statSetCalcs and effect.statSetCalcs.skillFlags) or (effect.statSet and effect.statSet.skillFlags))
   local disabled = flags and flags.disable and (main.disableReason or "the main skill is disabled")
+  -- a character below the level the main skill's gem starts at cannot use it yet
+  local mainGroup = build.skillsTab.socketGroupList[build.mainSocketGroup or 1]
+  local mainGem = mainGroup and mainGroup.gemList[1] and data.gems[mainGroup.gemList[1].gemId]
+  local mainEffect = mainGem and mainGem.grantedEffect
+  if not disabled and mainEffect and mainEffect.levels and not mainEffect.support then
+    local from = mainEffect.levels[firstGemLevel(mainGem, mainEffect)].levelRequirement or 0
+    if build.characterLevel < from then disabled = "the skill can be used from level " .. from end
+  end
   local assumed = {}
   for i, support in ipairs(chosen) do assumed[i] = string.format('{"id":%s,"name":%s,"tier":%d}', jstr(support.id), jstr(support.name), support.tier) end
   local reply = describe()
@@ -2555,7 +2576,9 @@ function engine_api.skillRules(text)
     supports[i] = O("id", id, "name", candidate.name, "tier", candidate.Tier, "characterLevel",
       first and candidate.grantedEffect.levels[first].levelRequirement or 0)
   end
+  local startLevel = firstGemLevel(gem, effect)
   local reply = O("source", "Data/Gems.lua, Modules/CalcTools.lua", "skill", skillId, "name", gem.name,
+    "firstGemLevel", startLevel, "usableFrom", effect.levels[startLevel].levelRequirement or 0,
     "role", roleOf(effect), "description", (type(effect.description) == "string" and effect.description ~= "") and effect.description or NULL,
     "naturalMaxLevel", gem.naturalMaxLevel or NULL, "levels", levels, "supports", supports)
   return jsonText(reply)
