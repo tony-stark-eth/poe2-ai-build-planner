@@ -73,6 +73,11 @@ describe("best_build", () => {
       ok: true,
       result: { status: "running", step: "Trying A (1 of 12)", done: 2, total: 20, leader: null },
     });
+    // the steps are unequal: the answer says so, and how long a first run takes, so an assistant keeps waiting
+    const note = (answer as unknown as { result: { note: string } }).result.note;
+    expect(note).toMatch(/not equal in length/);
+    expect(note).toMatch(/about 20 minutes/);
+    expect(note).toMatch(/keep calling/);
     expect(best.requests).toEqual([{ className: "Tester", gearTier: "typical" }]);
   });
 
