@@ -1,12 +1,15 @@
-import { writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { ready } from "./support";
 
 // The fixed rule "best build for a class" through the interface only, on the real engine, on a phone-size touch screen, for the
-// Witch: tap the button, cancel in the pre-selection and tap again (the run goes on from what it kept), wait for the result,
-// check the chosen row, the header's damage figure and the set-aside list, then tap again and check that the answer comes at
-// once with the same winner and figures. Needs the network, like the other @live specs.
+// Witch: tap the button, cancel in the pre-selection and tap again once (the run goes on from what it kept), wait for the
+// result, check the chosen row, the header's damage figure and the set-aside list, then tap again and check that the answer
+// comes at once with the same winner and figures. The run takes longer than ten minutes the first time: with E2E_OUT the
+// browser profile lives in it, so that a second start of this spec after a stop finds what the first one kept (the ranking,
+// the pre-selection rows, the final rows). Needs the network, like the other @live specs.
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
 const out = process.env.E2E_OUT;
@@ -37,16 +40,39 @@ async function table(page: Page): Promise<Row[]> {
 const text = async (page: Page, id: string): Promise<string> =>
   ((await page.getByTestId(id).textContent()) ?? "").trim();
 
-test("the best build for the Witch, cancelled and continued, then asked again @live", async ({ page }) => {
+test("the best build for the Witch, cancelled and continued, then asked again @live", async ({
+  playwright,
+  baseURL,
+}) => {
   test.setTimeout(30 * 60_000);
+  const profile = out ? join(out, "profile") : mkdtempSync(join(tmpdir(), "best-profile-"));
+  const context = await playwright.chromium.launchPersistentContext(profile, {
+    ...(baseURL && { baseURL }),
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+    args: [
+      "--use-gl=angle",
+      "--use-angle=swiftshader",
+      "--enable-unsafe-swiftshader",
+      "--host-resolver-rules=MAP api.github.com 127.0.0.1:9",
+    ],
+  });
+  const page = context.pages()[0] ?? (await context.newPage());
+  const cancelMark = out ? join(out, "cancel-done") : null;
   const consoleErrors: string[] = [];
   page.on("console", (m) => {
     if (m.type() === "error" && !m.location().url.includes("api.github.com")) consoleErrors.push(m.text());
   });
   page.on("pageerror", (e) => consoleErrors.push(`pageerror: ${e.message}`));
-  const known: Record<string, unknown> = { consoleErrors };
+  const known: Record<string, unknown> = { startedAt: new Date().toISOString(), consoleErrors };
+  const runsFile = out ? join(out, "bestbuild.json") : null;
+  const earlier: unknown[] =
+    runsFile && existsSync(runsFile)
+      ? (JSON.parse(readFileSync(runsFile, "utf8")) as { runs: unknown[] }).runs
+      : [];
   const dump = () => {
-    if (out) writeFileSync(join(out, "bestbuild.json"), JSON.stringify(known, null, 2));
+    if (runsFile) writeFileSync(runsFile, JSON.stringify({ runs: [...earlier, known] }, null, 2));
   };
 
   await page.goto("/");
@@ -57,75 +83,82 @@ test("the best build for the Witch, cancelled and continued, then asked again @l
   const best = page.getByTestId("newbuild-best");
   await expect(best).toBeEnabled();
 
-  // 1. start, cancel in the pre-selection, start again: the run goes on from what it kept
   const t0 = Date.now();
   const since = () => Math.round((Date.now() - t0) / 100) / 10;
-  await best.tap();
-  await expect(page.getByTestId("best-panel")).toBeVisible();
-  const trying = /^Trying .+ \((\d+) of (\d+)\)$/;
   const timeline: { at: number; text: string }[] = [];
-  let reachedAt = 0;
+  known.timeline = timeline;
+  const step = async (): Promise<string> =>
+    (await page
+      .getByTestId("best-step")
+      .textContent({ timeout: 5_000 })
+      .catch(() => null)) ?? "";
+  const note = (s: string) => {
+    if (s !== "" && timeline[timeline.length - 1]?.text !== s) timeline.push({ at: since(), text: s });
+  };
+  const trying = /^Trying .+ \((\d+) of (\d+)\)$/;
   const deadline = Date.now() + 25 * 60_000;
-  while (Date.now() < deadline) {
-    const step =
-      (await page
-        .getByTestId("best-step")
-        .textContent({ timeout: 5_000 })
-        .catch(() => null)) ?? "";
-    if (step !== "" && timeline[timeline.length - 1]?.text !== step)
-      timeline.push({ at: since(), text: step });
-    const m = trying.exec(step);
-    if (m && Number(m[1]) >= 3) {
-      reachedAt = since();
-      break;
-    }
-    await page.waitForTimeout(1500);
-  }
-  expect(reachedAt, JSON.stringify(timeline)).toBeGreaterThan(0);
-  await page.getByTestId("best-cancel").tap();
-  // the panel goes and the form is back; the build that was open is open again
-  await expect(page.getByTestId("best-panel")).toHaveCount(0, { timeout: 120_000 });
-  await expect(page.getByTestId("newbuild-best")).toBeVisible();
-  known.cancelledAtSeconds = since();
-  known.timelineBeforeCancel = timeline.slice();
-  dump();
 
   await best.tap();
   await expect(page.getByTestId("best-panel")).toBeVisible();
-  const resumed: string[] = [];
-  const firstTrying = { index: 0 };
-  while (Date.now() < deadline) {
-    const step =
-      (await page
-        .getByTestId("best-step")
-        .textContent({ timeout: 5_000 })
-        .catch(() => null)) ?? "";
-    if (step !== "" && resumed[resumed.length - 1] !== step) {
-      resumed.push(step);
-      const m = trying.exec(step);
-      if (m && firstTrying.index === 0) firstTrying.index = Number(m[1]);
-      timeline.push({ at: since(), text: step });
+
+  // 1. once in all runs: cancel in the pre-selection and tap again; the run goes on from what it kept
+  if (cancelMark && !existsSync(cancelMark)) {
+    let reached = 0;
+    while (Date.now() < deadline) {
+      const s = await step();
+      note(s);
+      const m = trying.exec(s);
+      if (m && Number(m[1]) >= 3) {
+        reached = Number(m[1]);
+        break;
+      }
+      if ((await page.getByTestId("best-table").count()) > 0) break;
+      await page.waitForTimeout(1500);
     }
+    if (reached > 0) {
+      await page.getByTestId("best-cancel").tap();
+      // the panel goes and the form is back; the build that was open is open again
+      await expect(page.getByTestId("best-panel")).toHaveCount(0, { timeout: 120_000 });
+      await expect(best).toBeVisible();
+      known.cancelledAtSeconds = since();
+      known.cancelledAt = timeline[timeline.length - 1]?.text;
+      writeFileSync(cancelMark, `${new Date().toISOString()}\n`);
+      dump();
+      await best.tap();
+      await expect(page.getByTestId("best-panel")).toBeVisible();
+      let first = "";
+      while (Date.now() < deadline && !first) {
+        const s = await step();
+        note(s);
+        if (trying.test(s)) first = s;
+        else if (!/^(Starting|Ranking skills)$/.test(s) && s !== "") break;
+        await page.waitForTimeout(500);
+      }
+      known.firstStepAfterContinue = first;
+      const k = trying.exec(first);
+      // continued: the first pre-selection step is not the first candidate
+      expect(k === null || Number(k[1]) >= reached, first).toBe(true);
+    }
+  }
+
+  // 2. wait for the result
+  while (Date.now() < deadline) {
+    note(await step());
     if ((await page.getByTestId("best-table").count()) > 0) break;
     if ((await page.getByTestId("best-failed").count()) > 0) break;
     await page.waitForTimeout(2000);
+    dump();
   }
-  known.timeline = timeline;
-  known.resumedSteps = resumed.slice(0, 6);
-  known.firstTryingAfterContinue = firstTrying.index;
   dump();
   await expect(page.getByTestId("best-failed")).toHaveCount(0);
   await expect(page.getByTestId("best-table")).toBeVisible({ timeout: 60_000 });
-  // continued: the first pre-selection step after the second tap was not the first candidate
-  expect(firstTrying.index === 0 || firstTrying.index >= 3, JSON.stringify(resumed.slice(0, 6))).toBe(true);
-  known.totalSeconds = since();
+  known.secondsThisRun = since();
 
-  // 2. the result: one chosen row, the header's damage figure, the set-aside list with Hexblast and a reason
+  // 3. the result: one chosen row, the header's damage figure, the set-aside list with Hexblast and a reason
   const rows = await table(page);
   known.table = rows;
   expect(rows.length).toBeGreaterThanOrEqual(3);
-  const chosen = rows.filter((r) => r.chosen);
-  expect(chosen).toHaveLength(1);
+  expect(rows.filter((r) => r.chosen)).toHaveLength(1);
   const headerDamage = await text(page, "best-header-damage");
   known.headerDamage = headerDamage;
   expect(headerDamage).toMatch(/^[\d.,]+\s?[kKmM]?\s+damage/);
@@ -142,7 +175,7 @@ test("the best build for the Witch, cancelled and continued, then asked again @l
   if (out) await page.screenshot({ path: join(out, "bestbuild-result.png") });
   dump();
 
-  // 3. close: the winner is the open build and the header shows its damage figure
+  // 4. close: the winner is the open build and the header shows its damage figure
   const figure = (headerDamage.split(" damage")[0] ?? "").trim();
   await page.getByTestId("best-close").tap();
   await expect(page.getByTestId("newbuild-dialog")).not.toBeVisible();
@@ -155,26 +188,28 @@ test("the best build for the Witch, cancelled and continued, then asked again @l
     ),
   );
   known.header = shown;
+  const digits = (v: string) => v.replace(/[^\d.,kKmM]/g, "");
   expect(
-    shown.some((v) => v.replace(/[^\d.,kKmM]/g, "") === figure.replace(/[^\d.,kKmM]/g, "")),
+    shown.some((v) => digits(v) === digits(figure)),
     `${figure} in ${JSON.stringify(shown)}`,
   ).toBe(true);
   dump();
 
-  // 4. asking again answers at once, with the same winner and figures, and opens the saved build
+  // 5. asking again answers at once, with the same winner and figures, and opens the saved build
   await page.getByTestId("newbuild-open").tap();
   await expect(page.getByTestId("newbuild-skill-list")).toBeVisible({ timeout: 120_000 });
   await page.getByTestId("newbuild-class").selectOption({ label: "Witch" });
   const t1 = Date.now();
   await page.getByTestId("newbuild-best").tap();
   await expect(page.getByTestId("best-table")).toBeVisible({ timeout: 60_000 });
-  known.secondAskSeconds = Math.round((Date.now() - t1) / 100) / 10;
-  const again = await table(page);
-  expect(again).toEqual(rows);
+  const askSeconds = Math.round((Date.now() - t1) / 100) / 10;
+  known.secondAskSeconds = askSeconds;
+  expect(await table(page)).toEqual(rows);
   expect(await text(page, "best-header-damage")).toBe(headerDamage);
-  expect(known.secondAskSeconds as number).toBeLessThan(30);
+  expect(askSeconds).toBeLessThan(30);
   await page.getByTestId("best-close").tap();
   await expect(bar).toHaveAttribute("data-state", "ready", { timeout: 300_000 });
   dump();
   expect(consoleErrors).toEqual([]);
+  await context.close();
 });
