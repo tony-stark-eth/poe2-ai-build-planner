@@ -26,8 +26,8 @@ export function readShims() {
 }
 
 /** A bare engine with the shims in /engine (no PoB2). */
-export async function bareEngine(onPrint) {
-  const engine = await createLuaEngine(await loadFactory(), onPrint);
+export async function bareEngine(onPrint, onAlive) {
+  const engine = await createLuaEngine(await loadFactory(), onPrint, onAlive);
   writeShims(engine, readShims());
   return engine;
 }
@@ -37,8 +37,8 @@ export async function bareEngine(onPrint) {
  * checking their sums (what the app does). Without one, the whole clone is mounted, so that a run shows
  * every file PoB2 opens.
  */
-export async function pobEngine({ clone, manifest, onPrint }) {
-  const engine = await bareEngine(onPrint);
+export async function pobEngine({ clone, manifest, onPrint, onAlive }) {
+  const engine = await bareEngine(onPrint, onAlive);
   const FS = engine.module.FS;
   if (manifest) {
     const files = manifest.files.map((f) => {

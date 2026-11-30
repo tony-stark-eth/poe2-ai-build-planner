@@ -4,6 +4,7 @@
 // grown too large, is replaced by one that is ready before the old one ends.
 import type { KeyValueStore } from "../data/kv";
 import { EngineClient, EngineError, EngineWorkerError, type WorkerLike } from "./client";
+import { documentVisibility, type LimitKind, type Visibility, withLimits } from "./limits";
 import { encodePobCode } from "./pob-code";
 import type {
   BuildInfo,
@@ -163,7 +164,19 @@ export interface PoolOptions {
   /** Number of workers; default detectPoolSize(). */
   size?: number;
   /**
-   * Time a worker may take to start, ms. Default 180 000: a slow phone starts several workers at once and needs more than a
+   * The limits below are what a command is expected to take on a desktop (a phone may need several times that). A call
+   * fails when the engine was silent for `silenceMs`, or when the whole call took `hardFactor` times its limit; the
+   * engine posts a sign of life a few times a second while it works, and time the page is hidden does not count.
+   */
+  silenceMs?: number;
+  /** A call fails after this many times its limit even when the engine is alive. Default 10. */
+  hardFactor?: number;
+  /** Where the page says whether it is visible. Default `document.visibilityState`. */
+  visibility?: Visibility;
+  /** A clock in ms for the limits. Default `Date.now`. */
+  now?: () => number;
+  /**
+   * Time a worker is expected to take to start, ms. Default 180 000: a slow phone starts several workers at once and needs more than a
    * minute (measured at half a CPU for the whole browser on 2026-11-29: the start did not finish within 60 s).
    */
   startTimeoutMs?: number;
@@ -297,6 +310,10 @@ export class EnginePool {
       createWorker: options.createWorker,
       files: options.files,
       startTimeoutMs: options.startTimeoutMs ?? 180_000,
+      silenceMs: options.silenceMs ?? 30_000,
+      hardFactor: options.hardFactor ?? 10,
+      visibility: options.visibility ?? documentVisibility,
+      now: options.now ?? Date.now,
       calcTimeoutMs: options.calcTimeoutMs ?? 5_000,
       loadTimeoutMs: options.loadTimeoutMs ?? 30_000,
       chooseTimeoutMs: options.chooseTimeoutMs ?? 120_000,
@@ -1216,17 +1233,8 @@ export class EnginePool {
   ): Promise<ResultMap[K]> {
     const client = slot.client;
     if (!client) throw new EngineError("The engine worker is not running");
-    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const result = await Promise.race([
-        client.request(type, body),
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(
-            () => reject(new EngineTimeoutError(`The engine did not answer ${type} within ${timeoutMs} ms`)),
-            timeoutMs,
-          );
-        }),
-      ]);
+      const result = await this.limited(client, client.request(type, body), type, timeoutMs);
       slot.calcs += weight;
       slot.memoryBytes = (result as { memoryBytes?: number }).memoryBytes ?? slot.memoryBytes;
       slot.peakMemoryBytes = Math.max(slot.peakMemoryBytes, slot.memoryBytes);
@@ -1244,9 +1252,36 @@ export class EnginePool {
         this.replace(slot);
       }
       throw e;
-    } finally {
-      clearTimeout(timer);
     }
+  }
+
+  /**
+   * Waits for `promise`, the answer of `client`. It fails when the engine was silent for `silenceMs` or the call took
+   * `hardFactor` times `expectedMs` (see PoolOptions).
+   */
+  private limited<T>(
+    client: EngineClient,
+    promise: Promise<T>,
+    what: string,
+    expectedMs: number,
+  ): Promise<T> {
+    const o = this.opts;
+    const hardMs = expectedMs * o.hardFactor;
+    return withLimits(promise, {
+      silenceMs: o.silenceMs,
+      hardMs,
+      visibility: o.visibility,
+      now: o.now,
+      watch: (onSign) => client.watch(onSign),
+      fail: (kind: LimitKind) =>
+        new EngineTimeoutError(
+          kind === "silence"
+            ? `The engine stopped answering ${what}: silent for ${o.silenceMs} ms`
+            : what === "init"
+              ? `The engine did not start within ${hardMs} ms`
+              : `The engine did not answer ${what} within ${hardMs} ms`,
+        ),
+    });
   }
 
   /** The worker is gone or stuck: stop it. A new one is started when the slot is needed next. */
@@ -1295,26 +1330,12 @@ export class EnginePool {
   /** A new worker that has started PoB2. */
   private async startClient(): Promise<EngineClient> {
     const client = new EngineClient(this.opts.createWorker());
-    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      await Promise.race([
-        client.init(this.opts.files),
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(
-            () =>
-              reject(
-                new EngineTimeoutError(`The engine did not start within ${this.opts.startTimeoutMs} ms`),
-              ),
-            this.opts.startTimeoutMs,
-          );
-        }),
-      ]);
+      await this.limited(client, client.init(this.opts.files), "init", this.opts.startTimeoutMs);
       return client;
     } catch (e) {
       client.terminate();
       throw e;
-    } finally {
-      clearTimeout(timer);
     }
   }
 
@@ -1378,25 +1399,12 @@ export class EnginePool {
     });
   }
 
-  private async callOn<K extends keyof RequestMap>(
+  private callOn<K extends keyof RequestMap>(
     client: EngineClient,
     type: K,
     body: RequestMap[K],
     timeoutMs: number,
   ): Promise<ResultMap[K]> {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      return await Promise.race([
-        client.request(type, body),
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(
-            () => reject(new EngineTimeoutError(`The engine did not answer ${type} within ${timeoutMs} ms`)),
-            timeoutMs,
-          );
-        }),
-      ]);
-    } finally {
-      clearTimeout(timer);
-    }
+    return this.limited(client, client.request(type, body), type, timeoutMs);
   }
 }

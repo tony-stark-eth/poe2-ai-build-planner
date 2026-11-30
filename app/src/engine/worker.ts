@@ -12,11 +12,16 @@ import {
   writePobFiles,
   writeShims,
 } from "./host";
-import type { Measure, Reply, Request, RequestMap, ResultMap } from "./protocol";
+import type { AliveMessage, Measure, Reply, Request, RequestMap, ResultMap } from "./protocol";
 
 let pob: PobEngine | undefined;
 /** True until the first loadBuild after the start: that one is measured for translating and compiling too. */
 let firstLoad = false;
+
+/** Tells the page the engine is still working (see AliveMessage); Lua calls it from inside a running command. */
+function alive(): void {
+  self.postMessage({ type: "alive" } satisfies AliveMessage);
+}
 
 /** lua.js and lua.wasm are plain files in public/engine; they are loaded at run time, not bundled. */
 async function loadFactory(): Promise<LuaFactory> {
@@ -27,11 +32,13 @@ async function loadFactory(): Promise<LuaFactory> {
 
 async function init(req: RequestMap["init"]): Promise<ResultMap["init"]> {
   const t0 = performance.now();
-  const engine = await createLuaEngine(await loadFactory());
+  const engine = await createLuaEngine(await loadFactory(), undefined, alive);
+  alive();
   const instantiateMs = performance.now() - t0;
   const t1 = performance.now();
   writeShims(engine, { api, dialect, prelude, report });
   writePobFiles(engine, req.files);
+  alive();
   const writeMs = performance.now() - t1;
   pob = startPob(engine);
   firstLoad = true;

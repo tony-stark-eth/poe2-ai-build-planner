@@ -97,3 +97,22 @@ string.format = function(fmt, ...)
   end
   return sformat(widen(fmt), unpack(args, 1, n))
 end
+
+-- 9. Signs of life. While Lua works the page cannot hear from it, so a slow phone looks like a hung engine. A count hook
+--    runs every ALIVE_COUNT VM instructions and, at most every ALIVE_MS, prints the line host.ts (ALIVE_LINE) turns into
+--    an `alive` message for the page. Printing is the only way out of Lua the WebAssembly build has. New coroutines
+--    inherit the hook (Lua 5.2 copies it when a thread is created). Nothing of PoB2 is touched.
+do
+  local ALIVE_COUNT, ALIVE_MS = 200000, 200
+  local now, print_, sethook = wasm_now, print, debug.sethook
+  if now and sethook then
+    local last = now()
+    sethook(function()
+      local t = now()
+      if t - last >= ALIVE_MS then
+        last = t
+        print_("@@alive@@")
+      end
+    end, "", ALIVE_COUNT)
+  end
+end

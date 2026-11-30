@@ -72,13 +72,24 @@ export interface LuaEngine {
   readonly log: string[];
 }
 
+/**
+ * The line our Lua prints to say it is still working (app/engine/lua/prelude.lua, section 9). It is not kept in `log`;
+ * `onAlive` is called instead. Printing is the one way out of Lua the build has, and it reaches the page at once.
+ */
+export const ALIVE_LINE = "@@alive@@";
+
 /** Starts the module and opens a Lua state. */
 export async function createLuaEngine(
   createLua: LuaFactory,
   onPrint?: (line: string) => void,
+  onAlive?: () => void,
 ): Promise<LuaEngine> {
   const log: string[] = [];
   const sink = (line: string) => {
+    if (line === ALIVE_LINE) {
+      onAlive?.();
+      return;
+    }
     log.push(line);
     if (log.length > 500) log.shift();
     onPrint?.(line);

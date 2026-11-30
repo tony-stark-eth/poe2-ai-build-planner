@@ -459,3 +459,14 @@ export type Request = { [K in RequestType]: { id: number; type: K } & RequestMap
 export type Reply =
   | { [K in RequestType]: { id: number; ok: true; type: K; result: ResultMap[K] } }[RequestType]
   | { id: number; ok: false; type: RequestType; error: string };
+
+/**
+ * A sign of life: posted by the worker from inside a running command (a few times a second while Lua works), so the page
+ * can tell an engine that is slow from one that hangs. It carries no id and answers no request.
+ */
+export interface AliveMessage {
+  type: "alive";
+}
+
+/** Everything a worker posts to the page. */
+export type WorkerMessage = Reply | AliveMessage;
