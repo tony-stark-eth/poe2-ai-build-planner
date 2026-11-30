@@ -161,6 +161,18 @@ describe("optimiser run", () => {
     }
   });
 
+  it("keeps the key of the run it was given, and takes the larger figure's key when it is not given", async () => {
+    const larger = new FakePool();
+    larger.baseOf = { CombinedDPS: 0, TotalDPS: 100, TotalEHP: 100 };
+    await setup(larger).run.start(base, options);
+    expect(larger.powerRequests.map((r) => r.stat)).toEqual(["CombinedDPS", "TotalDPS"]);
+    // a later round starts from another tree and keeps the key of the first one
+    const kept = new FakePool();
+    kept.baseOf = { CombinedDPS: 0, TotalDPS: 100, TotalEHP: 100 };
+    await setup(kept).run.start(base, { ...options, damageKey: "CombinedDPS" });
+    expect(kept.powerRequests.map((r) => r.stat)).toEqual(["CombinedDPS"]);
+  });
+
   it("asks for both figures when the goal is balanced, and for defence alone when it is defence", async () => {
     const both = setup();
     await both.run.start(base, { ...options, goal: "balanced" });

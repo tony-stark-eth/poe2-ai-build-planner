@@ -727,7 +727,10 @@ export function createOptimise(deps: OptimiseDeps): {
     roundStarted = performance.now();
     void runnerFor(pool, g).start(from, {
       ...runCall,
-      ...(roundAt > 1 && { origin: startBase, ...(screenStats && { reference: screenStats }) }),
+      ...(roundAt > 1 && {
+        origin: startBase,
+        ...(screenStats && { reference: screenStats, damageKey: damageKeyOf(screenStats) }),
+      }),
     });
     return true;
   };

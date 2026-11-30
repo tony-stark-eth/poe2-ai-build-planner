@@ -92,6 +92,11 @@ export interface RunOptions {
    * safe, balanced and bold) are shares of these, not of the base's.
    */
   reference?: Stats;
+  /**
+   * The damage key the whole optimiser run keeps (the key of the build it started from). A later round starts from another
+   * tree and takes this key instead of deciding again; left out, the run takes the key of its own base.
+   */
+  damageKey?: DamageKey;
 }
 
 export interface RunDeps {
@@ -288,7 +293,7 @@ export function createOptimiserRun(deps: RunDeps): {
       const asker = new PoolEvaluator(pool, graph);
       const sorted = [...near].sort((a, b) => (reach.cost[a] as number) - (reach.cost[b] as number) || a - b);
       const order = budget ? sorted.slice(0, budget.priorNodes) : sorted;
-      let damageKey: DamageKey = "CombinedDPS";
+      let damageKey: DamageKey = options.damageKey ?? "CombinedDPS";
       const powers = new Map<
         string,
         { base: number | null; power: Map<number, number>; attributes: PowerPart["attributes"] }
@@ -327,7 +332,12 @@ export function createOptimiserRun(deps: RunDeps): {
         if (options.goal !== "defence") {
           let part = await askPart(damageKey, slice, first);
           // the key of the build the run starts from: the one whose number is the figure (the larger of the two)
-          if (part && first && (part.base ?? 0) < (part.figure.value ?? 0)) {
+          if (
+            part &&
+            first &&
+            options.damageKey === undefined &&
+            (part.base ?? 0) < (part.figure.value ?? 0)
+          ) {
             damageKey = part.figure.key;
             part = await askPart(damageKey, slice, true);
           }
