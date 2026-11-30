@@ -98,7 +98,11 @@ die Vorauswahl mit weniger Kandidaten oder kleinerem Budget dieselbe Endrunde er
    drei gehen in die Endrunde.
 5. **Endrunde**: drei Skills mal alle Aufstiegsklassen, gefüllt wie der Knopf Optimise (festes Budget, ausgewogener
    Vorschlag), dann die Anpassung.
-6. **Wahl**: höchster Schaden unter den Builds mit mindestens drei Vierteln des höchsten EHP der Endrunde.
+6. **Wahl**: höchster Schaden unter den Builds mit mindestens drei Vierteln des mittleren EHP (Median) der Endrunde.
+   Bis Regelversion 4 galt das höchste EHP. Der erste echte Lauf (30. November) zeigte den Fehler: Beim Mercenary zog ein
+   einzelner zäher Kandidat (11.500) die Grenze so hoch, dass Armour Piercing Rounds mit 474.412 Schaden und 7.122 EHP
+   gegen Armour Breaker mit 80.324 verlor. Der Median lässt einen Ausreißer nach oben nicht die ganze Runde verdrängen
+   und hält einen einzelnen zerbrechlichen Build weiter draußen. Seit Regelversion 5.
 7. **Eine Rangliste für alle Klassen**: Der Schlüssel der Rangliste verliert die Klasse nicht (Schild-Skills weichen ab),
    aber die Regel nutzt eine vorhandene Rangliste einer anderen Klasse nicht. Das bleibt, wie es ist; gespart wird später.
 
