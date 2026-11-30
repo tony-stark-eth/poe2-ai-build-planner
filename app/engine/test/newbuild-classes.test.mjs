@@ -325,8 +325,9 @@ describe("a build from nothing: classes, one build in detail, gear tiers", { ski
           }
         }
         const t = make(100, "typical");
-        assert.equal(t.stats.FireResist, t.stats.ColdResist);
-        assert.equal(t.stats.ColdResist, t.stats.LightningResist);
+        // the suffixes are even; the totals no longer need to be, because the runes of the armour sockets go where an element is
+        // furthest below its cap (gear.test.mjs holds that rule)
+        for (const key of ["FireResist", "ColdResist", "LightningResist"]) assert.ok(t.stats[key] > 0, key);
         for (const [level, tier] of [
           [60, "typical"],
           [30, "starter"],
