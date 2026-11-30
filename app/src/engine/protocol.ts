@@ -309,6 +309,8 @@ export interface CheckpointRequest {
   questsUpTo?: number;
   /** Choose helper skills on this tree and level (as createBuild does); absent or false: none. */
   companions?: boolean | CompanionOptions;
+  /** Gem id of an active skill to calculate with instead of the build's own main skill (a stand-in); left out: the build's own. */
+  skill?: string;
 }
 
 /** The passive tree to put into the loaded build (items, skills and configuration stay). */
