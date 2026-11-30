@@ -249,7 +249,10 @@ test.describe("tools on the real engine", () => {
     // "How to play" is one more section when the build has helper skills
     const howTo = answer.guide.howToPlay ? 1 : 0;
     expect(answer.text.includes("## How to play")).toBe(howTo === 1);
-    await expect(page.getByTestId("guide-section")).toHaveCount(answer.guide.sections.length + howTo);
+    // a build the planner made carries its assumed gear: the section "Gear" is one more
+    expect(answer.summary.gear.slots.length).toBeGreaterThan(4);
+    expect(answer.text).toContain("## Gear");
+    await expect(page.getByTestId("guide-section")).toHaveCount(answer.guide.sections.length + howTo + 1);
     await expect(page.getByTestId("guide-stale")).toHaveCount(0);
     const download = page.waitForEvent("download");
     await page.getByTestId("guide-pdf").click();

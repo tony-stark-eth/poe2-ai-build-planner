@@ -99,11 +99,11 @@ export function gearSlotLines(piece: GearPlanPiece): { lookFor: string[]; alsoAs
 
 const capital = (s: string) => `${s.charAt(0).toUpperCase()}${s.slice(1)}`;
 
-/** One short line per element: "Fire: 75% (cap 75%), at the cap". */
+/** One short line per element: "Fire: 102%, the cap of 77% is reached" or "Cold: 63%, under the cap of 75%". */
 export function gearCheckLines(gear: GuideGear): string[] {
   return gear.check.map(
     (e) =>
-      `${capital(e.element)}: ${e.resist}% (cap ${e.cap}%)${e.atCap ? ", at the cap" : ", under the cap"}`,
+      `${capital(e.element)}: ${e.resist}%, ${e.atCap ? `the cap of ${e.cap}% is reached` : `under the cap of ${e.cap}%`}`,
   );
 }
 
@@ -113,7 +113,7 @@ export function gearCheckSentences(gear: GuideGear): string[] {
     .filter((e) => !e.atCap)
     .map((e) => {
       const gap = Math.round((e.cap - e.resist) * 10) / 10;
-      return `${capital(e.element)} is ${gap}% under its cap: put a ${e.element} resistance on the next free suffix.`;
+      return `${capital(e.element)} is ${gap}% under its cap: look for ${e.element} resistance on the next piece you replace.`;
     });
 }
 
