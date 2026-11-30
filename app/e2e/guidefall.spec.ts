@@ -49,9 +49,10 @@ test("the example guide: the damage never falls and the helper skills stay @live
   await page.getByTestId("guide-make").click();
   await expect(page.getByTestId("guide-title")).toBeVisible({ timeout: 540_000 });
 
-  const steps = await guideSteps(page);
+  // only the steps with numbers: the sections "Skills while leveling", "Gear" and "How to play" are no steps
+  const steps = (await guideSteps(page)).filter((s) => s.dps !== null);
   if (out) writeFileSync(join(out, "guidefall-steps.json"), JSON.stringify(steps, null, 2));
-  expect(steps.filter((s) => s.dps !== null).length).toBeGreaterThan(2);
+  expect(steps.length).toBeGreaterThan(2);
   const shown = JSON.stringify(steps.map((s) => [s.heading, s.skill, s.dps, s.helpers]));
   expect(damageFalls(steps), shown).toEqual([]);
   expect(helpersDropped(steps), shown).toEqual([]);

@@ -410,7 +410,7 @@ export async function guideSteps(page: Page): Promise<GuideStepFacts[]> {
   const raw = await page.evaluate(() =>
     [...document.querySelectorAll('[data-testid="guide-section"]')].map((section) => {
       const text = (el: Element) => (el.textContent ?? "").trim();
-      const items = [...section.querySelectorAll("p, li")].map(text);
+      const items = [...section.querySelectorAll("p.guide-para, .guide-item-text, h4")].map(text);
       return { heading: text(section.querySelector("summary") as Element), items };
     }),
   );
