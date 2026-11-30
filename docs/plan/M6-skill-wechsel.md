@@ -51,6 +51,12 @@ Gebaut wie entschieden. Dazu ein Befund, der die Arbeit erst wirksam gemacht hat
   zur Laufzeit aus PoB2 (`firstGemLevel` in `api.lua`), ohne eigene Tabelle. Seitdem gilt überall dasselbe: Die Skill-Liste
   in „New build“ zeigt „from level N“, ein Build unter diesem Level meldet „the skill can be used from level N“, die
   Rangliste und die feste Regel überspringen solche Skills, Hilfs-Skills kommen erst ab ihrem Level.
+- **Korrektur an bestehenden Zahlen.** Hilfs-Skills wurden bisher auch auf einer Gem-Stufe unter ihrer `Tier` gewählt,
+  wenn die Attribute für höhere Stufen fehlten. Solche Gems gibt es im Spiel nicht. Beispiel: Sorceress mit Arc auf
+  Level 100 bekam Voltaic Mark auf Gem-Stufe 3 (die Marke beginnt auf Stufe 7); ohne sie sinkt der Schaden um 14 %
+  (108.551 auf 93.508), Baum und EHP bleiben gleich. Die feste Regel wählt für die Witch weiter Firestorm als
+  Infernalist, jetzt mit 562.300 statt 638.826 Schaden. Gefunden in der dritten Abnahme, belegt mit einer Probe an
+  beiden Ständen der Engine.
 - **Messung** (eine Engine unter Node, typische Ausrüstung): Hexe mit Hauptskill ab Level 41: 46 Kandidaten in sieben
   Stufen, 52 Builds, 95 Sekunden. Hauptskill ab Level 10: 15 Kandidaten, 16 Builds, 25 Sekunden. Bogen-Skill ab 31: 28
   Builds, 46 Sekunden. Nahkampf ab 52: 33 Builds, 60 Sekunden. Alle unter der Grenze von 120 Sekunden. In der App verteilt
