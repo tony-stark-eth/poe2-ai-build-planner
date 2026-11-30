@@ -67,6 +67,14 @@ describe("damageFigure", () => {
     expect(shownStat(s, "Life")).toBe(9);
     expect(shownStat(stats({}), "TotalDPS")).toBeNull();
   });
+  it("keeps CombinedDPS as the search key on a tie, and TotalDPS when it is larger or the only one", () => {
+    expect(damageKeyOf({ TotalDPS: 400, CombinedDPS: 400 })).toBe("CombinedDPS");
+    expect(damageKeyOf({ TotalDPS: 500, CombinedDPS: 300 })).toBe("TotalDPS");
+    expect(damageKeyOf({ TotalDPS: 500, CombinedDPS: 0 })).toBe("TotalDPS");
+    expect(damageKeyOf({ TotalDPS: 0, CombinedDPS: 0 })).toBe("TotalDPS");
+    expect(damageKeyOf({ TotalDPS: null, CombinedDPS: 7 })).toBe("CombinedDPS");
+    expect(damageKeyOf(null)).toBe("TotalDPS");
+  });
   it("labels the row with the damage-over-time words only when the figure has it", () => {
     expect(damageLabel("DPS", stats({ TotalDPS: 5, CombinedDPS: 1 }))).toBe("DPS");
     expect(damageLabel("DPS", stats({ TotalDPS: 1, CombinedDPS: 5 }))).toBe(`DPS ${OVER_TIME_WORDS}`);
