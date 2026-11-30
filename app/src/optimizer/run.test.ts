@@ -175,9 +175,20 @@ describe("optimiser run", () => {
     await run.start(base, options);
     const kinds = seen.map((s) => s.kind);
     expect(kinds[0]).toBe("idle");
+    // preparing: first without a count, then with the nodes valued of how many, growing to the total
+    const preparing = seen.filter((s) => s.kind === "preparing");
+    expect(preparing.length).toBeGreaterThan(2);
+    expect(preparing[0]).toEqual({ kind: "preparing" });
+    const counted = preparing.slice(1).flatMap((s) => (s.kind === "preparing" ? [s] : []));
+    expect(counted[0]).toMatchObject({ done: 0 });
+    expect(counted.every((s) => s.total === counted[0]?.total)).toBe(true);
+    const valued = counted.map((s) => s.done ?? 0);
+    expect([...valued].sort((a, b) => a - b)).toEqual(valued);
+    expect(valued[valued.length - 1]).toBe(counted[0]?.total);
+    const rest = kinds.filter((k) => k !== "preparing");
     expect(kinds[1]).toBe("preparing");
-    expect(kinds.slice(2, -1).every((k) => k === "searching")).toBe(true);
-    expect(kinds[kinds.length - 1]).toBe("done");
+    expect(rest.slice(1, -1).every((k) => k === "searching")).toBe(true);
+    expect(rest[rest.length - 1]).toBe("done");
     const counts = seen.flatMap((s) => (s.kind === "searching" ? [s.evaluations] : []));
     expect(counts.length).toBeGreaterThan(1);
     expect(counts[0]).toBe(0);

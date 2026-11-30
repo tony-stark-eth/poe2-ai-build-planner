@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { statsOf } from "../optimizer/fake";
-import { bestText, startText, startTextWidth } from "./progress-text";
+import {
+  bestText,
+  checkingText,
+  createProgress,
+  preparingText,
+  startText,
+  startTextWidth,
+  stepFraction,
+  stepText,
+} from "./progress-text";
 
 const loading = (done: number, total: number) =>
   ({ kind: "starting", done, total, stage: "download" }) as const;
@@ -42,5 +51,54 @@ describe("best so far while the search runs", () => {
     expect(bestText("defence", 1.05, { best, base })).toBe("Best so far: Defence +5.0 %");
     expect(bestText("balanced", 1.176)).toBe("Best so far: Damage and defence +17.6 %");
     expect(bestText("damage", null)).toBeNull();
+  });
+});
+
+describe("step texts", () => {
+  it("counts gear pieces and gem rounds, and names the other steps", () => {
+    expect(stepText({ key: "gear", done: 3, total: 9 })).toBe("Choosing gear (4 of 9)");
+    expect(stepText({ key: "gear", done: 9, total: 9 })).toBe("Choosing gear (9 of 9)");
+    expect(stepText({ key: "supports", done: 0, total: 5 })).toBe("Choosing Support Gems (1 of 5)");
+    expect(stepText({ key: "helpers", done: 4, total: 30 })).toBe("Choosing helper skills");
+    expect(stepText({ key: "numbers", done: 0, total: 1 })).toBe("Calculating the numbers");
+  });
+
+  it("counts the steps behind a command and, inside one, done of total", () => {
+    expect(stepFraction({ key: "gear", done: 0, total: 8 })).toBe(0);
+    expect(stepFraction({ key: "gear", done: 4, total: 8 })).toBe(0.125);
+    expect(stepFraction({ key: "supports", done: 0, total: 5 })).toBe(0.25);
+    expect(stepFraction({ key: "numbers", done: 1, total: 1 })).toBe(1);
+  });
+});
+
+describe("what the New build dialog says", () => {
+  const ready = { kind: "ready" } as const;
+  it("starts with the calculator, then follows the engine's steps, then loads the build", () => {
+    expect(createProgress({ engine: loading(10, 100), step: null, seen: false }).text).toBe(
+      "Starting the calculator",
+    );
+    expect(createProgress({ engine: ready, step: null, seen: false })).toEqual({
+      text: "Starting the calculator",
+      fraction: 0,
+    });
+    expect(createProgress({ engine: ready, step: { key: "gear", done: 0, total: 9 }, seen: true }).text).toBe(
+      "Choosing gear (1 of 9)",
+    );
+    expect(createProgress({ engine: ready, step: null, seen: true })).toEqual({
+      text: "Loading the build",
+      fraction: 1,
+    });
+  });
+});
+
+describe("what the Optimise panel says", () => {
+  it("counts the valued nodes while it prepares, and names the part before the count is known", () => {
+    expect(preparingText({ done: 120, total: 900 })).toBe("Preparing: valuing nodes (120 of 900)");
+    expect(preparingText({})).toBe("Preparing: valuing nodes");
+  });
+
+  it("says it checks the result, with the proposal's number when several wait", () => {
+    expect(checkingText(null)).toBe("Checking the result");
+    expect(checkingText({ at: 2, of: 3 })).toBe("Checking the result (2 of 3)");
   });
 });

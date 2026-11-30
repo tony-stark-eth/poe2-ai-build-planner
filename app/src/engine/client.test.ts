@@ -94,4 +94,23 @@ describe("EngineClient", () => {
     worker.onmessage?.({ data: { type: "alive" } } as MessageEvent<WorkerMessage>);
     expect(signs).toBe(2);
   });
+
+  it("hands a step report to its listeners, counts it as a sign of life, and stops after the listener is removed", () => {
+    const { worker } = fakeWorker();
+    const client = new EngineClient(worker);
+    const steps: unknown[] = [];
+    let signs = 0;
+    client.watch(() => signs++);
+    const stop = client.watchSteps((s) => steps.push(s));
+    const post = (done: number) =>
+      worker.onmessage?.({
+        data: { type: "step", key: "gear", done, total: 9 },
+      } as MessageEvent<WorkerMessage>);
+    post(2);
+    expect(steps).toEqual([{ key: "gear", done: 2, total: 9 }]);
+    expect(signs).toBe(1);
+    stop();
+    post(3);
+    expect(steps).toHaveLength(1);
+  });
 });
