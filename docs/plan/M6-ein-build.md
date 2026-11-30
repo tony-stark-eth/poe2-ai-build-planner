@@ -63,12 +63,45 @@ Für einen Diener-Build auf Level 60 und einen Treffer-Build auf Level 100:
 - Nach einer Änderung von Hand erscheint „Choose again“; nach dem Leitfaden stimmen die Zahlen wieder.
 - Auf Level 60 hat der Leitfaden keine Notiz „more than the rules give“.
 
+## Stand (30. November, Pull Request 88)
+
+Gebaut wie oben beschrieben. Der Live-Test `app/e2e/onebuild.spec.ts` hält die Gleichheiten fest (Diener-Build auf Level
+60, Treffer-Build auf Level 100, ohne Toleranz). `app/e2e/phoneflow.spec.ts` spielt den Ablauf des Auftraggebers auf
+Handy-Größe nur über die Oberfläche: neuer Build, Stufe hin und zurück, Leitfaden; Kopf und letzter Schritt stimmen in
+allen zwölf Zeilen überein, keine Notiz „more than“, kein Fehlertext.
+
+| Sekunden | normal | 2 Kerne | 1 Kern |
+|---|---|---|---|
+| neuer Build mit Füllen, bis alles steht | 72 | 76 | 89 |
+| Stufe wechseln | 11 | 13 | 14 |
+| Leitfaden | 41 | 43 | Frist gerissen |
+
+Der Preis: Ein Wechsel der Stufe dauert 11 statt 2 Sekunden, weil Ausrüstung, Support Gems und Hilfs-Skills zusammen
+gewählt werden. Die Anzeige sagt „Choosing gear and gems…“.
+
+Zwei Befunde aus den gedrosselten Läufen, beide wären auf einem langsamen Handy als roter Fehlertext erschienen:
+
+1. „The engine did not start within 60000 ms“ im Dialog „New build“ bei einem halben und bei einem Kern; „Try again“ half
+   nicht, weil jeder Versuch von vorn beginnt. Die Frist für den Start ist jetzt 180 Sekunden.
+2. „The engine did not answer checkpoint within 120000 ms“ im Leitfaden bei einem Kern: Der Leitfaden rechnet seine
+   Stützpunkte auf allen Hilfs-Engines zugleich, und die Zahl der Engines richtet sich nach den Kernen des Rechners (24),
+   nicht nach dem einen Kern des Tests. Ein echtes Handy hat so viele Kerne, wie die App Engines startet; der Befund
+   zeigt aber, dass feste Fristen der falsche Ansatz sind. Eine Frist soll eine hängende Engine erkennen, keine langsame:
+   Die Engine meldet Lebenszeichen, die Frist zählt ab dem letzten (Kästchen „Telefon“ in `task_plan.md`).
+
+Die Wahl von Ausrüstung und Gems (`createBuild`, `checkpoint`) hat eine eigene Frist von 120 Sekunden statt der 30
+Sekunden fürs Laden.
+
 ## Folgepunkte
 
 - Die Rechnung selbst lässt Schaden liegen: Der Weg „Stufe hin und zurück“ fand für Arc 138.841, `checkpoint` 108.551.
   Eine zweite Runde (Ausrüstung, Support Gems, Hilfs-Skills noch einmal, behalten wenn besser) gehört in die Engine;
   vorher Kosten messen.
-- Testlauf mit gedrosseltem Tempo (wie auf dem Handy) für „New build“, Wechsel der Stufe und Leitfaden. Der Fehler „The
-  engine did not answer setGearTier within 5000 ms“ wäre damit aufgefallen.
+- Der Testlauf mit gedrosseltem Tempo ist gebaut (`E2E_ONLY=e2e/phoneflow.spec.ts E2E_CPUS=2 app/build.sh e2e`). Offen:
+  eine Drosselung, die auch die Zahl der sichtbaren Kerne senkt, und Lebenszeichen statt fester Fristen.
+- Die Felder `repicked` und `companionsRepicked` werden nicht mehr gesetzt; sie und ihre Markierungen in der Oberfläche
+  können entfallen.
+- Schaltet der Spieler Zweige eines Vorschlags um, kommen dessen Zahlen aus der schnellen Rechnung; nur ein unveränderter
+  Vorschlag zeigt genau, was „Apply“ ergibt.
 - Vor jeder Vorschau-APK wird der Ablauf des Auftraggebers (Build auf mittlerem Level, Stufe wechseln, Leitfaden) einmal
   durchgespielt und Kopf gegen Leitfaden gelesen.
