@@ -70,6 +70,8 @@ export interface RankSessionDeps {
   optimiseRunning(): boolean;
   /** True while the leveling guide is made. */
   guideRunning(): boolean;
+  /** True while another long run (the best-build rule) holds the engine; the run itself starts with `owner`. */
+  otherRunning?(): boolean;
 }
 
 export type RankMeasurer = (
@@ -89,7 +91,7 @@ export interface RankSession {
    * while a ranking for another request runs; "started" otherwise (also when the same request already runs). The state is
    * `running` before the first await. Never rejects; the outcome is in `state`.
    */
-  start(request: RankRequest): Promise<"started" | "busy">;
+  start(request: RankRequest, options?: { owner?: boolean }): Promise<"started" | "busy">;
   /** Stops a run; the rows finished so far are kept. The state goes back to idle. */
   cancel(): void;
   /** After a failed answer was given: back to idle. */
@@ -246,11 +248,12 @@ export function createRankSession(deps: RankSessionDeps): RankSession {
   return {
     state,
     running,
-    async start(request) {
+    async start(request, options) {
       const key = rankKey(deps.commit, request);
       const s = state.peek();
       if (current) return current.key === key ? "started" : "busy";
       if (deps.optimiseRunning() || deps.guideRunning()) return "busy";
+      if (options?.owner !== true && deps.otherRunning?.()) return "busy";
       if (s.kind === "ready" && s.key === key && !request.skillIds) return "started";
       const controller = new AbortController();
       current = { key, controller };

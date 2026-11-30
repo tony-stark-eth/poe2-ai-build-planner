@@ -1,0 +1,229 @@
+// The fixed rule "best build for a class": the pure parts. It only orders and filters numbers the engine gave; the runner
+// (`run.ts`) drives the engine with them. Nothing here reads the clock, random numbers or the device's locale, so the same
+// rows give the same answer on every run and every device.
+
+import type { SkillInfo } from "../engine/protocol";
+import type { RankRow } from "../engine/rank-session";
+import { OPTIMISE_BUDGET, type RunBudget } from "../optimizer/budget";
+import type { SkillFactsFile } from "../rules/skill-facts";
+
+/** Counts every answer of the rule names, so that a change of the rule is visible in the key results are kept under. */
+export const BEST_RULE_VERSION = 1;
+/** The character level the build is made for. */
+export const BEST_BUILD_LEVEL = 90;
+/** How many candidates are tried with a small budget. */
+export const PRESELECT_COUNT = 12;
+/** How many of them go on to the final round. */
+export const FINAL_COUNT = 3;
+/** The final round only considers builds whose effective hit points are at least this share of the highest. */
+export const EHP_FLOOR = 0.75;
+/** The small budget of the pre-selection: no second search and no fallback. */
+export const PRESELECT_BUDGET: RunBudget = {
+  evaluations: 300,
+  priorNodes: 150,
+  fallbackEvaluations: 0,
+  secondEvaluations: 0,
+  safetyMs: OPTIMISE_BUDGET.safetyMs,
+};
+/** Parts of a skill's description (read at run time) that name a condition. Lower case. */
+export const PREPARATION_MARKS: readonly string[] = [
+  "can only",
+  "requires",
+  "detonate",
+  "primed for",
+  "cull",
+];
+
+/** The constants of the rule, for the result. */
+export const BEST_CONSTANTS = {
+  ruleVersion: BEST_RULE_VERSION,
+  level: BEST_BUILD_LEVEL,
+  preselect: PRESELECT_COUNT,
+  final: FINAL_COUNT,
+  ehpFloor: EHP_FLOOR,
+  preselectBudget: PRESELECT_BUDGET,
+  finalBudget: OPTIMISE_BUDGET,
+  marks: PREPARATION_MARKS,
+} as const;
+
+/** Why a skill is not a candidate: a code for programs and a sentence for the player. */
+export type ReasonCode = "class" | "preparation" | "single-target" | "minions";
+
+export interface SetAside {
+  id: string;
+  name: string;
+  code: ReasonCode;
+  /** In words, for the player. */
+  reason: string;
+  /** The comparison figure the skill had on paper. */
+  figure: number;
+}
+
+export interface Candidate {
+  id: string;
+  name: string;
+  /** The figure candidates are ordered by: all minions for a per-minion row, else the damage figure. */
+  figure: number;
+  /** The row's own kind of figure. */
+  damageKind: string | null;
+  /** The ratio of all minions to one minion at the empty tree for a per-minion skill; null otherwise. */
+  minionRatio: number | null;
+}
+
+export interface Candidates {
+  candidates: Candidate[];
+  setAside: SetAside[];
+  /** Rows without a damage figure and rows of role movement or trigger: not candidates, not listed. */
+  skipped: number;
+}
+
+const isMinion = (r: RankRow): boolean =>
+  r.role === "minion" || r.damageKind === "per minion" || r.minionLimit !== null;
+
+/** The figure a row is compared by: all minions for a per-minion row that has it, else the damage figure. */
+export const comparisonFigure = (r: RankRow): number =>
+  r.damageKind === "per minion" && r.allMinions !== null ? r.allMinions : r.figure;
+
+/** Plain code-point order: the same on every device (no locale). */
+export const byName = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/** The attributes a gem requires most; a list from an older cache has the one `attribute` only. */
+export const gemAttributes = (s: SkillInfo): readonly string[] =>
+  Array.isArray(s.attributes) ? s.attributes : s.attribute ? [s.attribute] : [];
+
+const REASON_TEXT: Record<ReasonCode, string> = {
+  class: "does not fit the class: the attributes it asks for most are not the class's main attributes",
+  preparation: "needs preparation: its figure assumes something that has to happen first",
+  "single-target": "hits one enemy at a time, so as a main skill it does not clear groups",
+  minions: "minions cannot be compared yet: there is no figure for all of them",
+};
+
+/**
+ * Which rows are candidates, and a reason in words for every other row the player may wonder about. `mains` are the class's
+ * main attributes (empty: all fit). `facts` are the hand-written skills that need preparation the data does not say.
+ */
+export function pickCandidates(
+  rows: readonly RankRow[],
+  skills: ReadonlyMap<string, SkillInfo>,
+  mains: ReadonlySet<string>,
+  facts: SkillFactsFile | null,
+): Candidates {
+  const factNames = new Set((facts?.facts ?? []).map((f) => f.skill));
+  const candidates: Candidate[] = [];
+  const setAside: SetAside[] = [];
+  let skipped = 0;
+  for (const r of rows) {
+    const hasFigure = comparisonFigure(r) > 0 || r.figure > 0;
+    if (r.error !== undefined || !hasFigure || r.role === "movement" || r.role === "trigger") {
+      skipped++;
+      continue;
+    }
+    const skill = skills.get(r.id);
+    const figure = comparisonFigure(r);
+    const aside = (code: ReasonCode): void => {
+      setAside.push({ id: r.id, name: r.name, code, reason: REASON_TEXT[code], figure });
+    };
+    const attributes = skill ? gemAttributes(skill) : [];
+    if (mains.size > 0 && attributes.length > 0 && !attributes.every((a) => mains.has(a))) {
+      aside("class");
+      continue;
+    }
+    const text = (r.description ?? "").toLowerCase();
+    const warcry = r.needs.includes("warcry") || (skill?.tags ?? []).includes("warcry");
+    if (
+      r.needs.length > 0 ||
+      warcry ||
+      PREPARATION_MARKS.some((m) => text.includes(m)) ||
+      factNames.has(r.name)
+    ) {
+      aside("preparation");
+      continue;
+    }
+    if (r.reach.length === 0 && !isMinion(r)) {
+      aside("single-target");
+      continue;
+    }
+    if (r.damageKind === "per minion" && r.allMinions === null) {
+      aside("minions");
+      continue;
+    }
+    candidates.push({
+      id: r.id,
+      name: r.name,
+      figure,
+      damageKind: r.damageKind,
+      minionRatio:
+        r.damageKind === "per minion" && r.allMinions !== null && r.figure > 0
+          ? r.allMinions / r.figure
+          : null,
+    });
+  }
+  const order = (a: { figure: number; name: string }, b: { figure: number; name: string }): number =>
+    b.figure - a.figure || byName(a.name, b.name);
+  candidates.sort(order);
+  setAside.sort(order);
+  return { candidates, setAside, skipped };
+}
+
+/** What one build of the pre-selection or the final round came to. Every number is the engine's. */
+export interface Measure {
+  /** The damage figure (the larger of TotalDPS and CombinedDPS). */
+  figure: number;
+  /** The comparison figure: the damage figure, scaled to all minions for a per-minion skill. */
+  compare: number;
+  damageKind: string | null;
+  ehp: number | null;
+}
+
+export interface PreRow extends Measure {
+  id: string;
+  name: string;
+  /** Position among the candidates (the tie-break). */
+  order: number;
+  error?: string;
+}
+
+export interface FinalRow extends Measure {
+  id: string;
+  name: string;
+  ascendancy: string;
+  /** Position of the skill among the candidates, then of the ascendancy in the class's list (the tie-break). */
+  order: number;
+  ascendancyOrder: number;
+  /** The build's code (Path of Building's export), so that the build can be made again. */
+  code: string | null;
+  error?: string;
+}
+
+/** The skills that go on to the final round: the best figures of the pre-selection (ties: the earlier candidate). */
+export function finalists(rows: readonly PreRow[], count = FINAL_COUNT): PreRow[] {
+  return rows
+    .filter((r) => r.error === undefined && r.compare > 0)
+    .sort((a, b) => b.compare - a.compare || a.order - b.order)
+    .slice(0, count);
+}
+
+/**
+ * The winner of the final round: the highest comparison figure among the builds whose effective hit points are at least
+ * `EHP_FLOOR` of the highest of the round. Ties: the earlier candidate, then the earlier ascendancy.
+ */
+export function choose(rows: readonly FinalRow[], floor = EHP_FLOOR): FinalRow | null {
+  const ok = rows.filter((r) => r.error === undefined && r.compare > 0);
+  if (ok.length === 0) return null;
+  const top = Math.max(...ok.map((r) => r.ehp ?? 0));
+  const held = ok.filter((r) => (r.ehp ?? 0) >= floor * top);
+  return (
+    [...held].sort(
+      (a, b) => b.compare - a.compare || a.order - b.order || a.ascendancyOrder - b.ascendancyOrder,
+    )[0] ?? null
+  );
+}
+
+/** The leader of rows so far by the same rule, for the progress panel. */
+export const leader = (rows: readonly FinalRow[]): FinalRow | null => choose(rows);
+
+/** The figure of a build's stats as the engine defines it: the larger of TotalDPS and CombinedDPS. */
+export const figureOfStats = (stats: { TotalDPS?: number | null; CombinedDPS?: number | null }): number => {
+  const n = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+  return Math.max(0, n(stats.TotalDPS), n(stats.CombinedDPS));
+};

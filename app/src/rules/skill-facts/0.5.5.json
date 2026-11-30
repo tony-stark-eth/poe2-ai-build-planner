@@ -1,0 +1,22 @@
+{
+  "gameVersion": "0.5.5",
+  "treeVersion": "0_5",
+  "checked": "2026-11-30",
+  "facts": [
+    {
+      "skill": "Living Bomb",
+      "statement": "The explosion needs enough other damage on the same enemy.",
+      "source": "The planner's own reading of how the skill works in game version 0.5.5; the engine's figure does not include that condition."
+    },
+    {
+      "skill": "Bone Cage",
+      "statement": "The spikes hit only enemies that walk into them.",
+      "source": "The planner's own reading of how the skill works in game version 0.5.5; the engine's figure does not include that condition."
+    },
+    {
+      "skill": "Rapid Shot",
+      "statement": "Firing stops when the crossbow overheats.",
+      "source": "The planner's own reading of how the skill works in game version 0.5.5; the engine's figure does not include that condition."
+    }
+  ]
+}

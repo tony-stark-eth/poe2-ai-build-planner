@@ -230,6 +230,8 @@ export interface NewEntry {
   engine: unknown;
   /** The name of its main skill; null when it has none. */
   skillName: string | null;
+  /** True for a working build of a run (the best-build rule): it keeps one entry of its own and never takes a build over. */
+  scratch?: boolean;
 }
 const COPIED_MS = 2000;
 
@@ -539,6 +541,8 @@ export function createSession(deps: SessionDeps) {
     measure?: { t0: number; newBuildLevel?: number; gearSwitch?: boolean; open?: boolean },
     /** Set for an import or a new build: it gets an entry of its own in the library. */
     origin?: NewEntry["origin"],
+    /** A working build of a run: see `NewEntry.scratch`. */
+    scratch = false,
   ): Promise<void> {
     const g = deps.graph.value;
     if (!g) return;
@@ -563,6 +567,7 @@ export function createSession(deps: SessionDeps) {
           state: mapped.state,
           engine: { version: 1, ...next },
           skillName: main ? skillGroupName(main) : null,
+          ...(scratch && { scratch: true }),
         });
         if (mine !== seq) return;
       }
@@ -869,6 +874,8 @@ export function createSession(deps: SessionDeps) {
   /** Makes a build from nothing in the engine and imports it like a pasted one. */
   async function createBuild(
     request: CreateBuildRequest,
+    /** `scratch`: a working build of the best-build rule (one entry reused for every build of the run). */
+    options: { scratch?: boolean } = {},
   ): Promise<{ error: string | null; done: Promise<void> }> {
     const t0 = performance.now();
     const failed = (error: string) => ({ error, done: Promise.resolve() });
@@ -886,6 +893,7 @@ export function createSession(deps: SessionDeps) {
           newBuildLevel: request.level,
         },
         "new-build",
+        options.scratch === true,
       ).then(async () => {
         // the gear the engine made on the empty tree is chosen again the way every fit chooses it
         if (assumedGear.peek() !== null && engine.peek().kind === "ready" && pool?.fitCode) await fitBuild();

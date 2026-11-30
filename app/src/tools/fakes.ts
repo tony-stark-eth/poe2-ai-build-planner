@@ -1,6 +1,8 @@
 // Invented tree, numbers and dependencies for the tests of the tools. Nothing here is game data.
 import { signal } from "@preact/signals";
 import { makeTree } from "../../tests/helpers/make-tree";
+import type { BestRequest } from "../best/run";
+import type { BestState } from "../best/session";
 import type { GuideState } from "../engine/guide-session";
 import type { SkillUse, Stats } from "../engine/protocol";
 import { type RankRequest, type RankState, rankKey } from "../engine/rank-session";
@@ -16,6 +18,7 @@ import type {
   AssistantChange,
   AssistantDeps,
   AssistantEntry,
+  BestHandle,
   GuideHandle,
   OptimiseHandle,
   RankHandle,
@@ -74,6 +77,7 @@ export interface FakeSetup {
   optimise?: OptimiseHandle;
   guide?: GuideHandle;
   rank?: RankHandle;
+  best?: BestHandle;
   optimiseAvailable?: boolean;
   searchWaitMs?: number;
   sleep?: ToolDeps["sleep"];
@@ -150,6 +154,7 @@ export function fakeDeps(setup: FakeSetup = {}): ToolDeps {
     optimise: setup.optimise ?? fakeOptimise().handle,
     guide: setup.guide ?? fakeGuide().handle,
     rank: setup.rank ?? fakeRank().handle,
+    best: setup.best ?? fakeBest().handle,
     rules: setup.rules ?? (async () => fakeRulesPack()),
     skillRules: setup.skillRules ?? fakeSkillRules,
     ...(setup.searchWaitMs !== undefined && { searchWaitMs: setup.searchWaitMs }),
@@ -378,6 +383,38 @@ export function fakeRank(initial: RankState = { kind: "idle" }) {
     forgetOutcome: () => {
       calls.push("forget");
       if (state.value.kind === "failed") state.value = { kind: "idle" };
+    },
+  };
+  return { handle, state, calls, requests, hooks };
+}
+
+/**
+ * A best-build handle whose `start` does what a script says: `onStart` runs after the state went to running; `busy` makes the
+ * next start answer "busy". `requests` holds what was asked.
+ */
+export function fakeBest(initial: BestState = { kind: "idle" }) {
+  const state = signal<BestState>(initial);
+  const calls: string[] = [];
+  const requests: BestRequest[] = [];
+  const hooks: { onStart: (request: BestRequest) => void; busy: string | null } = {
+    onStart: () => {},
+    busy: null,
+  };
+  const handle: BestHandle = {
+    state,
+    start: (request) => {
+      calls.push("start");
+      requests.push(request);
+      if (hooks.busy !== null) return "busy";
+      state.value = { kind: "running", request, progress: null };
+      hooks.onStart(request);
+      return "started";
+    },
+    busyReason: () => hooks.busy ?? "",
+    cancel: () => calls.push("cancel"),
+    forgetOutcome: () => {
+      calls.push("forget");
+      if (state.value.kind === "failed" || state.value.kind === "ready") state.value = { kind: "idle" };
     },
   };
   return { handle, state, calls, requests, hooks };

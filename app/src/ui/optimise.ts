@@ -17,6 +17,7 @@ import {
   type ProposalBranch,
   pointsOver,
   type ResultCandidate,
+  type RunBudget,
   type RunGoal,
   type RunState,
   type SearchResult,
@@ -237,7 +238,8 @@ export function createOptimise(deps: OptimiseDeps): {
   focusBranch(key: string): void;
   open(): void;
   close(): void;
-  start(): void;
+  /** Starts the search; `budget` replaces the budget of the button (the best-build rule's small pre-selection). */
+  start(options?: { budget?: RunBudget }): void;
   finish(): void;
   cancel(): void;
   applyProposal(): void;
@@ -709,7 +711,7 @@ export function createOptimise(deps: OptimiseDeps): {
       proposal.value = null;
       phase.value = "closed";
     },
-    start() {
+    start(options) {
       const reason = deps.blocked?.() ?? null;
       if (reason !== null) {
         showNotice(reason);
@@ -743,7 +745,7 @@ export function createOptimise(deps: OptimiseDeps): {
         ...(deps.outsideGroups && { lockedGroups: deps.outsideGroups.peek() }),
         ...(deps.fixed && { fixed: deps.fixed.peek() }),
         limits: startLimits,
-        budget: OPTIMISE_BUDGET,
+        budget: options?.budget ?? OPTIMISE_BUDGET,
         candidates: true,
         meetRequirements: true,
         seed: 1,

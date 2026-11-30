@@ -36,6 +36,7 @@ import {
   source,
   weaponSetIndices,
 } from "../ui/state";
+import { bestDriving, bestRunning } from "./best-state";
 import { createEngineFileStore, loadPobFiles, type PobFilesProgress } from "./files";
 import { buildGuideDeps } from "./guide-deps";
 import { createGuideSession } from "./guide-session";
@@ -130,6 +131,9 @@ export async function openBuildIsUntouched(): Promise<boolean> {
  */
 export const heldEntryId: Signal<string | null> = signal(null);
 
+/** The working entry of a best-build run (see `NewEntry.scratch`); null outside a run. */
+export const scratch: { id: string | null } = { id: null };
+
 /**
  * An import or a build made from nothing gets its own entry and becomes the open build. The tree of the build that was open
  * is written first. An open build that is still untouched (nothing allocated, no engine part, the name it started with)
@@ -141,6 +145,30 @@ async function openNewEntry(entry: NewEntry): Promise<void> {
   await flushSave();
   const library = await appLibrary();
   const version = source.peek().version;
+  if (entry.scratch) {
+    // a working build of the best-build rule: one entry of its own, written over for every build of the run
+    const tree = saveBuild(g, entry.state);
+    const workName = "Best build (working)";
+    let id: string;
+    if (scratch.id !== null && library.activeId(version) === scratch.id) {
+      id = scratch.id;
+      await library.retake(id, { name: workName, origin: entry.origin });
+      await library.writeTree(version, tree);
+      await library.writeEngine(version, entry.engine);
+    } else {
+      id = await library.create(version, {
+        name: workName,
+        origin: entry.origin,
+        tree,
+        engine: entry.engine,
+      });
+      scratch.id = id;
+    }
+    await library.setSkillName(id, entry.skillName);
+    heldEntryId.value = id;
+    publishIndex(library);
+    return;
+  }
   const className = g.classes[entry.state.classIndex]?.name ?? "";
   const ascendancy = g.ascendancies[entry.state.ascendancyIndex]?.name ?? null;
   const name = proposeName(library.index().entries, version, className, ascendancy, entry.skillName);
@@ -415,9 +443,11 @@ export const optimise = createOptimise({
   blocked: () =>
     guideSession.guide.peek().kind === "running"
       ? "The leveling guide is being made. Optimise is free again when it has finished."
-      : rankSession.running.peek()
+      : rankSession.running.peek() && !bestDriving.value
         ? "Skills are being ranked for an assistant. Optimise is free again when that has finished."
-        : null,
+        : bestRunning.peek() && !bestDriving.value
+          ? "The best-build rule is running. Optimise is free again when it has finished or was cancelled."
+          : null,
 });
 
 /** The proposal (or the selected step of its order) shows on the tree like a path to allocate and a removal. */
@@ -472,7 +502,8 @@ export const guideSession = createGuideSession({
   make: (deps, options) =>
     window.__plannerGuide ? window.__plannerGuide(options ?? {}) : makeGuide(deps, options),
   fingerprint: guideFingerprint,
-  optimiseRunning: () => optimise.phase.peek() === "running" || rankSession.running.peek(),
+  optimiseRunning: () =>
+    optimise.phase.peek() === "running" || rankSession.running.peek() || bestRunning.peek(),
 });
 
 let rankStore: KeyValueStore | null | undefined;
@@ -497,6 +528,7 @@ export const rankSession = createRankSession({
   commit: POB_MANIFEST.commit,
   optimiseRunning: () => optimise.phase.peek() === "running",
   guideRunning: () => guideSession.guide.peek().kind === "running",
+  otherRunning: () => bestRunning.peek(),
 });
 
 /**

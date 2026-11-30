@@ -115,8 +115,8 @@ export interface SkillInfo {
   minLevel: number;
   /** The gem's main attribute, or null. */
   attribute: "str" | "dex" | "int" | null;
-  /** Every attribute that ties for the gem's largest requirement; empty when it needs none. */
-  attributes: ("str" | "dex" | "int")[];
+  /** Every attribute that ties for the gem's largest requirement; empty when it needs none; absent in an answer of an older engine. */
+  attributes?: ("str" | "dex" | "int")[];
 }
 
 /** How good the gear assumed for a build made from nothing is: found while levelling, decent for the level, well-rolled. All three carry elemental resistances. */

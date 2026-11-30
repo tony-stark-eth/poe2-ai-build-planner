@@ -1,0 +1,183 @@
+// best_build: the fixed rule "best build for a class" as a tool. It starts the run (or goes on with a run that is going or a
+// kept one), waits for it up to `TOOL_WAIT_SECONDS`, and answers progress or the result. The steps are in `best/run.ts`.
+
+import { BEST_BUILD_LEVEL, EHP_FLOOR, FINAL_COUNT, PRESELECT_COUNT } from "../best/rule";
+import type { BestResult } from "../best/run";
+import type { GearTier } from "../engine/protocol";
+import { KIND_SENTENCE } from "./common";
+import type { JsonValue } from "./schema";
+import { WRITES } from "./schema";
+import { type Tool, type ToolDeps, ToolError } from "./types";
+import { onNudge, TOOL_WAIT_SECONDS } from "./waiting";
+import { assistantOf, matchName, unknownName } from "./write-tools";
+
+/** The longest the answer lists set-aside skills (name and reason code). */
+const MAX_SET_ASIDE = 60;
+const GEAR_TIERS = ["starter", "typical", "strong"];
+
+const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+const round = (n: number | null): number | null => (n === null ? null : Math.round(n));
+
+function resultJson(r: BestResult): JsonValue {
+  const w = r.winner;
+  return {
+    status: "ready",
+    className: r.className,
+    gearTier: r.gearTier,
+    level: r.level,
+    build: w && {
+      name: r.buildName,
+      skill: w.name,
+      ascendancy: w.ascendancy,
+      damage: round(w.figure),
+      damageKind: w.damageKind,
+      totalEhp: round(w.ehp),
+      saved: r.entryId !== null,
+    },
+    finalRound: r.final.map((f) => ({
+      skill: f.name,
+      ascendancy: f.ascendancy,
+      damage: round(f.figure),
+      damageKind: f.damageKind,
+      totalEhp: round(f.ehp),
+      chosen: w !== null && f.id === w.id && f.ascendancy === w.ascendancy,
+      ...(f.error !== undefined && { error: f.error }),
+    })),
+    preselection: r.pre.map((p) => ({
+      skill: p.name,
+      damage: round(p.figure),
+      damageKind: p.damageKind,
+      ...(p.error !== undefined && { error: p.error }),
+    })),
+    setAside: r.setAside.slice(0, MAX_SET_ASIDE).map((s) => ({ skill: s.name, why: s.code })),
+    ...(r.setAside.length > MAX_SET_ASIDE && { moreSetAside: r.setAside.length - MAX_SET_ASIDE }),
+    skippedWithoutFigure: r.skipped,
+    rule: {
+      version: r.ruleVersion,
+      level: r.level,
+      preselected: PRESELECT_COUNT,
+      finalists: FINAL_COUNT,
+      ehpFloor: EHP_FLOOR,
+    },
+    cannotKnow:
+      "The figure is for one target and assumes the skill works without preparation. It does not measure clear speed or feel.",
+    next: "The build is saved in the player's list and open: get_build gives its numbers, get_guide makes the leveling guide.",
+    seconds: r.seconds.total,
+    source: { pobCommit: r.pob.commit, rulesId: r.pob.rulesId, appVersion: r.appVersion },
+  };
+}
+
+export function bestBuildTool(deps: ToolDeps): Tool {
+  return {
+    name: "best_build",
+    description:
+      "The best build for a class by a FIXED, documented rule over the engine's numbers: the same build on every run and every " +
+      `device. It ranks the usable skills (empty tree, level ${BEST_BUILD_LEVEL}), sets aside skills that do not fit the class's ` +
+      "attributes, need preparation (a corpse, a curse, a charge, a warcry, a listed condition) or hit one enemy at a time, " +
+      `builds the first ${PRESELECT_COUNT} candidates with a short tree fill, then the best ${FINAL_COUNT} as every ascendancy of the class ` +
+      "with the full Optimise and Apply, and chooses the highest damage among the builds with at least " +
+      `${Math.round(EHP_FLOOR * 100)} per cent of the highest effective hit points. The winner is saved as ONE new build in the player's list ` +
+      "and opened (the build that was open stays as it was). " +
+      KIND_SENTENCE +
+      " The rule cannot know: the figure is for one target and assumes the skill works without preparation; it does not measure clear " +
+      "speed or feel. You may deviate from its choice with reasons: the table of the final round and the set-aside list are in the answer. " +
+      "Input: className (required), gearTier (default typical). A first run takes several minutes: the call waits up to " +
+      `${TOOL_WAIT_SECONDS} seconds and then answers { status: "running", step, done, total, leader }; call again, it keeps running and ` +
+      "a cancelled or interrupted run goes on from what it finished. A finished result is kept per game build, class and tier, so asking " +
+      'again answers at once and opens the saved build. Answers { status: "ready", build, finalRound, preselection, setAside, ... }, ' +
+      '{ status: "busy" } while Optimise, the leveling guide or a ranking runs, { status: "failed", message }. ' +
+      "Next: get_guide for the leveling guide.",
+    annotations: WRITES,
+    inputSchema: {
+      type: "object",
+      properties: {
+        className: { type: "string", minLength: 1, description: "The class, for example Witch." },
+        gearTier: { type: "string", enum: GEAR_TIERS, description: "Assumed gear. Default typical." },
+      },
+      required: ["className"],
+      additionalProperties: false,
+    },
+    async run(input) {
+      if (!deps.graph()) throw new ToolError("The passive tree is not loaded yet.");
+      if (!deps.engineOn())
+        throw new ToolError(
+          "The calculation engine is off for this game version, so no build can be chosen.",
+        );
+      const a = assistantOf(deps);
+      const choices = await a.choices();
+      if ("error" in choices) throw new ToolError(choices.error);
+      const className = matchName(choices.classes, String(input.className));
+      if (!className) throw unknownName("class", String(input.className), choices.classes);
+      const request = { className, gearTier: (input.gearTier as GearTier | undefined) ?? "typical" };
+      const best = deps.best;
+
+      const answer = (): JsonValue => {
+        const s = best.state.peek();
+        if (s.kind === "running") {
+          if (s.request.className !== className || s.request.gearTier !== request.gearTier)
+            return {
+              status: "busy",
+              message: `A best-build run for ${s.request.className} is going. Ask again when it has ended.`,
+            };
+          return {
+            status: "running",
+            className,
+            step: s.progress?.text ?? "Starting",
+            done: s.progress ? Math.round(s.progress.done * 10) / 10 : 0,
+            total: s.progress?.total ?? 0,
+            leader: s.progress?.leader
+              ? {
+                  skill: s.progress.leader.skill,
+                  ascendancy: s.progress.leader.ascendancy,
+                  damage: Math.round(s.progress.leader.compare),
+                }
+              : null,
+          };
+        }
+        if (s.kind === "failed") {
+          best.forgetOutcome();
+          return { status: "failed", message: s.message };
+        }
+        if (
+          s.kind === "ready" &&
+          s.request.className === className &&
+          s.request.gearTier === request.gearTier
+        )
+          return resultJson(s.result);
+        return { status: "failed", message: "The run was stopped. Ask again to go on." };
+      };
+
+      if (best.start(request) === "busy") {
+        const s = best.state.peek();
+        if (s.kind === "running")
+          return {
+            status: "busy",
+            message: `A best-build run for ${s.request.className} is going. Ask again when it has ended.`,
+          };
+        return { status: "busy", message: best.busyReason() };
+      }
+      if (best.state.peek().kind !== "running") return answer();
+      await new Promise<void>((resolve) => {
+        let done = false;
+        let stop: (() => void) | null = null;
+        let unhook: (() => void) | null = null;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          stop?.();
+          unhook?.();
+          resolve();
+        };
+        stop = best.state.subscribe((s) => {
+          if (s.kind !== "running") finish();
+        });
+        if (done) stop();
+        // another request ends the wait: the queue answers one request at a time
+        else unhook = onNudge(finish);
+        void (deps.sleep ?? defaultSleep)(TOOL_WAIT_SECONDS * 1000).then(finish);
+      });
+      return answer();
+    },
+  };
+}
