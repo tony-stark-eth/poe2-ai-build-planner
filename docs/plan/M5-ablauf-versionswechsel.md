@@ -38,7 +38,9 @@ später kannte. Die App folgt dem Zweig `dev` von PoB2 (über den Fork), nicht d
    Die App zeigt die neue Version im Baum-Modus (Baum und Punkte, keine Zahlen). Das ist eine Daten-Veröffentlichung.
 
 3. **PoB2 kennt den neuen Baum.** Den Lauf des Abgleichs ansehen: `gh run list --workflow sync-pob2-fork.yml -L 3`. Rot
-   heißt: Der Rebase oder die Tests sind gescheitert; zuerst das Protokoll lesen. Dann einen echten Klon des Forks auf
+   heißt: Der Rebase oder die Tests sind gescheitert; zuerst das Protokoll lesen. Der zweite Job `engine-on-head` sagt,
+   ob unsere Engine auf dem neuen Kopf läuft; scheitert er, steht im Issue „The engine does not run on PoB2's head“,
+   welcher Befehl für welche Klasse bricht, mit Datei und Zeile. Dann einen echten Klon des Forks auf
    den Kopf von `planner` setzen (kein `git worktree`: der Engine-Test liest `.git/HEAD`). Nie von Hand nach `dev` pushen.
 
 4. **Manifest.**
@@ -50,9 +52,11 @@ später kannte. Die App folgt dem Zweig `dev` von PoB2 (über den Fork), nicht d
    Ansehen: „N files“ und der neue `commit`. Scheitert der Befehl mit `attempt to index local 'o'` oder
    `no skill group`, kann PoB2 die Vergleichs-Builds mit den neuen Daten nicht rechnen. Das ist ein Befund, kein Tippfehler.
 
-5. **Engine-Tests in Gruppen**, jede unter zehn Minuten:
+5. **Engine-Tests in Gruppen**, jede unter zehn Minuten. Zuerst der Test ohne feste Werte (zwei Minuten); er zeigt, ob
+   die Befehle überhaupt laufen, bevor Zahlen verglichen werden:
 
    ```bash
+   ENGINE_TEST_FILES="engine/test/head-smoke.test.mjs" ./build.sh engine-test <Klon>
    ENGINE_TEST_FILES="engine/test/translator.test.mjs engine/test/commands.test.mjs" ./build.sh engine-test <Klon>
    ```
 
