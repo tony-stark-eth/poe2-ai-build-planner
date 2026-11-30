@@ -25,6 +25,11 @@ export interface SearchSpace {
   readonly graph: TreeGraph;
   /** The build the search starts from; candidates are differences to it. */
   readonly base: BuildState;
+  /**
+   * The build the player has, when the search starts from another tree (a later round starts from the tree of the round
+   * before, the helpers hold that one). Points "moved" and "added" count against this build. Default `base`.
+   */
+  readonly origin?: BuildState;
   /** Allocated nodes that stay (class start is implied). */
   readonly fixed: ReadonlySet<number>;
   /** Nodes the user blocked: never taken. */
@@ -102,12 +107,15 @@ export function isValid(space: SearchSpace, state: BuildState): boolean {
   if (invariantProblems(graph, state).length > 0) return false;
   for (const i of space.fixed) if (!state.allocated.has(i)) return false;
   let redistributed = 0;
-  for (const i of base.allocated) if (!state.allocated.has(i)) redistributed += nodeCost(graph, i);
+  for (const i of originOf(space).allocated) if (!state.allocated.has(i)) redistributed += nodeCost(graph, i);
   if (redistributed > space.redistributable) return false;
   for (const i of state.allocated) if (!base.allocated.has(i) && space.locked.has(i)) return false;
   const free = freePoints(space, state);
   return free.passive >= 0 && free.ascendancy >= 0;
 }
+
+/** The build whose points count as the player's own: the origin, else the base. */
+const originOf = (space: SearchSpace): BuildState => space.origin ?? space.base;
 
 function branchOf(key: number, nodes: Iterable<number>): Branch {
   return { key, nodes: sorted(nodes) };
@@ -213,7 +221,8 @@ export interface LeafBranch {
   build(): BuildState;
 }
 
-function without(state: BuildState, removed: ReadonlySet<number>): BuildState {
+/** The state without the nodes `removed` and their attribute choices; not checked, use `isValid`. */
+export function without(state: BuildState, removed: ReadonlySet<number>): BuildState {
   const allocated = new Set<number>();
   for (const i of state.allocated) if (!removed.has(i)) allocated.add(i);
   const attributes = new Map<number, Attribute>();
@@ -221,23 +230,8 @@ function without(state: BuildState, removed: ReadonlySet<number>): BuildState {
   return { ...state, allocated, attributes };
 }
 
-const leafCache = new WeakMap<SearchSpace, WeakMap<BuildState, LeafBranch[]>>();
-
-/**
- * Leaf branches: each non-fixed notable (and each non-fixed leaf node) with what hangs on it, then trimmed of the
- * small nodes that only led to it. Works on the allocated nodes only (a few hundred at most) and builds a state only
- * when asked; unlock conditions are left to `isValid`. The answer is cached per state.
- */
-export function leafBranches(space: SearchSpace, state: BuildState): LeafBranch[] {
-  let perState = leafCache.get(space);
-  if (!perState) {
-    perState = new WeakMap();
-    leafCache.set(space, perState);
-  }
-  const cached = perState.get(state);
-  if (cached) return cached;
-
-  const { graph, base } = space;
+/** What leaf and branch finding need of a state: the neighbours of a node, what stays connected, whether a node is a leaf. */
+function treeTools(graph: TreeGraph, state: BuildState) {
   const roots = rootNodes(graph, state.classIndex, state.ascendancyIndex);
   const rootSet = new Set(roots);
   const neighbours = (u: number): number[] => {
@@ -270,9 +264,31 @@ export function leafBranches(space: SearchSpace, state: BuildState): LeafBranch[
     for (const other of within) if (graph.nodes[other]?.unlock.includes(node)) return false;
     return true;
   };
+  return { neighbours, connectedWithin, isLeaf };
+}
+
+const leafCache = new WeakMap<SearchSpace, WeakMap<BuildState, LeafBranch[]>>();
+
+/**
+ * Leaf branches: each non-fixed notable (and each non-fixed leaf node) with what hangs on it, then trimmed of the
+ * small nodes that only led to it. Works on the allocated nodes only (a few hundred at most) and builds a state only
+ * when asked; unlock conditions are left to `isValid`. The answer is cached per state.
+ */
+export function leafBranches(space: SearchSpace, state: BuildState): LeafBranch[] {
+  let perState = leafCache.get(space);
+  if (!perState) {
+    perState = new WeakMap();
+    leafCache.set(space, perState);
+  }
+  const cached = perState.get(state);
+  if (cached) return cached;
+
+  const { graph } = space;
+  const origin = originOf(space);
+  const { neighbours, connectedWithin, isLeaf } = treeTools(graph, state);
 
   let moved = 0;
-  for (const i of base.allocated) if (!state.allocated.has(i)) moved += nodeCost(graph, i);
+  for (const i of origin.allocated) if (!state.allocated.has(i)) moved += nodeCost(graph, i);
 
   const seen = new Set<string>();
   const out: LeafBranch[] = [];
@@ -299,7 +315,7 @@ export function leafBranches(space: SearchSpace, state: BuildState): LeafBranch[
     let fromBase = 0;
     for (const i of removed) {
       if (space.fixed.has(i)) blocked = true;
-      if (base.allocated.has(i)) fromBase += nodeCost(graph, i);
+      if (origin.allocated.has(i)) fromBase += nodeCost(graph, i);
     }
     if (blocked || moved + fromBase > space.redistributable) continue;
     const members = sorted(removed);
@@ -309,6 +325,26 @@ export function leafBranches(space: SearchSpace, state: BuildState): LeafBranch[
     out.push({ branch: branchOf(seed, members), build: () => without(state, removed) });
   }
   perState.set(state, out);
+  return out;
+}
+
+/**
+ * The nodes of `state` that can go alone: not fixed, costing a point, with at most one link into the tree and nothing that
+ * unlocks through them; the tree without one of them (`without`) is still connected. In the order of the nodes' ids. A
+ * state is built and checked for each, so the answer is the valid single removals.
+ */
+export function leafNodeDrops(space: SearchSpace, state: BuildState): { node: number; state: BuildState }[] {
+  const { graph } = space;
+  const { isLeaf } = treeTools(graph, state);
+  const out: { node: number; state: BuildState }[] = [];
+  const byId = [...state.allocated].sort(
+    (a, b) => (graph.nodes[a]?.id ?? 0) - (graph.nodes[b]?.id ?? 0) || a - b,
+  );
+  for (const node of byId) {
+    if (space.fixed.has(node) || nodeCost(graph, node) === 0 || !isLeaf(node, state.allocated)) continue;
+    const next = without(state, new Set([node]));
+    if (isValid(space, next)) out.push({ node, state: next });
+  }
   return out;
 }
 
@@ -384,7 +420,7 @@ export function compoundMove(space: SearchSpace, state: BuildState, rng: Rng): M
  */
 export function perturb(space: SearchSpace, state: BuildState, rng: Rng, fraction: number): Move | null {
   const { graph } = space;
-  const spent = [...state.allocated].filter((i) => !space.base.allocated.has(i)).length;
+  const spent = [...state.allocated].filter((i) => !originOf(space).allocated.has(i)).length;
   let target = Math.max(1, Math.round(spent * fraction));
   let current = state;
   const dropped: Branch[] = [];

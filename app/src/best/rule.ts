@@ -23,6 +23,7 @@ export const PRESELECT_BUDGET: RunBudget = {
   priorNodes: 150,
   fallbackEvaluations: 0,
   secondEvaluations: 0,
+  cleanupEvaluations: 100,
   safetyMs: OPTIMISE_BUDGET.safetyMs,
 };
 /** Parts of a skill's description (read at run time) that name a condition. Lower case. */

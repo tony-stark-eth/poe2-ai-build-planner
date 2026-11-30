@@ -81,6 +81,11 @@ export interface RunOptions {
   candidates?: boolean;
   /** Default 1. */
   seed?: number;
+  /**
+   * The build the player has, when `base` (the first argument of `start`) is another tree: the helpers hold `base`, and the
+   * points the search may move or has added are counted against this build. Default the base.
+   */
+  origin?: BuildState;
 }
 
 export interface RunDeps {
@@ -248,9 +253,11 @@ export function createOptimiserRun(deps: RunDeps): {
         fixed.add(i);
       for (const i of looseAllocators(graph, base.allocated)) fixed.add(i);
       for (const i of skillGranters(graph, base.allocated)) fixed.add(i);
+      const origin = options.origin && withoutNodes(options.origin, walls);
       const space: SearchSpace = {
         graph,
         base,
+        ...(origin && { origin }),
         fixed,
         locked,
         redistributable: options.redistributable ?? 0,
@@ -372,6 +379,8 @@ export function createOptimiserRun(deps: RunDeps): {
         floor?: number,
         /** True when the archive should see this search's evaluations. */
         watched = false,
+        /** Trees the clean-up at the end may try. */
+        cleanup = 0,
       ): Promise<SearchResult> => {
         const started = clock();
         let shown = Number.NEGATIVE_INFINITY;
@@ -406,6 +415,8 @@ export function createOptimiserRun(deps: RunDeps): {
                 ...(options.maxEvaluations !== undefined && { maxEvaluations: options.maxEvaluations }),
               }),
           redistributable: options.redistributable ?? 0,
+          ...(origin && { origin }),
+          ...(cleanup > 0 && { cleanupEvaluations: cleanup }),
           fixed: space.fixed,
           locked: space.locked,
           ...(limits && { limits }),
@@ -470,6 +481,7 @@ export function createOptimiserRun(deps: RunDeps): {
         budget?.evaluations ?? 0,
         undefined,
         true,
+        budget?.cleanupEvaluations ?? 0,
       );
       // A cancel has dropped `active`; an abort alone is a finish and keeps the best result.
       if (!live()) return;

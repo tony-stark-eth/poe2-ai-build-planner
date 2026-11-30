@@ -489,3 +489,130 @@ describe("attribute choice of new nodes", () => {
     }
   });
 });
+
+describe("clean-up at the end", () => {
+  /** A search that ends at once on its budget, from a given tree: only the clean-up works on it. */
+  async function cleanFrom(
+    model: FakeModel,
+    extra: readonly number[],
+    options: Partial<SearchOptions> = {},
+    startBase = base,
+  ) {
+    const evaluator = new FakeEvaluator(graph, startBase, model);
+    const state = allocateNodes(graph, startBase, extra.map(ix));
+    const stats = evaluator.statsFor(new Set(ids(state.allocated))) as NonNullable<
+      ReturnType<FakeEvaluator["statsFor"]>
+    >;
+    let t = 0;
+    const result = await optimise(graph, startBase, {
+      evaluator,
+      goal: { kind: "damage" },
+      seed: 1,
+      clock: () => t++,
+      ignoreClock: true,
+      maxEvaluations: 1,
+      fixed,
+      limits: { passive: 8 },
+      start: { state, stats },
+      cleanupEvaluations: 300,
+      ...options,
+    });
+    return { result, evaluator };
+  }
+
+  it("takes out a tip that adds nothing, with the node that only led to it, and gives the points to the best take", async () => {
+    // 301 and 302 were a path to a notable that stopped paying; 102 (with 101) pays.
+    const model: FakeModel = { damage: { 101: 0, 102: 10, 302: 0, 602: -5, 702: -3 } };
+    const { result } = await cleanFrom(model, [301, 302]);
+    expect(ids(result.state.allocated)).toEqual([101, 102, 601, 602, 701, 702]);
+    expect(result.cleanup?.dropped).toBe(2);
+    expect(result.cleanup?.respent).toBe(2);
+    expect(result.stats.TotalDPS).toBe(102);
+    checkValid(result.state);
+  });
+
+  it("counts an equal score as not falling, and keeps a node the score needs", async () => {
+    const worthless: FakeModel = { damage: { 302: 0, 602: -5, 702: -3 } };
+    const gone = (await cleanFrom(worthless, [301, 302])).result;
+    expect(ids(gone.state.allocated)).toEqual([601, 602, 701, 702]);
+    // freed points find no gain: they stay free
+    expect(gone.cleanup).toMatchObject({ dropped: 2, respent: 0 });
+    const paying: FakeModel = { damage: { 302: 1, 602: -5, 702: -3 } };
+    const kept = (await cleanFrom(paying, [301, 302])).result;
+    expect(ids(kept.state.allocated)).toEqual([301, 302, 601, 602, 701, 702]);
+    expect(kept.cleanup).toMatchObject({ dropped: 0, respent: 0 });
+  });
+
+  it("never takes out a fixed node or a point of the build it may not move", async () => {
+    const model: FakeModel = { damage: { 602: 0, 702: 0 } };
+    const r = (await cleanFrom(model, [])).result;
+    // 602 is fixed, 702 belongs to the build and no points may move
+    expect(ids(r.state.allocated)).toEqual([601, 602, 701, 702]);
+    const open = (await cleanFrom(model, [], { redistributable: 2 })).result;
+    expect(ids(open.state.allocated)).toEqual([601, 602]);
+  });
+
+  it("counts the points of the origin, not of the tree it starts from, as the player's", async () => {
+    // the search starts from base + 301 302 (what an earlier round added); the player's build is the plain base
+    const start = allocateNodes(graph, base, [301, 302].map(ix));
+    const model: FakeModel = { damage: { 302: 0, 602: -5, 702: -3 } };
+    const evaluator = new FakeEvaluator(graph, start, model);
+    const stats = evaluator.statsFor(new Set(ids(start.allocated))) as NonNullable<
+      ReturnType<FakeEvaluator["statsFor"]>
+    >;
+    let t = 0;
+    const r = await optimise(graph, start, {
+      evaluator,
+      goal: { kind: "damage" },
+      seed: 1,
+      clock: () => t++,
+      ignoreClock: true,
+      maxEvaluations: 1,
+      fixed,
+      limits: { passive: 8 },
+      origin: base,
+      baseStats: stats,
+      cleanupEvaluations: 300,
+    });
+    // 301 and 302 are not the player's points, so they may go although nothing may be redistributed
+    expect(ids(r.state.allocated)).toEqual([601, 602, 701, 702]);
+    // without the origin the same search may not touch them (they count as the build's own)
+    const without = await optimise(graph, start, {
+      evaluator: new FakeEvaluator(graph, start, model),
+      goal: { kind: "damage" },
+      seed: 1,
+      clock: () => t++,
+      ignoreClock: true,
+      maxEvaluations: 1,
+      fixed,
+      limits: { passive: 8 },
+      cleanupEvaluations: 300,
+    });
+    expect(ids(without.state.allocated)).toEqual([301, 302, 601, 602, 701, 702]);
+  });
+
+  it("stays within its own trees, adds them to the count and leaves the stop reason alone", async () => {
+    const model: FakeModel = { damage: { 101: 0, 102: 10, 302: 0, 602: -5, 702: -3 } };
+    const small = (await cleanFrom(model, [301, 302], { cleanupEvaluations: 3 })).result;
+    expect(small.cleanup?.evaluations).toBeLessThanOrEqual(3);
+    const full = (await cleanFrom(model, [301, 302])).result;
+    expect(full.stopReason).toBe("budget");
+    expect(full.evaluations).toBeGreaterThan(1 + (full.cleanup?.evaluations ?? 0) - 1);
+    const none = (await cleanFrom(model, [301, 302], { cleanupEvaluations: 0 })).result;
+    expect(none.cleanup).toBeUndefined();
+    expect(ids(none.state.allocated)).toEqual([301, 302, 601, 602, 701, 702]);
+  });
+
+  it("gives the same tree every time and does not run after a stop by the signal", async () => {
+    const model: FakeModel = { damage: { 101: 0, 102: 10, 302: 0, 602: -5, 702: -3 } };
+    const a = (await cleanFrom(model, [301, 302])).result;
+    const b = (await cleanFrom(model, [301, 302])).result;
+    expect(ids(b.state.allocated)).toEqual(ids(a.state.allocated));
+    expect(b.cleanup).toEqual(a.cleanup);
+    const stop = new AbortController();
+    stop.abort();
+    const aborted = await cleanFrom(model, [301, 302], { signal: stop.signal }).catch(() => null);
+    // an aborted run has no use for a clean-up: either it ends without one or it throws before the base is calculated
+    expect(aborted === null || aborted.result.cleanup === undefined).toBe(true);
+  });
+});
