@@ -156,7 +156,7 @@ export const remember = (r, answer) => {
 };
 export const createOnce = (r) => answers.get(answerKey(r)) ?? remember(r, create(r));
 
-// The first skill of the kind (by minLevel, then name) that fits the class's main attribute and the level and is a plain
+// The first skill of the kind (by name) that can be used at the level, fits the class's main attribute and the level and is a plain
 // damage skill: not a buff, minion, totem, curse and so on.
 const UTILITY = [
   "buff",
@@ -176,7 +176,7 @@ const UTILITY = [
 export const pick = (cls, level, gemType) => {
   const plain = skills
     .filter((s) => s.gemType === gemType && s.minLevel <= level && !s.tags.some((t) => UTILITY.includes(t)))
-    .sort((a, b) => a.minLevel - b.minLevel || a.name.localeCompare(b.name));
+    .sort((a, b) => a.name.localeCompare(b.name));
   // a skill of the class's main attribute; a class without one for the kind (a dexterity class has no plain spell) takes any
   const fits = plain.filter(
     (s) => s.attribute === null || cls[s.attribute] === Math.max(cls.str, cls.dex, cls.int),
@@ -205,6 +205,8 @@ export function shieldTests(levels, half, name) {
       assert.ok(shieldSkills.length > 0);
       for (const level of levels) {
         for (const skill of halfOf(skills, half)) {
+          // a skill that cannot be used yet at this level says so (see skill-first-level.test.mjs)
+          if (skill.minLevel > level) continue;
           // only the shield skills need the engine's state after the call; the answer of the others is kept for later tests
           const b = shieldSkills.includes(skill)
             ? remember(request(skill, level), make(skill, level))
@@ -235,7 +237,7 @@ export function figureTests(half, name) {
       const cls = classes[0];
       const missing = [];
       // the half is taken from the whole list, as in shieldTests, so that the answers of that test are found
-      for (const skill of halfOf(skills, half).filter((s) => usableIds.has(s.id))) {
+      for (const skill of halfOf(skills, half).filter((s) => usableIds.has(s.id) && s.minLevel <= 60)) {
         const b = createOnce({ className: cls.name, level: 60, skill: skill.id });
         if (!(damage(b) > 0)) missing.push(skill.name);
         if (skill.tags.includes("minion")) {
