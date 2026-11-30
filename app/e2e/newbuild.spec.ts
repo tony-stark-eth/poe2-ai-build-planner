@@ -836,7 +836,7 @@ for (const size of [
       const view = page.getByTestId("gear-view");
       await expect(view).toBeVisible();
       await expect(view.getByRole("heading", { name: "Assumed gear" })).toBeVisible();
-      await expect(page.getByTestId("gear-view-intro")).toContainText("up to 3 prefixes and 3 suffixes");
+      await expect(page.getByTestId("gear-view-intro")).toContainText("Typical: five stats per piece, each two tiers below the best your level allows, average rolls.");
       const slots = page.getByTestId("gear-view-slot");
       await expect(slots).toHaveCount(2);
       await expect(slots.nth(0)).toContainText("Weapon 1: Invented Wand");
