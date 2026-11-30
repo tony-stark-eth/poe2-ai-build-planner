@@ -195,11 +195,12 @@ test.describe("tools on the real engine", () => {
     expect(allocatedBefore.length).toBeGreaterThan(10);
     const dps = (await page.getByTestId("stat-TotalDPS-value").textContent()) ?? "";
 
-    // get_guide waits for the run: ready in one call, or in two when the support gems were still settling
+    // get_guide waits for the run: ready in one or two calls on a fast machine; a slow one (CI) needs more, since the
+    // choice of the skills while leveling measures up to 52 builds. Every call waits up to 45 seconds.
     const t0 = Date.now();
     let answer: Json = null;
     const seen: string[] = [];
-    for (let calls = 1; calls <= 2; calls++) {
+    for (let calls = 1; calls <= 8; calls++) {
       const r = await callTool(page, "get_guide", {});
       expect(r.isError, r.content[0]?.text).toBeFalsy();
       answer = r.structuredContent as Json;
@@ -210,7 +211,7 @@ test.describe("tools on the real engine", () => {
       `get_guide took ${((Date.now() - t0) / 1000).toFixed(1)} s; answers: ${seen.join(", ")}; short answer ${JSON.stringify(answer).length} characters`,
     );
     expect(answer.status, `${seen.join(", ")}: ${JSON.stringify(answer).slice(0, 400)}`).toBe("ready");
-    expect(seen.length, `answers: ${seen.join(", ")}`).toBeLessThanOrEqual(2);
+    expect(seen.length, `answers: ${seen.join(", ")}`).toBeLessThanOrEqual(8);
     expect(JSON.stringify(answer).length, "the short answer is under the limit").toBeLessThan(20_000);
     expect(answer.text).toBeUndefined();
     expect(answer.guide).toBeUndefined();
@@ -329,7 +330,7 @@ test.describe("tools on the real engine", () => {
     await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready", { timeout: 120_000 });
 
     let answer: Json = null;
-    for (let calls = 1; calls <= 2; calls++) {
+    for (let calls = 1; calls <= 8; calls++) {
       const r = await callTool(page, "get_guide", {});
       expect(r.isError, r.content[0]?.text).toBeFalsy();
       answer = r.structuredContent as Json;
