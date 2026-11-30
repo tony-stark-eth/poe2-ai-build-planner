@@ -248,6 +248,7 @@ export async function runBest(
     if (stop()) return { kind: "cancelled" };
     if (!rank.ok) return { kind: "failed", message: rank.error };
     kept.seconds.ranking += seconds(deps.now() - t0);
+    await store.keep(key, kept);
     stepsDone = 1;
 
     // 2. candidates
@@ -263,7 +264,6 @@ export async function runBest(
     begun = true;
 
     // 3. pre-selection
-    const tPre = deps.now();
     for (const [i, c] of tried.entries()) {
       if (kept.pre[c.id]) {
         stepsDone++;
@@ -276,6 +276,7 @@ export async function runBest(
         done: stepsDone,
         total: total(Math.min(3, tried.length)),
       });
+      const tStep = deps.now();
       const built = await buildOne(
         deps,
         className,
@@ -287,6 +288,7 @@ export async function runBest(
         stop,
       );
       if (stop()) return await cancelled(deps);
+      kept.seconds.preselect += seconds(deps.now() - tStep);
       const base = { id: c.id, name: c.name, order: i };
       kept.pre[c.id] =
         "error" in built
@@ -295,7 +297,6 @@ export async function runBest(
       await store.keep(key, kept);
       stepsDone++;
     }
-    kept.seconds.preselect += seconds(deps.now() - tPre);
 
     // 4. final round
     const chosenSkills = finalists(tried.flatMap((c) => (kept.pre[c.id] ? [kept.pre[c.id] as PreRow] : [])));
@@ -304,7 +305,6 @@ export async function runBest(
       begun = false;
       return { kind: "failed", message: "No candidate could be built, so there is nothing to compare." };
     }
-    const tFinal = deps.now();
     const finalTotal = chosenSkills.length * finalAscendancies.length;
     let n = 0;
     for (const pre of chosenSkills) {
@@ -323,6 +323,7 @@ export async function runBest(
           done: stepsDone,
           total: total(chosenSkills.length),
         });
+        const tStep = deps.now();
         const built = await buildOne(
           deps,
           className,
@@ -334,6 +335,7 @@ export async function runBest(
           stop,
         );
         if (stop()) return await cancelled(deps);
+        kept.seconds.final += seconds(deps.now() - tStep);
         const base = {
           id: pre.id,
           name: pre.name,
@@ -350,7 +352,6 @@ export async function runBest(
         stepsDone++;
       }
     }
-    kept.seconds.final += seconds(deps.now() - tFinal);
 
     // 5. choice
     const finalRows = Object.values(kept.final).sort(
