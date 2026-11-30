@@ -48,6 +48,32 @@ zwischen dem 11. und dem 24. Dezember vier bis sechs.
 7. **Ablauf ohne Agenten.** Der Ablauf des Versionswechsels steht als Liste von Befehlen im Repository und ist von Hand
    ausführbar, falls am Starttag das Modell-Budget leer ist.
 
+## Probe mit der Geschichte von 0.5 (30. November)
+
+Nachgespielt mit echten Ständen: letzter Stand 0.4, Export 0.5 mit altem PoB2, PoB2 v0.16.0 (Baum), v0.18.0 (Gems),
+v0.20.0 (Unikate). Nichts davon liegt im Repository. Der Ablauf von Hand steht in `M5-ablauf-versionswechsel.md`.
+
+- **Zeitfolge.** Der Baum-Export von 0.5 war drei Tage vor dem Start öffentlich (als „Preview“). PoB2 kannte den Baum am
+  Starttag, die fehlenden Gems sechs Tage später. Ein Hotfix des Exports vom 4. Juni fehlte PoB2 eine Woche lang.
+- **Neuer Baum, altes PoB2:** Die App geht von selbst in den Baum-Modus (Baum und Punkte, keine Zahlen). Der Satz dazu
+  nennt weder Grund noch Dauer noch den Weg zurück zur alten Version mit Zahlen. Er wird verbessert.
+- **Neuer Baum in PoB2, Gems alt oder unvollständig: der gefährliche Fall.** Die App zeigt Zahlen, die gut aussehen und
+  falsch sind (Raging Spirits 6 statt 4 je Diener, andere Skill-Liste), ohne ein Wort. Folge für Punkt 5: Wir legen den
+  Commit selbst fest, also wissen wir beim Festlegen, ob die Daten vollständig sind. Das Manifest bekommt ein Feld für
+  einen Hinweis („Skill- und Gem-Daten sind noch die von Version X“); Kopf, Leitfaden, Rangliste und Werkzeuge zeigen ihn.
+- **Unsere `api.lua` hängt am Kopf von `dev`.** Sie läuft auf keinem PoB2-Release bis Juli (drei Schnittstellen kamen
+  später). Für den Starttag heißt das: Eine Änderung in PoB2 kann `createBuild` und `nodePower` brechen. Punkt 2
+  (Engine-Tests gegen den Kopf im Abgleich des Forks) ist damit die wichtigste Vorwarnung.
+- **Baum gegen Baum** (Punkt 3) darf nur Knoten mit Werten zählen: 238 Knoten ohne Werte stehen immer nur im Export. So
+  gezählt hätte die Prüfung den alten PoB2 (145 Knoten) und den Hotfix (40 Knoten) gemeldet, den Fall der alten Gems nicht.
+- **Kampagnen-Fakten.** Für eine neue Baum-Version gibt es keine Datei; der Engine-Test meldet das. Die Datei braucht
+  Quellen und Stunden. Sie wird aus den Patchnotes vorbereitet, sobald sie erscheinen.
+- **Kleinere Befunde:** Ein Build, den PoB2 nicht rechnen kann, lässt `loadBuild` mit einem Lua-Fehler abbrechen statt mit
+  einer lesbaren Meldung (`report.lua`). Tests mit festen Zahlen des Exports 0.5.5 und feste Texte „0.5.5“ in vier
+  e2e-Dateien müssen am Starttag angepasst werden. `tree-format.ts`, `dialect.lua` und `prelude.lua` hielten auf allen
+  Ständen ohne Änderung.
+- **Nicht geprobt:** die langen Engine-Tests und der volle Ablauf des Spielers auf den alten Ständen (Zeitgrenze).
+
 ## Reihenfolge der Veröffentlichungen
 
 - **Einfrieren am 6. Dezember abends.** Danach nur noch Fehler.
