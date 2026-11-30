@@ -102,6 +102,10 @@ test.describe("tools on the real engine", () => {
     expect(build.numbers.TotalDPS).toBeGreaterThan(0);
     expect(build.source).toMatch(/commit [0-9a-f]{7}/);
     expect(build.pobCommit).toMatch(/^[0-9a-f]{40}$/);
+    // what the main skill needs and how it reaches enemies comes with the numbers
+    expect(build.skillUse, JSON.stringify(build).slice(0, 400)).toBeTruthy();
+    expect(build.skillUse.castTime).toBeGreaterThan(0);
+    expect(typeof build.skillUse.description).toBe("string");
 
     // 2. a search finds nodes the build does not hold
     const found = (await callTool(page, "search_nodes", { query: "life", limit: 20 }))
@@ -293,7 +297,15 @@ test.describe("tools on the real engine", () => {
       expect(names).toContain(row.skill);
       expect(row.damage).toBeGreaterThan(0);
       expect(["hit", "damage over time", "per minion"]).toContain(row.damageKind);
+      // named skills come with the seconds of one use
+      expect(row.castTime).toBeGreaterThan(0);
     }
+    // and with PoB2's description where the skill has one
+    const described = answer.skills.filter(
+      (r: { description?: string }) => typeof r.description === "string",
+    );
+    console.log(`rank_skills: ${described.length} of 4 rows carry a description (${names.join(", ")})`);
+    expect(described.length).toBeGreaterThan(0);
     const figures = answer.skills.map(
       (r: { allMinions?: number; damage: number }) => r.allMinions ?? r.damage,
     );
