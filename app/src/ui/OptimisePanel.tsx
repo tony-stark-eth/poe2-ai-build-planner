@@ -36,6 +36,12 @@ export function triedText(evaluations: number): string {
   return `Tried ${plural(evaluations, "tree")}`;
 }
 
+/** The line for points that went to the other figure because no take raised the goal's: it names no gain for them. */
+export function filledText(filled: { points: number; figure: "defence" | "damage" }): string {
+  const what = filled.figure === "defence" ? "effective hit points" : "damage";
+  return `${plural(filled.points, "point")} went into ${what}, because no node raised your goal. They add no gain for it.`;
+}
+
 /** The headline of a proposal: `8 nodes added, 3 removed`. */
 export function proposalHeadline(added: number, removed: number): string {
   return `${plural(added, "node")} added, ${removed.toLocaleString("en-US")} removed`;
@@ -494,6 +500,11 @@ function ProposalView(props: { proposal: Proposal }) {
         {proposalHeadline(shown.added.length, shown.removed.length)}
       </p>
       {proposal.result.stoppedEarly && <StoppedEarly />}
+      {proposal.filled && (
+        <p class="optimise-help" data-testid="optimise-filled">
+          {filledText(proposal.filled)}
+        </p>
+      )}
       <CandidateChoice proposal={proposal} />
       <table
         class="optimise-table"

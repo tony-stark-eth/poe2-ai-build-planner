@@ -199,12 +199,12 @@ const deps: BestDeps = {
       return { ok: false, error: "The build could not be made." };
     return { ok: true, value: null };
   },
-  async optimise(budget): Promise<BestOutcome<BuildNumbers>> {
+  async optimise(budget, options): Promise<BestOutcome<BuildNumbers>> {
     optimise.goal.value = "damage";
     if (optimise.phase.peek() !== "setup") optimise.open();
     bestDriving.value = true;
     try {
-      optimise.start({ budget });
+      optimise.start({ budget, rounds: options?.rounds ?? true });
     } finally {
       bestDriving.value = false;
     }

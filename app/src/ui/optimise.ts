@@ -52,6 +52,11 @@ export interface Proposal {
   base: BuildState;
   /** The most passive and ascendancy points the search could spend (what the build uses plus what is free). */
   limits: { passive: number; ascendancy: number };
+  /**
+   * Points the search spent on the other figure because no take raised the goal's (free points are not left unspent); null
+   * when there are none. No gain of the goal's figure is claimed for them.
+   */
+  filled: { points: number; figure: "defence" | "damage" } | null;
 }
 
 /** What a branch is worth, in per cent: for the goal, and for the other side (null for a balanced goal). */
@@ -263,7 +268,7 @@ export function createOptimise(deps: OptimiseDeps): {
   open(): void;
   close(): void;
   /** Starts the search; `budget` replaces the budget of the button (the best-build rule's small pre-selection). */
-  start(options?: { budget?: RunBudget }): void;
+  start(options?: { budget?: RunBudget; rounds?: boolean }): void;
   finish(): void;
   cancel(): void;
   applyProposal(): void;
@@ -510,6 +515,10 @@ export function createOptimise(deps: OptimiseDeps): {
       goal: startGoal,
       base,
       limits: startLimits,
+      filled:
+        result.fill && result.fill.spent > 0
+          ? { points: result.fill.spent, figure: result.fill.figure }
+          : null,
     };
   };
 
@@ -658,6 +667,11 @@ export function createOptimise(deps: OptimiseDeps): {
         const c = found.candidates?.find((x) => x.kind === kept?.kind);
         if (c) result = resultOfCandidate(found, c, kept.stats);
       }
+      // what the clean-up and the filling did belongs to the search's own tree, not to another proposal
+      if (!sameTree(result.state, found.state)) {
+        const { fill: _fill, cleanup: _cleanup, ...rest } = result;
+        result = rest;
+      }
     } else if (!unchanged) {
       // every proposal came out worse than the build: the panel says nothing better was found
       result = { ...found, state: from, stats: found.baseStats, score: 1 };
@@ -712,7 +726,10 @@ export function createOptimise(deps: OptimiseDeps): {
     if (!g || !pool || !runCall || !startBase) return false;
     roundFrom = from;
     roundStarted = performance.now();
-    void runnerFor(pool, g).start(from, { ...runCall, ...(roundAt > 1 && { origin: startBase }) });
+    void runnerFor(pool, g).start(from, {
+      ...runCall,
+      ...(roundAt > 1 && { origin: startBase, ...(screenStats && { reference: screenStats }) }),
+    });
     return true;
   };
 
@@ -772,7 +789,12 @@ export function createOptimise(deps: OptimiseDeps): {
 
     let then: string;
     if (!roundsOn) then = "single";
-    else if (!better) then = "nothing better";
+    else if (!better)
+      then = unchanged
+        ? "nothing better (the search found no other tree)"
+        : checked.kept
+          ? "nothing better (the checked figure is not above the round before)"
+          : "nothing better (the checks gave nothing above the build)";
     else if (stopRequested) then = "stopped";
     else if (at >= MAX_ROUNDS) then = "three rounds";
     else if (found.stoppedEarly) then = "stopped early";
@@ -975,7 +997,11 @@ export function createOptimise(deps: OptimiseDeps): {
       stopRequested = false;
       searchSeconds = 0;
       screenStats = null;
-      roundsOn = deps.fit !== undefined && deps.setFrame !== undefined && deps.canRound?.() === true;
+      roundsOn =
+        options?.rounds !== false &&
+        deps.fit !== undefined &&
+        deps.setFrame !== undefined &&
+        deps.canRound?.() === true;
       frameChoice = roundsOn ? (deps.screenChoice?.() ?? null) : null;
       round.value = roundsOn ? { at: 1, of: MAX_ROUNDS } : null;
       phase.value = "running";

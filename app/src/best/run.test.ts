@@ -67,6 +67,7 @@ function fakeDeps(script: Script, controller: AbortController) {
   const log = {
     makes: [] as string[],
     budgets: [] as RunBudget[],
+    rounds: [] as boolean[],
     ranks: 0,
     ends: [] as ({ name: string; skill: string } | null)[],
     places: [] as (string | null)[],
@@ -93,8 +94,9 @@ function fakeDeps(script: Script, controller: AbortController) {
       if (script.abortAfterMakes && log.makes.length >= script.abortAfterMakes) controller.abort();
       return { ok: true, value: null };
     },
-    optimise: async (budget) => {
+    optimise: async (budget, options) => {
       log.budgets.push(budget);
+      log.rounds.push(options?.rounds ?? true);
       mode = budget === OPTIMISE_BUDGET ? "full" : "pre";
       const skill = current.split("|")[0] as string;
       const value = mode === "pre" ? script.pre[skill] : script.full[current];
@@ -191,6 +193,9 @@ describe("runBest", () => {
     ]);
     expect(log.budgets.slice(0, 5).every((b) => b === PRESELECT_BUDGET)).toBe(true);
     expect(log.budgets.slice(5).every((b) => b === OPTIMISE_BUDGET)).toBe(true);
+    // only the final round of the rule searches in rounds
+    expect(log.rounds.slice(0, 5).every((r) => !r)).toBe(true);
+    expect(log.rounds.slice(5).every((r) => r)).toBe(true);
     expect(log.begins).toBe(1);
     expect(log.ends).toEqual([{ name: "Best Tester: S2 (AscA)", skill: "S2" }]);
     expect(result.entryId).toBe("b7");
