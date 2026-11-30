@@ -86,6 +86,11 @@ class FakeWorker implements WorkerLike {
     this.onmessage?.({ data: { type: "alive" } } as MessageEvent<WorkerMessage>);
   }
 
+  /** A step report, as the worker posts it from inside a running command. */
+  step(key: "gear" | "supports" | "helpers" | "numbers", done: number, total: number): void {
+    this.onmessage?.({ data: { type: "step", key, done, total } } as MessageEvent<WorkerMessage>);
+  }
+
   crash(message: string): void {
     this.onerror?.({ message } as ErrorEvent);
   }
@@ -1630,6 +1635,30 @@ describe("EnginePool", () => {
       expect(made.skillDisabled).toBeNull();
       expect(pool.version).toBe(version);
       expect((workers[0] as FakeWorker).types().slice(-2)).toEqual(["createBuild", "exportBuild"]);
+      pool.dispose();
+    });
+
+    it("passes on the steps of the command the player waits for, and null when it has answered", async () => {
+      const { workers, start } = setup({ size: 2 });
+      const pool = await start();
+      await pool.loadBuild("<x/>");
+      const seen: Array<unknown> = [];
+      pool.onStep((step) => seen.push(step));
+      const first = workers[0] as FakeWorker;
+      const other = workers[1] as FakeWorker;
+      first.step("gear", 1, 9); // no command runs: nothing is passed on
+      first.hold = true;
+      const made = pool.createBuildCode(request);
+      await settle();
+      first.step("gear", 3, 9);
+      other.step("supports", 1, 2); // a helper that works for something else is ignored
+      first.step("numbers", 1, 1);
+      first.hold = false;
+      first.release();
+      ok(await made);
+      expect(seen).toEqual([{ key: "gear", done: 3, total: 9 }, { key: "numbers", done: 1, total: 1 }, null]);
+      first.step("gear", 4, 9); // after the answer nothing is passed on again
+      expect(seen).toHaveLength(3);
       pool.dispose();
     });
 

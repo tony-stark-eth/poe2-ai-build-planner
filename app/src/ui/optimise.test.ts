@@ -803,6 +803,20 @@ describe("branches of a proposal", () => {
       expect(optimise.proposal.value).toBeNull();
     });
 
+    it("says nothing about preparing between the end of the search and the proposal", async () => {
+      let release: (s: Stats | null) => void = () => {};
+      const { optimise } = setup({ verify: () => new Promise<Stats | null>((r) => (release = r)) });
+      optimise.open();
+      optimise.start();
+      await vi.waitFor(() => expect(optimise.run.value.kind).toBe("done"), { timeout: 3000 });
+      // the search has ended, the check runs: the panel is on its "checking" state and the proposal is not there yet
+      expect(optimise.phase.value).toBe("running");
+      expect(optimise.proposal.value).toBeNull();
+      release(statsOf({ CombinedDPS: 120, TotalDPS: 120, TotalEHP: 200 }));
+      await reaches(optimise, "proposal");
+      expect(optimise.checking.value).toBeNull();
+    });
+
     it("does not show a proposal whose checked numbers are no better than the build", async () => {
       const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
       const verify = vi.fn(async (_state: BuildState) =>
