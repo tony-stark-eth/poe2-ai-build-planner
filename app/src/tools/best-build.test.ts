@@ -188,6 +188,33 @@ describe("best_build", () => {
     });
   });
 
+  it("starts the engine before the run starts, and fails with the engine's sentence when it cannot start", async () => {
+    const best = fakeBest();
+    const assistant = fakeAssistant();
+    const order: string[] = [];
+    const skills = assistant.handle.skills;
+    assistant.handle.skills = async () => {
+      order.push("engine");
+      return skills();
+    };
+    best.hooks.onStart = (request) => {
+      order.push("start");
+      best.state.value = { kind: "ready", request, result: result() };
+    };
+    const deps = fakeDeps({ assistant, best: best.handle });
+    expect(await call(deps, { className: "Tester" })).toMatchObject({
+      ok: true,
+      result: { status: "ready" },
+    });
+    expect(order).toEqual(["engine", "start"]);
+
+    assistant.handle.skills = async () => ({ error: "The engine could not start." });
+    const failed = await call(deps, { className: "Tester" });
+    expect(failed.ok).toBe(false);
+    expect(JSON.stringify(failed)).toContain("The engine could not start.");
+    expect(order).toEqual(["engine", "start"]);
+  });
+
   it("answers a failed run with its message once and goes back to idle", async () => {
     const best = fakeBest();
     const deps = fakeDeps({ assistant: fakeAssistant(), best: best.handle, sleep: async () => {} });

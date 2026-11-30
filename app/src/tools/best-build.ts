@@ -142,6 +142,12 @@ export function bestBuildTool(deps: ToolDeps): Tool {
       if (!className) throw unknownName("class", String(input.className), choices.classes);
       const request = { className, gearTier: (input.gearTier as GearTier | undefined) ?? "typical" };
       const best = deps.best;
+      // The rule needs the engine. Asking for the skills starts it and waits for the start, so that the
+      // first call of a fresh app does not answer "the engine is not running".
+      if (best.state.peek().kind !== "running") {
+        const started = await a.skills();
+        if ("error" in started) throw new ToolError(started.error);
+      }
 
       const answer = (): JsonValue => {
         const s = best.state.peek();
