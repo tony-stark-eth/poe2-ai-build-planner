@@ -152,11 +152,12 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
     const withNumbers = sections.filter((s) => /Numbers/.test(s.textContent ?? ""));
     const el = withNumbers[withNumbers.length - 1] as HTMLElement;
     el.setAttribute("open", "");
+    // biome-ignore lint/performance/useDomNodeTextContent: the rows are read as the lines of the rendered text
     return { heading: el.querySelector("summary")?.textContent ?? "", text: el.innerText };
   });
   const rows: Record<string, string> = {};
   const lines = last.text.split("\n").map((l) => l.trim());
-  const at = lines.findIndex((l) => l === "Numbers");
+  const at = lines.indexOf("Numbers");
   for (const line of lines.slice(at + 1)) {
     const m = /^(.+?):?\s+(-?[\d,]+%?)$/.exec(line);
     if (m) rows[(m[1] as string).replace(/:$/, "")] = m[2] as string;

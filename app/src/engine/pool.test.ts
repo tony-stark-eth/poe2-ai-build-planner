@@ -647,7 +647,7 @@ describe("EnginePool", () => {
         w.hang = true;
       });
       const result = start().catch((e) => e);
-      await vi.advanceTimersByTimeAsync(60_001);
+      await vi.advanceTimersByTimeAsync(180_001);
       expect(await result).toBeInstanceOf(EngineTimeoutError);
       expect((workers[0] as FakeWorker).terminated).toBe(true);
     });
