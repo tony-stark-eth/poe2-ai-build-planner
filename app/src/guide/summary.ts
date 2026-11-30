@@ -6,6 +6,7 @@ import {
   gearPriorities,
   gearSlotLines,
   requirementLine,
+  runeLine,
   tierMeaning,
 } from "./gear";
 import type { Guide, GuideSection, OrderNode } from "./guide";
@@ -125,6 +126,7 @@ export function guideSummary(guide: Guide): { [key: string]: Json } {
           slot: p.slot,
           base: p.base,
           ...(requirementLine(p.requires) !== "" && { requires: requirementLine(p.requires) }),
+          ...(runeLine(p) !== "" && { sockets: runeLine(p) }),
           ...gearSlotLines(p),
           // the same stats with their figures apart, so that a model need not read them out of the text
           stats: p.mods.map((m) => ({

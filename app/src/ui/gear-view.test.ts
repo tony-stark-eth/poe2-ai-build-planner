@@ -26,6 +26,24 @@ describe("the view of the assumed gear", () => {
     ]);
   });
 
+  it("shows the sockets of a piece and what sits in them, and nothing for a piece without", () => {
+    const pieces = gearPlan().map((p, i) =>
+      i === 0
+        ? {
+            ...p,
+            sockets: 2,
+            runes: [
+              { name: "Invented Cold Rune", text: "+18% to Cold Resistance" },
+              { name: "Invented Cold Rune", text: "+18% to Cold Resistance" },
+            ],
+          }
+        : p,
+    );
+    const view = gearViewOf("typical", { pieces, check: gearCheck(), facts: gearFacts() });
+    expect(view.slots[0]?.runes).toBe("Sockets: 2 \u00d7 Invented Cold Rune (+18% to Cold Resistance each)");
+    expect(view.slots[1]?.runes).toBe("");
+  });
+
   it("puts a template stat after the measured ones even when the engine listed it first", () => {
     const pieces = gearPlan().slice(1);
     const [piece] = pieces;

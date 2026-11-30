@@ -243,6 +243,16 @@ export interface GearPlanPiece {
   ehp: number | null;
   /** What the base requires (optional: a guide or build saved earlier has none). */
   requires?: GearRequirements;
+  /** How many rune sockets the piece is assumed to have (optional: a guide or build saved earlier has none). */
+  sockets?: number;
+  /** The runes in them, in the order of the sockets; an empty socket is not listed. */
+  runes?: GearPlanRune[];
+}
+
+/** A rune in an armour socket: its name and its mod line as PoB2 gives it. */
+export interface GearPlanRune {
+  name: string;
+  text: string;
 }
 
 /** The facts of the gear tier the plan was made at, as the engine says them (optional where saved earlier). */
@@ -260,6 +270,11 @@ export interface GearFacts {
   resists?: number;
   /** How many places on a piece the choice by measurement fills. */
   picks?: number;
+  /** Rune sockets on the helmet, gloves and boots, and on the body armour (optional: saved earlier). */
+  sockets?: number;
+  socketsBody?: number;
+  /** How many places below the best rune the level allows the assumed resistance runes are. */
+  runeBelow?: number;
 }
 
 /** One elemental resistance of the build, the cap PoB2 gives it and whether it stands at the cap. */

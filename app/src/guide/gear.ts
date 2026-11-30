@@ -130,6 +130,28 @@ export function gearSlotLines(piece: GearPlanPiece): { lookFor: string[]; alsoAs
   };
 }
 
+/**
+ * The sockets of a piece and what sits in them: "Sockets: 2 \u00d7 Rune Name (+18% to Cold Resistance each)"; equal runes
+ * count together, empty sockets are named ("Sockets: 1 \u00d7 Rune Name (+14% to Fire Resistance), 1 empty"). Empty when the piece has
+ * no sockets or the plan is from before sockets were assumed.
+ */
+export function runeLine(piece: GearPlanPiece): string {
+  const sockets = piece.sockets ?? 0;
+  if (sockets <= 0) return "";
+  const groups = new Map<string, { text: string; count: number }>();
+  for (const rune of piece.runes ?? []) {
+    const group = groups.get(rune.name);
+    if (group === undefined) groups.set(rune.name, { text: rune.text, count: 1 });
+    else group.count += 1;
+  }
+  const parts = [...groups.entries()].map(
+    ([name, g]) => `${g.count} \u00d7 ${name} (${g.text}${g.count > 1 ? " each" : ""})`,
+  );
+  const empty = sockets - (piece.runes?.length ?? 0);
+  if (empty > 0) parts.push(`${empty} empty`);
+  return `Sockets: ${parts.join(", ")}`;
+}
+
 /** What the base asks for: "Requires level 58, 121 Intelligence"; empty when the engine gave none. */
 export function requirementLine(requires: GearRequirements | undefined): string {
   if (requires === undefined) return "";

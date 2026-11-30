@@ -6,6 +6,7 @@ import {
   gearOf,
   gearPriorities,
   requirementLine,
+  runeLine,
   STEP_PRIORITY_MAX,
   stepGear,
   tierMeaning,
@@ -25,6 +26,69 @@ const withGear = () => {
   }
   return assembleGuide(input({ answers }));
 };
+
+const runeBase = { slot: "Slot One", base: "Invented Base One", mods: [], damage: null, ehp: null };
+const rune = (name: string, text: string) => ({ name, text });
+
+describe("the line about the sockets of a piece", () => {
+  it("names equal runes together with their mod line", () => {
+    const line = runeLine({
+      ...runeBase,
+      sockets: 2,
+      runes: [
+        rune("Invented Cold Rune", "+18% to Cold Resistance"),
+        rune("Invented Cold Rune", "+18% to Cold Resistance"),
+      ],
+    });
+    expect(line).toBe("Sockets: 2 \u00d7 Invented Cold Rune (+18% to Cold Resistance each)");
+  });
+
+  it("names different runes one after the other and a single rune without 'each'", () => {
+    const line = runeLine({
+      ...runeBase,
+      sockets: 2,
+      runes: [
+        rune("Invented Fire Rune", "+14% to Fire Resistance"),
+        rune("Invented Cold Rune", "+14% to Cold Resistance"),
+      ],
+    });
+    expect(line).toBe(
+      "Sockets: 1 \u00d7 Invented Fire Rune (+14% to Fire Resistance), 1 \u00d7 Invented Cold Rune (+14% to Cold Resistance)",
+    );
+  });
+
+  it("counts the empty sockets", () => {
+    expect(
+      runeLine({ ...runeBase, sockets: 2, runes: [rune("Invented Fire Rune", "+14% to Fire Resistance")] }),
+    ).toBe("Sockets: 1 \u00d7 Invented Fire Rune (+14% to Fire Resistance), 1 empty");
+    expect(runeLine({ ...runeBase, sockets: 2, runes: [] })).toBe("Sockets: 2 empty");
+  });
+
+  it("is empty for a piece without sockets or from a plan that has none", () => {
+    expect(runeLine({ ...runeBase, sockets: 0, runes: [] })).toBe("");
+    expect(runeLine(runeBase)).toBe("");
+  });
+
+  it("appears in the guide's blocks under its piece, and in the summary", () => {
+    const answers = exactAnswers();
+    const last = answers[2];
+    if (last) {
+      last.gearPlan = gearPlan().map((p, i) =>
+        i === 0 ? { ...p, sockets: 1, runes: [rune("Invented Fire Rune", "+14% to Fire Resistance")] } : p,
+      );
+      last.gearCheck = gearCheck();
+      last.gearFacts = gearFacts();
+    }
+    const guide = assembleGuide(input({ answers }));
+    const texts = guideBlocks(guide).map((b) => ("text" in b ? b.text : ""));
+    const at = texts.indexOf("Sockets: 1 \u00d7 Invented Fire Rune (+14% to Fire Resistance)");
+    expect(at).toBeGreaterThan(texts.indexOf("Slot One: Invented Base One"));
+    expect(at).toBeLessThan(texts.indexOf("Slot Two: Invented Base Two"));
+    expect(JSON.stringify(guideSummary(guide))).toContain(
+      '"sockets":"Sockets: 1 \u00d7 Invented Fire Rune (+14% to Fire Resistance)"',
+    );
+  });
+});
 
 describe("the gear part of the guide", () => {
   it("is taken from the last step's answer and absent without a plan", () => {

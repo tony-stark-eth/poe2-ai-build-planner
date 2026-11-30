@@ -8,6 +8,7 @@ import {
   gearPriorities,
   gearSlotLines,
   requirementLine,
+  runeLine,
 } from "./gear";
 import type {
   Guide,
@@ -327,6 +328,8 @@ function gearBlocks(gear: GuideGear, level: number): GuideBlock[] {
     out.push({ kind: "item", text: `${piece.slot}: ${piece.base}`, marker: "-", depth: 0 });
     const requires = requirementLine(piece.requires);
     if (requires !== "") out.push({ kind: "item", text: requires, marker: "-", depth: 1 });
+    const runes = runeLine(piece);
+    if (runes !== "") out.push({ kind: "item", text: runes, marker: "-", depth: 1 });
     const { lookFor, alsoAssumed } = gearSlotLines(piece);
     if (lookFor.length > 0)
       out.push({ kind: "item", text: `Look for: ${lookFor.join(", ")}`, marker: "-", depth: 1 });

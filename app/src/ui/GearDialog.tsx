@@ -50,6 +50,11 @@ export function GearDialog(props: {
                 {slot.requires}
               </p>
             )}
+            {slot.runes !== "" && (
+              <p class="gear-view-requires" data-testid="gear-view-runes">
+                {slot.runes}
+              </p>
+            )}
             <ul>
               {slot.stats.map((stat, i) => (
                 <li key={i} data-testid="gear-view-stat">
