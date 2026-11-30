@@ -5,6 +5,7 @@
 import type { Stats } from "../engine/protocol";
 import type { Attribute, BuildState } from "../tree/build";
 import type { TreeGraph } from "../tree/model";
+import { nodeCost } from "../tree/rules";
 import type { ResultCandidate } from "./archive";
 import { createGoal, type Goal, type GoalOptions } from "./goal";
 import {
@@ -14,6 +15,8 @@ import {
   compoundMove,
   dropMoves,
   groupBranches,
+  isValid,
+  leafNodeDrops,
   type Move,
   perturb,
   type SearchSpace,
@@ -21,6 +24,7 @@ import {
   swapMoves,
   type TakeCandidate,
   takeCandidates,
+  without,
 } from "./moves";
 import type { RequirementsReport } from "./requirements";
 import { createRng, shuffled } from "./rng";
@@ -77,6 +81,24 @@ export interface SearchOptions {
   start?: { state: BuildState; stats: Stats };
   /** The stats of the base build when the caller has them already; the base is then not evaluated again. */
   baseStats?: Stats;
+  /** The build the player has, when `base` is another tree (see `SearchSpace.origin`). Default `base`. */
+  origin?: BuildState;
+  /**
+   * Trees the clean-up at the end may try, on top of `maxEvaluations`: it drops single leaf nodes whose goal score does not
+   * fall without them and spends the points that frees on the best take that gains, until nothing changes. Default 0 (none).
+   * It does not run after a stop by the signal or the clock.
+   */
+  cleanupEvaluations?: number;
+}
+
+/** What the clean-up at the end of a search did. */
+export interface CleanupReport {
+  /** Trees it tried. */
+  evaluations: number;
+  /** Points of nodes it took out because the goal's score did not fall without them. */
+  dropped: number;
+  /** Points of those it gave to a take that gains. */
+  respent: number;
 }
 
 export interface SearchResult {
@@ -100,6 +122,8 @@ export interface SearchResult {
   requirements?: RequirementsReport;
   /** Set by the run when it handed out several proposals: the distinct trees, each named by the strictest class it wins. */
   candidates?: ResultCandidate[];
+  /** Set when a clean-up ran (see `SearchOptions.cleanupEvaluations`). */
+  cleanup?: CleanupReport;
 }
 
 interface Scored {
@@ -121,6 +145,7 @@ export async function optimise(
   const space: SearchSpace = {
     graph,
     base,
+    ...(options.origin ? { origin: options.origin } : {}),
     fixed: options.fixed ?? new Set(),
     locked: options.locked ?? new Set(),
     redistributable: options.redistributable ?? 0,
@@ -438,7 +463,110 @@ export async function optimise(
       idle = 0;
     }
   }
+  // 4. Clean-up. A take is a bundle (path and notable); when its tip stops paying later, no move takes the tip out alone, and
+  // an equal score is not accepted as a gain. So: try every leaf node without itself, drop those whose score does not fall,
+  // spend the points that frees on the best take (which must gain, as everywhere), and go on until nothing changes or the
+  // clean-up's own trees are used. The order is by node id, so the result is the same every time.
+  // The reason is read before the clean-up: its own trees must not turn "finished" into "budget".
   const reason: StopReason = stopReason() ?? "finished";
+  let cleanup: CleanupReport | undefined;
+  const cleanupLimit = options.cleanupEvaluations ?? 0;
+  if (cleanupLimit > 0 && reason !== "aborted" && reason !== "timeout") {
+    const report: CleanupReport = { evaluations: 0, dropped: 0, respent: 0 };
+    const left = (): number => cleanupLimit - report.evaluations;
+    const quiet = (): boolean => options.signal?.aborted === true || left() <= 0;
+    /** `score` for the clean-up: its own count, not the search's budget; nothing new once the signal aborts. */
+    const cleanScore = async (states: readonly BuildState[]): Promise<(Scored | null)[]> => {
+      if (options.signal?.aborted) return states.map((s) => cache.get(keyOf(s)) ?? null);
+      const allowed: BuildState[] = [];
+      const queued = new Set<string>();
+      let room = left();
+      for (const state of states) {
+        const key = keyOf(state);
+        if (cache.has(key)) allowed.push(state);
+        else if (!queued.has(key) && room > 0) {
+          queued.add(key);
+          room--;
+          allowed.push(state);
+        }
+      }
+      const before = evaluations;
+      await score(allowed, true);
+      report.evaluations += evaluations - before;
+      return states.map((state) => cache.get(keyOf(state)) ?? null);
+    };
+    const holds = (s: Scored | null, at: Scored): s is Scored =>
+      s !== null && s.score !== null && s.score >= (at.score ?? -Infinity) - NEGLIGIBLE;
+
+    /** Takes out the leaf nodes the tree does without; the same state when there are none. */
+    const dropWorthless = async (at: Scored): Promise<Scored> => {
+      const drops = leafNodeDrops(space, at.state);
+      if (drops.length === 0) return at;
+      const answers = await cleanScore(drops.map((d) => d.state));
+      const free = drops.filter((_, k) => holds(answers[k] ?? null, at));
+      if (free.length === 0) return at;
+      const together = without(at.state, new Set(free.map((d) => d.node)));
+      if (isValid(space, together)) {
+        const [all] = await cleanScore([together]);
+        if (holds(all ?? null, at)) return all as Scored;
+      }
+      // dropped together they cost something: one after the other, each checked against the tree so far
+      let now = at;
+      for (const d of free) {
+        if (quiet()) break;
+        const one = without(now.state, new Set([d.node]));
+        if (!isValid(space, one)) continue;
+        const [answer] = await cleanScore([one]);
+        if (holds(answer ?? null, now)) now = answer as Scored;
+      }
+      return now;
+    };
+
+    /** Gives the free points to the best take that gains: one round of the best-estimated takes, at most `batchSize` trees. */
+    const spendFreed = async (at: Scored): Promise<Scored> => {
+      let now = at;
+      while (!quiet()) {
+        const candidates = ordered(takeCandidates(space, now.state));
+        if (candidates.length === 0) break;
+        const { entries } = buildTakes(now.state, candidates, Math.min(batchSize, left()), new Set());
+        if (entries.length === 0) break;
+        const answers = await cleanScore(entries.map((e) => e.move.state));
+        recordRates(now, entries, answers);
+        let pick: Scored | null = null;
+        let pickRate = 0;
+        entries.forEach((entry, k) => {
+          const s = answers[k];
+          if (!s || s.score === null || !entry.take) return;
+          const gain = s.score - (now.score ?? -Infinity);
+          const rate = entry.take.cost === 0 ? gain * 1e9 : gain / entry.take.cost;
+          if (gain > NEGLIGIBLE && (pick === null || rate > pickRate)) {
+            pick = s;
+            pickRate = rate;
+          }
+        });
+        if (pick === null) break;
+        now = pick;
+      }
+      return now;
+    };
+
+    const cost = (state: BuildState, other: BuildState): number => {
+      let sum = 0;
+      for (const i of state.allocated) if (!other.allocated.has(i)) sum += nodeCost(graph, i);
+      return sum;
+    };
+    let at = best as Scored;
+    while (!quiet()) {
+      const dropped = await dropWorthless(at);
+      if (dropped === at) break;
+      report.dropped += cost(at.state, dropped.state);
+      const spent = await spendFreed(dropped);
+      report.respent += cost(spent.state, dropped.state);
+      at = spent;
+    }
+    if (at !== best) best = at;
+    cleanup = report;
+  }
 
   const result = best as Scored;
   const diff = candidateOf(base, result.state);
@@ -455,5 +583,6 @@ export async function optimise(
     taken: groupBranches(graph, diff.add),
     dropped: groupBranches(graph, diff.remove),
     stopReason: reason,
+    ...(cleanup && { cleanup }),
   };
 }
