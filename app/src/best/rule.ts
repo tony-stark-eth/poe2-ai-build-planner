@@ -173,6 +173,8 @@ export interface Measure {
   compare: number;
   damageKind: string | null;
   ehp: number | null;
+  /** The TotalDPS the header of the app shows for the build (the figure above is the larger of it and CombinedDPS). */
+  totalDps?: number | null;
 }
 
 export interface PreRow extends Measure {

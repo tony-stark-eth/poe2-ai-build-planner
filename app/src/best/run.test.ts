@@ -56,7 +56,12 @@ interface Script {
   abortAfterMakes?: number;
 }
 
-const n = (figure: number, ehp: number): BuildNumbers => ({ figure, damageKind: "hit", ehp });
+const n = (figure: number, ehp: number): BuildNumbers => ({
+  figure,
+  damageKind: "hit",
+  ehp,
+  totalDps: figure,
+});
 
 function fakeDeps(script: Script, controller: AbortController) {
   const log = {

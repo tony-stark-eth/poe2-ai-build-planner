@@ -45,6 +45,7 @@ const numbersOf = (stats: Stats | null): BuildNumbers | null =>
         figure: figureOfStats(stats),
         damageKind: stats.DamageKind ?? null,
         ehp: typeof stats.TotalEHP === "number" ? stats.TotalEHP : null,
+        totalDps: typeof stats.TotalDPS === "number" ? stats.TotalDPS : null,
       };
 
 /** Waits until the engine has the numbers of the build on screen (the same wait the writing tools use after a change). */
