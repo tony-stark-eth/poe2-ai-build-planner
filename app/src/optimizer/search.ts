@@ -10,10 +10,12 @@ import type { ResultCandidate } from "./archive";
 import { createGoal, type Goal, type GoalOptions } from "./goal";
 import {
   applyTake,
+  ascendancySmalls,
   candidateKey,
   candidateOf,
   compoundMove,
   dropMoves,
+  freePoints,
   groupBranches,
   isValid,
   leafNodeDrops,
@@ -89,6 +91,24 @@ export interface SearchOptions {
    * It does not run after a stop by the signal or the clock.
    */
   cleanupEvaluations?: number;
+  /**
+   * Trees the filling after the clean-up may try, on top of `maxEvaluations`: while points of a pool are free, they go to the
+   * take that raises the other figure (goal damage: total effective hit points; goal defence: the damage figure) most per
+   * point, as long as the goal's own score does not fall. Nothing for the goal balanced. Default 0 (none).
+   */
+  fillEvaluations?: number;
+}
+
+/** What the filling of free points did (see `SearchOptions.fillEvaluations`). */
+export interface FillReport {
+  /** Trees it tried. */
+  evaluations: number;
+  /** Points of the nodes it took, which no gain of the goal's figure paid for. */
+  spent: number;
+  /** Points of small nodes it took on their own because they do raise the goal's figure (a take aims at a notable and never sees them). */
+  gained: number;
+  /** The figure they were spent for. */
+  figure: "defence" | "damage";
 }
 
 /** What the clean-up at the end of a search did. */
@@ -124,6 +144,8 @@ export interface SearchResult {
   candidates?: ResultCandidate[];
   /** Set when a clean-up ran (see `SearchOptions.cleanupEvaluations`). */
   cleanup?: CleanupReport;
+  /** Set when free points were filled (see `SearchOptions.fillEvaluations`). */
+  fill?: FillReport;
 }
 
 interface Scored {
@@ -568,6 +590,75 @@ export async function optimise(
     cleanup = report;
   }
 
+  // 5. Filling. Points that no take with a gain of the goal's figure can use stay free, and a player sees that as a defect. They
+  // go to the take that raises the other figure most per point, as long as the goal's own score does not fall; ties by node id.
+  // A take that gained nothing before is not tried again in this phase.
+  let fill: FillReport | undefined;
+  const fillLimit = options.fillEvaluations ?? 0;
+  if (fillLimit > 0 && reason !== "aborted" && reason !== "timeout" && options.goal.kind !== "balanced") {
+    const figure = options.goal.kind === "damage" ? "defence" : "damage";
+    const key = options.goal.kind === "damage" ? "TotalEHP" : (options.goal.damageKey ?? "TotalDPS");
+    const report: FillReport = { evaluations: 0, spent: 0, gained: 0, figure };
+    const smalls = ascendancySmalls(space);
+    const room = (): number => fillLimit - report.evaluations;
+    let at = best as Scored;
+    const useless = new Set<number>();
+    while (room() > 0 && !options.signal?.aborted) {
+      const free = freePoints(space, at.state);
+      if (free.passive <= 0 && free.ascendancy <= 0) break;
+      const candidates = takeCandidates(space, at.state, smalls)
+        .filter((c) => !useless.has(c.key))
+        .sort((a, b) => a.cost - b.cost || a.key - b.key);
+      const moves: { move: Move; take: TakeCandidate }[] = [];
+      for (const take of candidates) {
+        const move = applyTake(space, at.state, take);
+        if (move) moves.push({ move, take });
+      }
+      if (moves.length === 0) break;
+      // only the trees that are not known cost a tree of the filling's own
+      const fresh = moves.filter((m) => !cache.has(keyOf(m.move.state))).slice(0, room());
+      const chosen = new Set([...fresh, ...moves.filter((m) => cache.has(keyOf(m.move.state)))]);
+      const before = evaluations;
+      await score(
+        [...chosen].map((m) => m.move.state),
+        true,
+      );
+      report.evaluations += evaluations - before;
+      const was = at.stats[key];
+      // a take that raises the goal's own figure comes first (a small node alone), then the one that raises the other figure most
+      let pick: { s: Scored; rate: number; key: number; primary: boolean } | null = null;
+      for (const m of chosen) {
+        const s = cache.get(keyOf(m.move.state));
+        const now = s?.stats[key] ?? null;
+        if (!s || s.score === null || s.score < (at.score ?? -Infinity) - NEGLIGIBLE) {
+          useless.add(m.take.key);
+          continue;
+        }
+        const primaryGain = s.score - (at.score ?? -Infinity);
+        const otherGain = now === null || was === null ? 0 : was > 0 ? now / was - 1 : now - was;
+        const primary = primaryGain > NEGLIGIBLE;
+        if (!primary && !(otherGain > NEGLIGIBLE)) {
+          useless.add(m.take.key);
+          continue;
+        }
+        const rate = (primary ? primaryGain : otherGain) / Math.max(1, m.take.cost);
+        const better =
+          pick === null ||
+          (primary && !pick.primary) ||
+          (primary === pick.primary &&
+            (rate > pick.rate + NEGLIGIBLE ||
+              (Math.abs(rate - pick.rate) <= NEGLIGIBLE && m.take.key < pick.key)));
+        if (better) pick = { s, rate, key: m.take.key, primary };
+      }
+      if (pick === null) break;
+      for (const i of pick.s.state.allocated)
+        if (!at.state.allocated.has(i)) report[pick.primary ? "gained" : "spent"] += nodeCost(graph, i);
+      at = pick.s;
+    }
+    if (at !== best) best = at;
+    fill = report;
+  }
+
   const result = best as Scored;
   const diff = candidateOf(base, result.state);
   return {
@@ -584,5 +675,6 @@ export async function optimise(
     dropped: groupBranches(graph, diff.remove),
     stopReason: reason,
     ...(cleanup && { cleanup }),
+    ...(fill && { fill }),
   };
 }

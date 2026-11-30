@@ -159,13 +159,18 @@ export interface TakeCandidate {
  * The key nodes that can be taken from `state`: the cheapest path to each, at most `maxTakeCost` points long, within
  * the free points, not through locked nodes. Sorted by key. One search over the tree, no states built.
  */
-export function takeCandidates(space: SearchSpace, state: BuildState): TakeCandidate[] {
+export function takeCandidates(
+  space: SearchSpace,
+  state: BuildState,
+  /** Nodes to consider besides the key nodes (small nodes the filling of free points may take on their own). */
+  extra: readonly number[] = [],
+): TakeCandidate[] {
   const { graph } = space;
   const reach = computeReach(graph, state);
   const free = freePoints(space, state);
   const longest = space.maxTakeCost ?? DEFAULT_MAX_TAKE_COST;
   const out: TakeCandidate[] = [];
-  for (const key of keyNodesOf(space)) {
+  for (const key of [...keyNodesOf(space), ...extra]) {
     if (state.allocated.has(key) || space.locked.has(key)) continue;
     const c = reach.cost[key] as number;
     if (c === UNREACHED || c > longest) continue;
@@ -175,6 +180,27 @@ export function takeCandidates(space: SearchSpace, state: BuildState): TakeCandi
     for (const i of path) cost[poolOf(graph, i)] += nodeCost(graph, i);
     if (cost.passive > free.passive || cost.ascendancy > free.ascendancy) continue;
     out.push({ key, path, cost: cost.passive + cost.ascendancy });
+  }
+  return out;
+}
+
+/**
+ * The small nodes of the build's ascendancy that can be entered. A take aims at a notable, so a small node that leads to nothing
+ * (or only to a notable the engine refuses) is never taken by the search; the filling of free points may take it alone.
+ */
+export function ascendancySmalls(space: SearchSpace): number[] {
+  const { graph, base } = space;
+  const out: number[] = [];
+  for (let i = 0; i < graph.count; i++) {
+    const node = graph.nodes[i];
+    if (
+      !node ||
+      graph.enterable[i] !== 1 ||
+      node.kind !== "small" ||
+      node.ascendancy !== base.ascendancyIndex
+    )
+      continue;
+    if (node.ascendancy >= 0) out.push(i);
   }
   return out;
 }
@@ -420,7 +446,9 @@ export function compoundMove(space: SearchSpace, state: BuildState, rng: Rng): M
  */
 export function perturb(space: SearchSpace, state: BuildState, rng: Rng, fraction: number): Move | null {
   const { graph } = space;
-  const spent = [...state.allocated].filter((i) => !originOf(space).allocated.has(i)).length;
+  // what the restart gives up is what this search added to the tree it started from (not the origin: a later round would
+  // give up half of the whole tree)
+  const spent = [...state.allocated].filter((i) => !space.base.allocated.has(i)).length;
   let target = Math.max(1, Math.round(spent * fraction));
   let current = state;
   const dropped: Branch[] = [];

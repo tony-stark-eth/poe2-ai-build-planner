@@ -86,6 +86,11 @@ export interface RunOptions {
    * points the search may move or has added are counted against this build. Default the base.
    */
   origin?: BuildState;
+  /**
+   * The numbers of the build the player has, when `base` is another tree: the other side's floors (`keep`, the archive's
+   * safe, balanced and bold) are shares of these, not of the base's.
+   */
+  reference?: Stats;
 }
 
 export interface RunDeps {
@@ -363,8 +368,11 @@ export function createOptimiserRun(deps: RunDeps): {
         kind: options.goal,
         damageKey,
         ...(keep !== undefined && { keep }),
+        ...(options.reference && { keepReference: options.reference }),
       };
-      const archive = several ? new CandidateArchive(options.goal as "damage" | "defence", damageKey) : null;
+      const archive = several
+        ? new CandidateArchive(options.goal as "damage" | "defence", damageKey, options.reference)
+        : null;
       let evaluations = 0;
       // What the budget allows in all, for the progress bar; the fallback phase is not counted, it may not run.
       const budgetTotal = budget ? budget.evaluations + (several ? budget.secondEvaluations : 0) : 0;
@@ -379,8 +387,9 @@ export function createOptimiserRun(deps: RunDeps): {
         floor?: number,
         /** True when the archive should see this search's evaluations. */
         watched = false,
-        /** Trees the clean-up at the end may try. */
+        /** Trees the clean-up at the end may try, and the filling of free points after it. */
         cleanup = 0,
+        fill = 0,
       ): Promise<SearchResult> => {
         const started = clock();
         let shown = Number.NEGATIVE_INFINITY;
@@ -417,6 +426,7 @@ export function createOptimiserRun(deps: RunDeps): {
           redistributable: options.redistributable ?? 0,
           ...(origin && { origin }),
           ...(cleanup > 0 && { cleanupEvaluations: cleanup }),
+          ...(fill > 0 && { fillEvaluations: fill }),
           fixed: space.fixed,
           locked: space.locked,
           ...(limits && { limits }),
@@ -482,6 +492,7 @@ export function createOptimiserRun(deps: RunDeps): {
         undefined,
         true,
         budget?.cleanupEvaluations ?? 0,
+        budget?.fillEvaluations ?? 0,
       );
       // A cancel has dropped `active`; an abort alone is a finish and keeps the best result.
       if (!live()) return;

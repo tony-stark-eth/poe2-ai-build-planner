@@ -109,6 +109,26 @@ describe("goal", () => {
       expect(combined.violations({ ...sides, CombinedDPS: 500, TotalDPS: 1 })).toEqual([]);
     });
 
+    it("measures the floor against the figures of another build when given, but never above the start's own", () => {
+      // a tree that starts from another round's tree: the other side stays a share of the build on screen
+      const screen = { ...base, TotalEHP: 400 };
+      const high = createGoal(
+        { kind: "damage", keep: 0.9, keepReference: screen },
+        { ...base, TotalEHP: 380 },
+      );
+      expect(high.violations({ ...base, TotalEHP: 360 })).toEqual([]);
+      expect(high.violations({ ...base, TotalEHP: 359 })).toEqual(["Defence falls too far"]);
+      // the fit lowered the start below the share: it may not fall further, and the start itself is acceptable
+      const low = createGoal(
+        { kind: "damage", keep: 0.9, keepReference: screen },
+        { ...base, TotalEHP: 300 },
+      );
+      expect(low.violations({ ...base, TotalEHP: 300 })).toEqual([]);
+      expect(low.violations({ ...base, TotalEHP: 299 })).toEqual(["Defence falls too far"]);
+      const own = createGoal({ kind: "damage", keep: 0.9 }, { ...base, TotalEHP: 200 });
+      expect(own.violations({ ...base, TotalEHP: 180 })).toEqual([]);
+    });
+
     it("has no floor without a base figure, with a base of zero, or for the balanced goal", () => {
       expect(
         createGoal({ kind: "damage", keep: 0.9 }, { ...base, TotalEHP: null }).violations({
