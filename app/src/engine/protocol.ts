@@ -189,6 +189,20 @@ export interface GearPlanMod {
   why: GearModWhy;
   damage: number | null;
   ehp: number | null;
+  /** Which tier of its group the mod is: 1 is the highest the base can spawn. Optional: a guide or build saved earlier has none. */
+  tier?: number | null;
+  /** How many tiers the mod's group has for this base and kind (prefix or suffix). */
+  tiers?: number | null;
+  /** The item level from which the mod exists (the mod's own level). */
+  itemLevel?: number | null;
+}
+
+/** What the base of a piece asks of the character (as PoB2 says for the made item); a value is null when PoB2 gave none. */
+export interface GearRequirements {
+  level: number | null;
+  str: number | null;
+  dex: number | null;
+  int: number | null;
 }
 
 /** A mod group measured alone on a piece (with only its resistance suffixes): its gains as ratios minus one. */
@@ -209,6 +223,17 @@ export interface GearPlanPiece {
   ranking?: GearRankingEntry[];
   damage: number | null;
   ehp: number | null;
+  /** What the base requires (optional: a guide or build saved earlier has none). */
+  requires?: GearRequirements;
+}
+
+/** The facts of the gear tier the plan was made at, as the engine says them (optional where saved earlier). */
+export interface GearFacts {
+  /** The most prefixes and suffixes on a piece. */
+  prefixes: number;
+  suffixes: number;
+  /** The roll of every stat as a share of its range (0.5 is the middle). */
+  roll: number;
 }
 
 /** One elemental resistance of the build, the cap PoB2 gives it and whether it stands at the cap. */
@@ -255,6 +280,8 @@ export interface NewBuildInfo extends BuildInfo {
   gearPlan?: GearPlanPiece[];
   /** The three elemental resistances and their caps (optional: a build saved earlier has none). */
   gearCheck?: GearCheckElement[];
+  /** The facts of the tier the gear was made at (optional: a build saved earlier has none). */
+  gearFacts?: GearFacts | null;
   /** The support gems chosen by calculation, in the order chosen; empty when none were asked for or none raised the damage. */
   supports: ChosenSupport[];
   /** Helper skills in the order chosen; empty without the `companions` option (optional: a build saved earlier has none). */

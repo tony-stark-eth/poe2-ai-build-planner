@@ -204,7 +204,17 @@ export const gearPlan = (): NonNullable<CheckpointInfo["gearPlan"]> => [
         damage: null,
         ehp: null,
       },
-      { id: "m2", text: "Invented damage stat 25", kind: "prefix", why: "damage", damage: 0.25, ehp: 0 },
+      {
+        id: "m2",
+        text: "Invented damage stat 25",
+        kind: "prefix",
+        why: "damage",
+        damage: 0.25,
+        ehp: 0,
+        tier: 1,
+        tiers: 5,
+        itemLevel: 81,
+      },
     ],
     ranking: [
       { id: "mod.a", text: "Invented damage stat 25", kind: "prefix", damage: 0.25, ehp: 0 },
@@ -212,13 +222,34 @@ export const gearPlan = (): NonNullable<CheckpointInfo["gearPlan"]> => [
     ],
     damage: 0.3,
     ehp: 0.1,
+    requires: { level: 58, str: 0, dex: 0, int: 121 },
   },
   {
     slot: "Slot Two",
     base: "Invented Base Two",
     mods: [
-      { id: "m3", text: "Invented life stat 30", kind: "prefix", why: "defence", damage: 0, ehp: 0.3 },
-      { id: "m4", text: "Invented template stat", kind: "prefix", why: "template", damage: null, ehp: null },
+      {
+        id: "m3",
+        text: "Invented life stat 30",
+        kind: "prefix",
+        why: "defence",
+        damage: 0,
+        ehp: 0.3,
+        tier: 2,
+        tiers: 4,
+        itemLevel: 45,
+      },
+      {
+        id: "m4",
+        text: "Invented template stat",
+        kind: "prefix",
+        why: "template",
+        damage: null,
+        ehp: null,
+        tier: 3,
+        tiers: 4,
+        itemLevel: 30,
+      },
     ],
     // another piece, another ranking: the same stat at another roll counts once, at its best figure
     ranking: [
@@ -230,6 +261,13 @@ export const gearPlan = (): NonNullable<CheckpointInfo["gearPlan"]> => [
     ehp: null,
   },
 ];
+
+/** Invented facts of the gear tier. */
+export const gearFacts = (): NonNullable<CheckpointInfo["gearFacts"]> => ({
+  prefixes: 3,
+  suffixes: 3,
+  roll: 0.5,
+});
 
 export const gearCheck = (): NonNullable<CheckpointInfo["gearCheck"]> => [
   { element: "fire", resist: 75, cap: 75, atCap: true },

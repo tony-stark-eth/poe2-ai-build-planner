@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { guideBlocks } from "./blocks";
-import { exactAnswers, gearCheck, gearPlan, input } from "./fixtures";
-import { gearOf, gearPriorities } from "./gear";
+import { exactAnswers, gearCheck, gearFacts, gearPlan, input } from "./fixtures";
+import { gearIntro, gearOf, gearPriorities, requirementLine, tierMeaning, tierText } from "./gear";
 import { assembleGuide } from "./guide";
 import { guideSummary } from "./summary";
 import { guideText } from "./text";
@@ -12,6 +12,7 @@ const withGear = () => {
   if (last) {
     last.gearPlan = gearPlan();
     last.gearCheck = gearCheck();
+    last.gearFacts = gearFacts();
   }
   return assembleGuide(input({ answers }));
 };
@@ -46,10 +47,10 @@ describe("the gear part of the guide", () => {
     expect(at).toBeLessThan(text.indexOf("## About this guide"));
     expect(text).toContain("assume gear with these stats (tier typical)");
     expect(text).toContain(
-      "- Slot One: Invented Base One\n- Look for: +10% to Invented Resistance (resistance), Invented damage stat 25 (damage)",
+      "- Slot One: Invented Base One\n- Requires level 58, 121 Intelligence\n- Look for: +10% to Invented Resistance (resistance), Invented damage stat 25 (damage, tier 1 of 5, item level 81)",
     );
     expect(text).toContain(
-      "- Look for: Invented life stat 30 (hit points)\n- Also assumed: Invented template stat",
+      "- Look for: Invented life stat 30 (hit points, tier 2 of 4, item level 45)\n- Also assumed: Invented template stat (tier 3 of 4, item level 30)",
     );
     expect(text).not.toMatch(/\(prefix|\(suffix|from the template/);
     expect(text).toContain("- Cold: 63%, under the cap of 75%");
@@ -71,14 +72,26 @@ describe("the gear part of the guide", () => {
       {
         slot: "Slot One",
         base: "Invented Base One",
-        lookFor: ["+10% to Invented Resistance (resistance)", "Invented damage stat 25 (damage)"],
+        requires: "Requires level 58, 121 Intelligence",
+        lookFor: [
+          "+10% to Invented Resistance (resistance)",
+          "Invented damage stat 25 (damage, tier 1 of 5, item level 81)",
+        ],
         alsoAssumed: [],
+        stats: [
+          { text: "+10% to Invented Resistance", kind: "suffix", tier: null, tiers: null, itemLevel: null },
+          { text: "Invented damage stat 25", kind: "prefix", tier: 1, tiers: 5, itemLevel: 81 },
+        ],
       },
       {
         slot: "Slot Two",
         base: "Invented Base Two",
-        lookFor: ["Invented life stat 30 (hit points)"],
-        alsoAssumed: ["Invented template stat"],
+        lookFor: ["Invented life stat 30 (hit points, tier 2 of 4, item level 45)"],
+        alsoAssumed: ["Invented template stat (tier 3 of 4, item level 30)"],
+        stats: [
+          { text: "Invented life stat 30", kind: "prefix", tier: 2, tiers: 4, itemLevel: 45 },
+          { text: "Invented template stat", kind: "prefix", tier: 3, tiers: 4, itemLevel: 30 },
+        ],
       },
     ]);
     expect(gear.priorities).toHaveLength(4);
@@ -86,5 +99,22 @@ describe("the gear part of the guide", () => {
       "Cold is 12% under its cap: look for cold resistance on the next piece you replace.",
     );
     expect(guideSummary(assembleGuide(input())).gear).toBeUndefined();
+  });
+
+  it("writes the tier of a stat and what a piece requires, and leaves them out where the engine gave none", () => {
+    const [one, two] = gearPlan();
+    expect(tierText(one?.mods[1] as never)).toBe("tier 1 of 5, item level 81");
+    expect(tierText(one?.mods[0] as never)).toBe("");
+    expect(requirementLine(one?.requires)).toBe("Requires level 58, 121 Intelligence");
+    expect(requirementLine(two?.requires)).toBe("");
+    expect(requirementLine({ level: 20, str: 30, dex: 0, int: null })).toBe("Requires level 20, 30 Strength");
+  });
+
+  it("says what a tier means from the facts of the gear tier, and without them", () => {
+    expect(tierMeaning(gearFacts())).toContain("up to 3 prefixes and 3 suffixes");
+    expect(tierMeaning(gearFacts())).toContain("rolled 50 % of the way through its range");
+    expect(tierMeaning(null)).toContain("Tier 1 is the best");
+    expect(tierMeaning(null)).not.toContain("prefixes");
+    expect(gearIntro("strong", { prefixes: 3, suffixes: 3, roll: 0.9 })).toContain("rolled 90 %");
   });
 });

@@ -6,6 +6,7 @@ import {
   gearIntro,
   gearPriorities,
   gearSlotLines,
+  requirementLine,
 } from "./gear";
 import type {
   Guide,
@@ -235,12 +236,14 @@ function sectionBlocks(s: GuideSection, first: boolean, main: string | null): Gu
 export const GEAR_HEADING = "Gear";
 
 function gearBlocks(gear: GuideGear): GuideBlock[] {
-  const out: GuideBlock[] = [h2(GEAR_HEADING), paragraph(gearIntro(gear.tier))];
+  const out: GuideBlock[] = [h2(GEAR_HEADING), paragraph(gearIntro(gear.tier, gear.facts))];
   const priorities = gearPriorities(gear);
   if (priorities.length > 0) out.push(h3("Priorities"), ...bullets(priorities));
   out.push(h3("Per slot"));
   for (const piece of gear.pieces) {
     out.push({ kind: "item", text: `${piece.slot}: ${piece.base}`, marker: "-", depth: 0 });
+    const requires = requirementLine(piece.requires);
+    if (requires !== "") out.push({ kind: "item", text: requires, marker: "-", depth: 1 });
     const { lookFor, alsoAssumed } = gearSlotLines(piece);
     if (lookFor.length > 0)
       out.push({ kind: "item", text: `Look for: ${lookFor.join(", ")}`, marker: "-", depth: 1 });

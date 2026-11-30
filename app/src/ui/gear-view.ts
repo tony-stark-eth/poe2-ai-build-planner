@@ -1,0 +1,54 @@
+import type { GearTier } from "../engine/protocol";
+import type { AssumedGearPlan } from "../engine/session";
+import { gearCheckLines, gearCheckSentences, gearIntro, requirementLine, tierText } from "../guide/gear";
+
+/** One stat of a piece in the dialog: its text, why it is assumed, and how good it is. */
+export interface GearViewStat {
+  text: string;
+  /** "damage", "hit points", "resistance" or "also assumed". */
+  tag: string;
+  /** "tier 1 of 5, item level 81"; empty when the build holds no figures. */
+  tier: string;
+}
+
+export interface GearViewSlot {
+  slot: string;
+  base: string;
+  /** "Requires level 58, 121 Intelligence"; empty when unknown. */
+  requires: string;
+  stats: GearViewStat[];
+}
+
+export interface GearViewModel {
+  intro: string;
+  slots: GearViewSlot[];
+  resistances: string[];
+}
+
+const TAG: Record<string, string> = {
+  resistance: "resistance",
+  damage: "damage",
+  defence: "hit points",
+  template: "also assumed",
+};
+
+/** What the dialog shows, as plain data: per slot the piece, what it requires and the stats ("look for" first, then "also assumed"). */
+export function gearViewOf(tier: GearTier, plan: AssumedGearPlan): GearViewModel {
+  const guideGear = { tier, pieces: plan.pieces, check: plan.check, facts: plan.facts };
+  return {
+    intro: gearIntro(tier, plan.facts),
+    slots: plan.pieces.map((piece) => {
+      const ordered = [
+        ...piece.mods.filter((m) => m.why !== "template"),
+        ...piece.mods.filter((m) => m.why === "template"),
+      ];
+      return {
+        slot: piece.slot,
+        base: piece.base,
+        requires: requirementLine(piece.requires),
+        stats: ordered.map((m) => ({ text: m.text, tag: TAG[m.why] ?? m.why, tier: tierText(m) })),
+      };
+    }),
+    resistances: [...gearCheckLines(guideGear), ...gearCheckSentences(guideGear)],
+  };
+}

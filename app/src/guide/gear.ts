@@ -1,4 +1,12 @@
-import type { GearCheckElement, GearModWhy, GearPlanPiece, GearTier } from "../engine/protocol";
+import type {
+  GearCheckElement,
+  GearFacts,
+  GearModWhy,
+  GearPlanMod,
+  GearPlanPiece,
+  GearRequirements,
+  GearTier,
+} from "../engine/protocol";
 
 /** The assumed gear of the guide's last step: what the numbers of the guide were calculated with. */
 export type GuideGear = {
@@ -7,6 +15,8 @@ export type GuideGear = {
   pieces: GearPlanPiece[];
   /** The three elemental resistances against their caps. */
   check: GearCheckElement[];
+  /** The facts of the tier (most prefixes and suffixes, the roll); null in a guide made before they were sent. */
+  facts: GearFacts | null;
 };
 
 /** The most priority lines the block shows. */
@@ -16,12 +26,17 @@ const PRIORITY_BY_DAMAGE = 4;
 
 /** The gear of an answer as the guide keeps it; null when the answer has no plan (an older build, a build without gear). */
 export function gearOf(
-  answer: { gearTier: GearTier | null; gearPlan?: GearPlanPiece[]; gearCheck?: GearCheckElement[] } | null,
+  answer: {
+    gearTier: GearTier | null;
+    gearPlan?: GearPlanPiece[];
+    gearCheck?: GearCheckElement[];
+    gearFacts?: GearFacts | null;
+  } | null,
 ): GuideGear | null {
   if (answer === null || answer.gearTier === null) return null;
   const pieces = answer.gearPlan ?? [];
   if (pieces.length === 0) return null;
-  return { tier: answer.gearTier, pieces, check: answer.gearCheck ?? [] };
+  return { tier: answer.gearTier, pieces, check: answer.gearCheck ?? [], facts: answer.gearFacts ?? null };
 }
 
 /** A gain (ratio minus one) as a whole percentage, as in "about 7 %". */
@@ -89,12 +104,42 @@ const WHY: Record<GearModWhy, string> = {
   template: "",
 };
 
-/** What to look for on a piece (the mods the engine chose by measurement, with the reason) and what is only assumed (the template's). */
+/** How good a stat is among its kind: "tier 1 of 5, item level 81"; empty for a mod an older guide holds without the figures. */
+export function tierText(m: GearPlanMod): string {
+  const parts: string[] = [];
+  if (typeof m.tier === "number" && typeof m.tiers === "number") parts.push(`tier ${m.tier} of ${m.tiers}`);
+  if (typeof m.itemLevel === "number") parts.push(`item level ${m.itemLevel}`);
+  return parts.join(", ");
+}
+
+/** The reasons and the tier of a stat in brackets: "(damage, tier 1 of 5, item level 81)". */
+function modLine(m: GearPlanMod, withWhy: boolean): string {
+  const inside = [withWhy ? WHY[m.why] : "", tierText(m)].filter((x) => x !== "").join(", ");
+  return inside === "" ? m.text : `${m.text} (${inside})`;
+}
+
+/** What to look for on a piece (the mods the engine chose by measurement, with the reason and the tier) and what is only assumed (the template's). */
 export function gearSlotLines(piece: GearPlanPiece): { lookFor: string[]; alsoAssumed: string[] } {
   return {
-    lookFor: piece.mods.filter((m) => m.why !== "template").map((m) => `${m.text} (${WHY[m.why]})`),
-    alsoAssumed: piece.mods.filter((m) => m.why === "template").map((m) => m.text),
+    lookFor: piece.mods.filter((m) => m.why !== "template").map((m) => modLine(m, true)),
+    alsoAssumed: piece.mods.filter((m) => m.why === "template").map((m) => modLine(m, false)),
   };
+}
+
+/** What the base asks for: "Requires level 58, 121 Intelligence"; empty when the engine gave none. */
+export function requirementLine(requires: GearRequirements | undefined): string {
+  if (requires === undefined) return "";
+  const parts: string[] = [];
+  if (typeof requires.level === "number" && requires.level > 0) parts.push(`level ${requires.level}`);
+  for (const [key, name] of [
+    ["str", "Strength"],
+    ["dex", "Dexterity"],
+    ["int", "Intelligence"],
+  ] as const) {
+    const v = requires[key];
+    if (typeof v === "number" && v > 0) parts.push(`${v} ${name}`);
+  }
+  return parts.length === 0 ? "" : `Requires ${parts.join(", ")}`;
 }
 
 const capital = (s: string) => `${s.charAt(0).toUpperCase()}${s.slice(1)}`;
@@ -117,7 +162,16 @@ export function gearCheckSentences(gear: GuideGear): string[] {
     });
 }
 
+/** What a tier of a stat means, in one sentence built from the facts of the gear tier. */
+export function tierMeaning(facts: GearFacts | null): string {
+  const base =
+    "Tier 1 is the best a stat can be on that piece; item level is the level of the item from which the stat exists.";
+  if (facts === null) return base;
+  const roll = Math.round(facts.roll * 100);
+  return `${base} Every piece carries up to ${facts.prefixes} prefixes and ${facts.suffixes} suffixes, each at the highest tier the character level allows and rolled ${roll} % of the way through its range.`;
+}
+
 /** The sentence that opens the block. */
-export function gearIntro(tier: GearTier): string {
-  return `The numbers in this guide assume gear with these stats (tier ${tier}). Look for the same stats, the first ones first.`;
+export function gearIntro(tier: GearTier, facts: GearFacts | null = null): string {
+  return `The numbers in this guide assume gear with these stats (tier ${tier}). Look for the same stats, the first ones first. ${tierMeaning(facts)}`;
 }
