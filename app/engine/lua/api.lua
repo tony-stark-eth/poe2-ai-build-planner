@@ -1478,6 +1478,12 @@ local function equipGear(level, effect, skillTags, attribute, handsOnly, tier)
   end
   local armourType = ARMOUR_BY_ATTRIBUTE[attribute]
   local weapon = weaponChoice(effect, level)
+  -- The weapon base: by measurement, except with `handsOnly` (the question there is only whether the skill gives a figure at
+  -- all, asked once per skill of the game, and three made and calculated candidates per skill cost five times the scan).
+  local function weaponBase(typeName, subType)
+    if handsOnly then return (bestBase(typeName, level, subType, true)) end
+    return (measuredWeaponBase("Weapon 1", typeName, subType, level, skillTags, tier))
+  end
   if requiresShield(effect) then
     -- A shield skill: a shield in the off hand, so a one-handed weapon in the main hand: the skill's own choice among one-handed
     -- types, or, when it names none, the best one-handed mace (a plain melee weapon).
@@ -1485,14 +1491,14 @@ local function equipGear(level, effect, skillTags, attribute, handsOnly, tier)
     local shield = bestBase("Shield", level, armourType, true) or bestBase("Shield", level, nil, true)
     if shield then equip("Weapon 2", shield) end
     local hand = weaponChoice(effect, level, true)
-    local handBase = hand and measuredWeaponBase("Weapon 1", hand.typeName, hand.subType, level, skillTags, tier)
-      or (next(effect.weaponTypes or {}) == nil and measuredWeaponBase("Weapon 1", "One Hand Mace", nil, level, skillTags, tier))
+    local handBase = hand and weaponBase(hand.typeName, hand.subType)
+      or (next(effect.weaponTypes or {}) == nil and weaponBase("One Hand Mace", nil))
     if handBase then equip("Weapon 1", handBase) end
   elseif weapon then
-    equip("Weapon 1", (measuredWeaponBase("Weapon 1", weapon.typeName, weapon.subType, level, skillTags, tier)))
+    equip("Weapon 1", weaponBase(weapon.typeName, weapon.subType))
   elseif next(effect.weaponTypes or {}) == nil then
     -- a spell or another skill without a weapon restriction: a wand and a focus
-    local wand = measuredWeaponBase("Weapon 1", "Wand", nil, level, skillTags, tier)
+    local wand = weaponBase("Wand", nil)
     if wand then equip("Weapon 1", wand) end
     local focus = bestBase("Focus", level)
     if focus then equip("Weapon 2", focus) end
