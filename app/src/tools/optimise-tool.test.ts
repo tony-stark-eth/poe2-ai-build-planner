@@ -34,6 +34,7 @@ function proposalFor(deps: ToolDeps, goal: Proposal["goal"], empty = false): Pro
     goal,
     base,
     limits: { passive: 6, ascendancy: 0 },
+    filled: null,
   };
 }
 
@@ -162,11 +163,39 @@ describe("optimise", () => {
     });
   });
 
-  it("stops a search that does not end in time", async () => {
+  it("answers that the search is running when it outlasts the wait, keeps it going, and answers the proposal on the next call", async () => {
     const fake = fakeOptimise();
-    const answer = await optimise({ goal: "damage" }, fakeDeps({ optimise: fake.handle, searchWaitMs: 20 }));
-    expect(answer).toEqual({ ok: false, error: "The search took too long and was stopped." });
-    expect(fake.calls).toContain("cancel");
+    const deps = fakeDeps({ optimise: fake.handle, searchWaitMs: 20 });
+    const first = await optimise({ goal: "damage" }, deps);
+    expect(first.ok && first.result).toMatchObject({ status: "running", goal: "damage" });
+    expect(first.ok && JSON.stringify(first.result)).toContain("keep calling");
+    expect(fake.calls).not.toContain("cancel");
+    expect(fake.phase.value).toBe("running");
+    // a second call while it runs waits again and does not start another search
+    fake.round.value = { at: 2, of: 3 };
+    const again = await optimise({ goal: "damage" }, deps);
+    expect(again.ok && again.result).toMatchObject({
+      status: "running",
+      step: expect.stringContaining("Round 2 of up to 3"),
+    });
+    expect(fake.calls.filter((c) => c.startsWith("start"))).toHaveLength(1);
+    // the run ends between two calls: the next call has the proposal
+    fake.proposal.value = proposalFor(deps, "damage");
+    fake.phase.value = "proposal";
+    const done = await optimise({ goal: "damage" }, deps);
+    expect(done.ok && done.result).toMatchObject({ goal: "damage", found: true, applied: false });
+    expect(fake.calls.filter((c) => c.startsWith("start"))).toHaveLength(1);
+  });
+
+  it("names the points that went to the other figure and claims no gain for them", async () => {
+    const fake = fakeOptimise();
+    const deps = fakeDeps({ optimise: fake.handle });
+    fake.hooks.onStart = () => {
+      fake.proposal.value = { ...proposalFor(deps, "damage"), filled: { points: 2, figure: "defence" } };
+      fake.phase.value = "proposal";
+    };
+    const answer = await optimise({ goal: "damage" }, deps);
+    expect(answer.ok && answer.result).toMatchObject({ filledPoints: 2, filledFor: "effective hit points" });
   });
 
   it.each([

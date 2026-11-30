@@ -108,6 +108,17 @@ test("one Optimise spends the ascendancy points, Apply lands on the checked numb
     return (await field.inputValue()).split("\n").filter((l) => /^(search|verify|round \d)/.test(l));
   };
 
+  /** The tool waits 45 seconds and then answers that the search is running; it goes on, and the next call has the proposal. */
+  const optimiseUntilDone = async (): Promise<Json> => {
+    for (let call = 0; call < 20; call++) {
+      const answer = await callTool(page, "optimise", { goal: "damage" });
+      if (answer.status !== "running") return answer;
+      (log.runningAnswers as Json[]) ??= [];
+      (log.runningAnswers as Json[]).push(answer.step);
+    }
+    throw new Error("The search did not end");
+  };
+
   let t0 = Date.now();
   await callTool(page, "create_build", {
     className: "Witch",
@@ -120,7 +131,7 @@ test("one Optimise spends the ascendancy points, Apply lands on the checked numb
   seconds.newBuild = since(t0);
 
   t0 = Date.now();
-  const first = await callTool(page, "optimise", { goal: "damage" });
+  const first = await optimiseUntilDone();
   seconds.firstOptimise = since(t0);
   log.first = { gain: first.gainPercent, points: first.points, before: first.before, after: first.after };
   log.firstLines = await searchLines();
@@ -132,20 +143,27 @@ test("one Optimise spends the ascendancy points, Apply lands on the checked numb
   log.texts = texts;
   dump();
   expect(texts.some((t) => t.startsWith("Round N of up to N: Tried N tree"))).toBe(true);
-  expect(texts.some((t) => t === "Round N of up to N: Checking the result")).toBe(true);
+  expect(texts.some((t) => t.startsWith("Round N of up to N: Checking the result"))).toBe(true);
   expect(first.points.ascendancy.most).toBeGreaterThanOrEqual(2);
+  // no point is left unspent: free points go to the other figure when no node raises the goal's
+  expect(first.points.ascendancy.after, "ascendancy points spent against what the level gives").toBe(
+    first.points.ascendancy.most,
+  );
 
   await callTool(page, "apply_proposal", {});
   await settled(page);
   // Apply lands on exactly the numbers that were checked for the proposal
   const applied = await callTool(page, "get_build", {});
   log.afterApply = applied.numbers;
+  log.buildAfterApply = await page.evaluate(
+    () => (window as unknown as { __planner?: { build(): unknown } }).__planner?.build() ?? null,
+  );
   for (const k of Object.keys(applied.numbers))
     expect(applied.numbers[k], `${k}: proposal against Apply`).toBe(first.after[k]);
 
   // a second run right after finds at most 1 % more
   t0 = Date.now();
-  const second = await callTool(page, "optimise", { goal: "damage" });
+  const second = await optimiseUntilDone();
   seconds.secondOptimise = since(t0);
   log.second = { found: second.found, gain: second.gainPercent, points: second.points };
   log.secondLines = await searchLines();
