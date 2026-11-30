@@ -86,8 +86,16 @@ später kannte. Die App folgt dem Zweig `dev` von PoB2 (über den Fork), nicht d
 9. **Sind die Gem-Daten schon die der neuen Version?** Das ist der gefährliche Fall: Bei 0.5 hatte PoB2 sechs Tage lang
    den neuen Baum mit alten oder fehlenden Gems. Die App zeigte in der Probe dann Zahlen, die gut aussehen und falsch sind
    (Raging Spirits 6 statt 4 je Diener, andere Skill-Liste). Prüfen: Release-Notizen von PoB2 lesen; `rules-dump` und die
-   Skill-Liste gegen die Patchnotes halten. Solange die Daten unvollständig sind, wird der Hinweis im Manifest gesetzt
-   (geplant: Feld für den Hinweis, den Kopf, Leitfaden und Werkzeuge anzeigen).
+   Skill-Liste gegen die Patchnotes halten. Solange die Daten unvollständig sind, wird der Hinweis im Manifest gesetzt;
+   Kopf, Leitfaden und Werkzeuge zeigen ihn dann an:
+
+   ```bash
+   DATA_NOTE="Skill gems are still those of the old game version; numbers for new skills can be wrong." \
+     ./build.sh engine-manifest <Klon>
+   ```
+
+   Ohne `DATA_NOTE` schreibt derselbe Befehl das Manifest wieder ohne Hinweis. Der Satz ist englisch, kurz und für
+   Spieler geschrieben.
 
 10. **App-Tests und der Ablauf des Spielers.**
 
