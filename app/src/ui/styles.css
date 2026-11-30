@@ -716,6 +716,7 @@ button[data-testid="export-game"] {
   }
   .stats-bar[data-state="off"] .stats-note {
     white-space: normal;
+    flex: 1 1 100%;
   }
   .stats-buttons {
     margin-left: 0;
