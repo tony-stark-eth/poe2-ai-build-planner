@@ -429,11 +429,7 @@ export function createOptimiserRun(deps: RunDeps): {
           seed: options.seed ?? 1,
           clock,
           ...(budget
-            ? {
-                ignoreClock: true,
-                maxEvaluations: tripped ? 0 : count,
-                ...(budget.idleEvaluations !== undefined && { idleEvaluations: budget.idleEvaluations }),
-              }
+            ? { ignoreClock: true, maxEvaluations: tripped ? 0 : count }
             : {
                 timeLimitMs: limit,
                 ...(options.maxEvaluations !== undefined && { maxEvaluations: options.maxEvaluations }),

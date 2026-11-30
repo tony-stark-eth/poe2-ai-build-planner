@@ -77,11 +77,6 @@ export interface SearchOptions {
   /** Stop after this many evaluations. */
   maxEvaluations?: number;
   /**
-   * Stop when this many trees in a row (counted, never timed) did not give a better best tree than the base build's own
-   * score had, or than the last best. For a later round of Optimise, which most often finds little.
-   */
-  idleEvaluations?: number;
-  /**
    * A tree to start from instead of the base build (the base plus the nodes of the requirement phase), with its stats.
    * The goal's hard constraints take it as their reference; the score still compares with the base build.
    */
@@ -207,12 +202,8 @@ export async function optimise(
   /** Last observed gain per point of taking a key node, from any state. */
   const rates = new Map<number, number>();
 
-  /** The count of evaluations at which the best tree last got better. */
-  let lastBetter = 0;
   const stopReason = (): StopReason | null => {
     if (halted) return halted;
-    if (options.idleEvaluations !== undefined && evaluations - lastBetter >= options.idleEvaluations)
-      halted = "budget";
     if (options.signal?.aborted) halted = "aborted";
     else if (!options.ignoreClock && options.clock() - started >= timeLimit) halted = "timeout";
     else if (options.maxEvaluations !== undefined && evaluations >= options.maxEvaluations) halted = "budget";
@@ -259,10 +250,8 @@ export async function optimise(
         goal = g;
         const scored = { state: f.state, stats, score: g.score(stats) };
         cache.set(f.key, scored);
-        if (scored.score !== null && (best === null || (best.score ?? -Infinity) < scored.score)) {
+        if (scored.score !== null && (best === null || (best.score ?? -Infinity) < scored.score))
           best = scored;
-          lastBetter = evaluations;
-        }
       });
       const leader = best as Scored | null;
       options.onProgress?.({

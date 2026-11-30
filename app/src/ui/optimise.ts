@@ -37,8 +37,6 @@ import type { RoundInfo } from "./progress-text";
 export const MAX_ROUNDS = 3;
 /** A round must beat the best one before it by more than this (per cent of the goal's figure) to be shown instead. */
 const BETTER_BY = 1e-9;
-/** A later round ends its search when this many trees in a row gave no better tree: it most often finds little. */
-export const LATER_ROUND_IDLE = 300;
 
 export type OptimisePhase = "closed" | "setup" | "running" | "proposal" | "notice";
 
@@ -825,7 +823,6 @@ export function createOptimise(deps: OptimiseDeps): {
         origin: startBase,
         ...(screenStats && { reference: screenStats }),
         ...(nodeValues && { reuse: nodeValues }),
-        ...(runCall.budget && { budget: { ...runCall.budget, idleEvaluations: LATER_ROUND_IDLE } }),
       }),
     });
     return true;
