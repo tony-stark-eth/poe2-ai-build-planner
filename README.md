@@ -75,7 +75,7 @@ The leveling guide is the main work until the first release. The aim: a guide th
 What to expect around the launch of Path of Exile 2 1.0 on 11 December: every number comes from Path of Building 2, and Path of Building 2 gets the data of a new game version only after that version is out. So the plan is: version 0.1 of the planner a few days before the launch, for the current game version; the 1.0 passive tree without numbers as soon as Grinding Gear Games publishes it; numbers on the 1.0 tree when Path of Building 2 has the tree (at the last big patch that was on launch day); full guides for 1.0, including the new classes, when Path of Building 2 has the 1.0 skill gems (at the last big patch six days after the launch). Until then every guide says which game version its skill data comes from.
 
 - Planned: how to get the gear. The guide names the stats to look for; the easiest way to get them (which crafting currency, in which order) comes next.
-- In progress: "make the best build for my class". The parts are there (the assistant measures all skills, builds and optimises the best ones, and reads the guide); next we check its result against good public guides and close the gaps.
+- In progress: "make the best build for my class". In the third test (30 Nov) a real assistant answered the sentence with one call to the fixed rule and one for the guide, without an error. Open: the first calculation for a class takes about 20 minutes. Planned: the planner ships the result per class and only builds the winner on your device. Then we check the result against good public guides.
 - After the launch: plan backwards from a skill you want to play, a chat inside the app, a faster engine on the desktop.
 
 ### Try it
