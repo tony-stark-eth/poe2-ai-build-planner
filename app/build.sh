@@ -103,6 +103,12 @@ case "$MODE" in
     build_image
     shift
     docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/..":/repo -w /repo "$IMAGE" node scripts/readme-status.mjs "$@" ;;
+  licenses)
+    # The licence notices of the third-party code the app ships, into src/legal/third-party-licenses.txt (needs cargo, so
+    # it runs here and the file is committed); "licenses --check" only compares, as CI does.
+    build_image
+    shift
+    run "$PREP && node scripts/licenses.mjs $*" ;;
   engine-test)
     # Translator tests on the WebAssembly engine under Node. Usage: build.sh engine-test <PoB2 clone>
     bash engine/test.sh "${2:?path of the PoB2 clone}" ;;
@@ -125,5 +131,5 @@ case "$MODE" in
     # Rewrites src/engine/pob-manifest.json. Usage: build.sh engine-manifest <PoB2 clone> [build.xml ...]
     shift
     bash engine/make-manifest.sh "$@" ;;
-  *) echo "usage: $0 web|lint|test|rust-test|e2e|linux|android|image|engine|engine-test|engine-compare|engine-ids|engine-roundtrip|engine-manifest|rules-dump|readme" >&2; exit 2 ;;
+  *) echo "usage: $0 web|lint|test|rust-test|e2e|linux|android|image|engine|engine-test|engine-compare|engine-ids|engine-roundtrip|engine-manifest|rules-dump|readme|licenses" >&2; exit 2 ;;
 esac
