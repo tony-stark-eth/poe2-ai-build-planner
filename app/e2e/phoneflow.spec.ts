@@ -172,6 +172,33 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
     await page.screenshot({ path: join(out, "phoneflow-guide.png") });
   }
 
+  // the block "Gear": visible, names slots, its check line names the three elements
+  const gearSection = page
+    .getByTestId("guide-section")
+    .filter({ has: page.locator("summary", { hasText: /^Gear$/ }) });
+  await expect(gearSection).toHaveCount(1);
+  await gearSection.evaluate((el) => el.setAttribute("open", ""));
+  await expect(gearSection).toBeVisible();
+  // biome-ignore lint/performance/useDomNodeTextContent: the lines are read as the rendered text
+  const gearText = await gearSection.evaluate((el) => (el as HTMLElement).innerText);
+  const gearLines = gearText
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l !== "");
+  const perSlot = gearLines.indexOf("Per slot");
+  const resistances = gearLines.indexOf("Resistances");
+  const slotLines = gearLines
+    .slice(perSlot + 1, resistances)
+    .filter((l) => /^[A-Z][A-Za-z0-9 ]+: /.test(l) && !/\((prefix|suffix),/.test(l));
+  const checkLines = gearLines.slice(resistances + 1).filter((l) => /^(Fire|Cold|Lightning): /.test(l));
+  if (out) {
+    await gearSection.locator("summary").evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await page.screenshot({ path: join(out, "phoneflow-gear.png") });
+  }
+  expect(gearLines.some((l) => /assume gear with these stats/.test(l))).toBe(true);
+  expect(slotLines.length, gearText).toBeGreaterThanOrEqual(5);
+  expect(checkLines, gearText).toHaveLength(3);
+
   // the header against the guide's last step, row by row, as shown
   const compared: Record<string, { header: string; guide: string | undefined }> = {};
   for (const [label, value] of Object.entries(first)) {
@@ -195,6 +222,7 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
           problems,
           consoleErrors,
           noteLines,
+          gearBlock: gearText,
         },
         null,
         2,

@@ -1,4 +1,5 @@
 import type { StatKey } from "../engine/protocol";
+import { gearCheckLines, gearCheckSentences, gearPriorities } from "./gear";
 import type { Guide, GuideSection, OrderNode } from "./guide";
 
 /** Plain JSON, the same shape the tools answer with. */
@@ -88,6 +89,18 @@ export function guideSummary(guide: Guide): { [key: string]: Json } {
       typeof last.stats.MinionLimit === "number" && { minionLimit: last.stats.MinionLimit }),
     supportGemsAtEnd: last?.supports.map((g) => g.name) ?? [],
     checkpoints: guide.sections.map((_, i) => checkpointSummary(guide.sections, i)),
+    ...(guide.gear && {
+      gear: {
+        tier: guide.gear.tier,
+        priorities: gearPriorities(guide.gear),
+        resistances: [...gearCheckLines(guide.gear), ...gearCheckSentences(guide.gear)],
+        slots: guide.gear.pieces.map((p) => ({
+          slot: p.slot,
+          base: p.base,
+          mods: p.mods.map((m) => m.text),
+        })),
+      },
+    }),
     ...(guide.howToPlay !== null && {
       howToPlay: guide.howToPlay.map((step) => ({
         skill: step.name,

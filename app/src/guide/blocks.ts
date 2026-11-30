@@ -1,4 +1,12 @@
 import type { StatKey } from "../engine/protocol";
+import {
+  type GuideGear,
+  gearCheckLines,
+  gearCheckSentences,
+  gearIntro,
+  gearModText,
+  gearPriorities,
+} from "./gear";
 import type { Guide, GuideHelper, GuideQuestReward, GuideSection, HowToPlayStep, OrderNode } from "./guide";
 import { ROTATION_SENTENCE } from "./roles";
 
@@ -180,6 +188,25 @@ function sectionBlocks(s: GuideSection, first: boolean): GuideBlock[] {
   return out;
 }
 
+/** The heading of the gear block; the same words in every layout. */
+export const GEAR_HEADING = "Gear";
+
+function gearBlocks(gear: GuideGear): GuideBlock[] {
+  const out: GuideBlock[] = [h2(GEAR_HEADING), paragraph(gearIntro(gear.tier))];
+  const priorities = gearPriorities(gear);
+  if (priorities.length > 0) out.push(h3("Priorities"), ...bullets(priorities));
+  out.push(h3("Per slot"));
+  for (const piece of gear.pieces) {
+    out.push({ kind: "item", text: `${piece.slot}: ${piece.base}`, marker: "-", depth: 0 });
+    for (const mod of piece.mods) out.push({ kind: "item", text: gearModText(mod), marker: "-", depth: 1 });
+  }
+  if (gear.check.length > 0) {
+    out.push(h3("Resistances"), ...bullets(gearCheckLines(gear)));
+    for (const sentence of gearCheckSentences(gear)) out.push(paragraph(sentence));
+  }
+  return out;
+}
+
 /** The guide as a flat list of blocks, in the order of the Markdown text. The same guide always gives the same list. */
 export function guideBlocks(guide: Guide): GuideBlock[] {
   const h = guide.header;
@@ -196,6 +223,7 @@ export function guideBlocks(guide: Guide): GuideBlock[] {
       ...nodeList(guide.notOrdered),
     );
   }
+  if (guide.gear) out.push(...gearBlocks(guide.gear));
   if (guide.howToPlay !== null && guide.howToPlay.length > 0)
     out.push(
       h2(HOW_TO_PLAY_HEADING),
