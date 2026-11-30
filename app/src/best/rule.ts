@@ -2,6 +2,7 @@
 // (`run.ts`) drives the engine with them. Nothing here reads the clock, random numbers or the device's locale, so the same
 // rows give the same answer on every run and every device.
 
+import { figureNumber } from "../engine/figure";
 import type { SkillInfo } from "../engine/protocol";
 import type { RankRow } from "../engine/rank-session";
 import { OPTIMISE_BUDGET, type RunBudget } from "../optimizer/budget";
@@ -174,7 +175,7 @@ export interface Measure {
   compare: number;
   damageKind: string | null;
   ehp: number | null;
-  /** The TotalDPS the header of the app shows for the build (the figure above is the larger of it and CombinedDPS). */
+  /** The damage figure the header of the app shows for the build (the same as `figure`). */
   totalDps?: number | null;
 }
 
@@ -226,7 +227,4 @@ export function choose(rows: readonly FinalRow[], floor = EHP_FLOOR): FinalRow |
 export const leader = (rows: readonly FinalRow[]): FinalRow | null => choose(rows);
 
 /** The figure of a build's stats as the engine defines it: the larger of TotalDPS and CombinedDPS. */
-export const figureOfStats = (stats: { TotalDPS?: number | null; CombinedDPS?: number | null }): number => {
-  const n = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
-  return Math.max(0, n(stats.TotalDPS), n(stats.CombinedDPS));
-};
+export const figureOfStats = figureNumber;

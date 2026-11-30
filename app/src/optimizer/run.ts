@@ -1,6 +1,7 @@
 // One run of the search as the user sees it: preparing (node power for the prior), searching, then a result, a stop or an
 // error. No DOM, no Pixi; the signals are read by the interface. Every number comes from the engine pool.
 import { type ReadonlySignal, signal } from "@preact/signals";
+import { type DamageFigure, type DamageKey, damageFigure } from "../engine/figure";
 import type { Attribute, Stats } from "../engine/protocol";
 import { type BuildState, defaultAttribute } from "../tree/build";
 import type { TreeGraph } from "../tree/model";
@@ -287,7 +288,7 @@ export function createOptimiserRun(deps: RunDeps): {
       const asker = new PoolEvaluator(pool, graph);
       const sorted = [...near].sort((a, b) => (reach.cost[a] as number) - (reach.cost[b] as number) || a - b);
       const order = budget ? sorted.slice(0, budget.priorNodes) : sorted;
-      let damageKey: "CombinedDPS" | "TotalDPS" = "CombinedDPS";
+      let damageKey: DamageKey = "CombinedDPS";
       const powers = new Map<
         string,
         { base: number | null; power: Map<number, number>; attributes: PowerPart["attributes"] }
@@ -305,9 +306,16 @@ export function createOptimiserRun(deps: RunDeps): {
         stat: "CombinedDPS" | "TotalDPS" | "TotalEHP",
         nodes: readonly number[],
         first: boolean,
-      ): Promise<PowerPart | null> => {
+      ): Promise<(PowerPart & { figure: DamageFigure }) | null> => {
         const answer = await asker.nodePower(stat, nodes, controller.signal, { attributes: first });
-        return answer && { base: answer.base[stat], power: answer.power, attributes: answer.attributes };
+        return (
+          answer && {
+            base: answer.base[stat],
+            power: answer.power,
+            attributes: answer.attributes,
+            figure: damageFigure(answer.base),
+          }
+        );
       };
       let taken = 0;
       let size = FIRST_PRIOR_PART;
@@ -318,9 +326,10 @@ export function createOptimiserRun(deps: RunDeps): {
         const partStarted = clock();
         if (options.goal !== "defence") {
           let part = await askPart(damageKey, slice, first);
-          if (part && first && !part.base && damageKey === "CombinedDPS") {
-            damageKey = "TotalDPS";
-            part = await askPart("TotalDPS", slice, true);
+          // the key of the build the run starts from: the one whose number is the figure (the larger of the two)
+          if (part && first && (part.base ?? 0) < (part.figure.value ?? 0)) {
+            damageKey = part.figure.key;
+            part = await askPart(damageKey, slice, true);
           }
           if (part) merge(damageKey, part);
         }

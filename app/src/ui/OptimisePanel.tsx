@@ -1,5 +1,6 @@
 import { useState } from "preact/hooks";
 import { freePassivePoints, optimise } from "../engine/app-session";
+import { damageKeyOf } from "../engine/figure";
 import { attributeGaps, type RunGoal, type RunState } from "../optimizer";
 import { GOAL_NOTE, type KeptOrder, MOVABLE_CHOICES, type Proposal, stepsOf } from "./optimise";
 import {
@@ -276,7 +277,7 @@ function OrderList(props: { order: KeptOrder; selectable: boolean }) {
   const { result, goal, baseStats, removed } = props.order;
   if (!g) return null;
   const steps = stepsOf(result);
-  const damageKey = baseStats.CombinedDPS ? "CombinedDPS" : "TotalDPS";
+  const damageKey = damageKeyOf(baseStats);
   const selected = optimise.selectedStep.value;
   const takeback = takebackRow(removed, goal, baseStats, result.startStats, damageKey);
   // the first step is measured against the tree after the takebacks

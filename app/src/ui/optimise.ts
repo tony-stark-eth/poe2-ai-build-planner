@@ -1,6 +1,8 @@
 // The optimiser as the player drives it: setup, a running search, a proposal. No DOM, no Pixi; the interface reads the
 // signals. The search itself is `createOptimiserRun`; this adds the choices, the proposal and what ends it.
+
 import { computed, effect, type ReadonlySignal, type Signal, signal } from "@preact/signals";
+import { damageFigure, damageKeyOf } from "../engine/figure";
 import type { Stats } from "../engine/protocol";
 import type { FitAnswer } from "../engine/session";
 import {
@@ -202,7 +204,7 @@ function worseThan(
   checked: { stats: Stats; differed: string[] },
 ): boolean {
   if (checked.differed.length === 0) return false;
-  const damageKey = found.baseStats.CombinedDPS ? "CombinedDPS" : "TotalDPS";
+  const damageKey = damageKeyOf(found.baseStats);
   const gain = stepGain(goal, found.baseStats, checked.stats, damageKey);
   return gain !== null && gain <= 0;
 }
@@ -307,7 +309,7 @@ export function createOptimise(deps: OptimiseDeps): {
     const found = foundResult.value;
     const list = found?.candidates;
     if (!p || !found || !list || list.length < 2) return null;
-    const damageKey = found.baseStats.CombinedDPS ? "CombinedDPS" : "TotalDPS";
+    const damageKey = damageKeyOf(found.baseStats);
     const other = p.goal === "damage" ? "defence" : "damage";
     return list.map((c) => {
       const held = candidateStats.value.get(c.kind);
@@ -432,7 +434,7 @@ export function createOptimise(deps: OptimiseDeps): {
       failed: null,
     };
     const flipped = list.map((b) => composeState(p.base, p.result.state, list, flip(off, branchKey(b))));
-    const damageKey = p.result.baseStats.CombinedDPS ? "CombinedDPS" : "TotalDPS";
+    const damageKey = damageKeyOf(p.result.baseStats);
     const evaluator = new PoolEvaluator(pool, g, defaultAttribute(g, p.base.classIndex));
     void evaluator
       .evaluate(
@@ -595,9 +597,6 @@ export function createOptimise(deps: OptimiseDeps): {
     }
   };
 
-  const damageKeyOf = (stats: Stats): "CombinedDPS" | "TotalDPS" =>
-    stats.CombinedDPS ? "CombinedDPS" : "TotalDPS";
-
   /** A later round's result with its figures against the build on screen: its own base is the tree of the round before. */
   const onScreen = (r: SearchResult, screen: Stats): SearchResult => {
     const goal = createGoal({ kind: startGoal, damageKey: damageKeyOf(screen) }, screen);
@@ -753,7 +752,7 @@ export function createOptimise(deps: OptimiseDeps): {
       evaluations: found.evaluations,
       seconds: (performance.now() - roundStarted) / 1000,
       gain,
-      damage: kept?.stats.TotalDPS ?? null,
+      damage: damageFigure(kept?.stats).value,
       ascendancy: kept && g ? points(g, kept.state).ascendancy.used : null,
       cleaned,
       next: then,
@@ -1073,7 +1072,7 @@ export function createOptimise(deps: OptimiseDeps): {
       orderRun = controller;
       const live = (): boolean => orderRun === controller;
       order.value = { phase: "working", done: 0, total: shown.peek().added.length };
-      const damageKey = p.result.baseStats.CombinedDPS ? "CombinedDPS" : "TotalDPS";
+      const damageKey = damageKeyOf(p.result.baseStats);
       void orderPoints({
         graph: g,
         from: base,

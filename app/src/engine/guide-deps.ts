@@ -8,6 +8,7 @@ import { skillGroupName } from "../ui/skill-name";
 import { pobPin } from "../ui/state";
 import { APP_VERSION } from "../version";
 import { loadEngineId } from "./engine-id";
+import { damageKeyOf } from "./figure";
 import type { Outcome, RankMeasure, RankMeasureRequest } from "./pool";
 import type { CheckpointInfo, CheckpointRequest } from "./protocol";
 import { rowOf } from "./rank-session";
@@ -105,7 +106,7 @@ export async function buildGuideDeps(
       graph,
       state,
       build,
-      goal: { kind: "damage", damageKey: stats.CombinedDPS ? "CombinedDPS" : "TotalDPS" },
+      goal: { kind: "damage", damageKey: damageKeyOf(stats) },
       pin: pobPin,
       appVersion: APP_VERSION,
       engineId: await loadEngineId(),
