@@ -2560,12 +2560,46 @@ end
 -- data.questRewards that is in the configuration (useConfig ~= false) and has a reward (Stat: a check box, default on) or choices
 -- (Options: a list, default "None"). The variable's name is built there as below. (Values overwritten: `questSaved`, above.)
 
+-- The variable name of a quest's reward in the configuration; the rules' entries carry it as "key" (a choice matches its quest by it).
+local function questKey(quest)
+  return "quest" .. quest.Description .. quest.Area .. quest.Info
+end
+
 local function questVars()
   local out = {}
   for _, quest in ipairs(data.questRewards) do
     if quest.useConfig ~= false and (quest.Stat or quest.Options) then
-      out[#out + 1] = { var = "quest" .. quest.Description .. quest.Area .. quest.Info, level = quest.AreaLevel, list = quest.Stat == nil }
+      out[#out + 1] = { var = questKey(quest), level = quest.AreaLevel, list = quest.Stat == nil, options = quest.Options }
     end
+  end
+  return out
+end
+
+-- The request field `questChoices` of checkpoint: absent is "choose" (nil), a list of {key, option, why?} is "apply exactly these".
+-- `key` is a "key" of the rules' questRewards entries that has options, `option` one of them (nothing or null: the quest stays
+-- "None"). Anything else is an error, raised before the build is touched. Returns nil or {[variable] = {option, why}}.
+local function questChoicesRequest(value)
+  if value == nil then return nil end
+  if type(value) ~= "table" or (next(value) ~= nil and value[1] == nil) then
+    error("questChoices must be a list of {key, option}", 0)
+  end
+  local known = {}
+  for _, entry in ipairs(questVars()) do
+    if entry.list then known[entry.var] = entry end
+  end
+  local out = {}
+  for _, item in ipairs(value) do
+    if type(item) ~= "table" or type(item.key) ~= "string" then error("a questChoices entry needs a key: " .. tostring(item), 0) end
+    local entry = known[item.key]
+    if not entry then error("not a quest with a choice: " .. item.key, 0) end
+    if out[item.key] then error("questChoices names a quest twice: " .. item.key, 0) end
+    local option = item.option
+    if option ~= nil then
+      local found = false
+      for _, candidate in ipairs(entry.options) do if candidate == option then found = true end end
+      if not found then error("not an option of the quest " .. item.key .. ": " .. tostring(option), 0) end
+    end
+    out[item.key] = { option = option, why = type(item.why) == "string" and item.why or nil }
   end
   return out
 end
@@ -2580,18 +2614,21 @@ local function questRestore()
   build.configTab:BuildModList()
 end
 
--- Switches the quest rewards by area level: those with an area level up to `upTo` (and those without one) keep the build's value,
--- the others are off (check boxes) or "None" (lists). ConfigTab:BuildModList turns the input into the configuration's mods, as
+-- Switches the quest rewards by area level: those with an area level up to `upTo` (all when it is nil, and those without one)
+-- keep the build's value, the others are off (check boxes) or "None" (lists). A list within the level is set to the choice in
+-- `given` ({[variable] = {option}}) or to "None" when there is none: the build's own choice never counts (the engine chooses,
+-- see chooseQuests, or the request names the choices). ConfigTab:BuildModList turns the input into the configuration's mods, as
 -- its controls do on a change; the calculation after it sees them. Returns how many count and how many come later.
-local function questApply(upTo)
+local function questApply(upTo, given)
   local input = build.configTab.input
   questSaved = { values = {}, absent = {} }
   local counted, later = 0, 0
   for _, entry in ipairs(questVars()) do
     local var = entry.var
     if input[var] == nil then questSaved.absent[var] = true else questSaved.values[var] = input[var] end
-    if entry.level == nil or entry.level <= upTo then
+    if upTo == nil or entry.level == nil or entry.level <= upTo then
       counted = counted + 1
+      if entry.list then input[var] = given and given[var] and given[var].option or "None" end
     else
       later = later + 1
       input[var] = entry.list and "None" or false
@@ -2599,6 +2636,60 @@ local function questApply(upTo)
   end
   build.configTab:BuildModList()
   return counted, later
+end
+
+-- The choice of the quest rewards that have one, by measurement, for the quests within `upTo` (all when nil), in PoB2's list
+-- order. The build is calculated and its choices are all "None" (questApply). A quest is decided with the earlier choices in
+-- place: each option is set and the build calculated in full; the option with the highest damage figure wins when that figure
+-- is above the one with "None", otherwise the option with the highest TotalEHP when that is above the one with "None"; ties go
+-- to the first option; when no option changes either number the quest stays "None". Leaves the build calculated with the
+-- choices in place. Returns the list of {key, option (nil: open), why ("damage", "survival" or nil)}.
+local function chooseQuests(upTo)
+  local input = build.configTab.input
+  local list = {}
+  for _, entry in ipairs(questVars()) do
+    if entry.list and (upTo == nil or entry.level == nil or entry.level <= upTo) then list[#list + 1] = entry end
+  end
+  local out = {}
+  local function numbers()
+    local o = build.calcsTab.mainOutput
+    return report.figure(o), tonumber(o.TotalEHP) or 0
+  end
+  local function set(var, value)
+    input[var] = value
+    build.configTab:BuildModList()
+    recalculate()
+  end
+  for i, entry in ipairs(list) do
+    plannerStep("quests", i - 1, #list)
+    local baseFigure, baseEhp = numbers()
+    local byDamage, damageBest = nil, baseFigure
+    local bySurvival, survivalBest = nil, baseEhp
+    local last
+    for _, option in ipairs(entry.options) do
+      set(entry.var, option)
+      last = option
+      local figure, ehp = numbers()
+      if figure > damageBest then byDamage, damageBest = option, figure end
+      if ehp > survivalBest then bySurvival, survivalBest = option, ehp end
+    end
+    local chosen, why = nil, nil
+    if byDamage then chosen, why = byDamage, "damage" elseif bySurvival then chosen, why = bySurvival, "survival" end
+    if last ~= chosen then set(entry.var, chosen or "None") end
+    out[#out + 1] = { key = entry.var, option = chosen, why = why }
+  end
+  if #list > 0 then plannerStep("quests", #list, #list) end
+  return out
+end
+
+-- The answer's `questChoices` as JSON: per quest with a choice within the level, in list order, its key, the option (null: open) and why.
+local function questChoicesJson(list)
+  local items = {}
+  for i, choice in ipairs(list) do
+    items[i] = string.format('{"key":%s,"option":%s,"why":%s}', jstr(choice.key), choice.option and jstr(choice.option) or "null",
+      choice.why and jstr(choice.why) or "null")
+  end
+  return "[" .. table.concat(items, ",") .. "]"
 end
 
 -- The values of PoB2's configuration list "Elemental Resistance penalty" (ConfigOptions.lua: var resistancePenalty).
@@ -2653,6 +2744,7 @@ function engine_api.checkpoint(text)
   if questsUpTo ~= nil and (type(questsUpTo) ~= "number" or questsUpTo ~= math.floor(questsUpTo) or questsUpTo < 1) then
     error("questsUpTo must be a whole number of at least 1: " .. tostring(questsUpTo), 0)
   end
+  local givenQuests = questChoicesRequest(req.questChoices)
   -- The main skill: the request's `skill` stands in for the build's own (a gem id, an active skill gem), or the build's own
   -- skill is put back when an earlier call swapped it (the group keeps the gem it had as `plannerStandInOriginal`; a build
   -- that is loaded again has new groups, so the field never outlives its build). Done before ownGear reads the group's gem.
@@ -2686,8 +2778,8 @@ function engine_api.checkpoint(text)
   removeCompanions()
   -- so does the quest configuration: what an earlier questsUpTo changed is put back, then this request's own is applied
   questRestore()
-  local questsCounted, questsLater
-  if questsUpTo then questsCounted, questsLater = questApply(questsUpTo) end
+  -- the choice rewards never keep the build's own value: they are "None", or what the request names (questApply)
+  local questsCounted, questsLater = questApply(questsUpTo, givenQuests)
   -- CalcSetup reads env.configInput.resistancePenalty (= configTab.input, the active config set's input) on every calculation
   local configTab = build.configTab
   configTab.input.resistancePenalty = penalty ~= nil and penalty or configTab.defaultState.resistancePenalty
@@ -2708,15 +2800,28 @@ function engine_api.checkpoint(text)
   local chosen = chooseSupports(group, level, supportSockets(level), supportTierCap(level), excluded)
   recalculate()
   if wantCompanions then chooseCompanions(group, level, wantCompanions) end
+  -- the quest rewards with a choice: chosen by measurement on the finished gear, gems and helper skills, or as the request names them
+  local questAnswer
+  if givenQuests then
+    questAnswer = {}
+    for _, entry in ipairs(questVars()) do
+      if entry.list and (questsUpTo == nil or entry.level == nil or entry.level <= questsUpTo) then
+        local given = givenQuests[entry.var]
+        questAnswer[#questAnswer + 1] = { key = entry.var, option = given and given.option or nil, why = given and given.why or nil }
+      end
+    end
+  else
+    questAnswer = chooseQuests(questsUpTo)
+  end
 
   local used, asc, _, _, w1, w2 = build.spec:CountAllocNodes()
   local extra = build.calcsTab.mainOutput.ExtraPoints or 0
   local reply = madeReply(items, untemplated, chosen, tierName)
   local usedPenalty = build.calcsTab.mainEnv.configInput.resistancePenalty
   return reply:sub(1, -2) .. string.format(
-    ',"gemLevel":%d,"unknownNodes":%s,"counted":{"used":%d,"ascendancyUsed":%d,"weaponSet1":%d,"weaponSet2":%d,"extra":%s,"max":%s},"resistancePenalty":%d%s}',
+    ',"gemLevel":%d,"unknownNodes":%s,"counted":{"used":%d,"ascendancyUsed":%d,"weaponSet1":%d,"weaponSet2":%d,"extra":%s,"max":%s},"resistancePenalty":%d,"questChoices":%s%s}',
     gemLevel, jlist(unknown), used, asc, w1, w2, string.format("%.17g", extra), string.format("%.17g", PASSIVE_POINTS_BASE + build.maxWeaponSets + extra), usedPenalty,
-    questsUpTo and string.format(',"quests":{"counted":%d,"later":%d}', questsCounted, questsLater) or "")
+    questChoicesJson(questAnswer), questsUpTo and string.format(',"quests":{"counted":%d,"later":%d}', questsCounted, questsLater) or "")
 end
 
 -- ---- the rules: rules and skillRules ----
@@ -2773,7 +2878,7 @@ local function questRewardList()
       options = {}
       for i, option in ipairs(quest.Options) do options[i] = option end
     end
-    out[#out + 1] = O("act", quest.Act, "description", quest.Description, "area", quest.Area, "areaLevel", quest.AreaLevel,
+    out[#out + 1] = O("key", questKey(quest), "act", quest.Act, "description", quest.Description, "area", quest.Area, "areaLevel", quest.AreaLevel,
       "info", quest.Info, "reward", quest.Stat or NULL, "options", options or NULL,
       "weaponSetPoints", quest.questPoints or 0, "inConfig", quest.useConfig ~= false)
   end
@@ -2860,6 +2965,7 @@ function engine_api.rules()
         "capSuffixOrder", CAP_SUFFIX_ORDER,
         "capSuffixTrials", CAP_SUFFIX_TRIALS,
         "note", "The mods of each piece are chosen by calculation on the main skill's damage figure and the total effective hit points: resistance suffixes first, then the free places in turns, damage first, each time the best group that gains at least pickMin; the places still free take the template's groups. The weapon base is chosen by calculation too: of the bases of the weapon type the character can carry, the weaponCandidates with the highest level requirement are each made as the tier's rare and calculated; the best damage figure wins, then the higher level requirement, then the name. The armour pieces (helmet, body armour, gloves, boots) carry the tier's rune sockets (sockets; socketsBody on the body armour; never more than the base's socket limit) with resistance runes, filled once after the pieces carry the template's mods and before the choice by calculation: per element the rune is the one runeBelow places below the best the character level allows (the lowest when there is none below), and going through the sockets from helmet to boots each takes the rune of the element furthest below its resistance cap (ties: fire, cold, lightning), the rune's value added to a running total; when no element is below its cap the socket and all later ones stay empty. After the choice by calculation, each element still below its cap gets a resistance suffix in place of another suffix of a piece of capSuffixOrder (or in a free place): the candidates are calculated like the choice, the best capSuffixTrials of them are tried in that order, and a swap stays only when the calculation puts the element at its cap without taking another element from its cap."),
+      "questChoice", O("note", "A made build takes the quest rewards that have a choice, chosen once by calculation on the finished gear, Support Gems and helper skills: quest by quest in the order of the list, each option with the earlier choices in place, the option with the most damage when that beats taking none, else the one with the most total effective hit points when that beats taking none, else none."),
       "companions", companionRules()))
   return jsonText(reply)
 end
