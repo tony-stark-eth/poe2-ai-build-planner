@@ -8,6 +8,7 @@ import { computeReach, rootNodes, UNREACHED } from "../tree/path";
 import { nodeCost, poolOf } from "../tree/rules";
 import { anchorsOf, jewelAnchors, looseAllocators, skillGranters } from "./anchors";
 import { CandidateArchive, FLOORS, type ResultCandidate, stateOfCandidate } from "./archive";
+import type { RunBudget } from "./budget";
 import { createGoal, type GoalKind, type GoalOptions } from "./goal";
 import { DEFAULT_MAX_TAKE_COST, freePoints, keyNodesOf, type SearchSpace, stateKey } from "./moves";
 import { BuildChangedError, type EvaluationPool, PoolEvaluator } from "./pool-evaluator";
@@ -35,6 +36,8 @@ export type RunState =
       baseStats?: Stats | null;
       phase: Progress["phase"];
       elapsedMs: number;
+      /** With a budget: share (0 to 1) of the trees the budget allows that the run has tried. */
+      budgetShare: number | null;
     }
   | { kind: "done"; result: SearchResult }
   | { kind: "stopped"; reason: "cancelled" | "build-changed" }
@@ -42,6 +45,11 @@ export type RunState =
 
 export interface RunOptions {
   goal: RunGoal;
+  /**
+   * Bounds the run by counts and not by the clock (see `budget.ts`): `timeLimitMs` and `maxEvaluations` are then ignored
+   * and the answer does not depend on the speed of the device. Default none.
+   */
+  budget?: RunBudget;
   /** Default 60 000. */
   timeLimitMs?: number;
   maxEvaluations?: number;
@@ -181,6 +189,17 @@ export function createOptimiserRun(deps: RunDeps): {
       if (live()) state.value = next;
     };
     show({ kind: "preparing" });
+    // The safety net: a run that outlasts `safetyMs` ends like a tap on "Finish". While it still prepares, the prior stops
+    // and the search tries nothing but the base build.
+    const budget = options.budget;
+    let tripped = false;
+    const safety =
+      budget &&
+      setTimeout(() => {
+        if (!live()) return;
+        tripped = true;
+        if (state.peek().kind !== "preparing") controller.abort();
+      }, budget.safetyMs);
     try {
       // The nodes of the locked groups (weapon sets) are walls for the search: PoB2 lets a weapon-set node conduct only to
       // nodes of its own set, so a node the search adds must reach the start through ordinary nodes. The search runs on
@@ -249,7 +268,8 @@ export function createOptimiserRun(deps: RunDeps): {
       const timeLimit = options.timeLimitMs ?? 60_000;
       const deadline = runStarted + timeLimit;
       const asker = new PoolEvaluator(pool, graph);
-      const order = [...near].sort((a, b) => (reach.cost[a] as number) - (reach.cost[b] as number) || a - b);
+      const sorted = [...near].sort((a, b) => (reach.cost[a] as number) - (reach.cost[b] as number) || a - b);
+      const order = budget ? sorted.slice(0, budget.priorNodes) : sorted;
       let damageKey: "CombinedDPS" | "TotalDPS" = "CombinedDPS";
       const powers = new Map<
         string,
@@ -293,7 +313,8 @@ export function createOptimiserRun(deps: RunDeps): {
         taken += slice.length;
         const perNode = Math.max(1, clock() - partStarted) / slice.length;
         size = Math.max(4, Math.min(MAX_PRIOR_PART, Math.round(PRIOR_PART_MS / perNode)));
-        if (clock() - runStarted >= timeLimit * PRIOR_SHARE) break;
+        // With a budget the count of nodes ends the prior (the part size above follows the time but changes no answer).
+        if (budget ? tripped : clock() - runStarted >= timeLimit * PRIOR_SHARE) break;
       }
       if (controller.signal.aborted || !live()) return;
       const parts: PowerPart[] = [...powers.values()];
@@ -331,11 +352,15 @@ export function createOptimiserRun(deps: RunDeps): {
       };
       const archive = several ? new CandidateArchive(options.goal as "damage" | "defence", damageKey) : null;
       let evaluations = 0;
+      // What the budget allows in all, for the progress bar; the fallback phase is not counted, it may not run.
+      const budgetTotal = budget ? budget.evaluations + (several ? budget.secondEvaluations : 0) : 0;
 
       /** One search from the build on screen, or from the tree of the fallback phase. */
       const searchFrom = async (
         phase: RequirementsPhase | null,
         limit: number,
+        /** With a budget: the trees this search may try. */
+        count: number,
         /** The floor of the other side for this search; default the run's. */
         floor?: number,
         /** True when the archive should see this search's evaluations. */
@@ -355,6 +380,7 @@ export function createOptimiserRun(deps: RunDeps): {
             baseStats: p.baseStats ?? null,
             phase: p.phase,
             elapsedMs: shown - started,
+            budgetShare: budget ? Math.min(1, (evaluations + p.evaluations) / budgetTotal) : null,
           });
         };
         showProgress({ evaluations: 0, bestScore: null, phase: "baseline" });
@@ -366,8 +392,12 @@ export function createOptimiserRun(deps: RunDeps): {
           goal: floor !== undefined ? { ...goalOptions, keep: floor } : goalOptions,
           seed: options.seed ?? 1,
           clock,
-          timeLimitMs: limit,
-          ...(options.maxEvaluations !== undefined && { maxEvaluations: options.maxEvaluations }),
+          ...(budget
+            ? { ignoreClock: true, maxEvaluations: tripped ? 0 : count }
+            : {
+                timeLimitMs: limit,
+                ...(options.maxEvaluations !== undefined && { maxEvaluations: options.maxEvaluations }),
+              }),
           redistributable: options.redistributable ?? 0,
           fixed: space.fixed,
           locked: space.locked,
@@ -404,7 +434,7 @@ export function createOptimiserRun(deps: RunDeps): {
           stats: found.stats,
           evaluator: new PoolEvaluator(pool, graph, attribute),
           skip: own,
-          cancelled: () => !live() || clock() > deadline + OVERRUN_MS,
+          cancelled: () => !live() || (!budget && clock() > deadline + OVERRUN_MS),
         });
         evaluations += pass.evaluations;
         const goal = createGoal(goalOptions, found.baseStats, found.baselineStats);
@@ -430,6 +460,7 @@ export function createOptimiserRun(deps: RunDeps): {
       const first = await searchFrom(
         null,
         Math.max(1, deadline - clock() - AFTER_SEARCH_MS),
+        budget?.evaluations ?? 0,
         undefined,
         true,
       );
@@ -444,7 +475,7 @@ export function createOptimiserRun(deps: RunDeps): {
       // It runs only when the limit leaves it the time; a search that used the limit leaves none.
       const left = deadline - clock() - AFTER_SEARCH_MS;
       if (
-        left >= MIN_FALLBACK_MS &&
+        (budget ? !tripped : left >= MIN_FALLBACK_MS) &&
         options.meetRequirements &&
         missing &&
         totalGap(missing) > 0 &&
@@ -458,7 +489,10 @@ export function createOptimiserRun(deps: RunDeps): {
         });
         if (phase && !controller.signal.aborted && live()) {
           evaluations += phase.evaluations;
-          const second = await relabelled(await searchFrom(phase, left), phase);
+          const second = await relabelled(
+            await searchFrom(phase, left, budget?.fallbackEvaluations ?? 0),
+            phase,
+          );
           const a = attempt.result;
           const b = second.result;
           const gapA = totalGap(a.requirements?.missing ?? noCounts());
@@ -500,7 +534,7 @@ export function createOptimiserRun(deps: RunDeps): {
         const bestBold = archive.best("bold");
         if (bestBold) bold = { state: stateOfCandidate(base, bestBold.candidate), stats: bestBold.stats };
         const left2 = deadline - clock() - 2 * AFTER_SEARCH_MS;
-        if (left2 >= MIN_SECOND_MS && !controller.signal.aborted) {
+        if ((budget ? !tripped : left2 >= MIN_SECOND_MS) && !controller.signal.aborted) {
           const found2 = await searchFrom(
             {
               state: balanced.state,
@@ -510,6 +544,7 @@ export function createOptimiserRun(deps: RunDeps): {
               evaluations: 0,
             },
             left2,
+            budget?.secondEvaluations ?? 0,
             FLOORS.bold,
             true,
           );
@@ -548,6 +583,7 @@ export function createOptimiserRun(deps: RunDeps): {
             candidates: candidates.map((c) => ({ ...c, state: withNodes(c.state, given, walls) })),
           }),
           evaluations,
+          ...(tripped ? { stoppedEarly: true } : {}),
         },
       };
     } catch (error) {
@@ -562,6 +598,8 @@ export function createOptimiserRun(deps: RunDeps): {
         error instanceof BuildChangedError
           ? { kind: "stopped", reason: "build-changed" }
           : { kind: "error", message: error instanceof Error ? error.message : String(error) };
+    } finally {
+      clearTimeout(safety);
     }
   }
 

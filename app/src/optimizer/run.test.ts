@@ -717,4 +717,81 @@ describe("several proposals from one search", () => {
     const result = await runWith(new FakePool(), { candidates: false, maxEvaluations: 200 });
     expect(result.candidates).toBeUndefined();
   });
+
+  describe("with a budget", () => {
+    const budget = {
+      evaluations: 60,
+      priorNodes: 100,
+      fallbackEvaluations: 20,
+      secondEvaluations: 20,
+      safetyMs: 600_000,
+    };
+    const finished = (seen: RunState[]) => {
+      const last = seen[seen.length - 1];
+      if (last?.kind !== "done") throw new Error(`ended as ${last?.kind}`);
+      return last.result;
+    };
+    const shape = (r: ReturnType<typeof finished>) => ({
+      nodes: [...r.state.allocated].sort((a, b) => a - b),
+      score: r.score,
+      evaluations: r.evaluations,
+      candidates: r.candidates?.map((c) => [c.kind, [...c.state.allocated].sort((a, b) => a - b)]),
+    });
+    const free = createBuild(0, 8);
+
+    it("gives the same result for any chunk size, that is for any number of helpers", async () => {
+      const results = [];
+      for (const size of [2, 4, 12]) {
+        const pool = new FakePool();
+        pool.size = size; // chunks of 8, 18 and 66
+        const { run, seen } = setup(pool);
+        await run.start(free, { goal: "damage", candidates: true, budget });
+        results.push(shape(finished(seen)));
+      }
+      expect(results[0]?.evaluations).toBeGreaterThan(8);
+      expect(results[1]).toEqual(results[0]);
+      expect(results[2]).toEqual(results[0]);
+    });
+
+    it("gives the same result however fast the clock runs (the prior's part size follows the time)", async () => {
+      const results = [];
+      for (const step of [0.001, 1, 5000]) {
+        const { run, seen } = setup(new FakePool(), { now: 0, step });
+        await run.start(free, { goal: "damage", candidates: true, budget });
+        results.push(shape(finished(seen)));
+      }
+      expect(results[1]).toEqual(results[0]);
+      expect(results[2]).toEqual(results[0]);
+    });
+
+    it("asks for no more nodes than priorNodes, nearest first", async () => {
+      const pool = new FakePool();
+      const { run } = setup(pool);
+      await run.start(free, { goal: "damage", budget: { ...budget, priorNodes: 1 } });
+      expect(pool.powerRequests[0]?.nodeIds).toEqual([102]);
+    });
+
+    it("tries no more trees than the budget allows, and says nothing about stopping early", async () => {
+      const { run, seen } = setup();
+      await run.start(free, { goal: "damage", candidates: true, budget: { ...budget, evaluations: 10 } });
+      const r = finished(seen);
+      expect(r.evaluations).toBeLessThanOrEqual(10 + budget.secondEvaluations + 8);
+      expect(r.stoppedEarly).toBeUndefined();
+    });
+
+    it("ends like a finish when the safety net trips, and says so", async () => {
+      const pool = new FakePool();
+      let open: () => void = () => {};
+      pool.gate = new Promise<void>((resolve) => {
+        open = resolve;
+      });
+      const { run, seen } = setup(pool);
+      const ended = run.start(free, { goal: "damage", budget: { ...budget, safetyMs: 10 } });
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      open();
+      await ended;
+      const r = finished(seen);
+      expect(r.stoppedEarly).toBe(true);
+    });
+  });
 });
