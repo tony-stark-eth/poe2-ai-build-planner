@@ -1631,9 +1631,11 @@ end
 -- calculates every candidate with PoB2's misc calculator, the way the gem drop-down sorts by damage (GemSelectControl.lua
 -- CalcOutputWithThisGem: the candidate is appended to the group's list for one call), and keeps the one with the highest
 -- damage figure (ties: the lowest id); a round whose best does not raise the figure ends the choice. A skill with no damage
--- figure gets none. `excluded` (optional, a set of gem ids) names gems that are never candidates. Returns the gems chosen in
--- order, as {id, name, tier}. The group is left processed but not calculated.
-local function chooseSupports(group, level, count, tierCap, excluded)
+-- figure gets none. `excluded` (optional, a set of gem ids) names gems that are never candidates. `prefer` (optional, a list of
+-- gem ids) is gone through first, in its order: while a socket is free, each preferred gem that is a candidate (same conditions,
+-- no clash with a family already taken) and raises the figure is placed; the free sockets left are chosen as above. Without
+-- `prefer` nothing differs. Returns the gems chosen in order, as {id, name, tier}. The group is left processed but not calculated.
+local function chooseSupports(group, level, count, tierCap, excluded, prefer)
   local picked = {}
   local active = group.displaySkillList and group.displaySkillList[group.mainActiveSkill or 1]
   if count <= 0 or not active or report.figure(build.calcsTab.mainOutput) <= 0 then return picked end
@@ -1663,7 +1665,31 @@ local function chooseSupports(group, level, count, tierCap, excluded)
   end
   withCalcsView(function()
     local best = figureWith(nil)
-    for round = 1, count do
+    local function take(id, figure)
+      local effect = data.gems[id].grantedEffect
+      taken[effect] = true
+      for _, family in ipairs(effect.gemFamily or {}) do taken[family] = true end
+      group.gemList[#group.gemList + 1] = gemInstance(id, level)
+      picked[#picked + 1] = { id = id, name = data.gems[id].name, tier = data.gems[id].Tier }
+      best = figure
+    end
+    if prefer then
+      local isCandidate = {}
+      for _, id in ipairs(candidates) do isCandidate[id] = true end
+      for _, id in ipairs(prefer) do
+        if #picked >= count then break end
+        if isCandidate[id] then
+          local effect = data.gems[id].grantedEffect
+          local clash = taken[effect]
+          for _, family in ipairs(effect.gemFamily or {}) do clash = clash or taken[family] end
+          if not clash then
+            local figure = figureWith(id)
+            if figure > best then take(id, figure) end
+          end
+        end
+      end
+    end
+    for round = #picked + 1, count do
       plannerStep("supports", round - 1, count)
       local pick, pickFigure = nil, best
       for _, id in ipairs(candidates) do
@@ -1676,12 +1702,7 @@ local function chooseSupports(group, level, count, tierCap, excluded)
         end
       end
       if not pick then break end
-      local effect = data.gems[pick].grantedEffect
-      taken[effect] = true
-      for _, family in ipairs(effect.gemFamily or {}) do taken[family] = true end
-      group.gemList[#group.gemList + 1] = gemInstance(pick, level)
-      picked[#picked + 1] = { id = pick, name = data.gems[pick].name, tier = data.gems[pick].Tier }
-      best = pickFigure
+      take(pick, pickFigure)
     end
     plannerStep("supports", count, count)
   end)
@@ -2422,6 +2443,16 @@ function engine_api.checkpoint(text)
     if not effect.support then error("not a support gem: " .. tostring(id), 0) end
     excluded[id] = true
   end
+  local prefer
+  if req.prefer ~= nil then
+    if type(req.prefer) ~= "table" then error("prefer must be a list of support gem ids: " .. tostring(req.prefer), 0) end
+    prefer = {}
+    for _, id in ipairs(req.prefer) do
+      local _, effect = entryOfGem(id, "support")
+      if not effect.support then error("not a support gem: " .. tostring(id), 0) end
+      prefer[#prefer + 1] = id
+    end
+  end
   local wantCompanions = companionsRequest(req.companions)
   local penalty = req.resistancePenalty
   if penalty ~= nil then
@@ -2486,7 +2517,7 @@ function engine_api.checkpoint(text)
     false, GEAR_TIERS[tierName])
   recalculate()
   chooseMainActive(group)
-  local chosen = chooseSupports(group, level, supportSockets(level), supportTierCap(level), excluded)
+  local chosen = chooseSupports(group, level, supportSockets(level), supportTierCap(level), excluded, prefer)
   recalculate()
   if wantCompanions then chooseCompanions(group, level, wantCompanions) end
 

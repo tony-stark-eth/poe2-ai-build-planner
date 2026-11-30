@@ -366,6 +366,11 @@ export interface CheckpointRequest {
   companions?: boolean | CompanionOptions;
   /** Gem id of an active skill to calculate with instead of the build's own main skill (a stand-in); left out: the build's own. */
   skill?: string;
+  /**
+   * Support gem ids, in order, that the choice of Support Gems tries first (each one that the level allows, that fits and raises the
+   * damage figure is placed); the free sockets left are chosen by calculation. Left out: everything is chosen by calculation.
+   */
+  prefer?: string[];
 }
 
 /** The passive tree to put into the loaded build (items, skills and configuration stay). */
