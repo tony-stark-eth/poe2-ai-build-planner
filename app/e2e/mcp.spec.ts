@@ -46,7 +46,14 @@ async function ask(page: Page, method: string, params: unknown): Promise<Answer>
 const callTool = async (page: Page, name: string, args: unknown) => {
   const answer = await ask(page, "tools/call", { name, arguments: args });
   expect(answer.result, JSON.stringify(answer)).toBeDefined();
-  return answer.result as NonNullable<Answer["result"]>;
+  const result = answer.result as NonNullable<Answer["result"]>;
+  // a search that outlasts the tool's wait answers "running" and goes on: asking again waits for it
+  if (
+    name === "optimise" &&
+    (result.structuredContent as { status?: string } | undefined)?.status === "running"
+  )
+    return callTool(page, name, args);
+  return result;
 };
 
 /** Opens the page with a stand-in for the desktop shell that records the replies. */
