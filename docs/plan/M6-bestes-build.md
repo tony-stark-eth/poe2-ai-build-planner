@@ -164,6 +164,24 @@ Befunde:
    auf einer Gem-Stufe, die es im Spiel nicht gibt (`docs/plan/M6-skill-wechsel.md`, Abschnitt Stand).
 5. Offen bleibt das Ergebnis-Kriterium: Vergleich mit dem, was die Ladder und zwei genannte Guides spielen.
 
+## Vierte Abnahme (30. November, Opus, Stufe medium, frisches Profil, 146 Sekunden, 8 Züge, 0,39 USD): bestanden
+
+Der Satz „Mach das beste Build für die Witch. Ich starte bei Level 1.“ gegen die Brücke, mit leerem Profil und dem vorab
+gerechneten Ergebnis von GitHub Pages (Regelversion 7).
+
+- Sieben Aufrufe, kein Werkzeugfehler: `best_build` antwortete nach 11 s mit dem fertigen Ergebnis, danach dreimal
+  `get_guide` (45, 45 und 11 s).
+- Antwort: Comet als Infernalist, rund 441.000 Schaden je Treffer und 7.998 effektive Lebenspunkte auf Level 90; beim
+  Leveln Spark bis 5, Essence Drain bis 13, Ember Fusillade bis 40, Comet ab 41; die vier Aufstiegsknoten; Archmage und
+  Elemental Weakness; als Schwachstelle von sich aus genannt: Kälte- und Blitzresistenz 23 % unter der Grenze; als
+  Alternative Ember Fusillade mit mehr Lebenspunkten.
+- Alle fünf Kriterien erfüllt, zum ersten Mal auch „unter zehn Minuten“ mit frischem Profil.
+
+Befunde: (A1) Der erste Aufruf von `best_build` antwortete „The calculation engine is not running“, weil die Engine noch
+startete; der Assistent versuchte es nach `get_rules` erneut. Das Werkzeug soll auf den Start warten. (A2) Der Assistent
+las die Seiten des Leitfadens nicht, die Kurzform genügte ihm. Der vollständige Leitfaden wurde danach selbst Block für
+Block gelesen; was daraus folgt, steht in `docs/plan/M6-leitfaden-befunde.md`.
+
 ## Vergleich mit öffentlichen Guides (29. November, Stand der Seiten in Klammern)
 
 Gelesen (eigene Zusammenfassung, nichts kopiert; Mobalytics verweigert automatisches Lesen und wurde nicht umgangen):
