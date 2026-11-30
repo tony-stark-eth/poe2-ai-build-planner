@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EngineClient, EngineError, type WorkerLike } from "./client";
-import type { Reply, Request } from "./protocol";
+import type { Reply, Request, WorkerMessage } from "./protocol";
 
 function fakeWorker() {
   const sent: Request[] = [];
@@ -78,5 +78,20 @@ describe("EngineClient", () => {
     expect((await many).results).toEqual([null]);
     expect((await power).power).toEqual({ "7": 1 });
     await expect(powerOf).rejects.toThrow("unknown stat");
+  });
+
+  it("tells its watchers about a sign of life and about every reply, and drops a watcher that stopped", () => {
+    const { worker, reply } = fakeWorker();
+    const client = new EngineClient(worker);
+    let signs = 0;
+    const stop = client.watch(() => signs++);
+    worker.onmessage?.({ data: { type: "alive" } } as MessageEvent<WorkerMessage>);
+    expect(signs).toBe(1);
+    client.exportBuild();
+    reply({ id: 1, ok: true, type: "exportBuild", result: { xml: "", calcMs: 1, memoryBytes: 2, luaKb: 3 } });
+    expect(signs).toBe(2);
+    stop();
+    worker.onmessage?.({ data: { type: "alive" } } as MessageEvent<WorkerMessage>);
+    expect(signs).toBe(2);
   });
 });

@@ -10,7 +10,15 @@ import {
   type PoolOptions,
   poolSize,
 } from "./pool";
-import type { BuildInfo, CheckpointRequest, Reply, Request, Stats, TreeSpec } from "./protocol";
+import type {
+  BuildInfo,
+  CheckpointRequest,
+  Reply,
+  Request,
+  Stats,
+  TreeSpec,
+  WorkerMessage,
+} from "./protocol";
 import { STAT_KEYS } from "./protocol";
 
 // ---- fakes: workers that answer by script, without WebAssembly ----
@@ -27,7 +35,7 @@ const tree = (n: number): TreeSpec => ({
 });
 
 class FakeWorker implements WorkerLike {
-  onmessage: ((event: MessageEvent<Reply>) => void) | null = null;
+  onmessage: ((event: MessageEvent<WorkerMessage>) => void) | null = null;
   onerror: ((event: ErrorEvent) => void) | null = null;
   terminated = false;
   readonly received: Request[] = [];
@@ -71,6 +79,11 @@ class FakeWorker implements WorkerLike {
   terminate(): void {
     this.terminated = true;
     this.log.push(`terminate ${this.name}`);
+  }
+
+  /** A sign of life, as the worker posts it from inside a running command. */
+  alive(): void {
+    this.onmessage?.({ data: { type: "alive" } } as MessageEvent<WorkerMessage>);
   }
 
   crash(message: string): void {
@@ -583,7 +596,7 @@ describe("EnginePool", () => {
 
   describe("time limits and restarts", () => {
     it("stops a worker that does not answer, starts a new one at the current state, and fails only that request", async () => {
-      const { workers, log, start } = setup();
+      const { workers, log, start } = setup({ silenceMs: 5_000, hardFactor: 1 });
       const pool = await start();
       await pool.loadBuild("<x/>");
       const first = workers[0] as FakeWorker;
@@ -595,7 +608,7 @@ describe("EnginePool", () => {
       await vi.advanceTimersByTimeAsync(2);
       const error = await caught;
       expect(error).toBeInstanceOf(EngineTimeoutError);
-      expect(error.message).toMatch(/setTree within 5000 ms/);
+      expect(error.message).toMatch(/stopped answering setTree: silent for 5000 ms/);
       await settle();
       expect(first.terminated).toBe(true);
       expect(workers).toHaveLength(2);
@@ -605,6 +618,87 @@ describe("EnginePool", () => {
       expect(log.indexOf("ready 1")).toBeGreaterThan(-1);
       // and it goes on working
       expect(ok(await pool.setTree(tree(6))).stats.Life).toBe(601);
+      pool.dispose();
+    });
+
+    it("keeps a call that stays alive past its limit, and fails a silent one after silenceMs", async () => {
+      const { workers, start } = setup({ silenceMs: 3_000 });
+      const pool = await start();
+      await pool.loadBuild("<x/>");
+      const w = workers[0] as FakeWorker;
+      w.hold = true;
+      const slow = pool.setTree(tree(8)).catch((e: unknown) => e);
+      // the limit of a calculation is 5 s; the engine says it is alive every 2 s for 20 s
+      for (let i = 0; i < 10; i++) {
+        await vi.advanceTimersByTimeAsync(2_000);
+        w.alive();
+      }
+      expect(w.terminated).toBe(false);
+      w.release();
+      expect(await slow).toMatchObject({ status: "ok" });
+      // now it goes silent
+      w.hang = true;
+      const silent = pool.setMainSkill(2).catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(2_999);
+      expect(w.terminated).toBe(false);
+      await vi.advanceTimersByTimeAsync(2);
+      expect(await silent).toBeInstanceOf(EngineTimeoutError);
+      expect(w.terminated).toBe(true);
+      pool.dispose();
+    });
+
+    it("fails a call that is alive for ever at hardFactor times its limit", async () => {
+      const { workers, start } = setup({ silenceMs: 3_000, hardFactor: 4 });
+      const pool = await start();
+      await pool.loadBuild("<x/>");
+      const w = workers[0] as FakeWorker;
+      w.hold = true;
+      const stuck = pool.setTree(tree(8)).catch((e: unknown) => e);
+      let error: unknown;
+      void stuck.then((e) => {
+        error = e;
+      });
+      for (let i = 0; i < 9; i++) {
+        await vi.advanceTimersByTimeAsync(2_000);
+        w.alive();
+      }
+      expect(error).toBeUndefined(); // 18 s of a 20 s limit (4 x 5 s)
+      await vi.advanceTimersByTimeAsync(2_001);
+      expect(error).toBeInstanceOf(EngineTimeoutError);
+      expect((error as Error).message).toMatch(/did not answer setTree within 20000 ms/);
+      expect(w.terminated).toBe(true);
+      pool.dispose();
+    });
+
+    it("does not count the time the page is hidden", async () => {
+      let visible = true;
+      const listeners = new Set<() => void>();
+      const visibility = {
+        visible: () => visible,
+        subscribe: (l: () => void) => {
+          listeners.add(l);
+          return () => listeners.delete(l);
+        },
+      };
+      const set = (v: boolean) => {
+        visible = v;
+        for (const l of [...listeners]) l();
+      };
+      const { workers, start } = setup({ silenceMs: 3_000, visibility });
+      const pool = await start();
+      await pool.loadBuild("<x/>");
+      const w = workers[0] as FakeWorker;
+      w.hold = true;
+      const waiting = pool.setTree(tree(8)).catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(2_000);
+      set(false);
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(w.terminated).toBe(false);
+      set(true); // the silence starts again from zero
+      await vi.advanceTimersByTimeAsync(2_999);
+      expect(w.terminated).toBe(false);
+      w.release();
+      expect(await waiting).toMatchObject({ status: "ok" });
       pool.dispose();
     });
 
@@ -654,7 +748,7 @@ describe("EnginePool", () => {
 
     it("fails the waiting requests when no new worker can be started, and tries again with the next request", async () => {
       let hangNew = false;
-      const { workers, start } = setup({ startTimeoutMs: 1000 }, (w) => {
+      const { workers, start } = setup({ startTimeoutMs: 1000, silenceMs: 5_000, hardFactor: 1 }, (w) => {
         w.hang = hangNew;
       });
       const pool = await start();
@@ -1571,8 +1665,12 @@ describe("EnginePool", () => {
       };
       w.hold = true;
       const pending = pool.fitCode(fit).catch((e: unknown) => e);
-      // longer than loading a build may take (30 s): a phone needs that for the choice of gear and gems
-      await vi.advanceTimersByTimeAsync(60_000);
+      // longer than loading a build may take (30 s): a phone needs that for the choice of gear and gems; the engine
+      // says it is alive all the while
+      for (let i = 0; i < 6; i++) {
+        await vi.advanceTimersByTimeAsync(10_000);
+        w.alive();
+      }
       expect(w.terminated).toBe(false);
       while (w.heldCount > 0) {
         w.release();

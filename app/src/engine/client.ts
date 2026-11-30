@@ -4,19 +4,19 @@ import type {
   GearTier,
   NodeChange,
   PowerStat,
-  Reply,
   Request,
   RequestMap,
   RequestType,
   ResultMap,
   TreeSpec,
+  WorkerMessage,
 } from "./protocol";
 
 /** The part of Worker that the client uses; tests pass a fake. */
 export interface WorkerLike {
   postMessage(message: Request): void;
   terminate(): void;
-  onmessage: ((event: MessageEvent<Reply>) => void) | null;
+  onmessage: ((event: MessageEvent<WorkerMessage>) => void) | null;
   onerror: ((event: ErrorEvent) => void) | null;
 }
 
@@ -42,12 +42,19 @@ export class EngineClient {
   startInfo?: ResultMap["init"];
   /** The measure of the first loadBuild after the start (it is the slow one: PoB2 loads its data on first use). */
   firstLoad?: Omit<ResultMap["loadBuild"], "build">;
+  private readonly signListeners = new Set<() => void>();
   private readonly pending = new Map<number, { resolve: (r: never) => void; reject: (e: Error) => void }>();
 
   constructor(private readonly worker: WorkerLike) {
     worker.onmessage = (event) => this.onReply(event.data);
     worker.onerror = (event) =>
       this.failAll(new EngineWorkerError(`The engine worker failed: ${event.message}`));
+  }
+
+  /** Calls `listener` at every sign of life of the worker (an `alive` message or any reply); returns a function that stops it. */
+  watch(listener: () => void): () => void {
+    this.signListeners.add(listener);
+    return () => this.signListeners.delete(listener);
   }
 
   /** A client on a new bundled module worker. */
@@ -158,7 +165,9 @@ export class EngineClient {
     this.failAll(new EngineWorkerError("The engine was stopped"));
   }
 
-  private onReply(reply: Reply): void {
+  private onReply(reply: WorkerMessage): void {
+    for (const listener of [...this.signListeners]) listener();
+    if (reply.type === "alive") return;
     const entry = this.pending.get(reply.id);
     if (!entry) return;
     this.pending.delete(reply.id);

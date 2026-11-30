@@ -53,6 +53,7 @@ import { createRankSession } from "./rank-session";
 import { type RulesData, rulesPack } from "./rules-pack";
 import { createSession, type NewEntry, type PoolLike, type StartProgress } from "./session";
 import { spawnEngineWorker } from "./spawn";
+import { screenWake } from "./wake-lock";
 
 declare global {
   interface Window {
@@ -496,6 +497,21 @@ export const rankSession = createRankSession({
   commit: POB_MANIFEST.commit,
   optimiseRunning: () => optimise.phase.peek() === "running",
   guideRunning: () => guideSession.guide.peek().kind === "running",
+});
+
+/**
+ * The screen stays awake while a long run is busy (the fit, Optimise, the guide, the ranking, the engine start): a phone
+ * that dims the screen slows the page down or stops it.
+ */
+effect(() => {
+  const busy =
+    session.fitting.value ||
+    session.engine.value.kind === "starting" ||
+    optimise.phase.value === "running" ||
+    guideSession.guide.value.kind === "running" ||
+    rankSession.running.value;
+  if (!busy) return;
+  return screenWake.hold();
 });
 
 /** The heat map of node value: the mode the player chose and the values as far as they are calculated. */
