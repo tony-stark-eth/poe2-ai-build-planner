@@ -9,6 +9,10 @@
  *   node --stack-size=4000 node_modules/vitest/vitest.mjs run --pool=forks --testTimeout=7200000 \
  *     src/optimizer/leveling-order-passes-measure.test.ts
  *
+ * With `MEASURE_PUBLISHED=<dir>` the builds are the published best builds instead: per class a file `<Class>.json` in that
+ * directory (kept outside the repository) whose `result.winner` names (`id`, `ascendancy`) the entry of `result.final` that
+ * holds the PoB code; the code is decoded and loaded as XML like a reference build (`MEASURE_BUILD` then lists classes).
+ *
  * Per build and pass one JSON line (`what: "pass"`): the mean of the goal's figure (ratio to the full tree) over the numbers of
  * points 1..N for all points, the first 20 and the first 40; how many nodes that are not small lie within the first 20
  * points; evaluations and seconds; and the first 20 nodes (names stay in the output file, never in the repository). The figure
@@ -18,6 +22,7 @@
  */
 import { appendFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { inflateSync } from "node:zlib";
 import { beforeAll, describe, expect, it } from "vitest";
 import { parseTreeExport } from "../data/tree-format";
 import type { PobEngine } from "../engine/host";
@@ -51,7 +56,29 @@ const MADE: Record<string, CreateBuildRequest> = {
     gear: "typical",
   },
 };
-const builds = env.MEASURE_BUILD ? env.MEASURE_BUILD.split(",") : [...REFERENCE, ...Object.keys(MADE)];
+const PUBLISHED = env.MEASURE_PUBLISHED;
+const CLASSES = ["Druid", "Huntress", "Mercenary", "Monk", "Ranger", "Sorceress", "Warrior", "Witch"];
+const builds = env.MEASURE_BUILD
+  ? env.MEASURE_BUILD.split(",")
+  : PUBLISHED
+    ? CLASSES
+    : [...REFERENCE, ...Object.keys(MADE)];
+
+/** The PoB code of a class's published winner, as XML. */
+function publishedXml(className: string): string {
+  const file = JSON.parse(readFileSync(join(PUBLISHED as string, `${className}.json`), "utf8")) as {
+    result: {
+      winner: { id: string; ascendancy: string };
+      final: { id: string; ascendancy: string; code: string }[];
+    };
+  };
+  const { winner, final } = file.result;
+  const entry = final.find((f) => f.id === winner.id && f.ascendancy === winner.ascendancy);
+  if (!entry) throw new Error(`${className}: the winner is not among the final builds`);
+  return inflateSync(Buffer.from(entry.code.replace(/-/g, "+").replace(/_/g, "/"), "base64")).toString(
+    "utf8",
+  );
+}
 const PASSES: PassivePass[] = ["backward", "forward"];
 
 const out = (row: Record<string, unknown>): void => {
@@ -104,7 +131,7 @@ describe.skipIf(!enabled)("the two passive passes on the real engine", () => {
 
   async function referenceSubject(name: string): Promise<Subject> {
     const [pob, helper] = [await engine(), await engine()];
-    const xml = readFileSync(join(dir, `${name}.xml`), "utf8");
+    const xml = PUBLISHED ? publishedXml(name) : readFileSync(join(dir, `${name}.xml`), "utf8");
     const info = pob.loadBuild(xml);
     helper.loadBuild(xml);
     const inSets = new Set(Object.values(info.weaponSetNodes).flat());
@@ -246,6 +273,9 @@ describe.skipIf(!enabled)("the two passive passes on the real engine", () => {
           meanAll: round(mean(verified, total)),
           mean20: round(mean(verified, Math.min(20, total))),
           mean40: round(mean(verified, Math.min(40, total))),
+          pointsToFirstNotSmall:
+            order.passive.find((st) => st.nodes.some((i) => graph.nodes[i]?.kind !== "small"))?.pointsSpent ??
+            null,
           notSmallIn20: early.filter((i) => graph.nodes[i]?.kind !== "small").length,
           evaluations: order.evaluations,
           seconds: round(seconds, 1),
