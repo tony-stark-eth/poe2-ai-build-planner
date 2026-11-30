@@ -276,7 +276,16 @@ export async function runBest(
         done: stepsDone,
         total: total(Math.min(3, tried.length)),
       });
-      const built = await buildOne(deps, className, firstAscendancy, c.id, gearTier, PRESELECT_BUDGET, false);
+      const built = await buildOne(
+        deps,
+        className,
+        firstAscendancy,
+        c.id,
+        gearTier,
+        PRESELECT_BUDGET,
+        false,
+        stop,
+      );
       if (stop()) return await cancelled(deps);
       const base = { id: c.id, name: c.name, order: i };
       kept.pre[c.id] =
@@ -314,7 +323,16 @@ export async function runBest(
           done: stepsDone,
           total: total(chosenSkills.length),
         });
-        const built = await buildOne(deps, className, ascendancy, pre.id, gearTier, OPTIMISE_BUDGET, true);
+        const built = await buildOne(
+          deps,
+          className,
+          ascendancy,
+          pre.id,
+          gearTier,
+          OPTIMISE_BUDGET,
+          true,
+          stop,
+        );
         if (stop()) return await cancelled(deps);
         const base = {
           id: pre.id,
@@ -405,12 +423,16 @@ async function buildOne(
   gearTier: GearTier,
   budget: RunBudget,
   apply: boolean,
+  stopped: () => boolean,
 ): Promise<{ error: string } | { numbers: BuildNumbers; code: string | null; snapshot: Snapshot | null }> {
   const made = await deps.make({ className, ascendancy, skillId, level: BEST_BUILD_LEVEL, gearTier });
   if (!made.ok) return { error: made.error };
+  // a cancel during the making stops here: the search is not started for a run that has ended
+  if (stopped()) return { error: "The run was cancelled." };
   const filled = await deps.optimise(budget);
   if (!filled.ok) return { error: filled.error };
   if (!apply) return { numbers: filled.value, code: null, snapshot: null };
+  if (stopped()) return { error: "The run was cancelled." };
   const applied = await deps.apply();
   if (!applied.ok) return { error: applied.error };
   const snap = await deps.snapshot();
