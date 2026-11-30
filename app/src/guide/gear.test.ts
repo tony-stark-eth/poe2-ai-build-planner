@@ -112,9 +112,9 @@ describe("the gear part of the guide", () => {
 
   it("says what a tier means from the facts of the gear tier, and without them", () => {
     expect(tierMeaning(gearFacts())).toContain("up to 3 prefixes and 3 suffixes");
-    expect(tierMeaning(gearFacts())).toContain("rolled 50 % of the way through its range");
+    expect(tierMeaning(gearFacts())).toContain("with a roll at 50 % of its range");
     expect(tierMeaning(null)).toContain("Tier 1 is the best");
     expect(tierMeaning(null)).not.toContain("prefixes");
-    expect(gearIntro("strong", { prefixes: 3, suffixes: 3, roll: 0.9 })).toContain("rolled 90 %");
+    expect(gearIntro("strong", { prefixes: 3, suffixes: 3, roll: 0.9 })).toContain("a roll at 90 %");
   });
 });

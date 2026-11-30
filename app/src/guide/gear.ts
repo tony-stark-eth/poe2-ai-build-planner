@@ -165,10 +165,10 @@ export function gearCheckSentences(gear: GuideGear): string[] {
 /** What a tier of a stat means, in one sentence built from the facts of the gear tier. */
 export function tierMeaning(facts: GearFacts | null): string {
   const base =
-    "Tier 1 is the best a stat can be on that piece; item level is the level of the item from which the stat exists.";
+    "Tier 1 is the best a stat can be on that piece. The item level is the lowest level an item needs to carry the stat.";
   if (facts === null) return base;
   const roll = Math.round(facts.roll * 100);
-  return `${base} Every piece carries up to ${facts.prefixes} prefixes and ${facts.suffixes} suffixes, each at the highest tier the character level allows and rolled ${roll} % of the way through its range.`;
+  return `${base} Every piece has up to ${facts.prefixes} prefixes and ${facts.suffixes} suffixes, each at the highest tier the character level allows, with a roll at ${roll} % of its range.`;
 }
 
 /** The sentence that opens the block. */

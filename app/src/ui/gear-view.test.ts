@@ -22,7 +22,7 @@ describe("the view of the assumed gear", () => {
     ]);
     expect(view.slots[1]?.stats).toEqual([
       { text: "Invented life stat 30", tag: "hit points", tier: "tier 2 of 4, item level 45" },
-      { text: "Invented template stat", tag: "also assumed", tier: "tier 3 of 4, item level 30" },
+      { text: "Invented template stat", tag: "extra", tier: "tier 3 of 4, item level 30" },
     ]);
   });
 
@@ -31,7 +31,7 @@ describe("the view of the assumed gear", () => {
     const [piece] = pieces;
     if (piece) piece.mods.reverse();
     const view = gearViewOf("typical", { pieces, check: [], facts: null });
-    expect(view.slots[0]?.stats.map((s) => s.tag)).toEqual(["hit points", "also assumed"]);
+    expect(view.slots[0]?.stats.map((s) => s.tag)).toEqual(["hit points", "extra"]);
   });
 
   it("lists the resistances, and works for a build saved before the facts and tiers were kept", () => {
