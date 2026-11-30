@@ -77,7 +77,7 @@ What to expect around the launch of Path of Exile 2 1.0 on 11 December: every nu
 
 - Next: a faster Optimise. A new build with a filled tree stands after about 69 s; the aim is about a minute.
 - Planned: how to get the gear. The guide names the stats to look for; the easiest way to get them (which crafting currency, in which order) comes next.
-- In progress: "make the best build for my class". In the third test (30 Nov) a real assistant answered the sentence with one call to the fixed rule and one for the guide, without an error. The result per class is now calculated in advance, so the answer comes in seconds. Next: we check the result against good public guides.
+- In progress: "make the best build for my class". A real assistant answers the sentence with one call to the fixed rule and one for the guide, and the result per class is calculated in advance, so the answer comes in seconds. We read the winners of all eight classes against public build lists (30 Nov) and corrected the rule twice. Next: the Monk, whose winner is not what players play; and builds that live from two skills together, which one damage number cannot rank.
 - After the launch: plan backwards from a skill you want to play, a chat inside the app, a faster engine on the desktop.
 
 ### Try it
@@ -89,7 +89,7 @@ The Windows installer is not signed yet, so Windows may show a blue "Windows pro
 ## Progress
 
 <!-- status:start -->
-**First release (M0 to M5): 56 of 78 tasks done** `███████░░░`
+**First release (M0 to M5): 58 of 78 tasks done** `███████░░░`
 
 | | Milestone | Target (2026) | Tasks | State |
 |---|---|---|---|---|
@@ -98,7 +98,7 @@ The Windows installer is not signed yet, so Windows may show a blue "Windows pro
 | M2 | Calculation engine | 5 Dec | `██████████` 11/11 | ✅ done |
 | M3 | Optimizer: best build for a class from a given level | 8 Dec | `██████████` 12/12 | ✅ done |
 | M4 | 1.0 data and packaging | 10 Dec | `██████░░░░` 5/8 | 🚧 in progress |
-| M4b | Leveling guide and AI assistant | 10 Dec | `█████░░░░░` 16/28 | 🚧 in progress |
+| M4b | Leveling guide and AI assistant | 10 Dec | `██████░░░░` 18/28 | 🚧 in progress |
 | M5 | Launch day, version 0.1 | 11 Dec | `░░░░░░░░░░` 0/6 | ⏳ planned |
 | M6 | After launch: plan backwards from a skill, chat in the app, faster engine | about 24 Dec | `░░░░░░░░░░` 0/6 | ⏳ planned |
 | M7 | Android polish | open | `░░░░░░░░░░` 0/3 | ⏳ planned |
@@ -108,7 +108,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
-- **30 Nov** · The best build now looks at the skills people really play. We read the candidates of all eight classes against public build lists and found the rule too strict: it set aside every skill that gets stronger with preparation (charges, stages built up, a frozen enemy). That removed every spear skill of the Huntress and Sunder of the Warrior. So we measured 76 skills: Path of Building's number is always the plain use, without the preparation. Such a skill is now a candidate, and its row says what it gains from. Only a skill that cannot be used at all without something (a corpse, rage, a combo) is still set aside. Skills that rain bolts or arrows over an area (Firestorm, Rain of Arrows) are set aside too: Path of Building counts every bolt as a hit on the same enemy, which no fight gives you. All eight classes are calculated again.
+- **30 Nov** · The best build now looks at the skills people really play. We read the candidates of all eight classes against public build lists and found the rule too strict: it set aside every skill that gets stronger with preparation (charges, stages built up, a frozen enemy). That removed every spear skill of the Huntress and Sunder of the Warrior. So we measured 76 skills: Path of Building's number is always the plain use, without the preparation. Such a skill is now a candidate, and its row says what it gains from. Only a skill that cannot be used at all without something (a corpse, rage, a combo) is still set aside. Skills that rain bolts or arrows over an area (Firestorm, Rain of Arrows) are set aside too: Path of Building counts every bolt as a hit on the same enemy, which no fight gives you. The result for typical gear at level 90: Witch Comet (Infernalist), Sorceress Comet (Stormweaver), Ranger Glacial Lance (Deadeye), Huntress Glacial Lance (Amazon), Warrior Supercharged Slam (Titan), Mercenary Armour Piercing Rounds (Gemling Legionnaire), Druid Oil Barrage (Oracle), Monk Flicker Strike (Invoker). Two of them are on public build lists exactly like that (Witch, Ranger); for five the ascendancy or the skill is; the Monk's is not, and we look at that one next.
 - **30 Nov** · A new build stands sooner. Until now the planner chose gear, Support Gems and helper skills twice at the start: once when it made the build and once more right after, the way every later change does it. It now makes only the frame and chooses once. The build is on screen after about 10 seconds instead of 18 (level 60; 18 instead of 28 at level 100), and it is the same build to the last byte. Optimise also shows its proposal about a second earlier. We measured where the rest of the time goes: about half is the search, a third is choosing gear and gems once per round.
 - **30 Nov** · The best build for a class no longer makes you wait 20 minutes. The rule that finds it is fixed and counts instead of timing, so every device gets the same result; it can therefore be calculated once for everybody. A job on GitHub now runs the rule for every class whenever the game data or the rule change and publishes the results. Before your device starts to calculate, the app asks for the result that fits its own data, checks it and opens the build: about 20 seconds instead of about 20 minutes. The results for all eight classes are published since 30 Nov, and the job checks after every publication that the app really takes them. The first real run also showed a flaw in the rule: for the Mercenary one very sturdy candidate pushed out a build with six times the damage. The rule now compares toughness with the middle of the field, not with its toughest build. Without a network, for a new state of the data that is not calculated yet, or for starter and strong gear, your device calculates as before. The window says which of the two happened.
 - **30 Nov** · One damage number everywhere. Optimise and the choice of Support Gems count damage over time (burning, poison, bleeding) when a build has it; the header and the guide showed hits only. So Optimise could say "+12 %" while the header moved by 3 %, and a skill that deals only damage over time showed 0 and the guide treated it as unusable. Now every place shows the same number, the one the search works for, and says "with damage over time" when it includes it. Example: a level-40 Witch with Profane Ritual showed DPS 0 and now shows 4,170.

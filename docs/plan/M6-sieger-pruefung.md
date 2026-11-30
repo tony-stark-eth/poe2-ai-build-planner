@@ -71,9 +71,31 @@ einfache Einsatz“ gilt für diese vier nicht.
 
 Entscheidung: Die vier kommen in die Faktenliste und stehen damit zur Seite. `BEST_RULE_VERSION` 7, `GUIDE_FORMAT` 13.
 
-Erwartet (aus den Endrunden von Version 6 abgelesen, noch nicht gerechnet): Witch Comet (Infernalist), genau der
-meistgespielte öffentliche Witch-Build; Sorceress Comet; Ranger Glacial Lance (Deadeye), bei Maxroll auf Stufe A;
-Huntress Glacial Lance (Amazon). Das Ergebnis wird nach dem Lauf hier nachgetragen.
+### Ergebnis unter Regelversion 7 (gelesen am 30. November, Lauf 46497607006)
+
+Alle acht Klassen gerechnet (24 bis 40 Minuten je Klasse), veröffentlicht und vom Job `verify` geprüft. Das Ergebnis
+ist genau das, was aus den Endrunden von Version 6 abzulesen war.
+
+- **Witch**: Comet (Infernalist) 441.100; dahinter Ember Fusillade (Infernalist) 282.043, Bonestorm (Infernalist)
+  240.750. Öffentlich: Infernalist mit Comet ist der meistgespielte Witch-Build (dort über „cast on crit“ ausgelöst).
+  Skill und Aufstiegsklasse decken sich.
+- **Ranger**: Glacial Lance (Deadeye) 290.326; dahinter Primal Strikes (Pathfinder) 229.048. Öffentlich: Deadeye mit
+  Glacial Lance auf Stufe A bei Maxroll. Deckt sich.
+- **Sorceress**: Comet (Stormweaver) 294.859; Comet (Chronomancer) 263.246. Öffentlich: Comet steht bei Disciple of
+  Varashta auf Stufe A (über „cast on crit“), Stormweaver mit Spark und Arc. Der Skill deckt sich, die Aufstiegsklasse
+  steht mit anderen Skills auf der Liste.
+- **Huntress**: Glacial Lance (Amazon) 275.159; Glacial Lance (Ritualist) 226.806, Fangs of Frost (Amazon) 211.308.
+  Öffentlich: Amazon mit Speer-Skills (Lightning Spear, Elemental Spears) auf Stufe B; ganz oben steht Spirit Walker
+  mit Twister, eine Kombination. Aufstiegsklasse und Waffe decken sich.
+- **Warrior** Supercharged Slam (Titan) 310.252, **Mercenary** Armour Piercing Rounds (Gemling Legionnaire) 474.412,
+  **Druid** Oil Barrage (Oracle) 554.212: unverändert, die Aufstiegsklasse deckt sich jeweils.
+- **Monk**: Flicker Strike (Invoker) 791.032, unverändert; Falling Thunder (Invoker) 339.997 und Storm Wave (Invoker)
+  421.871 stehen jetzt in der Endrunde. Deckt sich nicht mit der Liste (Martial Artist). Die Zahl von Flicker Strike
+  ist das 1,9-fache des Zweiten und nicht bestätigt (siehe Offen).
+
+Urteil: Zwei Sieger stehen so auf den öffentlichen Listen (Witch, Ranger). Bei fünf deckt sich die Aufstiegsklasse
+oder der Skill (Warrior, Mercenary, Druid, Sorceress, Huntress). Der Monk deckt sich nicht. Kein Sieger ist mehr ein
+Skill, den niemand spielt. Was bleibt, steht unter Offen; der Monk ist der nächste Schritt.
 
 Lehre: Eine Messung an 76 Skills mit Schaltern beweist nur, was die Schalter abdecken. Wie PoB2 die Trefferzeit eines
 Skills bestimmt, war nicht Teil der Messung.
