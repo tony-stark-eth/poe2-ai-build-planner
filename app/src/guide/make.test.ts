@@ -263,12 +263,14 @@ describe("makeGuide", () => {
       weapon: null,
     });
     // the main skill can be used from level 15; the checkpoints are 10 and 20
-    const standIn = (): { deps: StandInDeps; measured: Array<{ level: number; ids: string[] }> } => {
+    const standIn = (
+      mainFrom = 15,
+    ): { deps: StandInDeps; measured: Array<{ level: number; ids: string[] }> } => {
       const measured: Array<{ level: number; ids: string[] }> = [];
       return {
         measured,
         deps: {
-          skills: async () => [info("skill.z", { minLevel: 15 }), info("a"), info("b")],
+          skills: async () => [info("skill.z", { minLevel: mainFrom }), info("a"), info("b")],
           measure: async (level, ids) => {
             measured.push({ level, ids: [...ids] });
             return ids.map((id) => row(id, id === "b" ? 20 : 10));
@@ -327,8 +329,8 @@ describe("makeGuide", () => {
     });
 
     it("makes no stand-in when the main skill is usable from the first step, without gear or without the deps", async () => {
-      const usable = standIn();
-      const early = makeDeps({ standIn: usable.deps }); // skill rules say level 4, the first checkpoint is 10
+      const usable = standIn(0);
+      const early = makeDeps({ standIn: usable.deps });
       expect(okOf(await makeGuide(early.deps)).guide.skillsWhileLeveling).toBeUndefined();
       const imported = makeDeps({ skillRules: lateRules, standIn: usable.deps });
       imported.deps.build = { ...imported.deps.build, gearTier: null };
@@ -337,6 +339,29 @@ describe("makeGuide", () => {
         okOf(await makeGuide(makeDeps({ skillRules: lateRules }).deps)).guide.skillsWhileLeveling,
       ).toBeUndefined();
       expect(usable.measured).toEqual([]);
+    });
+
+    it("lists the skills while leveling when the main skill is usable before the first step, and calculates no step with a stand-in", async () => {
+      const seen: CheckpointRequest[] = [];
+      const stand = standIn(5);
+      const { deps } = makeDeps({
+        skillRules: lateRules,
+        standIn: stand.deps,
+        checkpoints: async (list) => {
+          seen.push(...list);
+          return { status: "ok", value: list.map((r) => answer({ level: r.level, resistancePenalty: -60 })) };
+        },
+      });
+      const r = okOf(await makeGuide(deps));
+      expect(stand.measured).toEqual([{ level: 1, ids: ["a", "b"] }]);
+      expect(r.guide.skillsWhileLeveling).toEqual([
+        { from: 1, to: 4, id: "b", name: "b" },
+        { from: 5, to: 20, id: "skill.z", name: "Skill Z" },
+      ]);
+      expect(seen.every((q) => q.skill === undefined)).toBe(true);
+      expect(r.guide.sections.every((x) => x.standIn === null && x.mainFromHere === false)).toBe(true);
+      expect(guideText(r.guide)).toContain("Level 1 to 4: b");
+      expect(guideText(r.guide)).not.toContain("From here you play");
     });
 
     it("answers aborted when the signal fires during the measures", async () => {

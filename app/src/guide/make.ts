@@ -85,7 +85,9 @@ export type GuideOutcome =
 
 /** The level the skill's first gem level asks for (`skillRules` text), or null when the text does not say. */
 function usableFromOf(text: string): number | null {
-  const parsed = JSON.parse(text) as { levels?: Array<{ characterLevel?: unknown }> };
+  const parsed = JSON.parse(text) as { usableFrom?: unknown; levels?: Array<{ characterLevel?: unknown }> };
+  // `usableFrom` is the level the gem starts at (its Tier); an answer without it names the lowest gem level
+  if (typeof parsed.usableFrom === "number") return parsed.usableFrom;
   const first = parsed.levels?.[0]?.characterLevel;
   return typeof first === "number" ? first : null;
 }
@@ -110,22 +112,15 @@ function gameVersionOf(campaignVersion: string | null, rules: unknown): string |
 
 /**
  * The stand-in skills for the steps before the main skill can be used (`chooseStandIn`): measured through `deps.standIn`, with
- * progress and abort. None when the guide has no numbers, the engine's answer is missing or the main skill is usable at the
- * first checkpoint.
+ * progress and abort. None when the guide has no numbers, the engine's answer is missing or the main skill is usable from level 1.
+ * The spans can lie before the first checkpoint: no step is calculated with a stand-in then, but the list still names what to play.
  */
-async function standInOf(
-  deps: GuideDeps,
-  build: GuideBuild,
-  usableFrom: number | null,
-  firstLevel: number,
-  options: GuideOptions,
-): Promise<StandInSpan[]> {
+async function standInOf(deps: GuideDeps, build: GuideBuild, options: GuideOptions): Promise<StandInSpan[]> {
   if (!deps.standIn || build.gearTier === null || build.skill === null) return [];
-  if (usableFrom === null || usableFrom <= firstLevel) return [];
   const all = await deps.standIn.skills();
   const skillId = build.skill.id;
   const main = all.find((s) => s.id === skillId || s.name === skillId);
-  if (!main || usableLevel(main) <= firstLevel) return [];
+  if (!main || usableLevel(main) <= 1) return [];
   const total = measureCount(standInPool(main, all));
   if (total === 0) return [];
   const { signal, onProgress } = options;
@@ -209,7 +204,7 @@ export async function makeGuide(deps: GuideDeps, options: GuideOptions = {}): Pr
     };
 
     const skillUsableFrom = build.skill === null ? null : usableFromOf(await deps.skillRules(build.skill.id));
-    const standIn = await standInOf(deps, build, skillUsableFrom, checkpoints[0]?.level ?? 1, options);
+    const standIn = await standInOf(deps, build, options);
     if (signal?.aborted) return { status: "aborted" };
 
     let answers: CheckpointInfo[] | null = null;

@@ -282,6 +282,76 @@ test.describe("tools on the real engine", () => {
     if (out) await page.getByTestId("guide-dialog").screenshot({ path: join(out, "guide-live-desktop.png") });
   });
 
+  test("get_guide chooses a stand-in for a main skill whose first level lies above level 31", {
+    tag: "@live",
+  }, async ({ page }) => {
+    test.setTimeout(14 * 60_000);
+    await openWithShell(page);
+    await page.getByTestId("newbuild-open").click();
+    await expect(page.getByTestId("newbuild-skill-list")).toBeVisible({ timeout: 300_000 });
+    // at level 31 the skills that cannot be used yet say from which level they can: read, not named here
+    await page.getByTestId("newbuild-level").fill("31");
+    const rows = await page.locator('[data-testid="newbuild-skill"][disabled]').evaluateAll((els) =>
+      els.map((e) => ({
+        id: e.getAttribute("data-skill-id") ?? "",
+        meta: e.querySelector(".newbuild-skill-meta")?.textContent ?? "",
+      })),
+    );
+    const gated = rows.flatMap((r) => {
+      const m = /from level (\d+)/.exec(r.meta);
+      return m && Number(m[1]) > 31 && Number(m[1]) <= 60 ? [{ id: r.id, from: Number(m[1]) }] : [];
+    });
+    expect(gated.length, "skills with a first level above 31 are in the list").toBeGreaterThan(0);
+    await page.getByTestId("newbuild-level").fill("60");
+    let chosen: { id: string; from: number } | null = null;
+    for (const g of gated) {
+      const row = page.locator(`[data-testid="newbuild-skill"][data-skill-id="${g.id}"]`);
+      if ((await row.count()) === 1 && (await row.isEnabled())) {
+        await row.click();
+        chosen = g;
+        break;
+      }
+    }
+    expect(chosen, "one of them can be the main skill").not.toBeNull();
+    const from = (chosen as { from: number }).from;
+    await page.getByTestId("newbuild-create").click();
+    await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready", { timeout: 300_000 });
+    const optimised = await callTool(page, "optimise", { goal: "damage" });
+    expect(optimised.isError, optimised.content[0]?.text).toBeFalsy();
+    await page.getByTestId("optimise-apply").click();
+    await expect(page.getByTestId("optimise-panel")).toHaveCount(0);
+    await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready", { timeout: 120_000 });
+    await page.waitForTimeout(3000);
+    await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready", { timeout: 120_000 });
+
+    let answer: Json = null;
+    for (let calls = 1; calls <= 2; calls++) {
+      const r = await callTool(page, "get_guide", {});
+      expect(r.isError, r.content[0]?.text).toBeFalsy();
+      answer = r.structuredContent as Json;
+      if (answer.status === "ready") break;
+    }
+    expect(answer.status, JSON.stringify(answer).slice(0, 400)).toBe("ready");
+    const spans = answer.summary.skillsWhileLeveling as Array<{ from: number; to: number; skill: string }>;
+    expect(spans, "the guide lists the skills while leveling").toBeDefined();
+    expect(spans.length).toBeGreaterThan(1);
+    expect(spans.at(-1)?.skill).toBe(answer.summary.build.skill);
+    expect(spans.at(-1)?.from).toBe(from);
+    expect(spans[0]?.skill).not.toBe(answer.summary.build.skill);
+    const cps = answer.summary.checkpoints as Json[];
+    expect(cps[0].level).toBeLessThan(from);
+    expect(cps[0].standInSkill).toBe(spans[0]?.skill);
+    expect(cps[0].numbers.TotalDPS).toBeGreaterThan(0);
+    const lastStep = cps.at(-1) as Json;
+    expect(lastStep.level).toBe(60);
+    expect(lastStep.standInSkill).toBeUndefined();
+    expect(cps.filter((c) => c.level >= from).every((c) => c.standInSkill === undefined)).toBe(true);
+    const text = (await callTool(page, "get_guide", { page: 1 })).structuredContent as Json;
+    expect(text.text).toContain("## Skills while leveling");
+    const out = process.env.E2E_OUT;
+    if (out) writeFileSync(join(out, "guide-standin-live.md"), text.text);
+  });
+
   test("rank_skills ranks four skills by measurement and leaves the build on screen alone", {
     tag: "@live",
   }, async ({ page }) => {
