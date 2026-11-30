@@ -13,6 +13,7 @@ import { skillGroupName } from "./skill-name";
 import { formatNumber, PAIRS } from "./stat-pairs";
 import { build, chooseVersion, dataNoteText, engineOn, extraPoints, graph, numbersSource } from "./state";
 import { exportTreeForGame, treeBuildHasNodes } from "./tree-game-export";
+import { treeModeSentence } from "./tree-mode-text";
 import { uncountedOpen } from "./UncountedSheet";
 import { uncountedLabel } from "./uncounted";
 
@@ -164,7 +165,7 @@ function TreeModeBar() {
       <div class="stats-wrap" data-more="false">
         <section class="stats-bar" data-testid="stats-bar" data-state="off" aria-label="Build numbers">
           <p class="stats-note" data-testid="tree-mode">
-            Numbers arrive when Path of Building supports this version.
+            {treeModeSentence(other?.version ?? null)}
           </p>
           {other && (
             <button

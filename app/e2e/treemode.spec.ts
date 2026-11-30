@@ -131,7 +131,7 @@ test.describe("tree mode", () => {
     await setup(page, [UNKNOWN]);
     await open(page);
     await expect(page.getByTestId("tree-mode")).toHaveText(
-      "Numbers arrive when Path of Building supports this version.",
+      "Path of Building 2 does not know this version of the tree yet, so there are no numbers. Planning, search and the export for the game work; the numbers come with an update of the app, usually within days of a new game version.",
     );
     for (const id of [
       "stat-pairs",
@@ -294,6 +294,9 @@ test.describe("tree mode", () => {
     await open(page);
     // Tree mode offers the way to a version with numbers.
     await expect(page.getByTestId("tree-mode-switch")).toHaveText("Use 0.5.5 with numbers");
+    await expect(page.getByTestId("tree-mode")).toContainText(
+      'To see numbers now, press "Use 0.5.5 with numbers".',
+    );
     await page.getByTestId("tree-mode-switch").click();
     await expect(page.getByTestId("data-version")).toHaveText("0.5.5");
     await ready(page);
