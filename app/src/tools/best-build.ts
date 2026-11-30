@@ -94,7 +94,7 @@ export function bestBuildTool(deps: ToolDeps): Tool {
       "attributes, need preparation (a corpse, a curse, a charge, a warcry, a listed condition) or hit one enemy at a time, " +
       `builds the first ${PRESELECT_COUNT} candidates with a short tree fill, then the best ${FINAL_COUNT} as every ascendancy of the class ` +
       "with the full Optimise and Apply, and chooses the highest damage among the builds with at least " +
-      `${Math.round(EHP_FLOOR * 100)} per cent of the highest effective hit points. The winner is saved as ONE new build in the player's list ` +
+      `${Math.round(EHP_FLOOR * 100)} per cent of the median effective hit points of that round. The winner is saved as ONE new build in the player's list ` +
       "and opened (the build that was open stays as it was). " +
       KIND_SENTENCE +
       " The rule cannot know: the figure is for one target and assumes the skill works without preparation; it does not measure clear " +

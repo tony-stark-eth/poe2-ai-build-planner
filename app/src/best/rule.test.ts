@@ -222,18 +222,35 @@ const fin = (
 });
 
 describe("choose", () => {
-  it("takes the highest figure among the builds that hold three quarters of the highest EHP", () => {
+  it("takes the highest figure among the builds that hold three quarters of the median EHP", () => {
     const rows = [
-      fin("A", "x", 0, 0, 1000, 6000), // 6000 is under 75 % of 10000: out
+      fin("A", "x", 0, 0, 1000, 5999), // under 75 % of the median 8000: out
       fin("B", "x", 1, 0, 700, 10000),
-      fin("C", "x", 2, 0, 800, 7500), // exactly 75 %: in
+      fin("C", "x", 2, 0, 800, 8000),
     ];
     expect(choose(rows)?.name).toBe("C");
+    // exactly 75 % of the median: in
+    expect(choose([fin("A", "x", 0, 0, 1000, 6000), ...rows.slice(1)])?.name).toBe("A");
   });
 
-  it("measures the floor against the highest EHP of the whole round, also of a build that loses", () => {
-    const rows = [fin("A", "x", 0, 0, 500, 20000), fin("B", "x", 1, 0, 900, 14999)];
-    expect(choose(rows)?.name).toBe("A");
+  it("does not let one very sturdy build push out the others", () => {
+    const rows = [
+      fin("A", "x", 0, 0, 500, 20000),
+      fin("B", "x", 1, 0, 900, 9000), // under 75 % of the highest, well above 75 % of the median 9500
+      fin("C", "x", 2, 0, 600, 9500),
+    ];
+    expect(choose(rows)?.name).toBe("B");
+  });
+
+  it("takes the lower middle value for an even count, and counts a build that loses", () => {
+    // median of 4000, 9000, 10000, 20000 is 9000: the floor is 6750
+    const rows = [
+      fin("A", "x", 0, 0, 900, 4000),
+      fin("B", "x", 1, 0, 100, 20000),
+      fin("C", "x", 2, 0, 800, 9000),
+      fin("D", "x", 3, 0, 700, 10000),
+    ];
+    expect(choose(rows)?.name).toBe("C");
   });
 
   it("breaks a tie by candidate order, then by ascendancy order", () => {

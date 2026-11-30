@@ -9,14 +9,18 @@ import { OPTIMISE_BUDGET, type RunBudget } from "../optimizer/budget";
 import type { SkillFactsFile } from "../rules/skill-facts";
 
 /** Counts every answer of the rule names, so that a change of the rule is visible in the key results are kept under. */
-export const BEST_RULE_VERSION = 4;
+export const BEST_RULE_VERSION = 5;
 /** The character level the build is made for. */
 export const BEST_BUILD_LEVEL = 90;
 /** How many candidates are tried with a small budget. */
 export const PRESELECT_COUNT = 12;
 /** How many of them go on to the final round. */
 export const FINAL_COUNT = 3;
-/** The final round only considers builds whose effective hit points are at least this share of the highest. */
+/**
+ * The final round only considers builds whose effective hit points are at least this share of the round's median. The
+ * median, not the highest: one very sturdy build must not push out a field of normal ones (first real run, Mercenary:
+ * a build with six times the damage and 7,100 hit points lost to one with 11,000).
+ */
 export const EHP_FLOOR = 0.75;
 /** The small budget of the pre-selection: no second search and no fallback. */
 export const PRESELECT_BUDGET: RunBudget = {
@@ -209,13 +213,15 @@ export function finalists(rows: readonly PreRow[], count = FINAL_COUNT): PreRow[
 
 /**
  * The winner of the final round: the highest comparison figure among the builds whose effective hit points are at least
- * `EHP_FLOOR` of the highest of the round. Ties: the earlier candidate, then the earlier ascendancy.
+ * `EHP_FLOOR` of the median of the round (the lower middle value for an even count; every build that gave a figure
+ * counts, also one that loses). Ties: the earlier candidate, then the earlier ascendancy.
  */
 export function choose(rows: readonly FinalRow[], floor = EHP_FLOOR): FinalRow | null {
   const ok = rows.filter((r) => r.error === undefined && r.compare > 0);
   if (ok.length === 0) return null;
-  const top = Math.max(...ok.map((r) => r.ehp ?? 0));
-  const held = ok.filter((r) => (r.ehp ?? 0) >= floor * top);
+  const sorted = ok.map((r) => r.ehp ?? 0).sort((a, b) => a - b);
+  const median = sorted[Math.floor((sorted.length - 1) / 2)] ?? 0;
+  const held = ok.filter((r) => (r.ehp ?? 0) >= floor * median);
   return (
     [...held].sort(
       (a, b) => b.compare - a.compare || a.order - b.order || a.ascendancyOrder - b.ascendancyOrder,
