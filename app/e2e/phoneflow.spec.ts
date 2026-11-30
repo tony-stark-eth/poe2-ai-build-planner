@@ -189,7 +189,7 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
   const resistances = gearLines.indexOf("Resistances");
   const slotLines = gearLines
     .slice(perSlot + 1, resistances)
-    .filter((l) => /^[A-Z][A-Za-z0-9 ]+: /.test(l) && !/\((prefix|suffix),/.test(l));
+    .filter((l) => /^[A-Z][A-Za-z0-9 ]+: /.test(l) && !/^(Look for|Also assumed): /.test(l));
   const checkLines = gearLines.slice(resistances + 1).filter((l) => /^(Fire|Cold|Lightning): /.test(l));
   if (out) {
     await gearSection.locator("summary").evaluate((el) => el.scrollIntoView({ block: "start" }));

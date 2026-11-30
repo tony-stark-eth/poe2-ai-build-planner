@@ -29,13 +29,13 @@ describe("the gear part of the guide", () => {
     expect(guideText(assembleGuide(input()))).not.toContain("## Gear");
   });
 
-  it("lists priorities: damage first, then hit points, from the engine's ranking only", () => {
+  it("lists priorities from every piece's ranking: damage first, then hit points, one line per stat", () => {
     const gear = withGear().gear;
     expect(gear && gearPriorities(gear)).toEqual([
-      "Invented damage stat A: 25% damage",
-      "Invented damage stat B: 10% damage, 2% hit points",
-      "Invented life stat C: 30% hit points",
-      "Invented life stat D: 20% hit points",
+      "Invented damage stat 30 \u2014 about 40 % more damage",
+      "Invented speed stat 8 \u2014 about 10 % more damage",
+      "Invented life stat 30 \u2014 about 30 % more effective hit points",
+      "Invented ward stat 5 \u2014 about 20 % more effective hit points",
     ]);
   });
 
@@ -46,10 +46,12 @@ describe("the gear part of the guide", () => {
     expect(at).toBeLessThan(text.indexOf("## About this guide"));
     expect(text).toContain("assume gear with these stats (tier typical)");
     expect(text).toContain(
-      "- Slot One: Invented Base One\n- +10% to Invented Resistance (suffix, resistance)",
+      "- Slot One: Invented Base One\n- Look for: +10% to Invented Resistance (resistance), Invented damage stat 25 (damage)",
     );
-    expect(text).toContain("(prefix, hit points)");
-    expect(text).toContain("(prefix, from the template)");
+    expect(text).toContain(
+      "- Look for: Invented life stat 30 (hit points)\n- Also assumed: Invented template stat",
+    );
+    expect(text).not.toMatch(/\(prefix|\(suffix|from the template/);
     expect(text).toContain("- Cold: 63% (cap 75%), under the cap");
     expect(text).toContain("Cold is 12% under its cap: put a cold resistance on the next free suffix.");
     expect(text).not.toContain("Fire is");
@@ -57,7 +59,7 @@ describe("the gear part of the guide", () => {
   });
 
   it("puts the slots' mods one level deeper", () => {
-    const items = guideBlocks(withGear()).filter((b) => b.kind === "item" && b.text.includes("Invented"));
+    const items = guideBlocks(withGear()).filter((b) => b.kind === "item" && b.text.startsWith("Look for"));
     expect(items.some((b) => b.kind === "item" && b.depth === 1)).toBe(true);
   });
 
@@ -67,12 +69,14 @@ describe("the gear part of the guide", () => {
       {
         slot: "Slot One",
         base: "Invented Base One",
-        mods: ["+10% to Invented Resistance", "Invented damage stat A"],
+        lookFor: ["+10% to Invented Resistance (resistance)", "Invented damage stat 25 (damage)"],
+        alsoAssumed: [],
       },
       {
         slot: "Slot Two",
         base: "Invented Base Two",
-        mods: ["Invented life stat C", "Invented template stat"],
+        lookFor: ["Invented life stat 30 (hit points)"],
+        alsoAssumed: ["Invented template stat"],
       },
     ]);
     expect(gear.priorities).toHaveLength(4);
