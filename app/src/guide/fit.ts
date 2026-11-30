@@ -21,6 +21,8 @@ export interface FitInput {
   resistancePenalty?: number | undefined;
   /** Weapon sets of the tree on screen; left out for a step of the guide. */
   weaponSetNodes?: TreeSpec["weaponSetNodes"];
+  /** A stand-in main skill (a gem id) while the build's own cannot be used yet; left out: the build's own skill. */
+  skill?: string | undefined;
 }
 
 /** The request of `checkpoint` for a build at a level with a tree: quests up to the level, lists sorted. */
@@ -42,6 +44,7 @@ export function fitRequest(input: FitInput): CheckpointRequest {
     exclude: [...input.exclude].sort(),
     questsUpTo: input.level,
     ...(input.resistancePenalty !== undefined && { resistancePenalty: input.resistancePenalty }),
+    ...(input.skill !== undefined && { skill: input.skill }),
     ...(input.companions && { companions: { exclude: [...input.companions.exclude].sort() } }),
   };
 }

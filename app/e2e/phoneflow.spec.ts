@@ -145,6 +145,15 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
   }
   seconds.guideUntilReady = since(t2);
   problems.push(...(await errorTexts(page)));
+  if (out) {
+    // the guide as shown, every section open, for whoever reads the run
+    const shown = await page.getByTestId("guide-dialog").evaluate((d) => {
+      for (const el of d.querySelectorAll("details")) el.setAttribute("open", "");
+      // biome-ignore lint/performance/useDomNodeTextContent: the guide is read as the lines of the rendered text
+      return (d as HTMLElement).innerText;
+    });
+    writeFileSync(join(out, "phoneflow-guide.txt"), shown);
+  }
 
   // the last step that has numbers: its heading, its rows and its notes, read as shown
   const last = await page.evaluate(() => {

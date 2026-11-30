@@ -217,6 +217,18 @@ test.describe("tools on the real engine", () => {
     expect(answer.summary.checkpoints.length).toBe(answer.parts.checkpoints);
     expect(answer.parts.checkpoints).toBeGreaterThan(2);
     expect(["hit", "damage over time", "per minion", null]).toContain(answer.summary.damageKind);
+    // A skill whose first level asks for a character level above the first step gets a stand-in until then: the list of skills
+    // names it first and the main skill last, and the first step has numbers. A skill that is usable from the start has none.
+    const spans = answer.summary.skillsWhileLeveling as
+      | Array<{ from: number; to: number; skill: string }>
+      | undefined;
+    if (spans) {
+      expect(spans.length).toBeGreaterThan(1);
+      expect(spans.at(-1)?.skill).toBe(answer.summary.build.skill);
+      expect(spans[0]?.skill).not.toBe(answer.summary.build.skill);
+      expect(answer.summary.checkpoints[0].standInSkill).toBe(spans[0]?.skill);
+      expect(answer.summary.checkpoints[0].numbers.TotalDPS).toBeGreaterThan(0);
+    } else expect(answer.summary.checkpoints.some((c: Json) => c.standInSkill !== undefined)).toBe(false);
     const last = (await callTool(page, "get_guide", { checkpoint: answer.parts.checkpoints }))
       .structuredContent as Json;
     expect(last.checkpoint.level).toBe(60);
@@ -252,7 +264,12 @@ test.describe("tools on the real engine", () => {
     // a build the planner made carries its assumed gear: the section "Gear" is one more
     expect(answer.summary.gear.slots.length).toBeGreaterThan(4);
     expect(answer.text).toContain("## Gear");
-    await expect(page.getByTestId("guide-section")).toHaveCount(answer.guide.sections.length + howTo + 1);
+    // "Skills while leveling" is one more section when the main skill has a stand-in
+    const standInList = answer.summary.skillsWhileLeveling ? 1 : 0;
+    expect(answer.text.includes("## Skills while leveling")).toBe(standInList === 1);
+    await expect(page.getByTestId("guide-section")).toHaveCount(
+      answer.guide.sections.length + howTo + standInList + 1,
+    );
     await expect(page.getByTestId("guide-stale")).toHaveCount(0);
     const download = page.waitForEvent("download");
     await page.getByTestId("guide-pdf").click();

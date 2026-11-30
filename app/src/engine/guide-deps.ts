@@ -1,14 +1,17 @@
 import type { GuideBuild } from "../guide/guide";
 import type { GuideDeps } from "../guide/make";
 import { type EvaluationPool, PoolEvaluator } from "../optimizer/pool-evaluator";
+import { skillFactsPack } from "../rules/skill-facts";
 import { type BuildState, defaultAttribute } from "../tree/build";
 import type { TreeGraph } from "../tree/model";
 import { skillGroupName } from "../ui/skill-name";
 import { pobPin } from "../ui/state";
 import { APP_VERSION } from "../version";
 import { loadEngineId } from "./engine-id";
-import type { Outcome } from "./pool";
+import type { Outcome, RankMeasure, RankMeasureRequest } from "./pool";
 import type { CheckpointInfo, CheckpointRequest } from "./protocol";
+import { rowOf } from "./rank-session";
+import { rulesPack, treeVersionOf } from "./rules-pack";
 import { type createSession, type PoolLike, treeSpecOf } from "./session";
 
 type Session = ReturnType<typeof createSession>;
@@ -29,6 +32,7 @@ type CheckpointPool = PoolLike & {
     list: readonly CheckpointRequest[],
     options?: { signal?: AbortSignal; onProgress?: (done: number, total: number) => void },
   ): Promise<Outcome<CheckpointInfo[]>>;
+  rankSkills?(request: RankMeasureRequest, options?: { signal?: AbortSignal }): Promise<RankMeasure[]>;
 };
 
 /** The main skill as the guide names it: the gem's id when the engine knows the name, else the name (the rules take both). */
@@ -129,6 +133,43 @@ export async function buildGuideDeps(
         if ("error" in answer) throw new Error(answer.error);
         return answer.text;
       },
+      // the stand-in skill of the steps before the main skill can be used: builds from nothing on the helpers, as the ranking makes them
+      ...(pool.rankSkills && assumed
+        ? {
+            standIn: {
+              skills: async () => {
+                const listed = await session.skills();
+                if ("error" in listed) throw new Error(listed.error);
+                return listed.skills;
+              },
+              measure: async (level, skillIds, options) => {
+                const listed = await session.skills();
+                if ("error" in listed) throw new Error(listed.error);
+                const byId = new Map(listed.skills.map((s) => [s.id, s]));
+                const measures = await (pool.rankSkills as NonNullable<CheckpointPool["rankSkills"]>)(
+                  {
+                    className: build.className,
+                    level,
+                    tier: assumed.tier,
+                    skills: skillIds,
+                    supports: false,
+                  },
+                  options,
+                );
+                return measures.flatMap((m) => {
+                  const skill = byId.get(m.id);
+                  return skill ? [rowOf(skill, m)] : [];
+                });
+              },
+              facts: async () => {
+                const answer = await session.rulesText();
+                if ("error" in answer) return null;
+                const pack = await rulesPack(answer.text, POB_MANIFEST);
+                return (await skillFactsPack(treeVersionOf(pack.rules)))?.file ?? null;
+              },
+            },
+          }
+        : {}),
       checkpoints: (list, options) =>
         pool.checkpoints
           ? pool.checkpoints(list, options)

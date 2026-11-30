@@ -323,10 +323,44 @@ describe("the note about the data", () => {
 });
 
 describe("which app and engine made the guide", () => {
-  it("names both in About this guide, and the format is 5", () => {
+  it("names both in About this guide, and the format is 7", () => {
     const text = guideText(assembleGuide(input({ answers: exactAnswers() })));
     expect(text).toContain("- App version: 0.0.0-test");
     expect(text).toContain("- Engine id: eeee0000ffff1111");
-    expect(text).toContain("- Format: 6");
+    expect(text).toContain("- Format: 7");
+  });
+});
+
+describe("a guide with a stand-in skill", () => {
+  const spans = [{ from: 1, to: 11, id: "stand.in", name: "Stand In" }];
+
+  it("calculates the steps inside a span with the stand-in skill and no other step", () => {
+    const requests = guideRequests({ ...input(), standIn: spans });
+    expect(requests.map((r) => r.skill)).toEqual(["stand.in", undefined, undefined]);
+    const plain = guideRequests(input());
+    expect(plain.every((r) => !("skill" in r))).toBe(true);
+    expect(requests.slice(1)).toEqual(plain.slice(1));
+  });
+
+  it("names the stand-in per step, marks the step of the change and starts the Support Gems new there", () => {
+    const guide = assembleGuide(input({ standIn: spans }));
+    expect(guide.sections.map((s) => s.standIn?.name ?? null)).toEqual(["Stand In", null, null]);
+    expect(guide.sections.map((s) => s.mainFromHere)).toEqual([false, true, false]);
+    // the first step's gems and the main skill's first step: nothing is "gone" at the change
+    const change = guide.sections[1]?.answer;
+    expect(change?.supportsRemoved).toEqual([]);
+    expect(change?.supportsAdded.map((g) => g.id)).toEqual(["sup.a", "sup.b"]);
+    // the next step compares with the one before as always
+    expect(guide.sections[2]?.answer?.supportsRemoved.map((g) => g.id)).toEqual(["sup.a"]);
+    expect(guide.skillsWhileLeveling).toEqual([
+      { from: 1, to: 11, id: "stand.in", name: "Stand In" },
+      { from: 12, to: 20, id: "skill.z", name: "Skill Z" },
+    ]);
+  });
+
+  it("changes nothing without a stand-in", () => {
+    const guide = assembleGuide(input());
+    expect(guide.skillsWhileLeveling).toBeUndefined();
+    expect(guide.sections.every((s) => s.standIn === undefined && s.mainFromHere === undefined)).toBe(true);
   });
 });
