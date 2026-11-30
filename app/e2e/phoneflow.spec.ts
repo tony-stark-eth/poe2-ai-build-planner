@@ -156,6 +156,46 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
     JSON.stringify(first),
   ).toBe(true);
 
+  // 2b. the view of the assumed gear: a block per equipped slot, a tier on every stat; its text is kept for whoever reads the run
+  await page.getByTestId("gear-view-open").click();
+  await expect(page.getByTestId("gear-view")).toBeVisible();
+  const view = await page.getByTestId("gear-view").evaluate((d) => {
+    const slots = [...d.querySelectorAll('[data-testid="gear-view-slot"]')].map((slot) => ({
+      slot: slot.getAttribute("data-slot") ?? "",
+      requires: (slot.querySelector('[data-testid="gear-view-requires"]')?.textContent ?? "").trim(),
+      stats: [...slot.querySelectorAll('[data-testid="gear-view-stat"]')].map((li) => ({
+        text: (li.textContent ?? "").trim(),
+        tier: (li.querySelector('[data-testid="gear-view-tier"]')?.textContent ?? "").trim(),
+      })),
+    }));
+    return { text: (d as HTMLElement).innerText, slots };
+  });
+  known.gearViewText = view.text;
+  dump();
+  expect(view.slots.length, view.text).toBeGreaterThan(0);
+  for (const slot of view.slots) {
+    expect(slot.stats.length, slot.slot).toBeGreaterThan(0);
+    expect(slot.requires, slot.slot).toMatch(/^Requires /);
+    for (const stat of slot.stats)
+      expect(stat.tier, `${slot.slot}: ${stat.text}`).toMatch(/^tier \d+ of \d+, item level \d+$/);
+  }
+  // every slot the build wears has its block (the engine's own list of items is in the equipped gear text)
+  expect(view.slots.map((s) => s.slot)).toEqual(
+    expect.arrayContaining([
+      "Helmet",
+      "Body Armour",
+      "Gloves",
+      "Boots",
+      "Amulet",
+      "Ring 1",
+      "Ring 2",
+      "Belt",
+    ]),
+  );
+  if (out) await page.screenshot({ path: join(out, "phoneflow-gear-view.png") });
+  await page.getByTestId("gear-view-close").click();
+  await expect(page.getByTestId("gear-view")).toBeHidden();
+
   // 3. Strong, then Typical
   let t1 = Date.now();
   await page.getByTestId("gear-tier-strong").check({ force: true });

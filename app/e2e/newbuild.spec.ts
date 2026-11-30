@@ -72,6 +72,77 @@ async function fakeEngine(page: Page): Promise<void> {
       companionExcludes: [],
       stepDelay: 0,
     };
+    // the gear plan the fake engine answers with: invented stats, tiers and requirements
+    const gearPlan = () => [
+      {
+        slot: "Weapon 1",
+        base: "Invented Wand",
+        mods: [
+          {
+            id: "a",
+            text: "Invented spell stat 20",
+            kind: "prefix",
+            why: "damage",
+            damage: 0.2,
+            ehp: 0,
+            tier: 2,
+            tiers: 6,
+            itemLevel: 60,
+          },
+          {
+            id: "b",
+            text: "Invented template stat",
+            kind: "suffix",
+            why: "template",
+            damage: null,
+            ehp: null,
+            tier: 3,
+            tiers: 5,
+            itemLevel: 40,
+          },
+        ],
+        damage: 0.3,
+        ehp: 0,
+        requires: { level: 30, str: 0, dex: 0, int: 55 },
+      },
+      {
+        slot: "Helmet",
+        base: "Invented Helm",
+        mods: [
+          {
+            id: "c",
+            text: "+12% to Invented Resistance",
+            kind: "suffix",
+            why: "resistance",
+            damage: null,
+            ehp: 0.1,
+            tier: 1,
+            tiers: 8,
+            itemLevel: 72,
+          },
+          {
+            id: "d",
+            text: "Invented life stat 90",
+            kind: "prefix",
+            why: "defence",
+            damage: 0,
+            ehp: 0.2,
+            tier: 4,
+            tiers: 9,
+            itemLevel: 44,
+          },
+        ],
+        damage: 0,
+        ehp: 0.3,
+        requires: { level: 28, str: 40, dex: 0, int: 0 },
+      },
+    ];
+    const gearCheck = () => [
+      { element: "fire", resist: 75, cap: 75, atCap: true },
+      { element: "cold", resist: 60, cap: 75, atCap: false },
+      { element: "lightning", resist: 75, cap: 75, atCap: true },
+    ];
+    const gearFacts = { prefixes: 3, suffixes: 3, roll: 0.5 };
     // the damage the fake engine finds for the gear of a tier
     const DAMAGE: Record<string, number> = { starter: 100, typical: 1000, strong: 2000 };
     const stats = (dps: number) => ({
@@ -208,6 +279,9 @@ async function fakeEngine(page: Page): Promise<void> {
             code: created,
             gear: [],
             gearTier: tier,
+            gearPlan: gearPlan(),
+            gearCheck: gearCheck(),
+            gearFacts,
             supports: fake.supports,
             ...(request.companions &&
               fake.companions !== null && {
@@ -253,6 +327,9 @@ async function fakeEngine(page: Page): Promise<void> {
             code: created,
             gear: [],
             gearTier: request.tier,
+            gearPlan: gearPlan(),
+            gearCheck: gearCheck(),
+            gearFacts,
             supports,
             ...(typeof request.companions === "object" &&
               fake.companions !== null && {
@@ -736,6 +813,85 @@ test.describe("gear choice on a 360 px phone", () => {
     await shot(page, "gear-dialog-360.png");
   });
 });
+
+for (const size of [
+  { width: 1280, height: 800 },
+  { width: 360, height: 640 },
+]) {
+  test.describe(`view of the assumed gear at ${size.width}x${size.height}`, () => {
+    test.use({ viewport: size, hasTouch: size.width < 600, isMobile: size.width < 600 });
+
+    test("opens from the gear line, shows per slot the piece, what it requires and each stat with its tier", async ({
+      page,
+    }) => {
+      await open(page);
+      await expect(page.getByTestId("gear-view-open")).toHaveCount(0);
+      await openDialog(page);
+      await page.getByTestId("newbuild-level").fill("34");
+      await skill(page, "Zeta Bolt").click();
+      await page.getByTestId("newbuild-create").click();
+      await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready");
+      await expect(page.getByTestId("gear-view")).toBeHidden();
+      await page.getByTestId("gear-view-open").click();
+      const view = page.getByTestId("gear-view");
+      await expect(view).toBeVisible();
+      await expect(view.getByRole("heading", { name: "Assumed gear" })).toBeVisible();
+      await expect(page.getByTestId("gear-view-intro")).toContainText("up to 3 prefixes and 3 suffixes");
+      const slots = page.getByTestId("gear-view-slot");
+      await expect(slots).toHaveCount(2);
+      await expect(slots.nth(0)).toContainText("Weapon 1: Invented Wand");
+      await expect(slots.nth(0).getByTestId("gear-view-requires")).toHaveText(
+        "Requires level 30, 55 Intelligence",
+      );
+      const stats = slots.nth(0).getByTestId("gear-view-stat");
+      await expect(stats).toHaveCount(2);
+      await expect(stats.nth(0)).toContainText("Invented spell stat 20");
+      await expect(stats.nth(0)).toContainText("damage");
+      await expect(stats.nth(0)).toContainText("tier 2 of 6, item level 60");
+      await expect(stats.nth(1)).toContainText("also assumed");
+      await expect(stats.nth(1)).toContainText("tier 3 of 5, item level 40");
+      await expect(page.getByTestId("gear-view-resistances")).toContainText(
+        "Cold: 60%, under the cap of 75%",
+      );
+      // nothing sticks out sideways, and the dialog fits the screen
+      const box = await view.boundingBox();
+      expect((box?.x ?? -1) >= 0 && (box?.x ?? 0) + (box?.width ?? 9999) <= size.width + 0.5).toBe(true);
+      expect((box?.y ?? -1) >= 0 && (box?.y ?? 0) + (box?.height ?? 9999) <= size.height + 0.5).toBe(true);
+      expect(await view.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      expect(
+        await page.getByTestId("gear-view-body").evaluate((el) => el.scrollWidth <= el.clientWidth),
+      ).toBe(true);
+      await shot(page, `gear-view-${size.width}.png`);
+      // the close button stays reachable after scrolling to the end
+      await page.getByTestId("gear-view-body").evaluate((el) => el.scrollTo(0, el.scrollHeight));
+      const close = page.getByTestId("gear-view-close");
+      await expect(close).toBeInViewport();
+      const closeBox = await close.boundingBox();
+      expect(closeBox?.width ?? 0).toBeGreaterThanOrEqual(44);
+      expect(closeBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+      await close.click();
+      await expect(view).toBeHidden();
+      // while the gear is chosen again the button is disabled
+      await expect(page.getByTestId("gear-tier-starter")).toBeEnabled();
+      await page.evaluate(() => {
+        (window as unknown as { __fake: FakeHook }).__fake.stepDelay = 500;
+      });
+      await page.getByTestId("gear-tier-starter").check({ force: true });
+      await expect(page.getByTestId("gear-tier-busy")).toBeVisible();
+      await expect(page.getByTestId("gear-view-open")).toBeDisabled();
+      await expect(page.getByTestId("gear-tier-busy")).toHaveCount(0);
+      await expect(page.getByTestId("gear-view-open")).toBeEnabled();
+      // a reload keeps the build and its gear view
+      await page.reload();
+      await ready(page);
+      await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready");
+      await page.getByTestId("gear-view-open").click();
+      await expect(page.getByTestId("gear-view-slot")).toHaveCount(2);
+      await page.getByTestId("gear-view-close").click();
+      await expect(page.getByTestId("gear-view")).toBeHidden();
+    });
+  });
+}
 
 test.describe("gear row on a 360 px phone", () => {
   test.use({ viewport: { width: 360, height: 800 }, hasTouch: true, isMobile: true });

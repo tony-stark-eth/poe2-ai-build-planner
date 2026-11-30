@@ -36,7 +36,7 @@ export function GearDialog(props: {
           Close
         </button>
       </div>
-      <div class="gear-view-body">
+      <div class="gear-view-body" data-testid="gear-view-body">
         <p class="gear-view-intro" data-testid="gear-view-intro">
           {view.intro}
         </p>
