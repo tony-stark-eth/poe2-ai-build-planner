@@ -1590,7 +1590,30 @@ div.optimise-step {
 }
 .about-links {
   display: flex;
-  gap: 1.2rem;
+  flex-wrap: wrap;
+  gap: 0 1.2rem;
+}
+.about-links .about-link-button {
+  min-height: 44px;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.about-licences {
+  box-sizing: border-box;
+  max-height: min(60dvh, 32rem);
+  margin: 0 0 0.6rem;
+  padding: 0.5rem;
+  overflow: auto;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  font-size: 0.72rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .about-links a {
   display: inline-flex;

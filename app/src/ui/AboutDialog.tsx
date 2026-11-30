@@ -61,6 +61,19 @@ export function AboutDialog() {
   useEffect(() => {
     void loadEngineId().then(setEngineId, () => undefined);
   }, []);
+  const [view, setView] = useState<"about" | "licences">("about");
+  const [licenceText, setLicenceText] = useState<string | null>(null);
+  useEffect(() => {
+    if (!open) setView("about");
+  }, [open]);
+  const showLicences = () => {
+    setView("licences");
+    // a separate chunk: the text is large and only read here
+    void import("../legal/third-party-licenses.txt?raw").then(
+      (m) => setLicenceText(m.default),
+      () => setLicenceText("The licence notices could not be read."),
+    );
+  };
   const tree = source.value;
   const { repo, commit, upstream, patches } = POB_MANIFEST;
   return (
@@ -78,74 +91,107 @@ export function AboutDialog() {
         if (e.target === e.currentTarget) aboutOpen.value = false;
       }}
     >
-      <h2 id="about-title">
-        PoE2 Build Planner <span data-testid="about-version">{APP_VERSION}</span>
-      </h2>
-      <dl>
-        <dt>Calculations by</dt>
-        <dd>
-          <ExternalLink href="https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2">
-            Path of Building 2
-          </ExternalLink>
-          , version{" "}
-          <ExternalLink href={`https://github.com/${repo}/commit/${commit}`} testId="about-pob-commit">
-            {short(commit)}
-          </ExternalLink>
-          .
-          <br />
-          Engine code <span data-testid="about-engine-id">{engineId ?? "..."}</span>.
-          <br />
-          Based on the original at{" "}
-          <ExternalLink
-            href={`https://github.com/${upstream.repo}/commit/${upstream.commit}`}
-            testId="about-pob-upstream"
-          >
-            {short(upstream.commit)}
-          </ExternalLink>
-          {patches.length === 0
-            ? ", with no changes of our own."
-            : `, with ${patches.length} change${patches.length === 1 ? "" : "s"} of our own:`}
-          {patches.length > 0 && (
-            <ul data-testid="about-patches">
-              {patches.map((p) => (
-                <li key={p}>{p}</li>
-              ))}
-            </ul>
-          )}
-        </dd>
-        <dt>Passive tree</dt>
-        <dd>
-          Version <span data-testid="about-tree-version">{tree.version}</span>, from{" "}
-          <ExternalLink
-            href={`https://github.com/${TREE_REPO}/commit/${tree.commit}`}
-            testId="about-tree-commit"
-          >
-            {short(tree.commit)}
-          </ExternalLink>
-          .
-        </dd>
-        <TreeCheck />
-      </dl>
-      <p data-testid="about-disclaimer">Not affiliated with or endorsed by Grinding Gear Games.</p>
-      <p>
-        Once a day the app asks GitHub whether a newer version exists. Nothing about you or your build is
-        sent.
-      </p>
-      <McpSettings open={open} />
-      <p class="about-links">
-        <ExternalLink href={PROJECT_URL}>Project page</ExternalLink>
-        <ExternalLink href={LICENSE_URL}>Licence</ExternalLink>
-      </p>
-      <div class="dialog-buttons">
-        <button
-          type="button"
-          class="about-close"
-          data-testid="about-close"
-          onClick={() => (aboutOpen.value = false)}
-        >
-          Close
-        </button>
-      </div>
+      {view === "licences" ? (
+        <>
+          <h2 id="about-title">Third-party licences</h2>
+          {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a keyboard user scrolls the long text */}
+          <pre class="about-licences" data-testid="about-licences" tabIndex={0}>
+            {licenceText ?? "Loading..."}
+          </pre>
+          <div class="dialog-buttons">
+            <button
+              type="button"
+              class="about-close"
+              data-testid="about-licences-back"
+              onClick={() => setView("about")}
+            >
+              Back
+            </button>
+            <button type="button" class="about-close" onClick={() => (aboutOpen.value = false)}>
+              Close
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <h2 id="about-title">
+            PoE2 Build Planner <span data-testid="about-version">{APP_VERSION}</span>
+          </h2>
+          <dl>
+            <dt>Calculations by</dt>
+            <dd>
+              <ExternalLink href="https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2">
+                Path of Building 2
+              </ExternalLink>
+              , version{" "}
+              <ExternalLink href={`https://github.com/${repo}/commit/${commit}`} testId="about-pob-commit">
+                {short(commit)}
+              </ExternalLink>
+              .
+              <br />
+              Engine code <span data-testid="about-engine-id">{engineId ?? "..."}</span>.
+              <br />
+              Based on the original at{" "}
+              <ExternalLink
+                href={`https://github.com/${upstream.repo}/commit/${upstream.commit}`}
+                testId="about-pob-upstream"
+              >
+                {short(upstream.commit)}
+              </ExternalLink>
+              {patches.length === 0
+                ? ", with no changes of our own."
+                : `, with ${patches.length} change${patches.length === 1 ? "" : "s"} of our own:`}
+              {patches.length > 0 && (
+                <ul data-testid="about-patches">
+                  {patches.map((p) => (
+                    <li key={p}>{p}</li>
+                  ))}
+                </ul>
+              )}
+            </dd>
+            <dt>Passive tree</dt>
+            <dd>
+              Version <span data-testid="about-tree-version">{tree.version}</span>, from{" "}
+              <ExternalLink
+                href={`https://github.com/${TREE_REPO}/commit/${tree.commit}`}
+                testId="about-tree-commit"
+              >
+                {short(tree.commit)}
+              </ExternalLink>
+              .
+            </dd>
+            <TreeCheck />
+          </dl>
+          <p data-testid="about-disclaimer">Not affiliated with or endorsed by Grinding Gear Games.</p>
+          <p>
+            Once a day the app asks GitHub whether a newer version exists. Nothing about you or your build is
+            sent.
+          </p>
+          <McpSettings open={open} />
+          <p class="about-links">
+            <ExternalLink href={PROJECT_URL}>Project page</ExternalLink>
+            <ExternalLink href={LICENSE_URL}>Licence</ExternalLink>
+            <button
+              type="button"
+              class="about-link-button"
+              data-testid="about-licences-open"
+              onClick={showLicences}
+            >
+              Third-party licences
+            </button>
+          </p>
+          <div class="dialog-buttons">
+            <button
+              type="button"
+              class="about-close"
+              data-testid="about-close"
+              onClick={() => (aboutOpen.value = false)}
+            >
+              Close
+            </button>
+          </div>
+        </>
+      )}
     </dialog>
   );
 }

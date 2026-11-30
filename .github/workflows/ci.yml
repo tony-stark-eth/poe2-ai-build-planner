@@ -176,6 +176,8 @@ jobs:
         with:
           workspaces: app/src-tauri
       - run: npm ci
+      - name: The licence notices match the packages and crates the app ships
+        run: node scripts/licenses.mjs --check
       - run: npx tauri build --bundles appimage,deb
       - name: Rust tests (the local server for AI assistants)
         working-directory: app/src-tauri
