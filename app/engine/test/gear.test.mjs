@@ -48,6 +48,23 @@ function gearFacts(maxLevel)
 end
 `;
 
+// The highest mod level of the mod's group and type that the equipped item in `slot` can spawn up to `maxLevel`, and how many
+// mods of that group and type the item can spawn: "highest|count".
+const TIER_HELPERS = `
+function tierProbe(slot, modId, maxLevel)
+  local item = build.itemsTab.items[build.itemsTab.slots[slot].selItemId]
+  local mod = item.affixes[modId]
+  local highest, count = -1, 0
+  for _, other in pairs(item.affixes) do
+    if other.group == mod.group and other.type == mod.type and item:GetModSpawnWeight(other) > 0 then
+      count = count + 1
+      if other.level <= maxLevel and other.level > highest then highest = other.level end
+    end
+  end
+  return highest .. "|" .. count
+end
+`;
+
 const WHY = new Set(["resistance", "damage", "defence", "template"]);
 
 describe("gear chosen by measurement", { skip: !clone && "POB2_CLONE is not set" }, () => {
@@ -288,5 +305,51 @@ describe("gear chosen by measurement", { skip: !clone && "POB2_CLONE is not set"
     const bare = create(60, false);
     assert.deepEqual(bare.gearPlan, []);
     assert.equal(bare.gearCheck.length, 3);
+  });
+
+  it("says per mod its tier and item level, and per piece what the base requires", () => {
+    pob.engine.run(TIER_HELPERS, "=tier-helpers");
+    for (const [tier, level] of [
+      ["starter", 30],
+      ["typical", 60],
+      ["strong", 100],
+    ]) {
+      const answer = create(level, tier);
+      const maxLevel = Math.floor((level / rules.assumptions.modLevelDivisor) * tierOf(tier).modLevel);
+      assert.ok(answer.gearPlan.length > 0);
+      for (const piece of answer.gearPlan) {
+        for (const key of ["level", "str", "dex", "int"]) {
+          assert.ok(
+            piece.requires[key] === null || Number.isFinite(piece.requires[key]),
+            `${piece.slot} ${key}`,
+          );
+        }
+        assert.ok(piece.requires.level <= level, `${piece.slot} requires level ${piece.requires.level}`);
+        for (const mod of piece.mods) {
+          assert.ok(Number.isInteger(mod.tier) && Number.isInteger(mod.tiers), `${piece.slot} ${mod.id}`);
+          assert.ok(mod.tier >= 1 && mod.tier <= mod.tiers, `${piece.slot} tier ${mod.tier} of ${mod.tiers}`);
+          assert.ok(mod.itemLevel <= maxLevel, `${piece.slot} item level ${mod.itemLevel} above ${maxLevel}`);
+          // the chosen mod is the one with the highest level the level allows, and the tier counts the better ones
+          const [highest, count] = pob.engine
+            .run(
+              `return tierProbe(${JSON.stringify(piece.slot)}, ${JSON.stringify(mod.id)}, ${maxLevel})`,
+              "=probe",
+            )
+            .split("|")
+            .map(Number);
+          assert.equal(mod.itemLevel, highest, `${piece.slot} ${mod.id}`);
+          assert.equal(mod.tiers, count, `${piece.slot} ${mod.id}`);
+        }
+      }
+      // the facts of the tier come from the engine's table
+      const used = tierOf(tier);
+      assert.equal(answer.gearFacts.prefixes, used.prefixes);
+      assert.equal(answer.gearFacts.suffixes, used.suffixes);
+      assert.equal(answer.gearFacts.roll, Number(used.range));
+    }
+  });
+
+  it("answers no facts for a build without gear", () => {
+    assert.equal(create(60, false).gearFacts, null);
   });
 });
