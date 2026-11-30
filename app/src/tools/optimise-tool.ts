@@ -34,7 +34,7 @@ export function optimiseTool(deps: ToolDeps): Tool {
   return {
     name: "optimise",
     description:
-      "Starts the same search as the Optimise button, waits until the run ends (about 10 to 30 seconds on a desktop, longer on a phone) and returns the proposal the " +
+      "Starts the same search as the Optimise button, waits until the run ends (about 10 to 60 seconds on a desktop, longer on a phone: a made build is searched again, up to three rounds, until its gear, Support Gems and helper skills fit the tree) and returns the proposal the " +
       "panel shows: the gain for the goal in per cent, the numbers before and after, the keystones and notables it adds and " +
       'removes by name (small passives only counted) and the passive points it uses. The goal is "damage", "defence" or ' +
       '"both". The proposal is shown on screen and is NOT applied by this tool: call apply_proposal to apply it (with its ' +
