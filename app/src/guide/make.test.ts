@@ -3,6 +3,7 @@ import { makeTree } from "../../tests/helpers/make-tree";
 import type { Outcome } from "../engine/pool";
 import type { CheckpointInfo, CheckpointRequest, SkillInfo } from "../engine/protocol";
 import type { RankRow } from "../engine/rank-session";
+import { StandInCache } from "../engine/stand-in-cache";
 import { FakeEvaluator, type FakeModel, indexOf } from "../optimizer/fake";
 import type { Candidate, Evaluator } from "../optimizer/types";
 import { allocateNodes, type BuildState, createBuild, setAscendancy } from "../tree/build";
@@ -394,6 +395,27 @@ describe("makeGuide", () => {
       expect(r.guide.sections.every((x) => x.standIn === null && x.mainFromHere === false)).toBe(true);
       expect(guideText(r.guide)).toContain("Level 1 to 4: b");
       expect(guideText(r.guide)).not.toContain("From here you play");
+    });
+
+    it("gives the same guide with a cold and a warm stand-in cache, and measures nothing the second time", async () => {
+      const cache = new StandInCache(() => null);
+      const key = { commit: "c", engineId: "e", rulesId: "r", className: "Class", tier: "typical" };
+      const make = async () => {
+        const stand = standIn();
+        const kept: StandInDeps = {
+          ...stand.deps,
+          measure: (level, ids, options) =>
+            cache.measure(key, level, ids, options, (missing, o) => stand.deps.measure(level, missing, o)),
+        };
+        const { deps } = makeDeps({ skillRules: lateRules, standIn: kept });
+        return { r: okOf(await makeGuide(deps)), measured: stand.measured };
+      };
+      const cold = await make();
+      const warm = await make();
+      expect(cold.measured).toEqual([{ level: 1, ids: ["a", "b"] }]);
+      expect(warm.measured).toEqual([]);
+      expect(warm.r.guide).toEqual(cold.r.guide);
+      expect(guideText(warm.r.guide)).toBe(guideText(cold.r.guide));
     });
 
     it("answers aborted when the signal fires during the measures", async () => {

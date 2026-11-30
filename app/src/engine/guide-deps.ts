@@ -12,8 +12,9 @@ import { damageKeyOf } from "./figure";
 import type { Outcome, RankMeasure, RankMeasureRequest } from "./pool";
 import type { CheckpointInfo, CheckpointRequest } from "./protocol";
 import { rowOf } from "./rank-session";
-import { rulesPack, treeVersionOf } from "./rules-pack";
+import { rulesIdOf, rulesPack, treeVersionOf } from "./rules-pack";
 import { type createSession, type PoolLike, treeSpecOf } from "./session";
+import type { StandInAsk, StandInCache } from "./stand-in-cache";
 
 type Session = ReturnType<typeof createSession>;
 
@@ -64,6 +65,7 @@ async function mainSkillOf(session: Session): Promise<GuideBuild["skill"]> {
 export async function buildGuideDeps(
   session: Session,
   screen: GuideScreen,
+  standInCache?: StandInCache,
 ): Promise<{ deps: GuideDeps } | { error: string }> {
   const graph = screen.graph();
   const full = screen.build();
@@ -109,6 +111,7 @@ export async function buildGuideDeps(
     }),
   };
   const verifyTree = pool.verifyTree.bind(pool);
+  const engineId = await loadEngineId();
   return {
     deps: {
       graph,
@@ -117,7 +120,7 @@ export async function buildGuideDeps(
       goal: { kind: "damage", damageKey: damageKeyOf(stats) },
       pin: pobPin,
       appVersion: APP_VERSION,
-      engineId: await loadEngineId(),
+      engineId,
       notOrdered: extras,
       held,
       evaluator: new PoolEvaluator(evaluationPool, graph, defaultAttribute(graph, state.classIndex)),
@@ -158,25 +161,39 @@ export async function buildGuideDeps(
                 const listed = await session.skills();
                 if ("error" in listed) throw new Error(listed.error);
                 const byId = new Map(listed.skills.map((s) => [s.id, s]));
-                const measures = await (pool.rankSkills as NonNullable<CheckpointPool["rankSkills"]>)(
-                  {
-                    className: build.className,
-                    level,
-                    tier: assumed.tier,
-                    skills: skillIds,
-                    supports: false,
-                  },
-                  {
-                    ...(options.signal && { signal: options.signal }),
-                    ...(options.onMeasure && {
-                      onMeasure: (_m: RankMeasure, done: number) => options.onMeasure?.(done),
-                    }),
-                  },
-                );
-                return measures.flatMap((m) => {
-                  const skill = byId.get(m.id);
-                  return skill ? [rowOf(skill, m)] : [];
-                });
+                const rank = pool.rankSkills as NonNullable<CheckpointPool["rankSkills"]>;
+                const ask: StandInAsk = async (ids, askOptions) => {
+                  const measures = await rank(
+                    {
+                      className: build.className,
+                      level,
+                      tier: assumed.tier,
+                      skills: [...ids],
+                      supports: false,
+                    },
+                    {
+                      ...(askOptions.signal && { signal: askOptions.signal }),
+                      ...(askOptions.onMeasure && {
+                        onMeasure: (_m: RankMeasure, done: number) => askOptions.onMeasure?.(done),
+                      }),
+                    },
+                  );
+                  return measures.flatMap((m) => {
+                    const skill = byId.get(m.id);
+                    return skill ? [rowOf(skill, m)] : [];
+                  });
+                };
+                if (!standInCache) return ask(skillIds, options);
+                const text = await session.rulesText();
+                if ("error" in text) throw new Error(text.error);
+                const key = {
+                  commit: pobPin.commit,
+                  engineId,
+                  rulesId: await rulesIdOf(text.text),
+                  className: build.className,
+                  tier: assumed.tier,
+                };
+                return standInCache.measure(key, level, skillIds, options, ask);
               },
               facts: async () => {
                 const answer = await session.rulesText();
