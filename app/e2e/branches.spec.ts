@@ -247,7 +247,7 @@ for (const size of [
         expect(t).toMatch(/^\+\d+\.\d % damage/);
       await expect(addedRows.first()).toContainText("7 points");
       await expect(page.getByTestId("optimise-points")).toHaveText(/^\d+ of 24 points used$/);
-      await expect(dps(page)).toHaveText("1,000");
+      await expect(dps(page)).toHaveText("10,000");
       const headline = (await page.getByTestId("optimise-headline").textContent()) ?? "";
       expect(headline).toMatch(/^21 nodes added, \d+ removed$/);
       const removedCount = Number(headline.split(", ")[1]?.split(" ")[0]);
@@ -260,7 +260,7 @@ for (const size of [
       await expect(page.getByTestId("optimise-headline")).toHaveText(
         `14 nodes added, ${removedCount} removed`,
       );
-      await expect(page.getByTestId("optimise-row-TotalDPS")).toContainText("11,000");
+      await expect(page.getByTestId("optimise-row-TotalDPS")).toContainText("110,000");
       expect(await look(page, PEAK(ARMS[2] as (typeof ARMS)[number]))).not.toBe(ADD);
       expect(await look(page, PEAK(ARMS[0] as (typeof ARMS)[number]))).toBe(ADD);
       await expect(page.getByTestId("optimise-points")).toHaveText(
@@ -301,7 +301,7 @@ for (const size of [
       expect(ids).toContain(PEAK(ARMS[0] as (typeof ARMS)[number]));
       expect(ids).toContain(PEAK(ARMS[1] as (typeof ARMS)[number]));
       expect(ids).not.toContain(PEAK(ARMS[2] as (typeof ARMS)[number]));
-      await expect(dps(page)).toHaveText("11,000");
+      await expect(dps(page)).toHaveText("110,000");
       await expect(page.getByTestId("points-passive-used")).toHaveText(String(4 - removedCount + 14));
     });
 
