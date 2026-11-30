@@ -5,6 +5,9 @@ name: Sync PoB2 fork
 #   planner  our commits, rebased onto upstream dev
 # After a change it runs upstream's own test suite on planner.
 # A conflict or a failing test fails the run and opens an issue here.
+# The second job, engine-on-head, runs our own engine (app/engine, WebAssembly) against the new head of planner with a
+# smoke test that asserts shapes only, and opens an issue that names what broke: an interface change in PoB2 (the 1.0
+# launch will bring many) shows up here within hours instead of when somebody builds.
 
 on:
   schedule:
@@ -19,6 +22,9 @@ on:
   pull_request:
     paths:
       - .github/workflows/sync-pob2-fork.yml
+      - app/engine/test/head-smoke.test.mjs
+      - app/engine/test/sweep.mjs
+      - app/engine/head-report.mjs
 
 permissions:
   contents: read
@@ -31,12 +37,16 @@ concurrency:
 env:
   UPSTREAM_URL: https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2.git
   FORK_URL: git@github.com:tony-stark-eth/PathOfBuilding-PoE2.git
+  # the fork is public: the engine check clones it over https and needs no key
+  FORK_HTTPS_URL: https://github.com/tony-stark-eth/PathOfBuilding-PoE2.git
   TEST_IMAGE: ghcr.io/pathofbuildingcommunity/pathofbuilding-tests:latest
 
 jobs:
   sync:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    outputs:
+      changed: ${{ steps.rebase.outputs.changed }}
     steps:
       - name: Configure SSH for the fork
         env:
@@ -107,3 +117,113 @@ jobs:
             gh issue create -R "$GITHUB_REPOSITORY" --title "$title" \
               --body "The planner branch of the fork could not be rebased onto upstream dev, or the test suite failed. First failing run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           fi
+
+  # Our engine against the head of planner, in WebAssembly under Node, with the smoke test that asserts no values. Runs when
+  # planner moved, on manual dispatch with run_tests, and on a pull request that changes this workflow or the test.
+  engine-on-head:
+    needs: sync
+    if: needs.sync.outputs.changed == 'true' || inputs.run_tests || github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      ISSUE_TITLE: The engine does not run on PoB2's head
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Clone the fork at the head of planner
+        run: |
+          set -euo pipefail
+          # a full clone: make-manifest.sh and the report need the history to name the upstream base
+          git clone -q --branch planner "$FORK_HTTPS_URL" "$RUNNER_TEMP/pob2"
+          head=$(git -C "$RUNNER_TEMP/pob2" rev-parse HEAD)
+          base=$(git -C "$RUNNER_TEMP/pob2" merge-base HEAD origin/dev)
+          pinned=$(node -p "require('./app/src/engine/pob-manifest.json').commit")
+          echo "head $head, upstream base $base, pinned by the app $pinned"
+          {
+            echo "HEAD_COMMIT=$head"
+            echo "UPSTREAM_BASE=$base"
+            echo "PINNED_COMMIT=$pinned"
+          } >> "$GITHUB_ENV"
+
+      - name: Make a manifest for the head and run the smoke test
+        id: smoke
+        working-directory: app
+        run: |
+          # No -e: a failure is a result to report, not a reason to stop.
+          set +e -uo pipefail
+          # The manifest is written into this checkout only and never committed. UPSTREAM_BASE is set, so no gh call is needed.
+          ENGINE_NODE=host UPSTREAM_BASE="$UPSTREAM_BASE" bash engine/make-manifest.sh "$RUNNER_TEMP/pob2" > "$RUNNER_TEMP/manifest.log" 2>&1
+          manifest=$?
+          if [ "$manifest" != "0" ]; then
+            echo "The manifest could not be made (exit $manifest); last lines:" > "$RUNNER_TEMP/failures.md"
+            { echo '```'; tail -n 12 "$RUNNER_TEMP/manifest.log" | cut -c1-300; echo '```'; } >> "$RUNNER_TEMP/failures.md"
+            echo "result=fail" >> "$GITHUB_OUTPUT"
+            cat "$RUNNER_TEMP/failures.md"
+            exit 0
+          fi
+          POB2_CLONE="$RUNNER_TEMP/pob2" NO_COLOR=1 node --stack-size=4000 --test \
+            --test-reporter=spec --test-reporter-destination=stdout \
+            --test-reporter=junit --test-reporter-destination="$RUNNER_TEMP/head.xml" \
+            engine/test/head-smoke.test.mjs > "$RUNNER_TEMP/head.log" 2>&1
+          tests=$?
+          tail -n 12 "$RUNNER_TEMP/head.log"
+          if [ "$tests" = "0" ]; then
+            echo "result=pass" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "result=fail" >> "$GITHUB_OUTPUT"
+          node engine/head-report.mjs "$RUNNER_TEMP/head.xml" > "$RUNNER_TEMP/failures.md" 2>/dev/null || true
+          if [ ! -s "$RUNNER_TEMP/failures.md" ]; then
+            # the run stopped before any test reported (a hook, the start-up of PoB2): show where
+            echo "No test reported a failure; the run itself stopped. Last lines:" > "$RUNNER_TEMP/failures.md"
+            { echo '```'; tail -n 15 "$RUNNER_TEMP/head.log" | cut -c1-300; echo '```'; } >> "$RUNNER_TEMP/failures.md"
+          fi
+          cat "$RUNNER_TEMP/failures.md"
+
+      - name: Open, update or close the issue
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ steps.smoke.outputs.result }}
+        run: |
+          set -euo pipefail
+          run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          number=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --search 'in:title "The engine does not run on"' --json number --jq '.[0].number // empty')
+          if [ "$RESULT" = "pass" ]; then
+            if [ -n "$number" ]; then
+              gh issue comment "$number" -R "$GITHUB_REPOSITORY" --body "The smoke test passes again on \`$HEAD_COMMIT\`. Run: $run"
+              gh issue close "$number" -R "$GITHUB_REPOSITORY"
+            fi
+            exit 0
+          fi
+          {
+            echo "Our engine (\`app/engine\`, Path of Building 2 on WebAssembly) does not run on the newest state of the fork's \`planner\` branch."
+            echo
+            echo "- Head: https://github.com/tony-stark-eth/PathOfBuilding-PoE2/commit/$HEAD_COMMIT"
+            echo "- Upstream base: \`$UPSTREAM_BASE\`"
+            echo "- Pinned by the app: \`$PINNED_COMMIT\`"
+            echo "- Test: \`app/engine/test/head-smoke.test.mjs\` (shapes only, no values). A test is named after the command and the class."
+            echo
+            echo "Failing:"
+            echo
+            cat "$RUNNER_TEMP/failures.md"
+            echo
+            echo "To do: find the change in PoB2 that \`app/engine/lua/api.lua\` does not follow (steps by hand: \`docs/plan/M5-ablauf-versionswechsel.md\`), adapt the engine, pin the new commit."
+            echo
+            echo "Run: $run"
+          } > "$RUNNER_TEMP/issue.md"
+          if [ -n "$number" ]; then
+            gh issue edit "$number" -R "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/issue.md"
+          else
+            gh issue create -R "$GITHUB_REPOSITORY" --title "$ISSUE_TITLE" --body-file "$RUNNER_TEMP/issue.md"
+          fi
+
+      - name: Fail the job when the engine does not run on the head
+        if: steps.smoke.outputs.result != 'pass'
+        run: |
+          echo "::error::The engine does not run on PoB2's head $HEAD_COMMIT"
+          exit 1
