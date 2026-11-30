@@ -164,7 +164,7 @@ export async function buildGuideDeps(
               facts: async () => {
                 const answer = await session.rulesText();
                 if ("error" in answer) return null;
-                const pack = await rulesPack(answer.text, POB_MANIFEST);
+                const pack = await rulesPack(answer.text, pobPin);
                 return (await skillFactsPack(treeVersionOf(pack.rules)))?.file ?? null;
               },
             },
