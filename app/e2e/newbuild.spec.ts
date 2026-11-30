@@ -142,7 +142,7 @@ async function fakeEngine(page: Page): Promise<void> {
       { element: "cold", resist: 60, cap: 75, atCap: false },
       { element: "lightning", resist: 75, cap: 75, atCap: true },
     ];
-    const gearFacts = { prefixes: 3, suffixes: 2, roll: 0.5, below: 2, belowPicked: 2, resists: 1, picks: 2 };
+    const gearFacts = { prefixes: 3, suffixes: 2, roll: 0.5, below: 2, belowPicked: 1, resists: 1, picks: 3 };
     // the damage the fake engine finds for the gear of a tier
     const DAMAGE: Record<string, number> = { starter: 100, typical: 1000, strong: 2000 };
     const stats = (dps: number) => ({
@@ -836,7 +836,9 @@ for (const size of [
       const view = page.getByTestId("gear-view");
       await expect(view).toBeVisible();
       await expect(view.getByRole("heading", { name: "Assumed gear" })).toBeVisible();
-      await expect(page.getByTestId("gear-view-intro")).toContainText("Typical: five stats per piece, each two tiers below the best your level allows, average rolls.");
+      await expect(page.getByTestId("gear-view-intro")).toContainText(
+        "Typical: five stats per piece, the three that help your build most one tier below the best your level allows, the others two tiers below, average rolls.",
+      );
       const slots = page.getByTestId("gear-view-slot");
       await expect(slots).toHaveCount(2);
       await expect(slots.nth(0)).toContainText("Weapon 1: Invented Wand");

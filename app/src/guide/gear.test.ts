@@ -112,7 +112,7 @@ describe("the gear part of the guide", () => {
 
   it("says what a tier means from the facts of the gear tier, and without them", () => {
     expect(tierMeaning(gearFacts(), "typical")).toContain(
-      "Typical: five stats per piece, each two tiers below the best your level allows, average rolls.",
+      "Typical: five stats per piece, the three that help your build most one tier below the best your level allows, the others two tiers below, average rolls.",
     );
     expect(tierMeaning(null)).toContain("Tier 1 is the best");
     expect(tierMeaning(null)).not.toContain("prefixes");

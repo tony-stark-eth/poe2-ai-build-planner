@@ -1039,7 +1039,7 @@ end
 -- rare piece, many at the best tier, rolls well above the middle).
 local GEAR_TIERS = {
   starter = { below = 3, belowPicked = 3, range = "0.25", prefixes = 2, suffixes = 2, resists = 1, picks = 1 },
-  typical = { below = 2, belowPicked = 2, range = "0.5", prefixes = 3, suffixes = 2, resists = 1, picks = 2 },
+  typical = { below = 2, belowPicked = 1, range = "0.5", prefixes = 3, suffixes = 2, resists = 1, picks = 3 },
   strong = { below = 1, belowPicked = 0, range = "0.8", prefixes = 3, suffixes = 3, resists = 1, picks = 4 },
 }
 
