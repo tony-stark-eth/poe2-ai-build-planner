@@ -940,11 +940,18 @@ local function playerSkills()
         local weight = gem["req" .. a:sub(1, 1):upper() .. a:sub(2)] or 0
         if weight > best then attribute, best = a, weight end
       end
+      -- every attribute that ties for the largest requirement (a gem that needs strength and dexterity alike has both)
+      local attributes = {}
+      for _, a in ipairs(ATTRIBUTE_ORDER) do
+        local weight = gem["req" .. a:sub(1, 1):upper() .. a:sub(2)] or 0
+        if best > 0 and weight == best then attributes[#attributes + 1] = a end
+      end
       local weaponTypes = {}
       for name in pairs(effect.weaponTypes or {}) do weaponTypes[#weaponTypes + 1] = name end
       table.sort(weaponTypes)
       list[#list + 1] = { id = id, gem = gem, effect = effect, name = gem.name, tags = sortedKeys(gem.tags or {}),
-        weaponTypes = weaponTypes, minLevel = effect.levels[firstLevel].levelRequirement or 0, attribute = attribute }
+        weaponTypes = weaponTypes, minLevel = effect.levels[firstLevel].levelRequirement or 0, attribute = attribute,
+        attributes = attributes }
     end
   end
   table.sort(list, function(a, b)
@@ -956,14 +963,15 @@ local function playerSkills()
 end
 
 -- [{id,name,gemType,tags,weaponTypes,minLevel,attribute}]: `id` is the key of PoB2's gem table, `minLevel` the character level
--- the gem's first level needs, `attribute` its main attribute ("str", "dex", "int") or null.
+-- the gem's first level needs, `attribute` its main attribute ("str", "dex", "int") or null (the first when several tie),
+-- `attributes` all the attributes that tie for the largest requirement (empty when the gem needs none).
 function engine_api.listSkills()
   checkHealthy()
   local out = {}
   for i, s in ipairs(playerSkills()) do
-    out[i] = string.format('{"id":%s,"name":%s,"gemType":%s,"tags":%s,"weaponTypes":%s,"minLevel":%d,"attribute":%s}',
+    out[i] = string.format('{"id":%s,"name":%s,"gemType":%s,"tags":%s,"weaponTypes":%s,"minLevel":%d,"attribute":%s,"attributes":%s}',
       jstr(s.id), jstr(s.name), s.gem.gemType and jstr(s.gem.gemType) or "null", jlist(s.tags), jlist(s.weaponTypes), s.minLevel,
-      s.attribute and jstr(s.attribute) or "null")
+      s.attribute and jstr(s.attribute) or "null", jlist(s.attributes))
   end
   return "[" .. table.concat(out, ",") .. "]"
 end

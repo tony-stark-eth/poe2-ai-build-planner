@@ -91,7 +91,7 @@ local NEEDS = {
   SkillConsumesFrenzyChargesOnUse = "consumes charges", SkillConsumesEnduranceChargesOnUse = "consumes charges",
   RequiresCharges = "requires charges", ConsumesRage = "consumes rage", ConsumesInstillment = "consumes instillment",
   HasUsageCondition = "usage condition", Channel = "channel", ComboStacking = "combo", GainsStages = "stages",
-  DetonatesAfterTime = "detonates after time", Detonator = "detonator", RequiresShield = "shield", RequiresBuckler = "shield",
+  DetonatesAfterTime = "detonates after time", Detonator = "detonator", RequiresShield = "shield", RequiresBuckler = "shield", Warcry = "warcry",
 }
 local REACH = { Area = "area", Chains = "chain", Projectile = "projectile" }
 
