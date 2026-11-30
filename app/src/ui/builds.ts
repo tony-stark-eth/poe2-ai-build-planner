@@ -102,7 +102,8 @@ function showBuild(id: string, force: boolean): Promise<void> {
     if (!entry || entry.deleted || entry.gameVersion !== version) return;
     if (!force && library.activeId(version) === id) return;
     optimise.close();
-    await flushSave();
+    // a reload shows what is stored: the screen's own state must not be written over it first
+    if (!force) await flushSave();
     const stored = await library.readTree(id);
     if (!(await library.setOpen(version, id))) return;
     showStoredBuild(g, stored);

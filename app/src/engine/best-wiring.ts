@@ -2,7 +2,7 @@
 // Kept apart from `best/run.ts` so that the steps stay testable with fakes.
 import { effect } from "@preact/signals";
 import { figureOfStats } from "../best/rule";
-import { type BestDeps, type BestOutcome, type BuildNumbers, kvBestStore } from "../best/run";
+import { type BestDeps, type BestOutcome, type BuildNumbers, kvBestStore, type Snapshot } from "../best/run";
 import { createBestSession } from "../best/session";
 import { appLibrary } from "../library/app-library";
 import { publishIndex } from "../library/library-state";
@@ -82,6 +82,23 @@ async function freeName(name: string, ownId: string | null): Promise<string> {
     out = `${name.slice(0, 60 - suffix.length)}${suffix}`;
   }
   return out;
+}
+
+/** Saves a winner from its snapshot as a new build in the list and opens it. */
+async function createFrom(winner: { snapshot: Snapshot; name: string; skill: string }): Promise<string> {
+  const library = await appLibrary();
+  const version = source.peek().version;
+  await flushSave();
+  const id = await library.create(version, {
+    name: await freeName(winner.name, null),
+    origin: "new-build",
+    tree: winner.snapshot.tree,
+    engine: winner.snapshot.engine,
+  });
+  await library.setSkillName(id, winner.skill);
+  publishIndex(library);
+  await reloadBuild(id);
+  return id;
 }
 
 const deps: BestDeps = {
@@ -236,8 +253,9 @@ const deps: BestDeps = {
     const id = scratch.id;
     scratch.id = null;
     optimise.close();
-    if (id === null) return null;
     if (winner) {
+      // every step was kept by an earlier run, so no working build was made in this one: the winner is made from its snapshot
+      if (id === null) return createFrom(winner);
       await flushSave();
       if (library.activeId(version) !== id) await library.setOpen(version, id);
       await library.writeTree(version, winner.snapshot.tree as never);
@@ -248,6 +266,7 @@ const deps: BestDeps = {
       await reloadBuild(id);
       return id;
     }
+    if (id === null) return null;
     const entry = previousId === null ? undefined : library.index().entries.find((e) => e.id === previousId);
     if (entry && !entry.deleted) await openBuild(entry.id);
     await library.markDeleted(id);
@@ -256,23 +275,12 @@ const deps: BestDeps = {
   },
   async place(entryId, winner) {
     const library = await appLibrary();
-    const version = source.peek().version;
     const entry = entryId === null ? undefined : library.index().entries.find((e) => e.id === entryId);
     if (entry && !entry.deleted) {
       await openBuild(entry.id);
       return entry.id;
     }
-    await flushSave();
-    const id = await library.create(version, {
-      name: await freeName(winner.name, null),
-      origin: "new-build",
-      tree: winner.snapshot.tree,
-      engine: winner.snapshot.engine,
-    });
-    await library.setSkillName(id, winner.skill);
-    publishIndex(library);
-    await reloadBuild(id);
-    return id;
+    return createFrom(winner);
   },
   now: () => performance.now(),
 };

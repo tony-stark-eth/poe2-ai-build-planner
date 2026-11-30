@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
@@ -77,6 +77,29 @@ test("the best build for the Witch, cancelled and continued, then asked again @l
 
   await page.goto("/");
   await ready(page);
+  const forgetMark = out ? join(out, "forget-result") : null;
+  if (forgetMark && existsSync(forgetMark)) {
+    // test hook for a rerun (a file `forget-result` in E2E_OUT): drop the kept result (not the steps), so that the winner is made again from what the steps kept
+    const dropped = await page.evaluate(
+      () =>
+        new Promise<string[]>((resolve) => {
+          const open = indexedDB.open("poe2planner-engine", 1);
+          open.onsuccess = () => {
+            const db = open.result;
+            const tx = db.transaction("kv", "readwrite");
+            const store = tx.objectStore("kv");
+            const keys = store.getAllKeys();
+            keys.onsuccess = () => {
+              const hit = (keys.result as string[]).filter((k) => /^best:.*:result$/.test(String(k)));
+              for (const k of hit) store.delete(k);
+              tx.oncomplete = () => resolve(hit.map(String));
+            };
+          };
+        }),
+    );
+    known.forgotResult = dropped;
+    renameSync(forgetMark, `${forgetMark}.done`);
+  }
   await page.getByTestId("newbuild-open").click();
   await expect(page.getByTestId("newbuild-skill-list")).toBeVisible({ timeout: 300_000 });
   await page.getByTestId("newbuild-class").selectOption({ label: "Witch" });
@@ -180,15 +203,29 @@ test("the best build for the Witch, cancelled and continued, then asked again @l
   await page.getByTestId("best-close").tap();
   await expect(page.getByTestId("newbuild-dialog")).not.toBeVisible();
   const bar = page.getByTestId("stats-bar");
+  const digits = (v: string) => v.replace(/[^\d.,kKmM]/g, "");
+  const readHeader = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('[data-testid^="stat-"][data-testid$="-value"]')].map((e) =>
+        (e.textContent ?? "").trim(),
+      ),
+    );
+  // the winner loads into the engine after the dialog closes: wait for its figure
+  await expect
+    .poll(async () => (await readHeader()).some((v) => digits(v) === digits(figure)), {
+      timeout: 300_000,
+      intervals: [1000],
+    })
+    .toBe(true);
   await expect(bar).toHaveAttribute("data-state", "ready", { timeout: 300_000 });
   await page.waitForTimeout(1500);
-  const shown = await page.evaluate(() =>
-    [...document.querySelectorAll('[data-testid^="stat-"][data-testid$="-value"]')].map((e) =>
-      (e.textContent ?? "").trim(),
-    ),
-  );
+  const shown = await readHeader();
   known.header = shown;
-  const digits = (v: string) => v.replace(/[^\d.,kKmM]/g, "");
+  known.headerBuild = await page.evaluate(() => ({
+    ascendancy:
+      (document.querySelector('[data-testid="ascendancy-select"]') as HTMLSelectElement | null)
+        ?.selectedOptions[0]?.textContent ?? null,
+  }));
   expect(
     shown.some((v) => digits(v) === digits(figure)),
     `${figure} in ${JSON.stringify(shown)}`,
