@@ -147,6 +147,108 @@ describe("checkpoint with questsUpTo", { skip: !clone && "POB2_CLONE is not set"
     assert.equal(probe(read), "false", "the loaded value is kept");
   });
 
+  const rulesEntries = () => JSON.parse(call("rules")).questRewards.entries;
+  const choiceEntries = () => rulesEntries().filter((e) => e.options);
+  const damageOf = (stats) => Math.max(stats.TotalDPS ?? 0, stats.CombinedDPS ?? 0);
+
+  it("answers the choice per quest with a choice, in the list's order, by a key the rules carry", () => {
+    made();
+    const answer = checkpoint(100);
+    const wanted = choiceEntries();
+    assert.ok(wanted.length > 0, "the data has quests with a choice");
+    assert.deepEqual(
+      answer.questChoices.map((c) => c.key),
+      wanted.map((e) => e.key),
+    );
+    for (const choice of answer.questChoices) {
+      const entry = wanted.find((e) => e.key === choice.key);
+      if (choice.option === null) assert.equal(choice.why, null);
+      else {
+        assert.ok(entry.options.includes(choice.option), "the chosen option is one of the quest's options");
+        assert.ok(choice.why === "damage" || choice.why === "survival", choice.why);
+      }
+    }
+  });
+
+  it("chooses the same twice, whatever the build held before", () => {
+    made();
+    const same = request(100);
+    const first = call("checkpoint", same);
+    call("checkpoint", request(60, { questChoices: [] }));
+    assert.equal(call("checkpoint", same), first);
+    made();
+    assert.equal(call("checkpoint", same), first);
+  });
+
+  it("leaves a quest above questsUpTo out of the answer and takes none of its reward", () => {
+    made();
+    const low = checkpoint(100, { questsUpTo: 1 });
+    const all = checkpoint(100);
+    const within = choiceEntries().filter((e) => e.areaLevel <= 1);
+    assert.deepEqual(
+      low.questChoices.map((c) => c.key),
+      within.map((e) => e.key),
+    );
+    assert.ok(low.questChoices.length < all.questChoices.length);
+  });
+
+  it("applies the given choices exactly and does not choose", () => {
+    made();
+    const chosen = checkpoint(100);
+    const given = chosen.questChoices.filter((c) => c.option !== null).map(({ key, option }) => ({ key, option }));
+    assert.ok(given.length > 0, "at least one quest takes an option");
+    const again = checkpoint(100, { questChoices: given });
+    assert.deepEqual(
+      again.questChoices.map((c) => [c.key, c.option]),
+      chosen.questChoices.map((c) => [c.key, c.option]),
+    );
+    // given choices count before the gear is chosen, so the numbers may differ from the run that chose; the same request is the same answer
+    const same = request(100, { questChoices: given });
+    const text = call("checkpoint", same);
+    assert.equal(call("checkpoint", same), text);
+    const none = checkpoint(100, { questChoices: [] });
+    assert.ok(none.questChoices.every((c) => c.option === null));
+    assert.ok(
+      damageOf(chosen.stats) >= damageOf(none.stats) || chosen.stats.TotalEHP >= none.stats.TotalEHP,
+      "the choice is not below taking none in both numbers",
+    );
+    const first = choiceEntries()[0];
+    const one = checkpoint(100, { questChoices: [{ key: first.key, option: first.options.at(-1) }] });
+    assert.equal(one.questChoices[0].option, first.options.at(-1));
+    assert.ok(one.questChoices.slice(1).every((c) => c.option === null), "the others stay none");
+  });
+
+  it("holds a given choice back above questsUpTo", () => {
+    made();
+    const late = choiceEntries().find((e) => e.areaLevel > 1);
+    assert.ok(late, "a quest with a choice above level 1");
+    const base = request(100, { questsUpTo: 1 });
+    const answer = JSON.parse(
+      call("checkpoint", { ...base, questChoices: [{ key: late.key, option: late.options[0] }] }),
+    );
+    assert.ok(!answer.questChoices.some((c) => c.key === late.key));
+    const plain = JSON.parse(call("checkpoint", { ...base, questChoices: [] }));
+    assert.deepEqual(answer.stats, plain.stats);
+  });
+
+  it("refuses a bad choice before the build is touched", () => {
+    made();
+    const before = pob.engine.call("exportBuild");
+    const first = choiceEntries()[0];
+    const check = rulesEntries().find((e) => e.reward !== null && !e.options);
+    for (const bad of [
+      [{ key: "nothing", option: "x" }],
+      [{ key: first.key, option: "not an option of it" }],
+      [{ key: first.key, option: first.options[0] }, { key: first.key, option: first.options[0] }],
+      [{ option: "x" }],
+      "text",
+      ...(check ? [[{ key: check.key, option: "x" }]] : []),
+    ]) {
+      assert.throws(() => call("checkpoint", request(31, { questChoices: bad })), /quest/i);
+    }
+    assert.equal(pob.engine.call("exportBuild"), before);
+  });
+
   it("refuses a bad questsUpTo before the build is touched", () => {
     made();
     const before = pob.engine.call("exportBuild");
