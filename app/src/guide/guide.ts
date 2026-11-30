@@ -21,7 +21,7 @@ import { MINION_SENTENCE, playRank, roleSentence } from "./roles";
 import { type StandInSpan, standInAt } from "./stand-in";
 
 /** The format of the guide's text and data; one constant, shown in the technical list. */
-export const GUIDE_FORMAT = 16;
+export const GUIDE_FORMAT = 17;
 
 /** A node of the order: PoB2's node id, the name and kind from the tree, and the attribute choice if the node has one. */
 export type OrderNode = { id: number; name: string; kind: NodeKind; attribute?: Attribute };
@@ -400,7 +400,7 @@ const afterCampaignSentence = (label: string) =>
   `Levels after the campaign are calculated with the last resistance penalty of the list: ${label}.`;
 
 function gearSentence(tier: GearTier): string {
-  return `The gear is assumed, not yours: the planner makes ${tier}-tier gear with elemental resistances for each level and chooses the Support Gems by calculation.`;
+  return `The gear is assumed, not yours: the planner makes ${tier}-tier gear with elemental resistances for each level, fills the armour sockets with resistance runes up to the cap and chooses the Support Gems by calculation.`;
 }
 
 const IMPORTED_SENTENCE =

@@ -1,6 +1,13 @@
 import type { GearTier } from "../engine/protocol";
 import type { AssumedGearPlan } from "../engine/session";
-import { gearCheckLines, gearCheckSentences, requirementLine, tierMeaning, tierText } from "../guide/gear";
+import {
+  gearCheckLines,
+  gearCheckSentences,
+  requirementLine,
+  runeLine,
+  tierMeaning,
+  tierText,
+} from "../guide/gear";
 
 /** One stat of a piece in the dialog: its text, why it is assumed, and how good it is. */
 export interface GearViewStat {
@@ -16,6 +23,8 @@ export interface GearViewSlot {
   base: string;
   /** "Requires level 58, 121 Intelligence"; empty when unknown. */
   requires: string;
+  /** "Sockets: 2 \u00d7 Rune Name (+18% to Cold Resistance each)"; empty when the piece has no sockets. */
+  runes: string;
   stats: GearViewStat[];
 }
 
@@ -46,6 +55,7 @@ export function gearViewOf(tier: GearTier, plan: AssumedGearPlan): GearViewModel
         slot: piece.slot,
         base: piece.base,
         requires: requirementLine(piece.requires),
+        runes: runeLine(piece),
         stats: ordered.map((m) => ({ text: m.text, tag: TAG[m.why] ?? m.why, tier: tierText(m) })),
       };
     }),

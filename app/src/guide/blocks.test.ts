@@ -144,7 +144,7 @@ Take these with the last checkpoint, in any order that stays connected.
 
 ## About this guide
 
-- Format: 16
+- Format: 17
 - Game version: 9.9.9
 - App version: 0.0.0-test
 - Path of Building 2 commit: pob0000
@@ -160,7 +160,7 @@ Take these with the last checkpoint, in any order that stays connected.
 
 ## Assumptions
 
-- The gear is assumed, not yours: the planner makes typical-tier gear with elemental resistances for each level and chooses the Support Gems by calculation.
+- The gear is assumed, not yours: the planner makes typical-tier gear with elemental resistances for each level, fills the armour sockets with resistance runes up to the cap and chooses the Support Gems by calculation.
 - Quest rewards count from the level of their area.
 - Assumption P.
 - Assumption Q.
@@ -179,7 +179,7 @@ describe("guideBlocks", () => {
     expect(blocks[0]).toEqual({ kind: "title", text: "Leveling guide: Class X / Ascendancy Y, Skill Z" });
     expect(blocks.find((b) => b.kind === "item" && b.text.startsWith("Format:"))).toEqual({
       kind: "item",
-      text: "Format: 16",
+      text: "Format: 17",
       marker: "-",
       depth: 0,
     });
