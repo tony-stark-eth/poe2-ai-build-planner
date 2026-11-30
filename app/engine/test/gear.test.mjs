@@ -179,7 +179,7 @@ describe("gear chosen by measurement", { skip: !clone && "POB2_CLONE is not set"
 
     it("fills at most the tier's picks per piece by measurement, the rest from the template", () => {
       const tier = tierOf("typical");
-      assert.equal(tier.picks, 2);
+      assert.equal(tier.picks, 3);
       for (const piece of answer.gearPlan) {
         const measured = piece.mods.filter((m) => m.why === "damage" || m.why === "defence").length;
         assert.ok(measured <= tier.picks, `${piece.slot} ${measured}`);
@@ -365,7 +365,7 @@ describe("gear chosen by measurement", { skip: !clone && "POB2_CLONE is not set"
       return [t.prefixes, t.suffixes, t.below, t.belowPicked, t.range, t.picks];
     };
     assert.deepEqual(row("starter"), [2, 2, 3, 3, 0.25, 1]);
-    assert.deepEqual(row("typical"), [3, 2, 2, 2, 0.5, 2]);
+    assert.deepEqual(row("typical"), [3, 2, 2, 1, 0.5, 3]);
     assert.deepEqual(row("strong"), [3, 3, 1, 0, 0.8, 4]);
   });
 

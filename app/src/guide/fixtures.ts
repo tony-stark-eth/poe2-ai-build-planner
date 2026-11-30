@@ -268,9 +268,9 @@ export const gearFacts = (): NonNullable<CheckpointInfo["gearFacts"]> => ({
   suffixes: 2,
   roll: 0.5,
   below: 2,
-  belowPicked: 2,
+  belowPicked: 1,
   resists: 1,
-  picks: 2,
+  picks: 3,
 });
 
 export const gearCheck = (): NonNullable<CheckpointInfo["gearCheck"]> => [
