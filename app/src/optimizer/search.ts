@@ -30,7 +30,7 @@ import {
 } from "./moves";
 import type { RequirementsReport } from "./requirements";
 import { createRng, shuffled } from "./rng";
-import type { Branch, Evaluator, Progress, StopReason } from "./types";
+import type { Branch, Evaluator, NodeValues, Progress, StopReason } from "./types";
 
 export interface SearchOptions {
   evaluator: Evaluator;
@@ -142,6 +142,8 @@ export interface SearchResult {
   requirements?: RequirementsReport;
   /** Set by the run when it handed out several proposals: the distinct trees, each named by the strictest class it wins. */
   candidates?: ResultCandidate[];
+  /** Set by the run: what its preparation found out about the nodes (a later round reuses it). */
+  nodeValues?: NodeValues;
   /** Set when a clean-up ran (see `SearchOptions.cleanupEvaluations`). */
   cleanup?: CleanupReport;
   /** Set when free points were filled (see `SearchOptions.fillEvaluations`). */

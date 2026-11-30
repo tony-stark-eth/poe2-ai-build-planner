@@ -12,6 +12,7 @@ import {
   createOptimiserRun,
   differingStats,
   type EvaluationPool,
+  type NodeValues,
   OPTIMISE_BUDGET,
   type OrderResult,
   orderPoints,
@@ -584,6 +585,8 @@ export function createOptimise(deps: OptimiseDeps): {
   /** Seconds the searches of the run took, without the checks. */
   let searchSeconds = 0;
   let runCall: RunOptions | null = null;
+  /** What the first round's preparation found out about the nodes; later rounds order their candidates by it. */
+  let nodeValues: NodeValues | null = null;
 
   const endRounds = async (): Promise<void> => {
     if (!framed) return;
@@ -728,7 +731,11 @@ export function createOptimise(deps: OptimiseDeps): {
     roundStarted = performance.now();
     void runnerFor(pool, g).start(from, {
       ...runCall,
-      ...(roundAt > 1 && { origin: startBase, ...(screenStats && { reference: screenStats }) }),
+      ...(roundAt > 1 && {
+        origin: startBase,
+        ...(screenStats && { reference: screenStats }),
+        ...(nodeValues && { reuse: nodeValues }),
+      }),
     });
     return true;
   };
@@ -742,7 +749,10 @@ export function createOptimise(deps: OptimiseDeps): {
     if (!base) return;
     const at = roundAt;
     searchSeconds += (performance.now() - roundStarted) / 1000;
-    if (at === 1) screenStats = searched.baseStats;
+    if (at === 1) {
+      screenStats = searched.baseStats;
+      nodeValues = searched.nodeValues ?? null;
+    }
     const screen = screenStats ?? searched.baseStats;
     const from = roundFrom ?? base;
     const found = at === 1 ? searched : onScreen(searched, screen);
@@ -997,6 +1007,7 @@ export function createOptimise(deps: OptimiseDeps): {
       stopRequested = false;
       searchSeconds = 0;
       screenStats = null;
+      nodeValues = null;
       roundsOn =
         options?.rounds !== false &&
         deps.fit !== undefined &&

@@ -36,6 +36,8 @@ const graph = buildGraph(
 class FramedPool implements EvaluationPool {
   size = 3;
   frames: (string | null)[] = [];
+  /** How often the nodes were valued. */
+  valued = 0;
   /** While a frame is set, answers wait for this. */
   gateFramed: Promise<void> | null = null;
   private frameNo = 0;
@@ -56,6 +58,7 @@ class FramedPool implements EvaluationPool {
   }
 
   async nodePower(_stat: PowerStat, nodeIds?: readonly number[]): Promise<Outcome<NodePowerResult>> {
+    this.valued++;
     const power: Record<string, number | null> = {};
     for (const id of nodeIds ?? []) power[String(id)] = id / 100;
     return {
@@ -178,6 +181,22 @@ describe("optimise in rounds", () => {
     expect(p?.added.length).toBeGreaterThan(0);
     expect(p?.result.state.allocated.has(graph.indexById.get(202) as number)).toBe(true);
     expect(t.optimise.round.value).toEqual({ at: 2, of: MAX_ROUNDS });
+  });
+
+  it("values the nodes once: a later round orders its candidates by the first round's values", async () => {
+    const one = setup([{ value: 150, choice: "screen" }]);
+    begin(one);
+    await reaches(one.optimise, "proposal");
+    const once = one.pool.valued;
+    const t = setup([
+      { value: 150, choice: "B" },
+      { value: 600, choice: "C" },
+      { value: 1100, choice: "C" },
+    ]);
+    begin(t);
+    await reaches(t.optimise, "proposal");
+    expect(t.fit.mock.calls.length).toBeGreaterThan(1);
+    expect(t.pool.valued).toBe(once);
   });
 
   it("stops after three rounds", async () => {

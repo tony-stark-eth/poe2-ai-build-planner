@@ -41,3 +41,10 @@ export interface Progress {
   baseStats?: Stats | null;
   phase: "baseline" | "local" | "restart";
 }
+
+/** What the preparation of a run found out about the nodes: their values, the attribute choice and the damage figure. */
+export interface NodeValues {
+  prior: ReadonlyMap<number, number>;
+  attribute: Attribute;
+  damageKey: "CombinedDPS" | "TotalDPS";
+}

@@ -21,7 +21,7 @@ import {
   totalGap,
 } from "./requirements";
 import { optimise, type SearchResult } from "./search";
-import type { Progress } from "./types";
+import type { NodeValues, Progress } from "./types";
 
 export type RunGoal = GoalKind;
 
@@ -86,6 +86,11 @@ export interface RunOptions {
    * points the search may move or has added are counted against this build. Default the base.
    */
   origin?: BuildState;
+  /**
+   * The node values an earlier run of the same search made (`SearchResult.nodeValues`): the run does not value the nodes
+   * again, it orders its candidates by these; nodes they have no value for come in the fixed default order.
+   */
+  reuse?: NodeValues;
   /**
    * The numbers of the build the player has, when `base` is another tree: the other side's floors (`keep`, the archive's
    * safe, balanced and bold) are shares of these, not of the base's.
@@ -286,7 +291,8 @@ export function createOptimiserRun(deps: RunDeps): {
       const deadline = runStarted + timeLimit;
       const asker = new PoolEvaluator(pool, graph);
       const sorted = [...near].sort((a, b) => (reach.cost[a] as number) - (reach.cost[b] as number) || a - b);
-      const order = budget ? sorted.slice(0, budget.priorNodes) : sorted;
+      const reuse = options.reuse;
+      const order = reuse ? [] : budget ? sorted.slice(0, budget.priorNodes) : sorted;
       let damageKey: "CombinedDPS" | "TotalDPS" = "CombinedDPS";
       const powers = new Map<
         string,
@@ -337,10 +343,10 @@ export function createOptimiserRun(deps: RunDeps): {
       }
       if (controller.signal.aborted || !live()) return;
       const parts: PowerPart[] = [...powers.values()];
-      if (parts.length === 0) throw new Error("The engine gave no node power.");
+      if (parts.length === 0 && !reuse) throw new Error("The engine gave no node power.");
 
-      const prior = new Map<number, number>();
-      for (const i of near) {
+      let prior = new Map<number, number>();
+      for (const i of reuse ? [] : near) {
         if (!parts.some((p) => p.power.has(i))) continue;
         prior.set(
           i,
@@ -349,7 +355,12 @@ export function createOptimiserRun(deps: RunDeps): {
       }
       let attribute = defaultAttribute(graph, base.classIndex);
       let bestPower = 0;
-      for (const choice of CHOICES) {
+      if (reuse) {
+        prior = new Map(reuse.prior);
+        attribute = reuse.attribute;
+        damageKey = reuse.damageKey;
+      }
+      for (const choice of reuse ? [] : CHOICES) {
         const power = parts.reduce(
           (sum, p) => sum + relative(p.attributes?.[choice] ?? undefined, p.base),
           0,
@@ -613,6 +624,7 @@ export function createOptimiserRun(deps: RunDeps): {
             candidates: candidates.map((c) => ({ ...c, state: withNodes(c.state, given, walls) })),
           }),
           evaluations,
+          nodeValues: { prior, attribute, damageKey },
           ...(tripped ? { stoppedEarly: true } : {}),
         },
       };
