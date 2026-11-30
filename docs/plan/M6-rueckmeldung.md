@@ -136,6 +136,38 @@ Der Nachbau auf dem Stand nach Pull Request 98 gibt bei gleichen Eingaben vierma
   („Intelligence ×12“). Keine Liste beginnt mit „Then“.
 - **C4, Stolperdraht.** Ein Live-Test hält fest: Im Leitfaden des Telefon-Ablaufs fällt der Schaden von Schritt zu
   Schritt nicht. Fällt er doch, sagt der Schritt in einem Satz, warum (welche Wahl sich geändert hat).
-- **C5, Suche** (nach der Nachmessung): Aufstiegspunkte vollständig vergeben; letzte Punkte nicht verschenken.
+- **C5, Suche:** siehe unten.
 - **Später:** eine Schadenszahl überall (die, nach der gewählt wird); Reihenfolge der Knoten mit frühem starkem Knoten;
   Hinweis „Optimise again“ an der Meldung über fehlende Attribute; Zahl im Optimise-Fenster immer die geprüfte.
+
+### Nachmessung zur Suche (30. November, acht weitere Läufe; Bericht im Scratchpad, Abschnitt „Follow-up“, selbst gelesen)
+
+- **2 von 8 Aufstiegspunkten: Die Suche rechnet im falschen Rahmen.** Sie rechnet jeden Baum mit Ausrüstung, Support Gems
+  und Hilfs-Skills, wie sie für den Baum davor gewählt wurden; bei einem neuen Build ist das der leere Baum. Dort steht
+  Elemental Focus (kein Entzünden), also sind die drei Entzünden-Knoten des Aufstiegs genau null wert. Nach dem Anwenden
+  wählt die App neu (ohne Elemental Focus), und ein zweiter Lauf vergibt 8 von 8. Gegenprobe: ohne Elemental Focus vergibt
+  schon der erste Lauf 8 von 8.
+- **Ein zweiter und dritter Lauf bringen je knapp 6 %** auf die Zahl, die die Suche maximiert (zusammen 12,1 %). Viermal
+  so viel Budget bringt dagegen nichts: derselbe Baum. Es fehlt nicht Rechenzeit, sondern der richtige Rahmen.
+- **Die Suche maximiert eine andere Zahl, als die App zeigt.** Ziel ist der Schaden mit Schaden über Zeit (141.989), der
+  Kopf zeigt den Treffer-Schaden (115.954). Folge: ein Vorschlag, den die Suche mit +6 % bewertet, zeigt „DPS −0,2 %“.
+- **Zehn Punkte liegen in Knoten, die gar nichts bringen** (auch keine Verteidigung). Die Suche nimmt einen großen Knoten
+  samt Weg als Paket; wird die Spitze später wertlos, entfernt kein Zug nur die Spitze, und ein Zug mit gleichem Ergebnis
+  wird nicht angenommen.
+
+### Entscheidung C5 (Suche), nach C1 bis C4
+
+- **C5a, eine Schadenszahl überall.** Kopf, Leitfaden, Optimise-Fenster, feste Regel und Assistent zeigen die Zahl, nach
+  der gewählt und gesucht wird (`report.figure`: die größere aus Treffer-Schaden und Schaden mit Schaden über Zeit). Wenn
+  Schaden über Zeit enthalten ist, sagt die Anzeige das.
+- **C5b, Runden.** Ein Optimise-Lauf prüft seinen Vorschlag ohnehin mit neu gewählter Ausrüstung und neuen Gems. Weicht
+  diese Wahl von der ab, mit der gesucht wurde, sucht der Lauf vom Vorschlag aus noch einmal im neuen Rahmen; höchstens
+  drei Runden, fest und wiederholbar. Gezeigt wird die Runde mit der besten geprüften Zahl. Die Anzeige nennt die Runde.
+- **C5c, Aufräumen am Ende eines Laufs.** Jeder Blatt-Knoten wird einzeln ohne seinen Weg geprüft; fällt die Zahl nicht,
+  geht der Punkt an den besten möglichen Zug.
+- Die feste Regel „bestes Build“ und der Leitfaden profitieren ohne eigenen Code, weil sie denselben Lauf benutzen.
+
+### Stand
+
+- Teil A fertig mit Pull Request 100 (30. November).
+- Teil B1 fertig mit Pull Request 101 (30. November). Gemessen für B2 (Witch, Raging Spirits): „typical“ hat bei Level 100 alle 48 Werte in Stufe 1, bei Level 60 sind es 23 in Stufe 1 und 25 in Stufe 2; „strong“ unterscheidet sich davon nur im Wurf und in vier weiteren Werten. Bei Level 30 liegen fast alle Werte in Stufe 4 oder tiefer, weil das Gegenstands-Level begrenzt.
