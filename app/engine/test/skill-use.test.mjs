@@ -59,7 +59,10 @@ describe("the use of the main skill", { skip: !clone && "POB2_CLONE is not set" 
       assert.ok(Array.isArray(s.attributes), `${s.name} has attributes`);
       assert.equal(s.attributes[0] ?? null, s.attribute, s.name);
       if (s.attributes.length > 1) ties++;
-      assert.deepEqual(s.attributes, [...s.attributes].sort((a, b) => ["str", "dex", "int"].indexOf(a) - ["str", "dex", "int"].indexOf(b)));
+      assert.deepEqual(
+        s.attributes,
+        [...s.attributes].sort((a, b) => ["str", "dex", "int"].indexOf(a) - ["str", "dex", "int"].indexOf(b)),
+      );
     }
     console.log(`${ties} of ${skills.length} skills tie between attributes`);
   });

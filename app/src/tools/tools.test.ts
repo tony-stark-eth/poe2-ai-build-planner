@@ -14,7 +14,7 @@ const INPUTS: Record<string, unknown> = {
   get_guide: {},
 };
 
-describe("the fourteen tools", () => {
+describe("the fifteen tools", () => {
   it("are listed with a description and a valid schema", () => {
     const list = createTools(fakeDeps()).listTools();
     expect(list.map((t) => t.name)).toEqual([
@@ -32,6 +32,7 @@ describe("the fourteen tools", () => {
       "copy_build",
       "apply_proposal",
       "update_build",
+      "best_build",
     ]);
     for (const tool of list) {
       expect(tool.description.length).toBeGreaterThan(80);

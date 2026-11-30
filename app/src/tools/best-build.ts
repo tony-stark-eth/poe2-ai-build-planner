@@ -94,6 +94,10 @@ export function bestBuildTool(deps: ToolDeps): Tool {
       properties: {
         className: { type: "string", minLength: 1, description: "The class, for example Witch." },
         gearTier: { type: "string", enum: GEAR_TIERS, description: "Assumed gear. Default typical." },
+        wait: {
+          type: "boolean",
+          description: "Wait for a running run (default true). False answers at once with the progress.",
+        },
       },
       required: ["className"],
       additionalProperties: false,
@@ -157,7 +161,7 @@ export function bestBuildTool(deps: ToolDeps): Tool {
           };
         return { status: "busy", message: best.busyReason() };
       }
-      if (best.state.peek().kind !== "running") return answer();
+      if (input.wait === false || best.state.peek().kind !== "running") return answer();
       await new Promise<void>((resolve) => {
         let done = false;
         let stop: (() => void) | null = null;

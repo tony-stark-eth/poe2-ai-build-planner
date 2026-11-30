@@ -1134,6 +1134,61 @@ button[data-testid="export-game"] {
   }
 }
 
+.newbuild-best {
+  align-self: flex-end;
+  min-height: 40px;
+}
+.best-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+.best-panel h2 {
+  margin: 0;
+}
+.best-progress {
+  width: 100%;
+  height: 0.8rem;
+}
+.best-table-area {
+  max-height: 14rem;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.best-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+.best-table th,
+.best-table td {
+  padding: 0.3rem 0.5rem;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.best-table tr[data-chosen="true"] {
+  background: #ffe08a;
+  color: #14161b;
+  font-weight: 600;
+}
+.best-aside {
+  font-size: 0.8rem;
+}
+.best-aside ul {
+  margin: 0.3rem 0 0;
+  padding-left: 1.1rem;
+  max-height: 10rem;
+  overflow-y: auto;
+}
+@media (max-width: 640px) {
+  .best-panel {
+    height: 100%;
+    overflow-y: auto;
+  }
+}
+
 /* ---- levelling order ---- */
 .optimise-order-button {
   margin-bottom: 0.7rem;

@@ -882,7 +882,7 @@ export function createSession(deps: SessionDeps) {
     if (!deps.graph.peek()) return failed("The passive tree is not loaded yet.");
     const code = await makeCode(request);
     if ("error" in code) return failed(code.error);
-    newBuildOpen.value = false;
+    if (options.scratch !== true) newBuildOpen.value = false;
     return {
       error: null,
       done: runImport(

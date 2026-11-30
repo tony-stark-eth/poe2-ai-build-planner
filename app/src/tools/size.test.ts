@@ -21,6 +21,7 @@ const INPUTS: Record<string, unknown> = {
   copy_build: { id: "b1" },
   apply_proposal: {},
   update_build: { id: "b1", name: "Renamed" },
+  best_build: { className: "Tester", wait: false },
 };
 
 describe("the size of answers", () => {

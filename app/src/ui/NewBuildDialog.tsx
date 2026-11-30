@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { session } from "../engine/app-session";
+import { bestSession } from "../engine/best-wiring";
 import type { GearTier, SkillInfo } from "../engine/protocol";
+import { BestBuildPanel } from "./BestBuildPanel";
 import { GearTierChoice } from "./GearTierChoice";
 import {
   mainAttributes,
@@ -117,7 +119,15 @@ export function NewBuildDialog() {
     }
   };
 
+  const startBest = () => {
+    if (!cls || busy) return;
+    setError("");
+    if (bestSession.start({ className: cls.name, gearTier: gear }) === "busy")
+      setError(bestSession.busyReason.peek() || "The best-build rule cannot start now.");
+  };
+
   const engineState = session.engine.value;
+  const bestShows = bestSession.state.value.kind !== "idle";
   return (
     <dialog
       ref={dialog}
@@ -126,10 +136,14 @@ export function NewBuildDialog() {
       aria-labelledby="newbuild-title"
       onClose={() => {
         session.newBuildOpen.value = false;
+        // a finished or failed run is shown once; a run that is going stays and shows again when the dialog opens
+        if (bestSession.state.peek().kind !== "running") bestSession.forgetOutcome();
       }}
     >
+      {bestShows && <BestBuildPanel onClose={() => (session.newBuildOpen.value = false)} />}
       <form
         method="dialog"
+        hidden={bestShows}
         onSubmit={(e) => {
           e.preventDefault();
           void create();
@@ -154,6 +168,15 @@ export function NewBuildDialog() {
               ))}
             </select>
           </label>
+          <button
+            type="button"
+            class="secondary newbuild-best"
+            data-testid="newbuild-best"
+            disabled={busy || skills.kind !== "ready"}
+            onClick={startBest}
+          >
+            Best build for my class
+          </button>
           <label class="field">
             <span>Ascendancy</span>
             <select
