@@ -94,7 +94,7 @@ Take these with the last checkpoint, in any order that stays connected.
 
 ## About this guide
 
-- Format: 4
+- Format: 5
 - Game version: 9.9.9
 - Path of Building 2 commit: pob0000
 - Upstream commit: up00000
@@ -124,7 +124,7 @@ Take these with the last checkpoint, in any order that stays connected.
   it("puts the technical list after the last section", () => {
     const text = guideText(small());
     expect(text.indexOf("## About this guide")).toBeGreaterThan(text.indexOf("## Not placed in the order"));
-    expect(text.indexOf("- Format: 4")).toBeGreaterThan(text.indexOf("## End of Act 1"));
+    expect(text.indexOf("- Format: 5")).toBeGreaterThan(text.indexOf("## End of Act 1"));
     expect(text.indexOf("## Assumptions")).toBeGreaterThan(text.indexOf("## About this guide"));
   });
 

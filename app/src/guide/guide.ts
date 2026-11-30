@@ -13,10 +13,11 @@ import type { RulesData } from "../engine/rules-pack";
 import type { CampaignFile } from "../rules/campaign";
 import type { Checkpoint, PointsAtLevel } from "./checkpoints";
 import { fitRequest } from "./fit";
+import { type GuideGear, gearOf } from "./gear";
 import { MINION_SENTENCE, playRank, roleSentence } from "./roles";
 
 /** The format of the guide's text and data; one constant, shown in the technical list. */
-export const GUIDE_FORMAT = 4;
+export const GUIDE_FORMAT = 5;
 
 /** A node of the order: PoB2's node id, the name and kind from the tree, and the attribute choice if the node has one. */
 export type OrderNode = { id: number; name: string; kind: NodeKind; attribute?: Attribute };
@@ -175,6 +176,8 @@ export type Guide = {
   notOrdered: OrderNode[];
   /** For the build on the highest level; null when the guide has no helper skills. */
   howToPlay: HowToPlayStep[] | null;
+  /** The assumed gear of the last step with its measured plan; absent when the build has none (own items, no plan). */
+  gear?: GuideGear;
 };
 
 /** The part of a tree at a level: the node ids (ascending) and the attribute choices of exactly those nodes. */
@@ -531,6 +534,7 @@ export function assembleGuide(input: GuideInput): Guide {
     howToPlay = steps;
   }
 
+  const gear = gearOf(answers?.at(-1) ?? null);
   return {
     header: {
       format: GUIDE_FORMAT,
@@ -554,5 +558,6 @@ export function assembleGuide(input: GuideInput): Guide {
     sections,
     notOrdered: order.notOrdered,
     howToPlay,
+    ...(gear !== null && { gear }),
   };
 }

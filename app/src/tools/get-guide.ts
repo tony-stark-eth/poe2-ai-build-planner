@@ -24,7 +24,7 @@ export function getGuideTool(deps: ToolDeps): Tool {
       '{ status: "running", phase, done, total } if it is not ready yet (then call again; it keeps running). `wait: false` ' +
       'answers at once. A ready guide comes in three forms. (1) No input: { status: "ready", summary, parts }, the guide in ' +
       "short: per checkpoint the level, the points, the big nodes in order by name, the Support Gems, the helper skills that " +
-      "are new or gone and the numbers, then how to play and the assumptions; `parts` says how many checkpoints and pages " +
+      "are new or gone and the numbers, then the gear the numbers assume (`gear`: stat priorities, base and mods per slot, resistances against their caps), how to play and the assumptions; `parts` says how many checkpoints and pages " +
       "there are. Tell the player the summary in your own words and offer the full guide in the app (Leveling guide, copy as " +
       "text, save as PDF). (2) `checkpoint: n` (1 to the number of checkpoints): that checkpoint in full, as data (every " +
       "node with its kind, gear, quest rewards). (3) `page: n`: the guide as Markdown text, in pages of at most 12,000 " +

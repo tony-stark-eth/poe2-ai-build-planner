@@ -142,7 +142,7 @@ Take these with the last checkpoint, in any order that stays connected.
 
 ## About this guide
 
-- Format: 4
+- Format: 5
 - Game version: 9.9.9
 - Path of Building 2 commit: pob0000
 - Upstream commit: up00000
@@ -175,7 +175,7 @@ describe("guideBlocks", () => {
     expect(blocks[0]).toEqual({ kind: "title", text: "Leveling guide: Class X / Ascendancy Y, Skill Z" });
     expect(blocks.find((b) => b.kind === "item" && b.text.startsWith("Format:"))).toEqual({
       kind: "item",
-      text: "Format: 4",
+      text: "Format: 5",
       marker: "-",
       depth: 0,
     });
