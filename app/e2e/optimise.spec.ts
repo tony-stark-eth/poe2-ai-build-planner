@@ -17,6 +17,9 @@ interface FakeHook {
   heldCalls: number;
   /** Answers of nodePower wait for `release()` while this is true. */
   holdPower: boolean;
+  /** Makes the pool check a proposal's tree (verifyTree); the answers wait for `release()` while `holdVerify` is true. */
+  useVerify(): void;
+  holdVerify: boolean;
   release(): void;
   calls: string[];
   /** Whether the next setSupports with onlyIfBetter says the gems changed. */
@@ -66,6 +69,8 @@ async function fakeEngine(page: Page, needStr = 0): Promise<void> {
         hold: boolean;
         heldCalls: number;
         holdPower: boolean;
+        holdVerify: boolean;
+        useVerify(): void;
         release(): void;
         calls: string[];
         repickChanged: boolean;
@@ -74,6 +79,15 @@ async function fakeEngine(page: Page, needStr = 0): Promise<void> {
         hold: false,
         heldCalls: 0,
         holdPower: false,
+        holdVerify: false,
+        // the pool only checks a proposal's tree when it has verifyTree; the other specs leave it out
+        useVerify() {
+          (pool as Record<string, unknown>).verifyTree = async (tree: { nodes: number[] }) => {
+            fake.calls.push("verifyTree");
+            if (fake.holdVerify) await new Promise<void>((r) => gates.push(r));
+            return { status: "ok", value: stats(dpsOf(tree.nodes), tree.nodes) };
+          };
+        },
         release() {
           for (const g of gates.splice(0)) g();
         },
@@ -472,6 +486,56 @@ test.describe("optimiser, desktop", () => {
     await page.getByTestId("optimise-finish").click();
     await expect(page.getByTestId("optimise-apply").or(page.getByTestId("optimise-empty"))).toBeVisible();
     await setHold(page, "hold", false);
+  });
+
+  test("after the search the panel says it checks the result, never Preparing, until the proposal shows", async ({
+    page,
+  }) => {
+    await open(page);
+    await importBuild(page);
+    await page.evaluate(() => {
+      const f = (window as unknown as { __fake: FakeHook }).__fake;
+      f.useVerify();
+      f.holdVerify = true;
+    });
+    await page.getByTestId("optimise-open").click();
+    // the preparation shows what it values; collect every text the status line shows from now on
+    await page.evaluate(() => {
+      const seen: string[] = [];
+      (window as unknown as { __statusTexts: string[] }).__statusTexts = seen;
+      const note = () => {
+        const text = document.querySelector('[data-testid="optimise-status"]')?.textContent ?? "";
+        if (text && seen[seen.length - 1] !== text) seen.push(text);
+      };
+      new MutationObserver(note).observe(document.body, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+      });
+    });
+    await page.getByTestId("optimise-start").click();
+    const checking = page.getByTestId("optimise-checking");
+    await expect(checking).toHaveText("Checking the result");
+    await expect(page.getByTestId("optimise-preparing")).toHaveCount(0);
+    await expect(page.getByRole("progressbar", { name: "Checking the result" })).toHaveAttribute(
+      "aria-valuenow",
+      "100",
+    );
+    // it cannot be stopped to show the best so far any more, but it can still be cancelled
+    await expect(page.getByTestId("optimise-finish")).toBeDisabled();
+    await expect(page.getByTestId("optimise-cancel")).toBeEnabled();
+    await page.evaluate(() => {
+      const f = (window as unknown as { __fake: FakeHook }).__fake;
+      f.holdVerify = false;
+      f.release();
+    });
+    await expect(page.getByTestId("optimise-apply").or(page.getByTestId("optimise-empty"))).toBeVisible();
+    const seen = await page.evaluate(() => (window as unknown as { __statusTexts: string[] }).__statusTexts);
+    // Preparing (with a count) comes before the search, and never after the first "Checking the result"
+    const firstChecking = seen.findIndex((t) => t.startsWith("Checking the result"));
+    expect(firstChecking).toBeGreaterThan(-1);
+    expect(seen.slice(firstChecking).some((t) => t.startsWith("Preparing"))).toBe(false);
+    expect(seen.some((t) => /^Preparing: valuing nodes/.test(t))).toBe(true);
   });
 
   test("Cancel goes back to the setup", async ({ page }) => {

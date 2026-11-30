@@ -35,6 +35,33 @@ async function settled(page: Page, problems: string[], panel = false) {
   problems.push(...(await errorTexts(page)));
 }
 
+/**
+ * Starts recording the text of the status lines the player reads while the engine works (the New build dialog, the gear line, the
+ * Optimise panel): every change of such a text is kept, in order, without repeats.
+ */
+async function recordStatusTexts(page: Page) {
+  await page.evaluate(() => {
+    const ids = ["newbuild-progress", "gear-tier-busy", "optimise-status"];
+    const seen: Record<string, string[]> = Object.fromEntries(ids.map((id) => [id, []]));
+    (window as unknown as { __statusTexts: Record<string, string[]> }).__statusTexts = seen;
+    const note = () => {
+      for (const id of ids) {
+        const text = (document.querySelector(`[data-testid="${id}"]`)?.textContent ?? "").trim();
+        const list = seen[id] as string[];
+        if (text !== "" && list[list.length - 1] !== text) list.push(text);
+      }
+    };
+    new MutationObserver(note).observe(document.body, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    });
+  });
+}
+
+const statusTexts = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __statusTexts: Record<string, string[]> }).__statusTexts);
+
 /** The rows of the stats bar as shown: label to text. */
 async function header(page: Page): Promise<Record<string, string>> {
   return page.evaluate(() => {
@@ -69,6 +96,7 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
 
   await page.goto("/");
   await ready(page);
+  await recordStatusTexts(page);
 
   // 1. New build: Witch, Infernalist, level 60, Raging Spirits; the optimiser opens by itself and fills the tree
   await page.getByTestId("newbuild-open").click();
@@ -102,6 +130,21 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
   await page.getByTestId("optimise-apply").click();
   await settled(page, problems);
   seconds.newBuildUntilSettled = since(t0);
+  // What the player read meanwhile: while creating, a step text and not only the fixed first one; during Optimise "Checking the
+  // result" between the end of the search and the proposal, and "Preparing" never after it.
+  const created = await statusTexts(page);
+  known.statusTexts = created;
+  dump();
+  const steps =
+    /^(Choosing gear \(\d+ of \d+\)|Choosing Support Gems|Choosing helper skills|Calculating the numbers)/;
+  expect(
+    created["newbuild-progress"]?.some((t) => steps.test(t)),
+    JSON.stringify(created),
+  ).toBe(true);
+  const panel = created["optimise-status"] ?? [];
+  const firstChecking = panel.findIndex((t) => t.startsWith("Checking the result"));
+  expect(firstChecking, JSON.stringify(panel)).toBeGreaterThan(-1);
+  expect(panel.slice(firstChecking).some((t) => t.startsWith("Preparing"))).toBe(false);
   if (out) await page.screenshot({ path: join(out, "phoneflow-header.png") });
 
   // 2. the header
@@ -118,6 +161,12 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
   await page.getByTestId("gear-tier-strong").check({ force: true });
   await settled(page, problems);
   seconds.tierStrongUntilSettled = since(t1);
+  const gearTexts = (await statusTexts(page))["gear-tier-busy"] ?? [];
+  known.gearTexts = gearTexts;
+  expect(
+    gearTexts.some((t) => steps.test(t)),
+    JSON.stringify(gearTexts),
+  ).toBe(true);
   dump();
   const strong = await header(page);
   t1 = Date.now();
@@ -222,6 +271,8 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
       JSON.stringify(
         {
           seconds,
+          statusTexts: created,
+          gearTexts,
           header: first,
           strong,
           back,
