@@ -84,6 +84,20 @@ async function freeName(name: string, ownId: string | null): Promise<string> {
   return out;
 }
 
+/**
+ * After a build was opened from the library: waits until the engine has it and fits it, so that the header shows the figures
+ * the rule recorded (a stored build is calculated as it was saved; the fit is the calculation every made build is shown by).
+ */
+async function loadedAndFitted(id: string): Promise<void> {
+  await until(
+    () => session.hasBuild.peek() && heldEntryId.peek() === id && session.engine.peek().kind === "ready",
+    180_000,
+  );
+  if (heldEntryId.peek() !== id) return;
+  await session.fit();
+  await settle();
+}
+
 /** Saves a winner from its snapshot as a new build in the list and opens it. */
 async function createFrom(winner: { snapshot: Snapshot; name: string; skill: string }): Promise<string> {
   const library = await appLibrary();
@@ -98,6 +112,7 @@ async function createFrom(winner: { snapshot: Snapshot; name: string; skill: str
   await library.setSkillName(id, winner.skill);
   publishIndex(library);
   await reloadBuild(id);
+  await loadedAndFitted(id);
   return id;
 }
 
@@ -264,6 +279,7 @@ const deps: BestDeps = {
       await library.setSkillName(id, winner.skill);
       publishIndex(library);
       await reloadBuild(id);
+      await loadedAndFitted(id);
       return id;
     }
     if (id === null) return null;
@@ -277,7 +293,9 @@ const deps: BestDeps = {
     const library = await appLibrary();
     const entry = entryId === null ? undefined : library.index().entries.find((e) => e.id === entryId);
     if (entry && !entry.deleted) {
+      const open = library.activeId(source.peek().version) === entry.id;
       await openBuild(entry.id);
+      if (!open) await loadedAndFitted(entry.id);
       return entry.id;
     }
     return createFrom(winner);
