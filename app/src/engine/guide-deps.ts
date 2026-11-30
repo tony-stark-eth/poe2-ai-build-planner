@@ -92,6 +92,9 @@ export async function buildGuideDeps(
     gearTier: assumed?.tier ?? null,
     exclude: (assumed?.excluded ?? []).map((x) => x.id),
     goal: "Damage",
+    // the steps prefer the finished build's Support Gems (the fit's list, in its order)
+    ...(assumed &&
+      assumed.supports.length > 0 && { supports: assumed.supports.map((x) => ({ id: x.id, tier: x.tier })) }),
     // a build with helper skills is calculated with them at every checkpoint, minus the ones the player left out
     ...(assumed?.companions !== undefined && {
       companions: {

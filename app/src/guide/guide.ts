@@ -17,11 +17,12 @@ import { formatWholeNumber } from "./blocks";
 import type { Checkpoint, PointsAtLevel } from "./checkpoints";
 import { fitRequest } from "./fit";
 import { type GuideGear, gearOf } from "./gear";
+import { preferredSupports } from "./prefer";
 import { MINION_SENTENCE, playRank, roleSentence } from "./roles";
 import { type StandInSpan, standInAt } from "./stand-in";
 
 /** The format of the guide's text and data; one constant, shown in the technical list. */
-export const GUIDE_FORMAT = 15;
+export const GUIDE_FORMAT = 16;
 
 /** A node of the order: PoB2's node id, the name and kind from the tree, and the attribute choice if the node has one. */
 export type OrderNode = { id: number; name: string; kind: NodeKind; attribute?: Attribute };
@@ -52,6 +53,8 @@ export type GuideRules = {
     >;
   };
   resistancePenalty?: { entries: Array<{ index: number; label: string; penalty: number }> };
+  /** The planner's assumptions; `preferredSupports` reads the socket and tier-cap step lists from here. */
+  assumptions?: unknown;
 };
 
 export type GuidePack = {
@@ -85,6 +88,11 @@ export type GuideBuild = {
    * order. Each step takes from `use` what it can carry; without `use` every step chooses its own.
    */
   companions?: { exclude: string[]; use?: string[] } | null;
+  /**
+   * The Support Gems of the finished build in their order, with their tiers. A step calculated with the main skill (not the last
+   * one) prefers them as far as its level allows (`preferredSupports`); absent or empty: every step chooses its own.
+   */
+  supports?: { id: string; tier: number }[];
 };
 
 /** What `skillRules` says of a skill that the guide shows: its role and PoB2's description text (null when none). */
@@ -247,8 +255,11 @@ export function treeAtLevel(order: GuideOrder, points: PointsAtLevel, isLast: bo
 
 /** What `guideRequests` needs: the input without the engine's answers and without the id they feed. */
 export type GuideRequestInput = Pick<GuideInput, "order" | "checkpoints" | "points"> & {
-  build: Pick<GuideBuild, "className" | "ascendancyName" | "gearTier" | "exclude" | "companions">;
-  pack: { rules: Pick<GuideRules, "resistancePenalty"> };
+  build: Pick<
+    GuideBuild,
+    "className" | "ascendancyName" | "gearTier" | "exclude" | "companions" | "supports"
+  >;
+  pack: { rules: Pick<GuideRules, "resistancePenalty" | "assumptions"> };
   /** The stand-in skills by level; a checkpoint inside a span is asked with that skill as its main skill. */
   standIn?: readonly StandInSpan[];
 };
@@ -264,9 +275,19 @@ export function guideRequests(input: GuideRequestInput): CheckpointRequest[] {
   const companions = build.companions
     ? { exclude: build.companions.exclude, ...(build.companions.use && { use: build.companions.use }) }
     : null;
+  const standIns = input.standIn ?? [];
+  // the steps of the main skill except the last one (the fit of the finished build) prefer the finished build's Support Gems
+  const prefers = preferredSupports(
+    build.supports ?? [],
+    checkpoints
+      .filter((cp, i) => i < checkpoints.length - 1 && standInAt(standIns, cp.level) === null)
+      .map((cp) => cp.level),
+    pack.rules,
+  );
   return checkpoints.map((cp, i) => {
     const tree = treeAtLevel(order, points[i] as PointsAtLevel, i === checkpoints.length - 1);
     const penalty = penaltyOf(pack.rules, cp);
+    const own = standInAt(standIns, cp.level) === null && i < checkpoints.length - 1;
     return fitRequest({
       className: build.className,
       ascendancyName: build.ascendancyName,
@@ -277,7 +298,8 @@ export function guideRequests(input: GuideRequestInput): CheckpointRequest[] {
       exclude,
       companions,
       resistancePenalty: penalty?.penalty,
-      skill: standInAt(input.standIn ?? [], cp.level)?.id,
+      skill: standInAt(standIns, cp.level)?.id,
+      prefer: own ? prefers.get(cp.level) : undefined,
     });
   });
 }
@@ -387,6 +409,8 @@ function gearSentence(tier: GearTier): string {
 const IMPORTED_SENTENCE =
   "This build has its own items and the planner cannot re-make them at lower levels, so the guide gives the order of the points only, without numbers.";
 const QUEST_SENTENCE = "Quest rewards count from the level of their area.";
+const SUPPORT_SENTENCE =
+  "The steps use the finished build's Support Gems as far as the level allows and fill the free sockets by calculation.";
 const NO_CAMPAIGN_SENTENCE =
   "There are no campaign facts for this game version, so the checkpoints are every tenth level, not the ends of the acts.";
 
@@ -438,6 +462,7 @@ export function assembleGuide(input: GuideInput): Guide {
   else if (build.gearTier !== null) {
     assume(gearSentence(build.gearTier));
     assume(QUEST_SENTENCE);
+    if ((build.supports ?? []).length > 0) assume(SUPPORT_SENTENCE);
   }
   for (const p of points) for (const s of p.assumed) assume(s);
 
