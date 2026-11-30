@@ -122,7 +122,9 @@ jobs:
   # planner moved, on manual dispatch with run_tests, and on a pull request that changes this workflow or the test.
   engine-on-head:
     needs: sync
-    if: needs.sync.outputs.changed == 'true' || inputs.run_tests || github.event_name == 'pull_request'
+    # Not cancelled instead of success: when upstream's own tests fail after planner was pushed, the head still moved and
+    # this check is what says whether our engine follows it.
+    if: ${{ !cancelled() && (needs.sync.outputs.changed == 'true' || inputs.run_tests || github.event_name == 'pull_request') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
