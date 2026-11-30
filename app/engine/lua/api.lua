@@ -1082,6 +1082,21 @@ local function bestBase(baseType, level, subType, allowSkill)
   return bestName, best
 end
 
+-- The `count` bases of `baseType` (optionally of `subType`) with the highest level requirement up to `level`, in the order of
+-- bestBase: the highest requirement first, equal ones alphabetically.
+local function bestBases(baseType, level, subType, allowSkill, count)
+  local list = {}
+  for name, base in pairs(data.itemBases) do
+    if base.type == baseType and (not subType or base.subType == subType) and (base.req.level or 0) <= level
+      and plainBase(name, base, allowSkill) then
+      list[#list + 1] = { name = name, req = base.req.level or 0 }
+    end
+  end
+  table.sort(list, function(a, b) if a.req ~= b.req then return a.req > b.req end return a.name < b.name end)
+  for i = #list, count + 1, -1 do list[i] = nil end
+  return list
+end
+
 -- The affix tiers of a mod group: group name -> mods of that group, in an affix table (cached per table).
 local groupsOfAffixes = setmetatable({}, { __mode = "k" })
 local function modsByGroup(affixes)
@@ -1263,7 +1278,8 @@ local function weaponChoice(effect, level, oneHandedOnly)
     -- "Staff" bases are both quarterstaves (sub type Warstaff) and caster staves; the skills mean the quarterstaff
     local baseName, req = bestBase(typeName, level, typeName == "Staff" and "Warstaff" or nil, true)
     if baseName and (not best or (twoHanded and not best.twoHanded) or (twoHanded == best.twoHanded and req > best.req)) then
-      best = { baseName = baseName, req = req, twoHanded = twoHanded }
+      best = { baseName = baseName, req = req, twoHanded = twoHanded, typeName = typeName,
+        subType = typeName == "Staff" and "Warstaff" or nil }
     end
   end
   return best
@@ -1378,6 +1394,31 @@ local function chooseGear(calcFunc, parts, choose)
   return fillFromTemplate(parts, picks), ranking
 end
 
+-- How many bases of a weapon type are measured against each other: the ones with the highest level requirement.
+local WEAPON_CANDIDATES = 3
+
+-- The base for a weapon slot by measurement: of the bases of `typeName` the character can carry, the WEAPON_CANDIDATES with the
+-- highest level requirement are each made as the tier's rare (resistance suffixes, then the mods chosen by measurement as for
+-- every piece), put in the slot of the build as it stands, and calculated; the best damage figure wins, ties go to the higher
+-- level requirement, then the name (the order of bestBases, a later base must beat the best by more than nothing). A build
+-- that has no damage figure yet, or a type with one base, gives the first of the list: the highest requirement.
+local function measuredWeaponBase(slotName, typeName, subType, level, skillTags, tier)
+  local list = bestBases(typeName, level, subType, true, WEAPON_CANDIDATES)
+  if #list <= 1 then return list[1] and list[1].name end
+  recalculate()
+  local best, bestFigure
+  withCalcsView(function()
+    local calcFunc = calculator()
+    for _, candidate in ipairs(list) do
+      local parts = rareParts(slotName, candidate.name, level, skillTags, tier, nil)
+      local picks = chooseGear(calcFunc, parts, true)
+      local figure = measureItem(calcFunc, slotName, assembleRare(slotName, candidate.name, picks, tier.range))
+      if not best or figure > bestFigure then best, bestFigure = candidate.name, figure end
+    end
+  end)
+  return best
+end
+
 -- What `equipGear` records on every item it makes (`plannerPlan`): the entries with the text of each mod and its worth, and the
 -- worth of the whole piece. The worth of a mod is the gain of the piece over the same piece without that mod, the worth of the
 -- piece its gain over the base without any mod, both as a ratio minus one of the damage figure (`damage`) and of the total
@@ -1444,13 +1485,14 @@ local function equipGear(level, effect, skillTags, attribute, handsOnly, tier)
     local shield = bestBase("Shield", level, armourType, true) or bestBase("Shield", level, nil, true)
     if shield then equip("Weapon 2", shield) end
     local hand = weaponChoice(effect, level, true)
-    local handBase = hand and hand.baseName or (next(effect.weaponTypes or {}) == nil and bestBase("One Hand Mace", level, nil, true))
+    local handBase = hand and measuredWeaponBase("Weapon 1", hand.typeName, hand.subType, level, skillTags, tier)
+      or (next(effect.weaponTypes or {}) == nil and measuredWeaponBase("Weapon 1", "One Hand Mace", nil, level, skillTags, tier))
     if handBase then equip("Weapon 1", handBase) end
   elseif weapon then
-    equip("Weapon 1", weapon.baseName)
+    equip("Weapon 1", (measuredWeaponBase("Weapon 1", weapon.typeName, weapon.subType, level, skillTags, tier)))
   elseif next(effect.weaponTypes or {}) == nil then
     -- a spell or another skill without a weapon restriction: a wand and a focus
-    local wand = bestBase("Wand", level, nil, true)
+    local wand = measuredWeaponBase("Weapon 1", "Wand", nil, level, skillTags, tier)
     if wand then equip("Weapon 1", wand) end
     local focus = bestBase("Focus", level)
     if focus then equip("Weapon 2", focus) end
