@@ -476,5 +476,16 @@ export interface AliveMessage {
   type: "alive";
 }
 
+/** The steps the engine reports (app/engine/lua/prelude.lua, section 10); a closed list, the texts live in the interface. */
+export type StepKey = "gear" | "supports" | "helpers" | "numbers";
+
+/** One step of a running command: `done` of `total` parts of the step `key`. Carries no id and answers no request. */
+export interface StepMessage {
+  type: "step";
+  key: StepKey;
+  done: number;
+  total: number;
+}
+
 /** Everything a worker posts to the page. */
-export type WorkerMessage = Reply | AliveMessage;
+export type WorkerMessage = Reply | AliveMessage | StepMessage;

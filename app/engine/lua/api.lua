@@ -1461,7 +1461,8 @@ local function equipGear(level, effect, skillTags, attribute, handsOnly, tier)
     for _, piece in ipairs(pieceList) do if piece.slot == name then ordered[#ordered + 1] = piece end end
   end
   local choose = report.figure(main) > 0
-  for _, piece in ipairs(ordered) do
+  for pieceNo, piece in ipairs(ordered) do
+    plannerStep("gear", pieceNo - 1, #ordered)
     local picks, ranking = withCalcsView(function() return chooseGear(calculator(), piece.parts, choose) end)
     piece.ranking = ranking
     local same = #picks == #piece.picks
@@ -1480,6 +1481,7 @@ local function equipGear(level, effect, skillTags, attribute, handsOnly, tier)
       recalculate()
     end
   end
+  plannerStep("gear", #ordered, #ordered)
   -- what each piece and each mod is worth, on the build with all pieces chosen
   local figure, ehp = report.figure(build.calcsTab.mainOutput), tonumber(build.calcsTab.mainOutput.TotalEHP) or 0
   withCalcsView(function()
@@ -1587,7 +1589,8 @@ local function chooseSupports(group, level, count, tierCap, excluded)
   end
   withCalcsView(function()
     local best = figureWith(nil)
-    for _ = 1, count do
+    for round = 1, count do
+      plannerStep("supports", round - 1, count)
       local pick, pickFigure = nil, best
       for _, id in ipairs(candidates) do
         local effect = data.gems[id].grantedEffect
@@ -1606,6 +1609,7 @@ local function chooseSupports(group, level, count, tierCap, excluded)
       picked[#picked + 1] = { id = pick, name = data.gems[pick].name, tier = data.gems[pick].Tier }
       best = pickFigure
     end
+    plannerStep("supports", count, count)
   end)
   build.skillsTab:ProcessSocketGroup(group)
   return picked
@@ -1758,7 +1762,8 @@ local function chooseCompanions(mainGroup, level, options)
     local before = numbers()
     local best, bestGain, bestResult
     local survivors = {}
-    for _, candidate in ipairs(pool) do
+    for poolNo, candidate in ipairs(pool) do
+      plannerStep("helpers", poolNo - 1, #pool)
       local limit = (candidate.role == "curse" and before.curse) or (candidate.role == "mark" and before.mark)
         or (candidate.role == "offering" and COMPANION_OFFERINGS) or nil
       if limit and count[candidate.role] >= limit then
@@ -1786,6 +1791,7 @@ local function chooseCompanions(mainGroup, level, options)
         end
       end
     end
+    plannerStep("helpers", #pool, #pool)
     pool = survivors
     if not best then break end
     local result = bestResult
@@ -1923,6 +1929,7 @@ end
 
 -- What createBuild and setGearTier answer: the build as loadBuild says it plus what was assumed.
 local function madeReply(items, untemplated, chosen, tierName)
+  plannerStep("numbers", 0, 1)
   local gear = {}
   for i, item in ipairs(items) do
     local mods = {}
@@ -1951,6 +1958,7 @@ local function madeReply(items, untemplated, chosen, tierName)
   -- the choice of the gear by measurement: what each piece carries and is worth, and the resistance check
   reply = reply:sub(1, -2) .. ',"gearPlan":' .. gearPlanJson(items) .. "}"
   reply = reply:sub(1, -2) .. ',"gearCheck":' .. gearCheckJson() .. "}"
+  plannerStep("numbers", 1, 1)
   return companionFields(reply)
 end
 

@@ -14,6 +14,7 @@ import type {
   PowerStat,
   SkillInfo,
   Stats,
+  StepKey,
   TreeResult,
   TreeSpec,
   UncountedLine,
@@ -78,16 +79,39 @@ export interface LuaEngine {
  */
 export const ALIVE_LINE = "@@alive@@";
 
+/** The start of the line our Lua prints for a step of a running command (prelude.lua, section 10): `@@step@@ key done total`. */
+export const STEP_PREFIX = "@@step@@ ";
+
+// A Record, so the compiler asks for every key of StepKey; host.ts imports types only, so it cannot use protocol.ts's list.
+const STEP_KEY_SET: Record<StepKey, true> = { gear: true, supports: true, helpers: true, numbers: true };
+
+/** Reads a step line; null for any other text, an unknown key or numbers that make no sense. */
+export function parseStepLine(line: string): { key: StepKey; done: number; total: number } | null {
+  if (!line.startsWith(STEP_PREFIX)) return null;
+  const [key, done, total] = line.slice(STEP_PREFIX.length).split(" ");
+  const d = Number(done);
+  const t = Number(total);
+  if (key === undefined || !Object.hasOwn(STEP_KEY_SET, key)) return null;
+  if (!Number.isInteger(d) || !Number.isInteger(t) || d < 0 || t < 1 || d > t) return null;
+  return { key: key as StepKey, done: d, total: t };
+}
+
 /** Starts the module and opens a Lua state. */
 export async function createLuaEngine(
   createLua: LuaFactory,
   onPrint?: (line: string) => void,
   onAlive?: () => void,
+  onStep?: (step: { key: StepKey; done: number; total: number }) => void,
 ): Promise<LuaEngine> {
   const log: string[] = [];
   const sink = (line: string) => {
     if (line === ALIVE_LINE) {
       onAlive?.();
+      return;
+    }
+    if (line.startsWith(STEP_PREFIX)) {
+      const step = parseStepLine(line);
+      if (step) onStep?.(step);
       return;
     }
     log.push(line);

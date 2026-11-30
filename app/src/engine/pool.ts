@@ -3,7 +3,7 @@
 // first. A worker that does not answer in time is stopped and replaced; a worker that has done many calculations, or
 // grown too large, is replaced by one that is ready before the old one ends.
 import type { KeyValueStore } from "../data/kv";
-import { EngineClient, EngineError, EngineWorkerError, type WorkerLike } from "./client";
+import { EngineClient, EngineError, EngineWorkerError, type StepInfo, type WorkerLike } from "./client";
 import { documentVisibility, type LimitKind, type Visibility, withLimits } from "./limits";
 import { encodePobCode } from "./pob-code";
 import type {
@@ -298,6 +298,9 @@ export class EnginePool {
   private disposed = false;
   private skillList: Promise<SkillInfo[]> | null = null;
   private newBuildSeq = 0;
+  /** The slot that runs the command the player waits for (see `onStep`), or null. */
+  private stepSlot: Slot | null = null;
+  private readonly stepListeners = new Set<(step: StepInfo | null) => void>();
   private usable: Promise<string[]> | null = null;
   private readonly ruleTexts = new Map<string, Promise<string>>();
   private uncountedAnswer: { version: number; lines: Promise<Outcome<UncountedLine[]>> } | null = null;
@@ -602,23 +605,25 @@ export class EnginePool {
     const slot = this.slots[0] as Slot;
     return this.exclusive(slot, async () => {
       if (seq !== this.newBuildSeq) return SUPERSEDED;
-      await this.ensureWorker(slot);
-      try {
-        const { build } = await this.call(slot, "createBuild", request, this.opts.chooseTimeoutMs);
-        const { xml } = await this.call(slot, "exportBuild", {}, this.opts.calcTimeoutMs);
-        const value = {
-          code: await encodePobCode(xml),
-          gear: build.gear,
-          gearTier: build.gearTier,
-          supports: build.supports,
-          ...companionsOf(build),
-          skillDisabled: build.skillDisabled,
-        };
-        return { status: "ok", value } as const;
-      } finally {
-        // the worker no longer holds what the pool wants; the catch-up reloads it
-        if (slot.client) slot.applied = emptyState();
-      }
+      return this.reportingSteps(slot, async () => {
+        await this.ensureWorker(slot);
+        try {
+          const { build } = await this.call(slot, "createBuild", request, this.opts.chooseTimeoutMs);
+          const { xml } = await this.call(slot, "exportBuild", {}, this.opts.calcTimeoutMs);
+          const value = {
+            code: await encodePobCode(xml),
+            gear: build.gear,
+            gearTier: build.gearTier,
+            supports: build.supports,
+            ...companionsOf(build),
+            skillDisabled: build.skillDisabled,
+          };
+          return { status: "ok", value } as const;
+        } finally {
+          // the worker no longer holds what the pool wants; the catch-up reloads it
+          if (slot.client) slot.applied = emptyState();
+        }
+      });
     });
   }
 
@@ -641,16 +646,18 @@ export class EnginePool {
     if (this.desired.loadToken === null) throw new EngineError("No build is loaded");
     const version = this.desired.version;
     const slot = this.evaluationSlots().reduce((best, x) => (x.load < best.load ? x : best));
-    const value = await this.exclusive(slot, async () => {
-      await this.syncForEvaluation(slot);
-      try {
-        const { build } = await this.call(slot, "checkpoint", request, this.opts.chooseTimeoutMs);
-        const { xml } = await this.call(slot, "exportBuild", {}, this.opts.calcTimeoutMs);
-        return await this.codeOf(xml, build);
-      } finally {
-        if (slot.client) slot.applied = emptyState();
-      }
-    });
+    const value = await this.exclusive(slot, () =>
+      this.reportingSteps(slot, async () => {
+        await this.syncForEvaluation(slot);
+        try {
+          const { build } = await this.call(slot, "checkpoint", request, this.opts.chooseTimeoutMs);
+          const { xml } = await this.call(slot, "exportBuild", {}, this.opts.calcTimeoutMs);
+          return await this.codeOf(xml, build);
+        } finally {
+          if (slot.client) slot.applied = emptyState();
+        }
+      }),
+    );
     void this.exclusive(slot, () => this.syncForEvaluation(slot)).catch(() => {});
     return version === this.desired.version ? { status: "ok", value } : SUPERSEDED;
   }
@@ -680,17 +687,19 @@ export class EnginePool {
     const slot = this.slots[0] as Slot;
     return this.exclusive(slot, async () => {
       if (seq !== this.newBuildSeq) return SUPERSEDED;
-      await this.catchUp(slot, true);
-      await this.ensureWorker(slot);
-      try {
-        // choosing gear, support gems and helper skills calculates every candidate, so it gets the long limit
-        const { build } = await this.call(slot, kind, request, this.opts.chooseTimeoutMs);
-        const { xml } = await this.call(slot, "exportBuild", {}, this.opts.calcTimeoutMs);
-        return { status: "ok", value: await this.codeOf(xml, build) } as const;
-      } finally {
-        // the worker holds a build the pool did not ask for; the catch-up reloads it
-        if (slot.client) slot.applied = emptyState();
-      }
+      return this.reportingSteps(slot, async () => {
+        await this.catchUp(slot, true);
+        await this.ensureWorker(slot);
+        try {
+          // choosing gear, support gems and helper skills calculates every candidate, so it gets the long limit
+          const { build } = await this.call(slot, kind, request, this.opts.chooseTimeoutMs);
+          const { xml } = await this.call(slot, "exportBuild", {}, this.opts.calcTimeoutMs);
+          return { status: "ok", value: await this.codeOf(xml, build) } as const;
+        } finally {
+          // the worker holds a build the pool did not ask for; the catch-up reloads it
+          if (slot.client) slot.applied = emptyState();
+        }
+      });
     });
   }
 
@@ -1328,11 +1337,36 @@ export class EnginePool {
       throw new EngineError("The engine pool was disposed");
     }
     slot.client = client;
+    client.watchSteps((step) => {
+      if (this.stepSlot === slot) for (const listener of [...this.stepListeners]) listener(step);
+    });
     slot.applied = emptyState();
     slot.calcs = 0;
     slot.memoryBytes = 0;
     slot.memoryAllowed = this.opts.memoryLimitBytes;
     slot.freshFromMemory = false;
+  }
+
+  /**
+   * Calls `listener` with the step reports of the command the player waits for (createBuild, a gear change, a fit), and with
+   * null when it has answered. Reports of any other worker are not passed on. Returns a function that stops it.
+   */
+  onStep(listener: (step: StepInfo | null) => void): () => void {
+    this.stepListeners.add(listener);
+    return () => this.stepListeners.delete(listener);
+  }
+
+  /** Runs `body`, a command on `slot` the player waits for: its step reports go to the `onStep` listeners; null when it ends. */
+  private async reportingSteps<T>(slot: Slot, body: () => Promise<T>): Promise<T> {
+    this.stepSlot = slot;
+    try {
+      return await body();
+    } finally {
+      if (this.stepSlot === slot) {
+        this.stepSlot = null;
+        for (const listener of [...this.stepListeners]) listener(null);
+      }
+    }
   }
 
   /** A new worker that has started PoB2. */
