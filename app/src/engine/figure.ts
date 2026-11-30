@@ -37,8 +37,16 @@ export function damageFigure(stats: FigureStats | null | undefined): DamageFigur
 export const figureNumber = (stats: FigureStats | null | undefined): number =>
   Math.max(0, damageFigure(stats).value ?? 0);
 
-/** The key a search keeps for a whole run: the key of the build it starts from. */
-export const damageKeyOf = (stats: FigureStats | null | undefined): DamageKey => damageFigure(stats).key;
+/**
+ * The key a search keeps for a whole run, read from the build it starts from: `CombinedDPS` when the build has one that is
+ * not below `TotalDPS`, also on a tie. On a tie the two numbers are equal today, but a node that adds damage over time
+ * raises only `CombinedDPS`; a search on `TotalDPS` would not see it.
+ */
+export function damageKeyOf(stats: FigureStats | null | undefined): DamageKey {
+  const combined = finite(stats?.CombinedDPS) ? stats.CombinedDPS : 0;
+  const total = finite(stats?.TotalDPS) ? stats.TotalDPS : 0;
+  return combined > 0 && combined >= total ? "CombinedDPS" : "TotalDPS";
+}
 
 /** The words a display adds where the figure includes damage over time. */
 export const OVER_TIME_WORDS = "with damage over time";

@@ -1,7 +1,7 @@
 // One run of the search as the user sees it: preparing (node power for the prior), searching, then a result, a stop or an
 // error. No DOM, no Pixi; the signals are read by the interface. Every number comes from the engine pool.
 import { type ReadonlySignal, signal } from "@preact/signals";
-import { type DamageFigure, type DamageKey, damageFigure } from "../engine/figure";
+import { type DamageKey, damageKeyOf } from "../engine/figure";
 import type { Attribute, Stats } from "../engine/protocol";
 import { type BuildState, defaultAttribute } from "../tree/build";
 import type { TreeGraph } from "../tree/model";
@@ -311,14 +311,14 @@ export function createOptimiserRun(deps: RunDeps): {
         stat: "CombinedDPS" | "TotalDPS" | "TotalEHP",
         nodes: readonly number[],
         first: boolean,
-      ): Promise<(PowerPart & { figure: DamageFigure }) | null> => {
+      ): Promise<(PowerPart & { key: DamageKey }) | null> => {
         const answer = await asker.nodePower(stat, nodes, controller.signal, { attributes: first });
         return (
           answer && {
             base: answer.base[stat],
             power: answer.power,
             attributes: answer.attributes,
-            figure: damageFigure(answer.base),
+            key: damageKeyOf(answer.base),
           }
         );
       };
@@ -331,14 +331,9 @@ export function createOptimiserRun(deps: RunDeps): {
         const partStarted = clock();
         if (options.goal !== "defence") {
           let part = await askPart(damageKey, slice, first);
-          // the key of the build the run starts from: the one whose number is the figure (the larger of the two)
-          if (
-            part &&
-            first &&
-            options.damageKey === undefined &&
-            (part.base ?? 0) < (part.figure.value ?? 0)
-          ) {
-            damageKey = part.figure.key;
+          // the key of the build the run starts from (damageKeyOf): asked again only when it is not the one asked first
+          if (part && first && options.damageKey === undefined && part.key !== damageKey) {
+            damageKey = part.key;
             part = await askPart(damageKey, slice, true);
           }
           if (part) merge(damageKey, part);
