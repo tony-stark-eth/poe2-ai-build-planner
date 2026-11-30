@@ -43,9 +43,9 @@ describe("role sentences", () => {
 });
 
 describe("guide data with helper skills", () => {
-  it("has format 15", () => {
-    expect(GUIDE_FORMAT).toBe(15);
-    expect(assembleGuide(input()).header.format).toBe(15);
+  it("has format 16", () => {
+    expect(GUIDE_FORMAT).toBe(16);
+    expect(assembleGuide(input()).header.format).toBe(16);
   });
 
   it("names helpers per checkpoint with new and gone against the previous one", () => {
@@ -107,7 +107,9 @@ describe("guide text with helper skills", () => {
 
   it("tells the helper skills of each checkpoint", () => {
     expect(text).toContain("Helper skills: Alpha (buff, Spirit 100), Beta (curse)");
-    expect(text).toContain("Helper skills: as before");
+    // an unchanged list is written out again, so that every step can be read on its own
+    expect(text).not.toContain("as before");
+    expect(text.split("Helper skills: Alpha (buff, Spirit 100), Beta (curse)").length - 1).toBe(2);
     expect(text).toContain("Helper skills: Beta (curse), Gamma (offering)");
     expect(text).toContain("New here: Gamma (offering)");
     expect(text).not.toContain("No longer");

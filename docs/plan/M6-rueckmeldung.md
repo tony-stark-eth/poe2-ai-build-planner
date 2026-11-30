@@ -177,3 +177,41 @@ Der Nachbau auf dem Stand nach Pull Request 98 gibt bei gleichen Eingaben vierma
 - Teil C5a fertig mit Pull Request 105 (30. November): Eine Funktion (`damageFigure`) gibt die größere von `TotalDPS` und `CombinedDPS`; Kopf, Optimise, Leitfaden, PDF, Tabelle „bestes Build“ und die Werkzeuge zeigen sie und sagen „with damage over time“, wenn sie Schaden über Zeit enthält. Beispiel: Witch, Level 40, Profane Ritual zeigte im Kopf 0 (der Leitfaden hielt den Skill für unbenutzbar) und zeigt jetzt 4.170. Die Suche behält einen Schlüssel für den ganzen Lauf, bei Gleichstand `CombinedDPS`. Leitfaden-Format 11; die Regel-Version bleibt 4. Ablauf des Auftraggebers (Level 60, zwei Kerne): 75,5 s bis zum fertigen Build in zwei Runden, Leitfaden 58 s, fehlerfrei; die Zahlen im Kopf sind dieselben wie vor der Änderung (1.356 je Minion, mit „strong“ 2.667).
 - Zeit der Runden, gemessen und nicht übernommen (30. November, Zweig `m6/rounds-speed`, abgelegt): Drei Ansätze. (1) Eine spätere Runde übernimmt die Knoten-Bewertung der ersten: keine messbare Wirkung. (2) Eine spätere Runde endet nach 300 Bäumen ohne besseren: kostet bei Level 100 Schaden (130.968 statt 133.171). (3) Auffüllen einmal nach den Runden: Der Ablauf bei Level 60 braucht dann eine Runde und 62 bis 66 s statt etwa 70 s, aber Level 100 braucht eine Prüfung mehr (55,7 statt 44,8 s am Desktop, am Telefon etwa 20 s mehr), und bei Level 70 findet ein zweiter Lauf wieder 3,8 %. Befund: Die zweite Runde im Ablauf löst das Auffüllen aus (gefüllte Verteidigungs-Knoten ändern die Wahl von Ausrüstung und Gems). Der Hebel ist nicht die Zahl der Bäume, sondern die Dauer von Wahl und Prüfung je Runde (10 bis 20 s).
 - Offen: die Dauer von Wahl und Prüfung je Runde senken (Ziel: ein neuer Build steht wieder in etwa 60 s), die Reihenfolge der Knoten im frühen Leitfaden (beginnt mit dem Stamm), Aufräumen und Auffüllen auch für die Vorschläge „safe“ und „bold“, Knoten, die einen Skill geben, als Kandidaten.
+
+## Teil D: Rückmeldung vom 1. Dezember (Telefon, Witch / Infernalist, Comet, Format 15)
+
+### Befund des Auftraggebers
+
+1. Beim Erstellen des Leitfadens dauert die Stelle „Choosing the skill to play before the main skill can be used“ lange
+   und zeigt nichts außer dem Satz.
+2. „Helper skills: as before“ kann verwirren. Die Ausrüstung steht nur einmal und allgemein im Leitfaden, nicht je Level
+   oder Akt.
+3. Der Leitfaden soll zeigen, ab wann das frühe Endgame (Karten) beginnt, zusätzlich zur Stufe Level 60.
+
+### Ursachen (im Code gelesen)
+
+- Die Wahl des Übergangs-Skills misst für jede Gruppe von Skills, die ab demselben Level nutzbar sind, einen Build je
+  Skill. Der Fortschritt wurde nur je Gruppe gemeldet, der Text nannte keine Zahl, und der Balken lief ohne Füllstand.
+- Jede Stufe wird schon mit eigener Ausrüstung für ihr Level gerechnet, und jede Antwort trägt den gemessenen Plan. Der
+  Leitfaden zeigte davon nur den Plan der letzten Stufe.
+- Die Kampagnen-Fakten kennen den Beginn der Karten (`endgame.waystonetier`: Stufe 1 bei Gebietslevel 65, Stufe 16 bei
+  80). Die Stufen des Leitfadens nutzten ihn nicht: nach dem Ende von Akt 4 kamen nur volle Zehner.
+
+### Entscheidung
+
+- **D1, Fortschritt.** Die Wahl meldet nach jedem gemessenen Skill. Der Text nennt „n of m skills tried“ und das Level,
+  dessen Skills gerade gemessen werden; der Balken füllt sich.
+- **D2, Helfer-Skills.** Jede Stufe nennt ihre Helfer-Skills vollständig; „as before“ entfällt. „New here“ bleibt.
+- **D3, Ausrüstung je Stufe.** Jede Stufe bekommt den Abschnitt „Gear to look for at this level“: höchstens vier Werte
+  aus der Messung dieser Stufe (bis zu drei nach Schaden, dann nach Überleben) und die Waffen-Basen, mit denen gerechnet
+  wurde. Die letzte Stufe verweist auf den Block „Gear“; dessen Einleitung nennt das Level, für das er gilt.
+- **D4, Karten.** Eine eigene Stufe „Start of maps“ beim ersten Gebietslevel der Karten aus den Fakten, mit einem Satz
+  über die Spanne der Waystone-Stufen. Sie kommt zusätzlich zu den Zehnern; fällt sie auf einen Zehner, behält sie ihren
+  Namen. Ohne die Fakten oder wenn der Beginn innerhalb der Akte läge, gibt es die Stufe nicht.
+- **D5, offen.** Die Messungen des Übergangs-Skills werden gemerkt (je Klasse, Level, Stufe der Ausrüstung, Skill,
+  PoB2-Commit und Engine), damit ein zweiter Leitfaden derselben Klasse nicht neu misst.
+- `GUIDE_FORMAT` steigt um eins. Die Regeln und die veröffentlichten besten Builds bleiben unberührt.
+
+### Stand
+
+- D1 bis D4 fertig mit Pull Request 114 (1. Dezember).

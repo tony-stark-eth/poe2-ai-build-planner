@@ -184,11 +184,10 @@ function helperBlocks(a: NonNullable<GuideSection["answer"]>, first: boolean, le
   const helpers = a.helpers;
   if (helpers === null) return [];
   const out: GuideBlock[] = [];
-  const unchanged = !first && helpers.length > 0 && a.helpersNew.length === 0 && a.helpersGone.length === 0;
+  // every step names its helper skills in full, so that a step can be read on its own
   if (helpers.length === 0) out.push(paragraph("Helper skills: none yet"));
-  else if (unchanged) out.push(paragraph("Helper skills: as before"));
   else out.push(paragraph(`Helper skills: ${helpers.map(helperText).join(", ")}`));
-  if (!first && !unchanged && a.helpersNew.length > 0)
+  if (!first && a.helpersNew.length > 0)
     out.push(paragraph(`New here: ${a.helpersNew.map(helperText).join(", ")}`));
   if (!first) {
     for (const gone of a.helpersGone) {
@@ -240,7 +239,42 @@ function skillLineBlocks(s: GuideSection, main: string | null): GuideBlock[] {
   return [];
 }
 
-function sectionBlocks(s: GuideSection, first: boolean, main: string | null): GuideBlock[] {
+/** The heading of the gear block; the same words in every layout. */
+export const GEAR_HEADING = "Gear";
+
+/** The heading of a step's gear lines. */
+export const STEP_GEAR_HEADING = "Gear to look for at this level";
+
+/**
+ * What a step says about gear: the stats that bring most at its level and the weapon bases. The last step points to the
+ * block "Gear", which holds its full list.
+ */
+function stepGearBlocks(a: NonNullable<GuideSection["answer"]>, fullListBelow: boolean): GuideBlock[] {
+  const look = a.gearLook;
+  if (look === undefined) return [];
+  if (fullListBelow)
+    return [
+      h3(STEP_GEAR_HEADING),
+      paragraph(`The full list for this level is in the section "${GEAR_HEADING}" below.`),
+    ];
+  const out: GuideBlock[] = [h3(STEP_GEAR_HEADING)];
+  if (look.lookFor.length > 0) out.push(...bullets(look.lookFor));
+  if (look.weapons.length > 0)
+    out.push(paragraph(`Weapons the numbers assume: ${look.weapons.join(" and ")}.`));
+  return out;
+}
+
+/** The sentence of the step where maps start. */
+function mapsSentence(m: NonNullable<GuideSection["maps"]>): string {
+  return `From here you run maps: the early endgame starts. Waystones go from tier ${m.firstTier} (area level ${m.firstAreaLevel}) to tier ${m.lastTier} (area level ${m.lastAreaLevel}).`;
+}
+
+function sectionBlocks(
+  s: GuideSection,
+  first: boolean,
+  main: string | null,
+  gearBelow: boolean,
+): GuideBlock[] {
   // "Level 60" already names its level; an act's end gets it in brackets
   const out: GuideBlock[] = [h2(s.label === `Level ${s.level}` ? s.label : `${s.label} (level ${s.level})`)];
   out.push(
@@ -249,6 +283,7 @@ function sectionBlocks(s: GuideSection, first: boolean, main: string | null): Gu
         (s.answer ? ` Gem level: ${s.answer.gemLevel}.` : ""),
     ),
   );
+  if (s.maps) out.push(paragraph(mapsSentence(s.maps)));
   out.push(...skillLineBlocks(s, main));
   out.push(h3("Take these nodes in this order"));
   if (s.passiveNodes.length === 0 && s.ascendancyNodes.length === 0) out.push(paragraph("No new nodes."));
@@ -266,6 +301,7 @@ function sectionBlocks(s: GuideSection, first: boolean, main: string | null): Gu
     if (a.supportsRemoved.length > 0)
       out.push(paragraph(`Leaves: ${a.supportsRemoved.map((g) => g.name).join(", ")}`));
     out.push(...helperBlocks(a, first, s.level));
+    out.push(...stepGearBlocks(a, gearBelow));
     out.push(h3("Numbers"));
     const rows: string[] = [];
     for (const row of ROWS) {
@@ -282,11 +318,8 @@ function sectionBlocks(s: GuideSection, first: boolean, main: string | null): Gu
   return out;
 }
 
-/** The heading of the gear block; the same words in every layout. */
-export const GEAR_HEADING = "Gear";
-
-function gearBlocks(gear: GuideGear): GuideBlock[] {
-  const out: GuideBlock[] = [h2(GEAR_HEADING), paragraph(gearIntro(gear.tier, gear.facts))];
+function gearBlocks(gear: GuideGear, level: number): GuideBlock[] {
+  const out: GuideBlock[] = [h2(GEAR_HEADING), paragraph(gearIntro(gear.tier, gear.facts, level))];
   const priorities = gearPriorities(gear);
   if (priorities.length > 0) out.push(h3("Priorities"), ...bullets(priorities));
   out.push(h3("Per slot"));
@@ -318,7 +351,14 @@ export function guideBlocks(guide: Guide): GuideBlock[] {
   if (h.dataNote) out.push(paragraph(h.dataNote));
   out.push(...skillsWhileLevelingBlocks(guide.skillsWhileLeveling));
   for (const [i, s] of guide.sections.entries())
-    out.push(...sectionBlocks(s, i === 0, h.skill?.name ?? null));
+    out.push(
+      ...sectionBlocks(
+        s,
+        i === 0,
+        h.skill?.name ?? null,
+        guide.gear !== undefined && i === guide.sections.length - 1,
+      ),
+    );
   if (guide.notOrdered.length > 0) {
     out.push(
       h2("Not placed in the order"),
@@ -326,7 +366,7 @@ export function guideBlocks(guide: Guide): GuideBlock[] {
       ...nodeList(guide.notOrdered),
     );
   }
-  if (guide.gear) out.push(...gearBlocks(guide.gear));
+  if (guide.gear) out.push(...gearBlocks(guide.gear, guide.sections.at(-1)?.level ?? h.level));
   if (guide.howToPlay !== null && guide.howToPlay.length > 0)
     out.push(
       h2(HOW_TO_PLAY_HEADING),

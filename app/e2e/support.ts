@@ -407,7 +407,8 @@ export interface GuideStepFacts {
 
 /**
  * The steps of the guide that is open in the dialog, in order. The text is read with `textContent` so that closed sections
- * count. "Helper skills: as before" keeps the list of the step before; a step with no helper line has none.
+ * count. Every step names its helper skills in full (an older guide said "as before" for an unchanged list); a step with
+ * no helper line has none.
  */
 export async function guideSteps(page: Page): Promise<GuideStepFacts[]> {
   const raw = await page.evaluate(() =>

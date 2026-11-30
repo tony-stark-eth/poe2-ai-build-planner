@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { guideBlocks } from "./blocks";
 import { exactAnswers, gearCheck, gearFacts, gearPlan, input } from "./fixtures";
-import { gearIntro, gearOf, gearPriorities, requirementLine, tierMeaning, tierText } from "./gear";
+import {
+  gearIntro,
+  gearOf,
+  gearPriorities,
+  requirementLine,
+  STEP_PRIORITY_MAX,
+  stepGear,
+  tierMeaning,
+  tierText,
+} from "./gear";
 import { assembleGuide } from "./guide";
 import { guideSummary } from "./summary";
 import { guideText } from "./text";
@@ -45,7 +54,8 @@ describe("the gear part of the guide", () => {
     const at = text.indexOf("## Gear");
     expect(at).toBeGreaterThan(text.indexOf("## Level 20"));
     expect(at).toBeLessThan(text.indexOf("## About this guide"));
-    expect(text).toContain("assume gear with these stats (tier typical)");
+    expect(text).toContain("This is the gear of the last step, level 20 (tier typical).");
+    expect(gearIntro("typical")).toContain("assume gear with these stats (tier typical)");
     expect(text).toContain(
       "- Slot One: Invented Base One\n  - Requires level 58, 121 Intelligence\n  - Look for: +10% to Invented Resistance (resistance), Invented damage stat 25 (damage, tier 1 of 5, item level 81)",
     );
@@ -59,6 +69,30 @@ describe("the gear part of the guide", () => {
     );
     expect(text).not.toContain("Fire is");
     expect(text).not.toContain("mod.a");
+  });
+
+  it("names at every step what to look for at its level, and points the last step to the full list", () => {
+    const answers = exactAnswers();
+    for (const a of answers) {
+      a.gearPlan = gearPlan();
+      a.gearCheck = gearCheck();
+      a.gearFacts = gearFacts();
+    }
+    const first = answers[0];
+    const piece = first?.gearPlan?.[0];
+    if (piece) piece.slot = "Weapon 1";
+    const guide = assembleGuide(input({ answers }));
+    const look = guide.sections[0]?.answer?.gearLook;
+    expect(look?.lookFor.length).toBeLessThanOrEqual(STEP_PRIORITY_MAX);
+    expect(look?.lookFor[0]).toBe("Invented damage stat 30 \u2014 about 40 % more damage");
+    expect(look?.weapons).toEqual(["Invented Base One"]);
+    const text = guideText(guide);
+    expect(text.split("### Gear to look for at this level").length - 1).toBe(guide.sections.length);
+    expect(text).toContain("Weapons the numbers assume: Invented Base One.");
+    expect(text.split('The full list for this level is in the section "Gear" below.').length - 1).toBe(1);
+    // a step without a plan has no such lines
+    expect(guideText(withGear()).split("### Gear to look for at this level").length - 1).toBe(1);
+    expect(stepGear(null)).toBeNull();
   });
 
   it("puts the slots' mods one level deeper", () => {
