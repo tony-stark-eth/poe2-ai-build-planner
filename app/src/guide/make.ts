@@ -60,14 +60,25 @@ export interface StandInDeps {
   /** The skills the engine has (`listSkills`). */
   skills(): Promise<SkillInfo[]>;
   /** One build per skill, made from nothing at the level with the build's gear tier and no Support Gems; the pool's `rankSkills`. */
-  measure(level: number, skillIds: readonly string[], options: { signal?: AbortSignal }): Promise<RankRow[]>;
+  measure(
+    level: number,
+    skillIds: readonly string[],
+    /** `onMeasure` hears how many of this call's builds are done, after each one. */
+    options: { signal?: AbortSignal; onMeasure?: (done: number) => void },
+  ): Promise<RankRow[]>;
   /** The skill facts of the game version (skills that need preparation), or null. */
   facts(): Promise<SkillFactsFile | null>;
 }
 
 export interface GuideOptions {
   signal?: AbortSignal;
-  onProgress?(p: { phase: "order" | "stand-in" | "checkpoints"; done: number; total: number }): void;
+  /** `level` only in the phase "stand-in": the level whose skills are being tried. */
+  onProgress?(p: {
+    phase: "order" | "stand-in" | "checkpoints";
+    done: number;
+    total: number;
+    level?: number;
+  }): void;
 }
 
 export interface GuideOrderFigures {
@@ -132,9 +143,13 @@ async function standInOf(deps: GuideDeps, build: GuideBuild, options: GuideOptio
     all,
     async (level, ids) => {
       if (signal?.aborted) throw new Error("aborted");
-      const rows = await source.measure(level, ids, signal ? { signal } : {});
-      done += ids.length;
-      onProgress?.({ phase: "stand-in", done: Math.min(done, total), total });
+      const before = done;
+      const tell = (n: number) =>
+        onProgress?.({ phase: "stand-in", done: Math.min(before + n, total), total, level });
+      tell(0);
+      const rows = await source.measure(level, ids, { ...(signal && { signal }), onMeasure: tell });
+      done = before + ids.length;
+      tell(ids.length);
       return rows;
     },
     await source.facts(),

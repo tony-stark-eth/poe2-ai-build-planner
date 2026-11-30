@@ -160,10 +160,8 @@ function Body() {
             class="guide-progress"
             data-testid="guide-progress"
             aria-label="Making the guide"
-            max={state.phase === "checkpoints" && state.total > 0 ? state.total : undefined}
-            value={
-              state.phase === "checkpoints" && state.total > 0 ? Math.min(state.done, state.total) : undefined
-            }
+            max={state.phase !== "order" && state.total > 0 ? state.total : undefined}
+            value={state.phase !== "order" && state.total > 0 ? Math.min(state.done, state.total) : undefined}
           />
           <p role="status" data-testid="guide-progress-text">
             {guideProgressText(state)}

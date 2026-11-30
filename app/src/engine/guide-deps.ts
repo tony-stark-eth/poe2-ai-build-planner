@@ -33,7 +33,13 @@ type CheckpointPool = PoolLike & {
     list: readonly CheckpointRequest[],
     options?: { signal?: AbortSignal; onProgress?: (done: number, total: number) => void },
   ): Promise<Outcome<CheckpointInfo[]>>;
-  rankSkills?(request: RankMeasureRequest, options?: { signal?: AbortSignal }): Promise<RankMeasure[]>;
+  rankSkills?(
+    request: RankMeasureRequest,
+    options?: {
+      signal?: AbortSignal;
+      onMeasure?: (measure: RankMeasure, done: number, total: number) => void;
+    },
+  ): Promise<RankMeasure[]>;
 };
 
 /** The main skill as the guide names it: the gem's id when the engine knows the name, else the name (the rules take both). */
@@ -158,7 +164,12 @@ export async function buildGuideDeps(
                     skills: skillIds,
                     supports: false,
                   },
-                  options,
+                  {
+                    ...(options.signal && { signal: options.signal }),
+                    ...(options.onMeasure && {
+                      onMeasure: (_m: RankMeasure, done: number) => options.onMeasure?.(done),
+                    }),
+                  },
                 );
                 return measures.flatMap((m) => {
                   const skill = byId.get(m.id);

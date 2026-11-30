@@ -338,7 +338,8 @@ test.describe("leveling guide, desktop", () => {
     await expect(sections.nth(1)).not.toHaveAttribute("open", "");
     await expect(sections.nth(0)).toContainText("Left One");
     await expect(sections.nth(0)).toContainText("Helper skills: Invented Buff (buff, Spirit 100)");
-    await expect(sections.nth(1)).toContainText("Helper skills: as before");
+    // an unchanged list is written out again
+    await expect(sections.nth(1)).toContainText("Helper skills: Invented Buff (buff, Spirit 100)");
     await expect(sections.nth(2)).toContainText("New here: Invented Curse (curse)");
     const howTo = sections.nth(4);
     await expect(howTo.locator("summary")).toHaveText("How to play");
@@ -464,7 +465,9 @@ test.describe("leveling guide, phone", () => {
       .evaluate((el) => el.scrollWidth - el.clientWidth);
     expect(scrollWidth).toBeLessThanOrEqual(0);
     await page.getByTestId("guide-section").nth(1).locator("summary").click();
-    await expect(page.getByTestId("guide-section").nth(1)).toContainText("Helper skills: as before");
+    await expect(page.getByTestId("guide-section").nth(1)).toContainText(
+      "Helper skills: Invented Buff (buff, Spirit 100)",
+    );
     await page.getByTestId("guide-section").nth(4).locator("summary").click();
     await expect(page.getByTestId("guide-section").nth(4)).toContainText("Path of Building says");
     const wide = await page.getByTestId("guide-body").evaluate((el) => el.scrollWidth - el.clientWidth);

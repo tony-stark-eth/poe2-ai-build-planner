@@ -14,14 +14,14 @@ import type {
 import type { RulesData } from "../engine/rules-pack";
 import type { CampaignFile } from "../rules/campaign";
 import { formatWholeNumber } from "./blocks";
-import type { Checkpoint, PointsAtLevel } from "./checkpoints";
+import type { Checkpoint, MapsStart, PointsAtLevel } from "./checkpoints";
 import { fitRequest } from "./fit";
-import { type GuideGear, gearOf } from "./gear";
+import { type GuideGear, gearOf, type StepGear, stepGear } from "./gear";
 import { MINION_SENTENCE, playRank, roleSentence } from "./roles";
 import { type StandInSpan, standInAt } from "./stand-in";
 
 /** The format of the guide's text and data; one constant, shown in the technical list. */
-export const GUIDE_FORMAT = 15;
+export const GUIDE_FORMAT = 16;
 
 /** A node of the order: PoB2's node id, the name and kind from the tree, and the attribute choice if the node has one. */
 export type OrderNode = { id: number; name: string; kind: NodeKind; attribute?: Attribute };
@@ -178,6 +178,8 @@ export type SectionAnswer = {
   helpersRefused: RefusedCompanion[];
   stats: Stats;
   gear: GearItem[];
+  /** What to look for on gear at this step, from the step's own measured plan; absent when the step has no plan. */
+  gearLook?: StepGear;
 };
 
 export type GuideSection = {
@@ -198,6 +200,8 @@ export type GuideSection = {
   standIn?: { id: string; name: string } | null;
   /** True at the first step that is calculated with the main skill after steps calculated with a stand-in. */
   mainFromHere?: boolean;
+  /** Set at the step where maps start: the waystone tiers of the campaign facts. */
+  maps?: MapsStart;
 };
 
 /** One stretch of levels and the skill played in it; the main skill is the last one and runs to the build's level. */
@@ -555,6 +559,7 @@ export function assembleGuide(input: GuideInput): Guide {
           }.`,
         );
       }
+      const look = stepGear(gearOf(answer));
       sectionAnswer = {
         gemLevel: answer.gemLevel,
         skillUsable: usable,
@@ -567,6 +572,7 @@ export function assembleGuide(input: GuideInput): Guide {
         helpersRefused: answer.companionsRefused ?? [],
         stats: answer.stats,
         gear: answer.gear,
+        ...(look !== null && { gearLook: look }),
       };
     }
     const penalty = penaltyOf(pack.rules, cp);
@@ -599,6 +605,7 @@ export function assembleGuide(input: GuideInput): Guide {
         })),
       resistancePenalty: penalty,
       notes,
+      ...(cp.maps && { maps: cp.maps }),
       ...(standIns.length > 0 && {
         standIn: standIn === null ? null : { id: standIn.id, name: standIn.name },
         mainFromHere: standIn === null && skillChanged,

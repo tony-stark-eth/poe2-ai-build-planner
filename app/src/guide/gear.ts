@@ -80,17 +80,21 @@ function gainsOf(gear: GuideGear): Gain[] {
  * The stats that bring most over the whole gear, at most `PRIORITY_MAX` lines: up to four by damage, then by effective hit
  * points. Each line says what the engine measured for the stat, rounded to whole percent.
  */
-export function gearPriorities(gear: GuideGear): string[] {
+export function gearPriorities(
+  gear: GuideGear,
+  max = PRIORITY_MAX,
+  maxByDamage = PRIORITY_BY_DAMAGE,
+): string[] {
   const gains = gainsOf(gear);
   const byDamage = gains
     .filter((g) => g.damage > 0)
     .sort((a, b) => b.damage - a.damage || (a.text < b.text ? -1 : 1))
-    .slice(0, PRIORITY_BY_DAMAGE);
+    .slice(0, maxByDamage);
   const taken = new Set(byDamage);
   const byHitPoints = gains
     .filter((g) => g.ehp > 0 && !taken.has(g))
     .sort((a, b) => b.ehp - a.ehp || (a.text < b.text ? -1 : 1))
-    .slice(0, PRIORITY_MAX - byDamage.length);
+    .slice(0, max - byDamage.length);
   return [
     ...byDamage.map((g) => `${g.text} \u2014 about ${percent(g.damage)} more damage`),
     ...byHitPoints.map((g) => `${g.text} \u2014 about ${percent(g.ehp)} more effective hit points`),
@@ -207,7 +211,34 @@ export function tierMeaning(facts: GearFacts | null, tier: GearTier | null = nul
   return `${tierSentence(tier, facts)} ${base}`;
 }
 
-/** The sentence that opens the block. */
-export function gearIntro(tier: GearTier, facts: GearFacts | null = null): string {
-  return `The numbers in this guide assume gear with these stats (tier ${tier}). Look for the same stats, the first ones first. ${tierMeaning(facts, tier)}`;
+/** The most priority lines a step shows, and of those the most chosen by damage. */
+export const STEP_PRIORITY_MAX = 4;
+const STEP_PRIORITY_BY_DAMAGE = 3;
+
+/** What a step says about gear: the stats that bring most at its level and the weapon bases its numbers assume. */
+export type StepGear = { lookFor: string[]; weapons: string[] };
+
+/** The gear lines of one step from its measured plan; null when the step has none. */
+export function stepGear(gear: GuideGear | null): StepGear | null {
+  if (gear === null) return null;
+  const lookFor = gearPriorities(gear, STEP_PRIORITY_MAX, STEP_PRIORITY_BY_DAMAGE);
+  const weapons = gear.pieces.filter((p) => p.slot.startsWith("Weapon")).map((p) => p.base);
+  if (lookFor.length === 0 && weapons.length === 0) return null;
+  return { lookFor, weapons };
+}
+
+/**
+ * The sentence that opens the block. With a level it says which step the list belongs to: the gear is assumed anew at every
+ * step, and the block holds the last one's.
+ */
+export function gearIntro(
+  tier: GearTier,
+  facts: GearFacts | null = null,
+  level: number | null = null,
+): string {
+  const head =
+    level === null
+      ? `The numbers in this guide assume gear with these stats (tier ${tier}).`
+      : `This is the gear of the last step, level ${level} (tier ${tier}). Every step is calculated with gear made for its own level, and names the stats that matter most there.`;
+  return `${head} Look for the same stats, the first ones first. ${tierMeaning(facts, tier)}`;
 }

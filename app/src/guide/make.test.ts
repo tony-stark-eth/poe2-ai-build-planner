@@ -343,7 +343,7 @@ describe("makeGuide", () => {
     });
 
     it("reports a phase of its own and gives the same text twice", async () => {
-      const seen: Array<{ phase: string; done: number; total: number }> = [];
+      const seen: Array<{ phase: string; done: number; total: number; level?: number }> = [];
       const make = async () =>
         okOf(
           await makeGuide(makeDeps({ skillRules: lateRules, standIn: standIn().deps }).deps, {
@@ -355,7 +355,9 @@ describe("makeGuide", () => {
       expect(guideText(b.guide)).toBe(guideText(a.guide));
       const phases = seen.filter((p) => p.phase === "stand-in");
       expect(phases[0]).toEqual({ phase: "stand-in", done: 0, total: 2 });
-      expect(phases.at(-1)).toEqual({ phase: "stand-in", done: 2, total: 2 });
+      // every later report names the level whose skills are being tried
+      expect(phases.at(-1)).toMatchObject({ phase: "stand-in", done: 2, total: 2 });
+      expect(typeof phases.at(-1)?.level).toBe("number");
     });
 
     it("makes no stand-in when the main skill is usable from the first step, without gear or without the deps", async () => {

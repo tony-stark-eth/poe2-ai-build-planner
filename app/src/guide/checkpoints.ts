@@ -6,7 +6,20 @@ export type Checkpoint = {
   label: string;
   /** The act whose end this checkpoint is; absent for any other level. */
   act?: number;
+  /** Set at the level where maps start (the first waystone tier of the campaign facts). */
+  maps?: MapsStart;
 };
+
+/** The waystone tiers of the campaign facts: where maps start and where they end. */
+export type MapsStart = {
+  firstTier: number;
+  firstAreaLevel: number;
+  lastTier: number;
+  lastAreaLevel: number;
+};
+
+/** The label of the checkpoint where maps start. */
+export const MAPS_LABEL = "Start of maps";
 
 export type PointsAtLevel = {
   passive: number;
@@ -40,8 +53,24 @@ function actEnds(campaign: CampaignFile | null): Array<{ act: number; level: num
   return out;
 }
 
+/** Where maps start, from the facts' waystone tiers; null when the facts do not give all four numbers. */
+export function mapsStart(campaign: CampaignFile | null): MapsStart | null {
+  const v = factOf(campaign, "endgame.waystonetier")?.values;
+  if (v === undefined) return null;
+  const { firstTier, firstAreaLevel, lastTier, lastAreaLevel } = v;
+  if (
+    firstTier === undefined ||
+    firstAreaLevel === undefined ||
+    lastTier === undefined ||
+    lastAreaLevel === undefined
+  )
+    return null;
+  return { firstTier, firstAreaLevel, lastTier, lastAreaLevel };
+}
+
 /**
- * The levels the guide calculates: with campaign facts the end of every act, then every full ten above the last act end;
+ * The levels the guide calculates: with campaign facts the end of every act, the level where maps start (when it lies above
+ * the last act end), then every full ten above the last act end;
  * without them every full ten. The build's level is always the last one; higher levels are dropped. Sorted, one entry per level
  * (an act end wins over a ten at the same level).
  */
@@ -55,6 +84,10 @@ export function checkpointLevels(
   const ends = actEnds(campaign);
   for (const end of ends) found.push({ level: end.level, label: `End of Act ${end.act}`, act: end.act });
   const lastEnd = ends.reduce((m, e) => Math.max(m, e.level), 0);
+  // before the tens, so that it keeps its label where it falls on one
+  const maps = mapsStart(campaign);
+  if (maps !== null && maps.firstAreaLevel > lastEnd)
+    found.push({ level: maps.firstAreaLevel, label: MAPS_LABEL, maps });
   for (let level = 10; level <= rules.levels.maxLevel; level += 10) {
     if (level > lastEnd) found.push({ level, label: `Level ${level}` });
   }

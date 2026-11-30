@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { RulesData } from "../engine/rules-pack";
 import type { CampaignFact, CampaignFile } from "../rules/campaign";
-import { ASCENDANCY_STEP_LEVELS, checkpointLevels, pointsAtLevel } from "./checkpoints";
+import { ASCENDANCY_STEP_LEVELS, checkpointLevels, mapsStart, pointsAtLevel } from "./checkpoints";
 
 // Invented numbers throughout; nothing here is the game's data.
 const rules: RulesData = {
@@ -52,6 +52,33 @@ describe("checkpointLevels", () => {
       { level: 40, label: "Level 40" },
       { level: 50, label: "Level 50" },
     ]);
+  });
+
+  it("adds the level where maps start, with the waystone tiers, and keeps its label on a full ten", () => {
+    const maps = { firstTier: 1, firstAreaLevel: 33, lastTier: 9, lastAreaLevel: 41 };
+    const withMaps = campaign([fact("endgame.waystonetier", maps)]);
+    expect(checkpointLevels(rules, withMaps, 50).map((c) => `${c.level} ${c.label}`)).toEqual([
+      "7 End of Act 1",
+      "18 End of Act 2",
+      "26 End of Act 3",
+      "30 Level 30",
+      "33 Start of maps",
+      "40 Level 40",
+      "50 Level 50",
+    ]);
+    expect(checkpointLevels(rules, withMaps, 50).find((c) => c.level === 33)?.maps).toEqual(maps);
+    const onTen = campaign([fact("endgame.waystonetier", { ...maps, firstAreaLevel: 40 })]);
+    expect(checkpointLevels(rules, onTen, 50).find((c) => c.level === 40)?.label).toBe("Start of maps");
+    // a build that ends where maps start keeps the label; one below it has no such step
+    expect(checkpointLevels(rules, withMaps, 33).at(-1)?.label).toBe("Start of maps");
+    expect(checkpointLevels(rules, withMaps, 32).some((c) => c.maps)).toBe(false);
+    // no step when the facts lack a number or put the start inside the acts
+    expect(
+      mapsStart(campaign([fact("endgame.waystonetier", { firstTier: 1, firstAreaLevel: 33 })])),
+    ).toBeNull();
+    const inside = campaign([fact("endgame.waystonetier", { ...maps, firstAreaLevel: 20 })]);
+    expect(checkpointLevels(rules, inside, 50).some((c) => c.maps)).toBe(false);
+    expect(mapsStart(null)).toBeNull();
   });
 
   it("drops higher levels and ends at the build's level", () => {

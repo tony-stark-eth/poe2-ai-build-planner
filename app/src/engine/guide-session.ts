@@ -6,7 +6,14 @@ import { guideText } from "../guide/text";
 /** What the app knows about the leveling guide of the build on screen. It lives in memory only. */
 export type GuideState =
   | { kind: "idle" }
-  | { kind: "running"; phase: "order" | "stand-in" | "checkpoints"; done: number; total: number }
+  | {
+      kind: "running";
+      phase: "order" | "stand-in" | "checkpoints";
+      done: number;
+      total: number;
+      /** In the phase "stand-in": the level whose skills are being tried. */
+      level?: number;
+    }
   | { kind: "ready"; guide: Guide; text: string; madeFor: string }
   | { kind: "superseded" }
   | { kind: "failed"; message: string };
