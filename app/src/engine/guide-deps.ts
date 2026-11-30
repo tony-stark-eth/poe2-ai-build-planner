@@ -98,6 +98,8 @@ export async function buildGuideDeps(
     gearTier: assumed?.tier ?? null,
     exclude: (assumed?.excluded ?? []).map((x) => x.id),
     goal: "Damage",
+    // the finished build's choices of the quest rewards, taken by every step but the last
+    ...(assumed?.questChoices !== undefined && { questChoices: assumed.questChoices }),
     // a build with helper skills is calculated with them at every checkpoint, minus the ones the player left out
     ...(assumed?.companions !== undefined && {
       companions: {

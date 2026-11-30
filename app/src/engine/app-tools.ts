@@ -233,6 +233,7 @@ export const tools = createTools({
       companions: a.companions ?? null,
       companionsRejected: a.companionsRejected ?? [],
       companionsExcluded: a.companionsExcluded ?? [],
+      questChoices: a.questChoices ?? null,
       supportChoices: [
         ...a.supports.filter((x) => x.id !== "").map((x) => ({ id: x.id, name: x.name, leftOut: false })),
         ...a.excluded.map((x) => ({ id: x.id, name: x.name, leftOut: true })),

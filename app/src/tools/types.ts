@@ -157,6 +157,8 @@ export interface MadeBuild {
   companions: { name: string; role: string; gemLevel: number; spirit: number; gain: number | null }[] | null;
   companionsRejected: { name: string; role: string; gain: number; reason: string }[];
   companionsExcluded: { name: string }[];
+  /** The quest rewards with a choice and what the planner took (the option, null: left open; why: damage or survival); null for a build saved before they were kept. */
+  questChoices?: { key: string; option: string | null; why: "damage" | "survival" | null }[] | null;
   /** The support gems the planner chose or the player left out, with ids; empty when the engine did not say. */
   supportChoices?: { id: string; name: string; leftOut: boolean }[];
   /** The helper skills chosen, rejected or left out, with ids; null for a build made without helper skills. */

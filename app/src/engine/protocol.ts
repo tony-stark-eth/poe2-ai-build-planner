@@ -343,6 +343,17 @@ export interface NewBuildInfo extends BuildInfo {
   allMinions?: number | null;
 }
 
+/**
+ * What the engine decided for one quest reward with a choice (`checkpoint`): the key of its entry in the rules' `questRewards`,
+ * the option taken (null: the quest stays open), and why ("damage": more damage, "survival": more total effective hit points;
+ * null when open). In a request the same shape names the choices to apply (`why` only travels on).
+ */
+export interface QuestChoice {
+  key: string;
+  option: string | null;
+  why: "damage" | "survival" | null;
+}
+
 /** PoB2's own point count of a build: what CountAllocNodes gives, plus the extra points and the most it may spend. */
 export interface CountedPoints {
   used: number;
@@ -364,6 +375,8 @@ export interface CheckpointInfo extends NewBuildInfo {
   resistancePenalty: number;
   /** Only when the request had `questsUpTo`: how many quest rewards of PoB2's configuration count, and how many come later. */
   quests?: { counted: number; later: number };
+  /** The quest rewards with a choice within the level, in the rules' order: chosen by measurement, or as the request named them. */
+  questChoices?: QuestChoice[];
 }
 
 /** The request of `checkpoint`: the tree is what `setTree` takes; its own level is replaced by `level`. */
@@ -377,6 +390,11 @@ export interface CheckpointRequest {
   resistancePenalty?: number;
   /** Count only the quest rewards whose area level is at most this (a level, at least 1); left out: all of them, as PoB2 does. */
   questsUpTo?: number;
+  /**
+   * The quest rewards with a choice: absent, the engine chooses them by measurement (for the quests within `questsUpTo`); a list
+   * (may be empty) applies exactly these and chooses nothing, the other quests stay open.
+   */
+  questChoices?: QuestChoice[];
   /** Choose helper skills on this tree and level (as createBuild does); absent or false: none. */
   companions?: boolean | CompanionOptions;
   /** Gem id of an active skill to calculate with instead of the build's own main skill (a stand-in); left out: the build's own. */
@@ -547,7 +565,7 @@ export interface AliveMessage {
 }
 
 /** The steps the engine reports (app/engine/lua/prelude.lua, section 10); a closed list, the texts live in the interface. */
-export type StepKey = "gear" | "supports" | "helpers" | "numbers";
+export type StepKey = "gear" | "supports" | "helpers" | "quests" | "numbers";
 
 /** One step of a running command: `done` of `total` parts of the step `key`. Carries no id and answers no request. */
 export interface StepMessage {

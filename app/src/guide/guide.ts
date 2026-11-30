@@ -8,6 +8,7 @@ import type {
   ChosenSupport,
   GearItem,
   GearTier,
+  QuestChoice,
   RefusedCompanion,
   Stats,
 } from "../engine/protocol";
@@ -21,7 +22,7 @@ import { MINION_SENTENCE, playRank, roleSentence } from "./roles";
 import { type StandInSpan, standInAt } from "./stand-in";
 
 /** The format of the guide's text and data; one constant, shown in the technical list. */
-export const GUIDE_FORMAT = 17;
+export const GUIDE_FORMAT = 18;
 
 /** A node of the order: PoB2's node id, the name and kind from the tree, and the attribute choice if the node has one. */
 export type OrderNode = { id: number; name: string; kind: NodeKind; attribute?: Attribute };
@@ -48,6 +49,7 @@ export type GuideRules = {
         description?: string | null;
         reward?: string | null;
         options?: string[] | null;
+        key?: string | null;
       }
     >;
   };
@@ -85,6 +87,12 @@ export type GuideBuild = {
    * order. Each step takes from `use` what it can carry; without `use` every step chooses its own.
    */
   companions?: { exclude: string[]; use?: string[] } | null;
+  /**
+   * The quest rewards with a choice that the finished build took (the choice of the fit of the build on screen). Every step but
+   * the last applies them (those within its level); the last chooses on its own and so equals the build on screen. Absent:
+   * every step chooses its own.
+   */
+  questChoices?: QuestChoice[];
 };
 
 /** What `skillRules` says of a skill that the guide shows: its role and PoB2's description text (null when none). */
@@ -145,6 +153,8 @@ export type GuideQuestReward = {
   reward: string | null;
   options: string[];
   weaponSetPoints: number;
+  /** What the engine took at this quest at this step: the option and why; null for a quest without a choice, or one the engine did not answer for. */
+  choice?: { option: string | null; why: "damage" | "survival" | null };
 };
 
 export type GuideHelper = { id: string; name: string; role: string; gemLevel: number; spirit: number };
@@ -251,7 +261,10 @@ export function treeAtLevel(order: GuideOrder, points: PointsAtLevel, isLast: bo
 
 /** What `guideRequests` needs: the input without the engine's answers and without the id they feed. */
 export type GuideRequestInput = Pick<GuideInput, "order" | "checkpoints" | "points"> & {
-  build: Pick<GuideBuild, "className" | "ascendancyName" | "gearTier" | "exclude" | "companions">;
+  build: Pick<
+    GuideBuild,
+    "className" | "ascendancyName" | "gearTier" | "exclude" | "companions" | "questChoices"
+  >;
   pack: { rules: Pick<GuideRules, "resistancePenalty"> };
   /** The stand-in skills by level; a checkpoint inside a span is asked with that skill as its main skill. */
   standIn?: readonly StandInSpan[];
@@ -281,6 +294,8 @@ export function guideRequests(input: GuideRequestInput): CheckpointRequest[] {
       exclude,
       companions,
       resistancePenalty: penalty?.penalty,
+      // the last step chooses the quest rewards itself, as the build on screen does; the others take the finished build's
+      questChoices: i === checkpoints.length - 1 ? undefined : build.questChoices,
       skill: standInAt(input.standIn ?? [], cp.level)?.id,
     });
   });
@@ -301,6 +316,8 @@ export type InputIdRequest = {
   helpersExcluded?: string[] | null;
   /** The helper skills of the finished build in their order (`GuideBuild.companions.use`). */
   helpersUse?: string[] | null;
+  /** The quest choices of the finished build (`GuideBuild.questChoices`); left out: every step chooses its own. */
+  questChoices?: QuestChoice[] | null;
 };
 
 /** The fixed text the id is hashed over. Every list is sorted here, so the caller's order does not matter. */
@@ -321,6 +338,7 @@ function inputIdText(r: InputIdRequest): string {
     `helpers=${r.helpersExcluded ? "on" : "off"}`,
     `helpersExcluded=${[...(r.helpersExcluded ?? [])].sort().join(",")}`,
     `helpersUse=${(r.helpersUse ?? []).join(",")}`,
+    `quests=${r.questChoices ? r.questChoices.map((c) => `${c.key}:${c.option ?? ""}`).join(",") : "off"}`,
   ].join("\n");
 }
 
@@ -346,6 +364,7 @@ export function inputRequestOf(input: Pick<GuideInput, "build" | "order" | "poin
     goal: build.goal,
     helpersExcluded: build.companions ? build.companions.exclude : null,
     helpersUse: build.companions?.use ?? null,
+    questChoices: build.questChoices ?? null,
   };
 }
 
@@ -406,6 +425,17 @@ function gearSentence(tier: GearTier): string {
 const IMPORTED_SENTENCE =
   "This build has its own items and the planner cannot re-make them at lower levels, so the guide gives the order of the points only, without numbers.";
 const QUEST_SENTENCE = "Quest rewards count from the level of their area.";
+const QUEST_CHOICE_SENTENCE =
+  "Where a quest rewards a choice, the guide names the option that gives the finished build the most damage, or else the most survival; Path of Building calculated both.";
+
+/** What the engine answered for the quest with this key at a step; nothing when it has no answer for it. */
+function choiceAt(
+  answer: CheckpointInfo | null,
+  key: string | null | undefined,
+): Pick<GuideQuestReward, "choice"> {
+  const found = key ? answer?.questChoices?.find((c) => c.key === key) : undefined;
+  return found ? { choice: { option: found.option, why: found.why } } : {};
+}
 const NO_CAMPAIGN_SENTENCE =
   "There are no campaign facts for this game version, so the checkpoints are every tenth level, not the ends of the acts.";
 
@@ -457,6 +487,7 @@ export function assembleGuide(input: GuideInput): Guide {
   else if (build.gearTier !== null) {
     assume(gearSentence(build.gearTier));
     assume(QUEST_SENTENCE);
+    if (answers?.some((a) => (a.questChoices?.length ?? 0) > 0)) assume(QUEST_CHOICE_SENTENCE);
   }
   for (const p of points) for (const s of p.assumed) assume(s);
 
@@ -619,6 +650,7 @@ export function assembleGuide(input: GuideInput): Guide {
           reward: e.reward ?? null,
           options: e.options ?? [],
           weaponSetPoints: e.weaponSetPoints,
+          ...choiceAt(answer, e.key),
         })),
       resistancePenalty: penalty,
       notes,

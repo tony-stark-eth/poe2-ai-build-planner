@@ -85,5 +85,5 @@ export function skillRulesPack(text: string, pin: PobPin): SkillRulesPack {
 /** The part of the `rules` answer the guide reads (api.lua `rules`); the pack holds the whole answer as a JSON value. */
 export type RulesData = {
   levels: { maxLevel: number; passivePointsPerLevel: number };
-  questRewards: { entries: Array<{ act: number; areaLevel: number; weaponSetPoints: number }> };
+  questRewards: { entries: Array<{ key?: string; act: number; areaLevel: number; weaponSetPoints: number }> };
 };

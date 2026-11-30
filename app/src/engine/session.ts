@@ -42,6 +42,7 @@ import type {
   GearPlanPiece,
   GearTier,
   PointsInfo,
+  QuestChoice,
   RejectedCompanion,
   SkillGroup,
   SkillInfo,
@@ -375,6 +376,11 @@ export interface AssumedGear {
   companionsExcluded?: ExcludedSupport[];
   /** True after the planner chose the helper skills again for an optimised tree and the list changed; gone with the next change. */
   companionsRepicked?: boolean;
+  /**
+   * The quest rewards with a choice that the fit took, in the rules' order (all quests; the fit is made at the build's level).
+   * Absent for a build saved before they were kept: the guide's steps then choose their own.
+   */
+  questChoices?: QuestChoice[];
 }
 
 const isText = (x: unknown): x is string => typeof x === "string";
@@ -423,6 +429,23 @@ function storedCompanions(
     isRecord(c) && isText(c.id) && c.id !== "" && isText(c.name) ? [{ id: c.id, name: c.name }] : [],
   );
   return { companions: chosen, companionsRejected: rejected, companionsExcluded: excluded };
+}
+
+/** The stored quest choices, checked; anything else gives nothing. */
+function storedQuestChoices(value: unknown): Pick<AssumedGear, "questChoices"> {
+  if (!Array.isArray(value)) return {};
+  const list = value.flatMap((c: unknown): QuestChoice[] =>
+    isRecord(c) && isText(c.key) && c.key !== ""
+      ? [
+          {
+            key: c.key,
+            option: isText(c.option) ? c.option : null,
+            why: c.why === "damage" || c.why === "survival" ? c.why : null,
+          },
+        ]
+      : [],
+  );
+  return { questChoices: list };
 }
 
 /** What a build assumes after the engine chose its helper skills: the answer's lists, and the names of the skills left out. */
@@ -1191,6 +1214,7 @@ export function createSession(deps: SessionDeps) {
       excluded: exclude.map((id) => ({ id, name: known.find((k) => k.id === id)?.name ?? id })),
       fitted: true,
       ...planOfMade(made),
+      ...(made.questChoices !== undefined && { questChoices: made.questChoices }),
     };
     return base.companions === undefined
       ? next
@@ -1347,6 +1371,7 @@ export function createSession(deps: SessionDeps) {
             companions?: unknown;
             companionsRejected?: unknown;
             companionsExcluded?: unknown;
+            questChoices?: unknown;
             fitted?: unknown;
             gear?: unknown;
           };
@@ -1376,6 +1401,7 @@ export function createSession(deps: SessionDeps) {
             supports,
             excluded,
             ...storedCompanions(v.assumed),
+            ...storedQuestChoices(v.assumed?.questChoices),
             ...storedPlan(v.assumed?.gear),
             ...(v.assumed?.fitted === true && { fitted: true }),
           },
