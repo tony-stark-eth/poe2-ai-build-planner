@@ -19,9 +19,10 @@ const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(r
 
 const round = (n: number | null): number | null => (n === null ? null : Math.round(n));
 
-function resultJson(r: BestResult): JsonValue {
+function resultJson(r: BestResult, dataNote: string | undefined): JsonValue {
   const w = r.winner;
   return {
+    ...(dataNote && { dataNote }),
     status: "ready",
     className: r.className,
     gearTier: r.gearTier,
@@ -148,7 +149,7 @@ export function bestBuildTool(deps: ToolDeps): Tool {
           s.request.className === className &&
           s.request.gearTier === request.gearTier
         )
-          return resultJson(s.result);
+          return resultJson(s.result, deps.dataNote);
         return { status: "failed", message: "The run was stopped. Ask again to go on." };
       };
 
