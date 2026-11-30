@@ -1,5 +1,6 @@
 import { computed, effect, type Signal, signal } from "@preact/signals";
 import type { KeyValueStore } from "../data/kv";
+import { pobTreeFolder } from "../data/tree-version";
 import { pointsAtLevel } from "../guide/checkpoints";
 import { type GuideDeps, type GuideOptions, type GuideOutcome, makeGuide } from "../guide/make";
 import { appLibrary } from "../library/app-library";
@@ -22,7 +23,9 @@ import {
   clearTargets,
   detachedActive,
   detachedIndices,
+  engineOn,
   enginePoints,
+  engineTreeIds,
   extraPoints,
   flushSave,
   forgetDetachedClear,
@@ -82,7 +85,38 @@ export interface AppEngineStart {
 /** Set once the app's real engine has started; stays undefined with the test hook. */
 export const appEngineStart: Signal<AppEngineStart | undefined> = signal(undefined);
 
+/**
+ * Asks the engine which passive nodes (with stat lines) its tree for the tree on screen has, once per engine start and again
+ * when the player switches to another tree PoB2 knows (the pool keeps the answers). The comparison itself is `treeComparison`.
+ * Advisory: when the engine cannot answer nothing is shown.
+ */
+let checkedPool: PoolLike | null = null;
+async function askEngineTree(pool: PoolLike, version: string): Promise<void> {
+  const folder = pobTreeFolder(version);
+  if (!pool.treeNodeIds || folder === null || !engineOn.peek()) return;
+  try {
+    const parsed = JSON.parse(await pool.treeNodeIds(folder)) as { ids?: unknown };
+    if (checkedPool !== pool || !Array.isArray(parsed.ids)) return;
+    engineTreeIds.value = { folder, ids: parsed.ids.filter((x): x is number => typeof x === "number") };
+  } catch {
+    // advisory only
+  }
+}
+
+effect(() => {
+  const version = source.value.version;
+  if (checkedPool) void askEngineTree(checkedPool, version);
+});
+
 async function startRealPool(onProgress: (p: StartProgress) => void): Promise<PoolLike> {
+  const pool = await startPool(onProgress);
+  checkedPool = pool;
+  engineTreeIds.value = null;
+  void askEngineTree(pool, source.peek().version);
+  return pool;
+}
+
+async function startPool(onProgress: (p: StartProgress) => void): Promise<PoolLike> {
   const hook = window.__plannerEngine;
   if (hook) return hook(onProgress);
   const readStart = performance.now();

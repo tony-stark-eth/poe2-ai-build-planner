@@ -558,6 +558,14 @@ export class EnginePool {
     );
   }
 
+  /** The ids of the passive nodes with stat lines of one PoB2 tree (api.lua `treeNodeIds`) as JSON text, kept in memory like `rules`. */
+  treeNodeIds(version: string): Promise<string> {
+    return this.ruleText(
+      `tree-node-ids:${version}`,
+      async (slot) => (await this.call(slot, "treeNodeIds", { version }, this.opts.loadTimeoutMs)).text,
+    );
+  }
+
   /** The level and support rules of one skill (api.lua `skillRules`) as JSON text, kept in memory like `rules`. Rejects an unknown skill. */
   skillRules(skill: string): Promise<string> {
     return this.ruleText(

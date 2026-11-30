@@ -200,6 +200,8 @@ export interface PobEngine {
   usableSkills(ids?: string[]): string[];
   /** The rules PoB2 holds as JSON text, the same text every time (api.lua `rules`); the build is not touched. */
   rules(): string;
+  /** The ids of the passive nodes with stat lines of one tree as JSON text (api.lua `treeNodeIds`); the build is not touched. */
+  treeNodeIds(version?: string): string;
   /** The level and support rules of one skill as JSON text (api.lua `skillRules`); the build is not touched. */
   skillRules(skill: string): string;
   /** Replaces the build by a new one made from nothing (api.lua `createBuild`). */
@@ -267,6 +269,7 @@ export function startPob(engine: LuaEngine): PobEngine {
     usableSkills: (ids) =>
       (JSON.parse(engine.call("usableSkills", JSON.stringify(ids ? { ids } : {}))) as { ids: string[] }).ids,
     rules: () => engine.call("rules"),
+    treeNodeIds: (version) => engine.call("treeNodeIds", JSON.stringify(version ? { version } : {})),
     skillRules: (skill) => engine.call("skillRules", JSON.stringify({ skill })),
     createBuild: (request) => JSON.parse(engine.call("createBuild", JSON.stringify(request))) as NewBuildInfo,
     setGearTier: (tier) => JSON.parse(engine.call("setGearTier", JSON.stringify({ tier }))) as NewBuildInfo,

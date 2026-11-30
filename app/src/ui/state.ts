@@ -3,9 +3,10 @@ import { appStore } from "../data/kv";
 import { type DataState, loadTree } from "../data/loader";
 import { TREE_SOURCE, TREE_SOURCES, type TreeSource } from "../data/sources";
 import { countTree, type TreeCounts, type TreeExport } from "../data/tree-format";
-import { engineKnowsTree, pickSource, VERSION_CHOICE_KEY } from "../data/tree-version";
+import { engineKnowsTree, pickSource, pobTreeFolder, VERSION_CHOICE_KEY } from "../data/tree-version";
 import { POB_MANIFEST } from "../engine/manifest";
 import type { PointsInfo } from "../engine/protocol";
+import type { PobPin } from "../engine/rules-pack";
 import { appLibrary, openAppLibrary } from "../library/app-library";
 import { publishIndex } from "../library/library-state";
 import {
@@ -45,6 +46,7 @@ import {
   pendingTargets,
   requestFor,
 } from "../tree/targets";
+import { compareTreeIds, joinNotes, type TreeComparison, treeDifferenceSentence } from "../tree/tree-check";
 import { applyPin, NO_PINS, type PinAction, pinAction, pins, prune } from "./pins";
 import { restoreBuild, restorePins, type SavedBuild, saveBuild } from "./saved-build";
 
@@ -79,6 +81,8 @@ declare global {
     __plannerSources?: readonly TreeSource[];
     /** Test hook: replaces the note about the data that the manifest carries (the committed manifest has none). */
     __plannerDataNote?: string;
+    /** Output for tests: the result of the tree-against-tree check for the tree on screen; undefined until it ran. */
+    __plannerTreeCheck?: TreeComparison;
   }
 }
 
@@ -86,7 +90,7 @@ declare global {
 export const availableSources = (): readonly TreeSource[] => window.__plannerSources ?? TREE_SOURCES;
 
 /** The warning about the pinned data that ships with the app (the manifest's `dataNote`); undefined when there is none. */
-export const dataNoteText = (): string | undefined => window.__plannerDataNote ?? POB_MANIFEST.dataNote;
+export const manifestNote = (): string | undefined => window.__plannerDataNote ?? POB_MANIFEST.dataNote;
 
 /** The export in use: the one the player chose, else the newest. */
 export const source = signal<TreeSource>(TREE_SOURCE);
@@ -104,6 +108,45 @@ export const graph = computed(() => {
   const s = status.value;
   return s.kind === "ready" ? s.graph : null;
 });
+
+/** What the engine's tree holds (ids of its passive nodes with stat lines), for one PoB2 tree folder; null before the engine answered. */
+export const engineTreeIds = signal<{ folder: string; ids: readonly number[] } | null>(null);
+
+/**
+ * The export on screen against the tree PoB2 calculates with, once the engine has answered for this tree. Null before that,
+ * in tree mode (PoB2 does not know the tree) and while no export is loaded.
+ */
+export const treeComparison = computed<TreeComparison | null>(() => {
+  const held = engineTreeIds.value;
+  const g = graph.value;
+  if (!held || !g || !engineOn.value || held.folder !== pobTreeFolder(source.value.version)) return null;
+  const withStats = g.nodes.filter((n) => n.stats.length > 0).map((n) => n.id);
+  const placeholders = new Set(g.nodes.filter((n) => n.name === "").map((n) => n.id));
+  return compareTreeIds(withStats, held.ids, placeholders);
+});
+
+effect(() => {
+  const result = treeComparison.value ?? undefined;
+  if (typeof window !== "undefined") window.__plannerTreeCheck = result;
+});
+
+/** The sentence about a tree that differs from the one PoB2 calculates with; undefined when equal or not checked. */
+export const treeDifferenceNote = (): string | undefined => {
+  const c = treeComparison.value;
+  return c ? treeDifferenceSentence(c) : undefined;
+};
+
+/** The warning on every output: the manifest's note, then the tree difference; undefined when there is neither. */
+export const dataNoteText = (): string | undefined => joinNotes(manifestNote(), treeDifferenceNote());
+
+/** The pinned PoB2 commit as a pack names it; its `dataNote` is read when asked, so it carries the tree difference once known. */
+export const pobPin: PobPin = {
+  commit: POB_MANIFEST.commit,
+  upstream: POB_MANIFEST.upstream,
+  get dataNote() {
+    return dataNoteText();
+  },
+};
 
 export const build = computed(() => history.value?.present ?? null);
 

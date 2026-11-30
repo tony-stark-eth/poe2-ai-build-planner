@@ -14,6 +14,7 @@ import { skillGroupName } from "../ui/skill-name";
 import {
   build,
   changeLevel,
+  dataNoteText,
   detachedIndices,
   engineOn,
   flushSave,
@@ -21,6 +22,7 @@ import {
   history,
   nodeInfo,
   orderHits,
+  pobPin,
   points,
   reach,
   searchIndex,
@@ -248,7 +250,9 @@ export const tools = createTools({
   pobCommit: POB_MANIFEST.commit,
   appVersion: APP_VERSION,
   engineId: engineIdNow,
-  ...(POB_MANIFEST.dataNote && { dataNote: POB_MANIFEST.dataNote }),
+  get dataNote() {
+    return dataNoteText();
+  },
   search: (query) => {
     const g = graph.peek();
     const index = searchIndex.peek();
@@ -294,7 +298,7 @@ export const tools = createTools({
   rules: async () => {
     if (!engineOn.peek()) return { error: ENGINE_OFF_FOR_RULES };
     const answer = await session.rulesText();
-    return "error" in answer ? answer : { pack: await rulesPack(answer.text, POB_MANIFEST) };
+    return "error" in answer ? answer : { pack: await rulesPack(answer.text, pobPin) };
   },
   skillRules: async (skill) => {
     if (!engineOn.peek()) return { error: ENGINE_OFF_FOR_RULES };

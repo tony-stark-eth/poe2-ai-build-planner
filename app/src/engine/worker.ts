@@ -115,6 +115,13 @@ async function handle(req: Request): Promise<Reply> {
       };
     case "rules":
       return { id: req.id, ok: true, type: "rules", result: measured((p) => ({ text: p.rules() })) };
+    case "treeNodeIds":
+      return {
+        id: req.id,
+        ok: true,
+        type: "treeNodeIds",
+        result: measured((p) => ({ text: p.treeNodeIds(req.version) })),
+      };
     case "skillRules":
       return {
         id: req.id,
