@@ -200,10 +200,10 @@ test("the best build for the Witch, cancelled and continued, then asked again @l
   known.buildName = await text(page, "best-header");
   await page.getByTestId("best-set-aside").locator("summary").tap();
   const aside = await page
-    .getByTestId("best-aside-item")
+    .getByTestId("best-aside-group")
     .evaluateAll((els) => els.map((e) => (e.textContent ?? "").trim()));
   known.setAside = aside;
-  const hexblast = aside.find((a) => a.startsWith("Hexblast"));
+  const hexblast = aside.find((a) => a.includes("Hexblast"));
   expect(hexblast, JSON.stringify(aside)).toBeTruthy();
   expect(hexblast).toMatch(/preparation/);
   await expect(page.getByTestId("best-cannot-know")).toContainText("one target");
