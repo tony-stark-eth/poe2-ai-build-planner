@@ -111,6 +111,12 @@ rückwärts für Builds mit eigenen Gegenständen. Beide Durchgänge bleiben im 
   füllt nur die freien Sockel durch Messung. Ein Gem des fertigen Builds geht nie wieder, wenn es einmal da ist. Die
   letzte Stufe und die Stufen eines Ersatz-Skills bleiben, wie sie sind. Die Regeln und `BEST_RULE_VERSION` ändern
   sich nicht; `GUIDE_FORMAT` geht hoch. Auftrag nach dem Merge von P1.
+  Stand (1. Dezember): gemessen, nicht geliefert. „Zuerst die Gems des fertigen Builds“ kostete den Ranger 7 bis 23 %
+  Schaden je Stufe. „Bevorzugt innerhalb einer Toleranz“ (3, 5, 10 %) und die Kette (jede Stufe bevorzugt die Gems der
+  Stufe davor) senken die Wechsel, aber bei Ranger und Monk kehrt weiter ein Gem zurück; die Kette macht außerdem die
+  Stufen voneinander abhängig und auf dem Desktop seriell. Kriterium (kein Gem kehrt zurück) verfehlt, darum vor dem
+  Einfrieren verworfen; der Zweig `m6/supports-stable` liegt abgelegt auf GitHub. Ersatz in der Darstellung (Pull
+  Request 114): Die Liste einer Stufe hält die Reihenfolge der Stufe davor, neue Gems stehen am Ende.
 - P4, erledigt (Pull Request 113): `best_build` startet die Engine selbst und wartet auf sie, bevor der Lauf
   beginnt.
 - P5, erledigt (Pull Request 113): Im kopierten Text stehen die Möglichkeiten einer Auswahl unter ihrer Quest und
