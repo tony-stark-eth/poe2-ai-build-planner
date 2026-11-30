@@ -1675,13 +1675,24 @@ local function chooseSupports(group, level, count, tierCap, excluded)
 end
 
 -- The request field `companions` of createBuild and checkpoint: absent or false is none, true is "choose", an object
--- {exclude = [gem id, ...]} is "choose without these skills"; anything else is an error, as is an unknown gem id or one that is
+-- {exclude = [gem id, ...]} is "choose without these skills", with `use = [gem id, ...]` "place these, in this order, the ones
+-- that can be used at the level (see chooseCompanions)"; anything else is an error, as is an unknown gem id or one that is
 -- not an active skill (checked before the build is touched). Returns false (none) or {excluded = set, list = [{id, name}]}.
 local function companionsRequest(value)
   if value == nil or value == false then return false end
   if value == true then return { excluded = {}, list = {} } end
   if type(value) ~= "table" or value[1] ~= nil then error("companions must be true, false or an object {exclude: [gem ids]}: " .. tostring(value), 0) end
   local out = { excluded = {}, list = {} }
+  if value.use ~= nil then
+    -- the helper skills of the finished build, in its order: placed where the level allows instead of chosen (chooseCompanions)
+    if type(value.use) ~= "table" then error("companions.use must be a list of gem ids", 0) end
+    out.use = {}
+    for _, id in ipairs(value.use) do
+      local _, effect = entryOfGem(id, "skill")
+      if effect.support or not effect.levels then error("not an active skill gem: " .. tostring(id), 0) end
+      out.use[#out.use + 1] = id
+    end
+  end
   if value.exclude ~= nil and type(value.exclude) ~= "table" then error("companions.exclude must be a list of gem ids", 0) end
   for _, id in ipairs(value.exclude or {}) do
     local gem, effect = entryOfGem(id, "skill")
@@ -1710,7 +1721,7 @@ local function removeCompanions()
     if isCompanionGroup(groups[i], i) then table.remove(groups, i) end
   end
   local main = groups[1]
-  if main then main.plannerCompanionsRejected, main.plannerCompanionsExcluded = nil, nil end
+  if main then main.plannerCompanionsRejected, main.plannerCompanionsExcluded, main.plannerCompanionsRefused = nil, nil, nil end
 end
 
 -- The highest gem level of a helper skill that the character level allows (gemLevelFor's rule) and whose attribute
@@ -1790,7 +1801,10 @@ local function chooseCompanions(mainGroup, level, options)
     local limits = { str = math.max(tonumber(o.Str) or 0, tonumber(o.ReqStr) or 0), dex = math.max(tonumber(o.Dex) or 0, tonumber(o.ReqDex) or 0),
       int = math.max(tonumber(o.Int) or 0, tonumber(o.ReqInt) or 0) }
     local gemLevel = companionLevel(candidate.gem, candidate.effect, level, limits)
-    if not gemLevel then return nil, "attributes" end
+    if not gemLevel then
+      local any = companionLevel(candidate.gem, candidate.effect, level, { str = math.huge, dex = math.huge, int = math.huge })
+      return nil, any and "attributes" or "level"
+    end
     local instance = gemInstance(candidate.id, level)
     instance.level = gemLevel
     local group = { label = candidate.name, enabled = true, gemList = { instance } }
@@ -1811,6 +1825,38 @@ local function chooseCompanions(mainGroup, level, options)
     -- the main group is processed again, as PoB2 keeps parts of the removed skill in the calculation otherwise
     build.skillsTab:ProcessSocketGroup(mainGroup)
     return { figure = now.figure, unreserved = now.unreserved, spirit = now.reserved, gemLevel = gemLevel, disabled = reason, group = group }
+  end
+
+  if options.use then
+    -- The helper skills of the finished build, placed in its order: each one that has a gem level at the character level, whose
+    -- attributes the build has and that PoB2 does not disable or push the Spirit below 0 with, goes in; the others are noted
+    -- with the reason (`plannerCompanionsRefused`: id, name, reason "level", "attributes", "spirit" or PoB2's own). No gain
+    -- threshold and no limit per role: the choice was made once for the finished build.
+    local refused = {}
+    for _, id in ipairs(options.use) do
+      local gem, effect = entryOfGem(id, "skill")
+      if id ~= mainId and not options.excluded[id] then
+        local candidate = { id = id, name = gem.name, gem = gem, effect = effect, role = roleOf(effect) }
+        local before = numbers()
+        local result, why = evaluate(candidate)
+        local reserves = result and result.spirit - before.reserved or 0
+        local reason = why
+        if result and result.disabled then reason = result.disabled
+        elseif result and result.unreserved < 0 and reserves > 0 then reason = "spirit" end
+        if result and not reason then
+          result.group.plannerCompanion = { id = id, name = gem.name, role = candidate.role, gemLevel = result.gemLevel,
+            spirit = reserves > 0 and reserves or 0, gain = before.figure > 0 and (result.figure / before.figure - 1) or 0 }
+          groups[#groups + 1] = result.group
+          build.skillsTab:ProcessSocketGroup(result.group)
+          recalculate()
+        else
+          refused[#refused + 1] = { id = id, name = gem.name, reason = reason }
+        end
+      end
+    end
+    mainGroup.plannerCompanionsRefused = refused
+    recalculate()
+    return
   end
 
   local chosen, count = {}, { curse = 0, mark = 0, offering = 0 }
@@ -1909,8 +1955,12 @@ local function companionFields(reply)
   end
   local excluded = {}
   for _, e in ipairs(main and main.plannerCompanionsExcluded or {}) do excluded[#excluded + 1] = string.format('{"id":%s,"name":%s}', jstr(e.id), jstr(e.name)) end
-  return reply:sub(1, -2) .. string.format(',"companions":[%s],"companionsRejected":[%s],"companionsExcluded":[%s]}', table.concat(chosen, ","),
-    table.concat(rejected, ","), table.concat(excluded, ","))
+  local refused = {}
+  for _, r in ipairs(main and main.plannerCompanionsRefused or {}) do
+    refused[#refused + 1] = string.format('{"id":%s,"name":%s,"reason":%s}', jstr(r.id), jstr(r.name), jstr(r.reason))
+  end
+  return reply:sub(1, -2) .. string.format(',"companions":[%s],"companionsRejected":[%s],"companionsExcluded":[%s],"companionsRefused":[%s]}',
+    table.concat(chosen, ","), table.concat(rejected, ","), table.concat(excluded, ","), table.concat(refused, ","))
 end
 
 -- The tier a request's `gear` asks for (true or absent: typical; false: none, answered as nil); errors on anything else.

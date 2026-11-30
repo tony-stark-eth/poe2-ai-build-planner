@@ -146,6 +146,18 @@ export interface CreateBuildRequest {
 /** Which helper skills may not be chosen. */
 export interface CompanionOptions {
   exclude: string[];
+  /**
+   * The helper skills of the finished build in its order: the engine places the ones the level allows (gem level, attributes,
+   * Spirit) instead of choosing; the ones it cannot place come back as `companionsRefused`.
+   */
+  use?: string[];
+}
+
+/** A helper skill of a `use` list that the engine could not place; `reason` is "level", "attributes", "spirit" or PoB2's own. */
+export interface RefusedCompanion {
+  id: string;
+  name: string;
+  reason: string;
 }
 
 /** A helper skill createBuild chose: its own socket group without support gems. `gain` is a fraction of the damage figure. */
@@ -288,6 +300,8 @@ export interface NewBuildInfo extends BuildInfo {
   companions?: ChosenCompanion[];
   /** Candidates that reached the threshold in the first round but were not chosen, best gain first. */
   companionsRejected?: RejectedCompanion[];
+  /** Only in an answer to a request with `companions.use`: the skills of the list that could not be placed here. */
+  companionsRefused?: RefusedCompanion[];
   /** The skills the request left out, in the order of the request. */
   companionsExcluded?: { id: string; name: string }[];
   /** PoB2's reason when the main skill cannot be used (for example no fitting weapon), else null. */

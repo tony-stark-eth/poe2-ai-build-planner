@@ -13,7 +13,7 @@ Points: 2 passive, 0 ascendancy. Gem level: 1.
 
 ### Take these nodes in this order
 
-1. Then: Node 1, Strength (attribute node)
+1. Take: Node 1, Strength ×1
 
 ### Support Gems
 
@@ -37,7 +37,7 @@ New: Support A
 
 ### Quest rewards
 
-- Act 1, area level 5: Quest A. Reward: Reward A
+- Act 1, area level 5, Quest A: Reward A
 
 ### Resistance penalty
 
@@ -50,12 +50,12 @@ Points: 4 passive, 2 ascendancy. Gem level: 3.
 ### Take these nodes in this order
 
 1. Node 3
-2. Then: Dexterity (attribute node)
+2. Then: Dexterity ×1
 
 Ascendancy:
 
 1. Node 101
-2. Then: Intelligence (attribute node)
+2. Then: Intelligence ×1
 
 ### Support Gems
 
@@ -80,7 +80,9 @@ New: Support B
 
 ### Quest rewards
 
-- Act 2, area level 12: Quest B. Choose one: Choice 1; Choice 2 (2 passive points)
+- Act 2, area level 12, Quest B: choose one (2 passive points)
+- Choice 1
+- Choice 2
 
 ### Resistance penalty
 
@@ -96,7 +98,7 @@ Points: 8 of 20 passive, 3 ascendancy. Gem level: 5.
 
 Ascendancy:
 
-1. Then: Node 103
+1. Take: Node 103
 
 ### Support Gems
 
@@ -123,7 +125,7 @@ Leaves: Support A
 
 ### Quest rewards
 
-- Act 2, area level 20: Quest (1 passive point)
+- Act 2, area level 20 (1 passive point)
 
 ### Resistance penalty
 
@@ -188,7 +190,7 @@ describe("guideBlocks", () => {
       (b) => b.kind === "item" && /^\d+\.$/.test(b.marker),
     );
     expect(items.length).toBeGreaterThan(5);
-    expect(items[0]).toMatchObject({ marker: "1.", text: "Then: Node 1, Strength (attribute node)" });
+    expect(items[0]).toMatchObject({ marker: "1.", text: "Take: Node 1, Strength ×1" });
   });
 });
 
@@ -232,7 +234,7 @@ describe("node lists", () => {
     ).toEqual(["1. Alpha. On the way: Spell Damage (3 nodes), Life, Spell Damage"]);
   });
 
-  it("writes attribute nodes single and merged and never merges them with plain nodes", () => {
+  it("writes the attribute nodes of an item as one statement per attribute and never merges them with plain nodes", () => {
     expect(
       listFor([
         small("Attribute", "intelligence"),
@@ -241,9 +243,7 @@ describe("node lists", () => {
         small("Attribute", "intelligence"),
         big("Alpha", "jewelSocket"),
       ]),
-    ).toEqual([
-      "1. Alpha. On the way: Intelligence (attribute node), Intelligence, Intelligence (2 attribute nodes)",
-    ]);
+    ).toEqual(["1. Alpha. On the way: Intelligence, Intelligence ×3"]);
   });
 
   it("ends with a Then item for small nodes after the last notable", () => {
@@ -253,9 +253,22 @@ describe("node lists", () => {
     ]);
   });
 
+  it("orders the attribute statements Strength, Dexterity, Intelligence", () => {
+    expect(
+      listFor([
+        small("A", "intelligence"),
+        small("B", "dexterity"),
+        small("C", "strength"),
+        small("D", "intelligence"),
+        small("Life"),
+        big("Alpha"),
+      ]),
+    ).toEqual(["1. Alpha. On the way: Life, Strength ×1, Dexterity ×1, Intelligence ×2"]);
+  });
+
   it("handles a list of small nodes only and has no ids", () => {
     const lines = listFor([small("Life"), small("Mana", "dexterity")]);
-    expect(lines).toEqual(["1. Then: Life, Dexterity (attribute node)"]);
+    expect(lines).toEqual(["1. Take: Life, Dexterity ×1"]);
   });
 });
 
@@ -296,5 +309,73 @@ describe("a guide with a stand-in skill", () => {
     expect(text).not.toContain("Skills while leveling");
     expect(text).not.toContain("Skill for this step");
     expect(text).not.toContain("From here you play");
+  });
+});
+
+describe("quest reward lines", () => {
+  const entry = (over: Record<string, unknown>) => ({
+    act: 1,
+    areaLevel: 2,
+    weaponSetPoints: 0,
+    area: "Place A",
+    info: "Giver A",
+    description: "Act 1",
+    ...over,
+  });
+  /** The lines of the "Quest rewards" list of a one-step guide whose rules hold `entries`. */
+  const linesFor = (entries: Record<string, unknown>[]) => {
+    const base = input();
+    const guide = assembleGuide({
+      ...base,
+      pack: {
+        ...base.pack,
+        rules: { ...base.pack.rules, questRewards: { entries: entries as never } },
+      },
+      checkpoints: [{ level: 30, label: "Level 30" }],
+      points: [{ passive: 0, ascendancy: 0, assumed: [] }],
+      order: { passive: [], ascendancy: [], notOrdered: [] },
+      answers: null,
+      build: { ...base.build, level: 30, gearTier: null },
+    });
+    const blocks = guideBlocks(guide);
+    const at = blocks.findIndex((b) => b.kind === "h3" && b.text === "Quest rewards");
+    const rest = blocks.slice(at + 1);
+    const end = rest.findIndex((b) => b.kind !== "item");
+    return rest
+      .slice(0, end === -1 ? rest.length : end)
+      .filter((b) => b.kind === "item")
+      .map((b) => (b.kind === "item" ? `${"  ".repeat(b.depth)}${b.text}` : ""));
+  };
+
+  it("names the act, the place with its area level and the giver", () => {
+    expect(linesFor([entry({ reward: "+10% to Cold Resistance" })])).toEqual([
+      "Act 1, Place A (area level 2), Giver A: +10% to Cold Resistance",
+    ]);
+  });
+
+  it("writes a choice as one sub-item per option, the further lines of an option as also", () => {
+    expect(
+      linesFor([
+        entry({ options: ["First\n\t+1 Slot", "Second\n\tmore one\n\tmore two"], weaponSetPoints: 2 }),
+      ]),
+    ).toEqual([
+      "Act 1, Place A (area level 2), Giver A: choose one (2 passive points)",
+      "  First (also: +1 Slot)",
+      "  Second (also: more one, more two)",
+    ]);
+  });
+
+  it("sorts by area level, entries of one level keep their order, and prints no tab or line break", () => {
+    const lines = linesFor([
+      entry({ areaLevel: 7, info: "Late", reward: "x\n\ty" }),
+      entry({ areaLevel: 3, info: "First", reward: "a" }),
+      entry({ areaLevel: 3, info: "Second", reward: "b" }),
+    ]);
+    expect(lines.map((l) => l.split(": ")[0])).toEqual([
+      "Act 1, Place A (area level 3), First",
+      "Act 1, Place A (area level 3), Second",
+      "Act 1, Place A (area level 7), Late",
+    ]);
+    for (const l of lines) expect(l).not.toMatch(/[\t\n]/);
   });
 });

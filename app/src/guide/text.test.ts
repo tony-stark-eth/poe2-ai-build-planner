@@ -60,7 +60,7 @@ Points: 2 passive, 0 ascendancy. Gem level: 2.
 
 ### Take these nodes in this order
 
-1. Then: Node 1, Strength (attribute node)
+1. Take: Node 1, Strength ×1
 
 ### Support Gems
 
@@ -84,7 +84,7 @@ New: Support A
 
 ### Quest rewards
 
-- Act 1, area level 5: Quest A. Reward: Reward A (1 passive point)
+- Act 1, area level 5, Quest A: Reward A (1 passive point)
 
 ## Not placed in the order
 
@@ -211,7 +211,7 @@ describe("guideText points and attributes", () => {
 
   it("prints the chosen attribute after an attribute node", () => {
     const text = make({ passive: 2, ascendancy: 0 });
-    expect(text).toContain("1. Then: Node 1, Intelligence (attribute node)");
+    expect(text).toContain("1. Take: Node 1, Intelligence ×1");
     expect(text).not.toContain("(1)");
   });
 });

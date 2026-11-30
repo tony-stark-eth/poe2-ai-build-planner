@@ -7,10 +7,12 @@ import type {
   ChosenSupport,
   GearItem,
   GearTier,
+  RefusedCompanion,
   Stats,
 } from "../engine/protocol";
 import type { RulesData } from "../engine/rules-pack";
 import type { CampaignFile } from "../rules/campaign";
+import { formatWholeNumber } from "./blocks";
 import type { Checkpoint, PointsAtLevel } from "./checkpoints";
 import { fitRequest } from "./fit";
 import { type GuideGear, gearOf } from "./gear";
@@ -40,6 +42,8 @@ export type GuideRules = {
   questRewards: {
     entries: Array<
       RulesData["questRewards"]["entries"][number] & {
+        area?: string | null;
+        info?: string | null;
         description?: string | null;
         reward?: string | null;
         options?: string[] | null;
@@ -76,9 +80,10 @@ export type GuideBuild = {
   goal: string;
   /**
    * Helper skills: null when the build on screen has none (the guide calculates without them); else the gem ids of the helper
-   * skills the player left out, which hold for every checkpoint.
+   * skills the player left out, which hold for every checkpoint, and `use`, the helper skills of the finished build in their
+   * order. Each step takes from `use` what it can carry; without `use` every step chooses its own.
    */
-  companions?: { exclude: string[] } | null;
+  companions?: { exclude: string[]; use?: string[] } | null;
 };
 
 /** What `skillRules` says of a skill that the guide shows: its role and PoB2's description text (null when none). */
@@ -132,6 +137,9 @@ export type GuideHeader = {
 export type GuideQuestReward = {
   act: number;
   areaLevel: number;
+  /** The place (PoB2's `Area`) and the giver or reward (`Info`); null when the rules do not say. */
+  area: string | null;
+  info: string | null;
   description: string | null;
   reward: string | null;
   options: string[];
@@ -165,6 +173,8 @@ export type SectionAnswer = {
   /** Against the previous checkpoint, in the engine's order (the previous one's order for the gone). */
   helpersNew: GuideHelper[];
   helpersGone: GuideHelper[];
+  /** The helper skills of the finished build the engine could not place at this step, with its reason (see `RefusedCompanion`). */
+  helpersRefused: RefusedCompanion[];
   stats: Stats;
   gear: GearItem[];
 };
@@ -250,7 +260,9 @@ export function guideRequests(input: GuideRequestInput): CheckpointRequest[] {
   const { build, order, checkpoints, points, pack } = input;
   if (build.gearTier === null) return [];
   const exclude = [...build.exclude].sort();
-  const companions = build.companions ? { exclude: build.companions.exclude } : null;
+  const companions = build.companions
+    ? { exclude: build.companions.exclude, ...(build.companions.use && { use: build.companions.use }) }
+    : null;
   return checkpoints.map((cp, i) => {
     const tree = treeAtLevel(order, points[i] as PointsAtLevel, i === checkpoints.length - 1);
     const penalty = penaltyOf(pack.rules, cp);
@@ -282,6 +294,8 @@ export type InputIdRequest = {
   goal: string;
   /** Left out: helper skills off. Else the ids the player left out. */
   helpersExcluded?: string[] | null;
+  /** The helper skills of the finished build in their order (`GuideBuild.companions.use`). */
+  helpersUse?: string[] | null;
 };
 
 /** The fixed text the id is hashed over. Every list is sorted here, so the caller's order does not matter. */
@@ -301,6 +315,7 @@ function inputIdText(r: InputIdRequest): string {
     `goal=${r.goal}`,
     `helpers=${r.helpersExcluded ? "on" : "off"}`,
     `helpersExcluded=${[...(r.helpersExcluded ?? [])].sort().join(",")}`,
+    `helpersUse=${(r.helpersUse ?? []).join(",")}`,
   ].join("\n");
 }
 
@@ -325,6 +340,7 @@ export function inputRequestOf(input: Pick<GuideInput, "build" | "order" | "poin
     exclude: build.exclude,
     goal: build.goal,
     helpersExcluded: build.companions ? build.companions.exclude : null,
+    helpersUse: build.companions?.use ?? null,
   };
 }
 
@@ -429,12 +445,17 @@ export function assembleGuide(input: GuideInput): Guide {
     level: number;
     supports: ChosenSupport[];
     helpers: GuideHelper[];
+    /** The damage figure and the weapon base of the step before; null where it had none. */
+    damage: number | null;
+    weapon: string | null;
   } = {
     passive: 0,
     ascendancy: 0,
     level: 0,
     supports: [],
     helpers: [],
+    damage: null,
+    weapon: null,
   };
   let lastHelpers: GuideHelper[] = [];
   const standIns = input.standIn ?? [];
@@ -502,6 +523,34 @@ export function assembleGuide(input: GuideInput): Guide {
       const had = new Set(previous.helpers.map((h) => h.id));
       const has = new Set((helpers ?? []).map((h) => h.id));
       if (helpers !== null) lastHelpers = helpers;
+      const weapon = answer.gear.find((g) => g.slot === "Weapon 1")?.base ?? null;
+      if (
+        !skillChanged &&
+        usable &&
+        damage !== null &&
+        previous.damage !== null &&
+        damage < previous.damage
+      ) {
+        // a fall is never hidden: one sentence names what changed besides the tree and the level
+        const changed: string[] = [];
+        if (previous.weapon !== null && weapon !== null && previous.weapon !== weapon)
+          changed.push(`the weapon base changed from ${previous.weapon} to ${weapon}`);
+        if (diff.added.length > 0)
+          changed.push(`${diff.added.map((g) => g.name).join(", ")} joined the Support Gems`);
+        if (diff.removed.length > 0)
+          changed.push(`${diff.removed.map((g) => g.name).join(", ")} left the Support Gems`);
+        for (const h of (helpers ?? []).filter((x) => !had.has(x.id)))
+          changed.push(`${h.name} came in as a helper skill`);
+        for (const h of previous.helpers.filter((x) => !has.has(x.id)))
+          changed.push(`${h.name} was left out as a helper skill`);
+        notes.push(
+          `The damage is lower than at the step before (${formatWholeNumber(previous.damage)} to ${formatWholeNumber(damage)}): ${
+            changed.length > 0
+              ? changed.join("; ")
+              : "no weapon base, Support Gem or helper skill changed, so the tree and the level did it"
+          }.`,
+        );
+      }
       sectionAnswer = {
         gemLevel: answer.gemLevel,
         skillUsable: usable,
@@ -511,6 +560,7 @@ export function assembleGuide(input: GuideInput): Guide {
         helpers,
         helpersNew: (helpers ?? []).filter((h) => !had.has(h.id)),
         helpersGone: previous.helpers.filter((h) => !has.has(h.id)),
+        helpersRefused: answer.companionsRefused ?? [],
         stats: answer.stats,
         gear: answer.gear,
       };
@@ -529,11 +579,15 @@ export function assembleGuide(input: GuideInput): Guide {
       passiveNodes: order.passive.slice(previous.passive, tree.passiveCount),
       ascendancyNodes: order.ascendancy.slice(previous.ascendancy, tree.ascendancyCount),
       answer: sectionAnswer,
+      // sorted by area level; the sort is stable, so entries of one level keep PoB2's order
       questRewards: pack.rules.questRewards.entries
         .filter((e) => e.areaLevel > previous.level && e.areaLevel <= cp.level)
+        .sort((a, b) => a.areaLevel - b.areaLevel)
         .map((e) => ({
           act: e.act,
           areaLevel: e.areaLevel,
+          area: e.area ?? null,
+          info: e.info ?? null,
           description: e.description ?? null,
           reward: e.reward ?? null,
           options: e.options ?? [],
@@ -553,6 +607,8 @@ export function assembleGuide(input: GuideInput): Guide {
       level: cp.level,
       supports: answer?.supports ?? [],
       helpers: sectionAnswer?.helpers ?? [],
+      damage: answer !== null && sectionAnswer?.skillUsable ? answer.stats.TotalDPS : null,
+      weapon: answer?.gear.find((g) => g.slot === "Weapon 1")?.base ?? null,
     };
   });
 
