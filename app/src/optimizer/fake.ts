@@ -47,6 +47,8 @@ export interface FakeModel {
   damage: Record<number, number>;
   /** Extra damage when every node of the group is allocated. */
   synergy?: { ids: number[]; bonus: number }[];
+  /** Per node id, change of the total effective hit points (100 without nodes). */
+  defence?: Record<number, number>;
   /** Per node id, change of Str. */
   strength?: Record<number, number>;
   /** Node ids the engine cannot evaluate. */
@@ -67,12 +69,14 @@ export class FakeEvaluator implements Evaluator {
     let damage = 100;
     for (const id of ids) damage += this.model.damage[id] ?? 0;
     for (const s of this.model.synergy ?? []) if (s.ids.every((id) => ids.has(id))) damage += s.bonus;
+    let ehp = 100;
+    for (const id of ids) ehp += this.model.defence?.[id] ?? 0;
     let str = 100;
     for (const id of ids) str += this.model.strength?.[id] ?? 0;
     // No requirement figures: the goal takes the ones from its options.
     return statsOf({
       TotalDPS: damage,
-      TotalEHP: 100,
+      TotalEHP: ehp,
       Str: str,
       Spirit: 10,
       ReqStr: null,

@@ -13,6 +13,8 @@ export interface RunBudget {
   secondEvaluations: number;
   /** Trees the clean-up at the end of the main search may try (it takes out leaf nodes that add nothing and spends their points). */
   cleanupEvaluations?: number;
+  /** Trees the filling of free points after the clean-up may try (see `SearchOptions.fillEvaluations`). */
+  fillEvaluations?: number;
   /** After this many milliseconds the run ends like a tap on "Finish" and says so. */
   safetyMs: number;
 }
@@ -32,5 +34,6 @@ export const OPTIMISE_BUDGET: RunBudget = {
   fallbackEvaluations: 500,
   secondEvaluations: 500,
   cleanupEvaluations: 300,
+  fillEvaluations: 200,
   safetyMs: 600_000,
 };

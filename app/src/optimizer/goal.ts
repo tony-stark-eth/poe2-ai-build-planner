@@ -17,6 +17,12 @@ export interface GoalOptions {
    */
   keep?: number;
   /**
+   * The figures `keep` is a share of, when they are not those of the tree the search starts from: a later round of Optimise
+   * starts from the tree of the round before, but the other side must stay at its share of the build on screen. The floor
+   * never lies above the start's own figure, so a start that is already below it (the fit lowered it) can still be searched.
+   */
+  keepReference?: Stats;
+  /**
    * `false`: no hard constraints (requirements, spirit, resistances, keep); every candidate with the goal's own figure is
    * acceptable. For the order of a whole tree from the class start, where small trees cannot meet them.
    */
@@ -74,9 +80,14 @@ export function createGoal(options: GoalOptions, baseline: Stats, start: Stats =
     if (now !== null && now < floor(was)) out.push("Spirit overdrawn");
     if (options.keep !== undefined && options.kind !== "balanced") {
       const key: StatKey = options.kind === "damage" ? "TotalEHP" : damageKey;
-      const was = start[key];
+      const was = (options.keepReference ?? start)[key];
       const now = stats[key];
-      if (was !== null && was > 0 && now !== null && now < options.keep * was)
+      const own = start[key];
+      const floorOf = (reference: number): number =>
+        options.keepReference && own !== null && own > 0
+          ? Math.min((options.keep as number) * reference, own)
+          : (options.keep as number) * reference;
+      if (was !== null && was > 0 && now !== null && now < floorOf(was))
         out.push(options.kind === "damage" ? "Defence falls too far" : "Damage falls too far");
     }
     for (const key of RESISTS) {

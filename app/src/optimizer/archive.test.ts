@@ -42,6 +42,23 @@ describe("candidate archive", () => {
     ]);
   });
 
+  it("measures the floors against the build on screen when given, but never above the start's own figure", () => {
+    // the round's start has 90 effective hit points, the build on screen 100
+    const a = new CandidateArchive("damage", "TotalDPS", stats(100, 100));
+    a.record([none], [stats(100, 90)]);
+    a.record([cand(1), cand(2), cand(3)], [stats(130, 95), stats(150, 80), stats(160, 70)]);
+    // 95 keeps what the start has (and the build's safe share only by the start's rule); 80 keeps the bold floor; 70 neither
+    expect(a.winners().map((w) => [w.kind, w.candidate.add[0]])).toEqual([
+      ["safe", 1],
+      ["bold", 2],
+    ]);
+    // a start the fit lowered to 60: nothing is asked beyond it
+    const low = new CandidateArchive("damage", "TotalDPS", stats(100, 100));
+    low.record([none], [stats(100, 60)]);
+    low.record([cand(1)], [stats(130, 60)]);
+    expect(low.winners().map((w) => w.candidate.add[0])).toEqual([1]);
+  });
+
   it("drops a class whose winner is the tree of a stricter class", () => {
     const only = archiveOf([[cand(1), stats(110, 100)]]);
     expect(only.winners().map((w) => w.kind)).toEqual(["safe"]);
