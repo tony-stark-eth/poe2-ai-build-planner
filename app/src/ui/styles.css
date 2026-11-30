@@ -1140,6 +1140,20 @@ button[data-testid="export-game"] {
 .newbuild-best {
   align-self: flex-end;
   min-height: 40px;
+  margin-left: auto;
+}
+@media (max-width: 640px) {
+  /* its own row under class, ascendancy and level, so that none of the three is squeezed */
+  .newbuild-best {
+    flex: 1 1 100%;
+    margin-left: 0;
+  }
+}
+@media (max-height: 700px) {
+  /* a short screen keeps the Create button in view; the extra sentence gives way */
+  .newbuild-hint-extra {
+    display: none;
+  }
 }
 .best-panel {
   display: flex;
