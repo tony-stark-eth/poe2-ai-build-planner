@@ -31,7 +31,7 @@ import { skillGroupName } from "../ui/skill-name";
 import type { StepInfo } from "./client";
 import { type HeldNeeds, needsOf } from "./needs";
 import { decodePobCode, encodePobCode } from "./pob-code";
-import type { NewBuildCode, Outcome, RankMeasure, RankMeasureRequest } from "./pool";
+import type { NewBuildCode, Outcome, RankMeasure, RankMeasureRequest, UniqueRanking } from "./pool";
 import type {
   BuildInfo,
   CheckpointRequest,
@@ -84,6 +84,13 @@ export interface PoolLike {
       onMeasure?: (measure: RankMeasure, done: number, total: number) => void;
     },
   ): Promise<RankMeasure[]>;
+  /** The unique items measured in the build on screen, with the estimate for the pre-selection; no build is changed (`EnginePool.rankUniques`). */
+  rankUniques?(options: {
+    key?: string;
+    signal?: AbortSignal;
+    onProgress?: (done: number, total: number) => void;
+    worn?: { level: number; tier: GearTier };
+  }): Promise<Outcome<UniqueRanking>>;
   /** The rules PoB2 holds as the engine's JSON text; no change to the build. */
   rules?(): Promise<string>;
   /** The level and support rules of one skill as the engine's JSON text; no change to the build. */
