@@ -1,4 +1,4 @@
-import type { ChosenCompanion, RejectedCompanion } from "../engine/protocol";
+import type { ChosenCompanion, ChosenTrigger, RejectedCompanion } from "../engine/protocol";
 import { listNames } from "./list-names";
 import { gainText } from "./order-rows";
 
@@ -52,4 +52,9 @@ export function lineText(
   if (chosen.length > 0) return `Helper skills: ${listNames(chosen.map((c) => c.name))}`;
   const best = rejected[0];
   return best ? `Helper skills: none · ${best.name}: ${reasonText(best.reason)}` : "Helper skills: none";
+}
+
+/** The line about the skill the planner chose to trigger the main skill: its name, and that the main skill works only with it. */
+export function triggerText(trigger: Pick<ChosenTrigger, "name">): string {
+  return `Trigger skill: ${trigger.name} · your main skill works only while you use it`;
 }

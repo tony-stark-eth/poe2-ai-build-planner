@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { companionDetail, gainOf, HELPER_SKILLS_NOTE, lineText, reasonText, roleText } from "./helper-skills";
+import {
+  companionDetail,
+  gainOf,
+  HELPER_SKILLS_NOTE,
+  lineText,
+  reasonText,
+  roleText,
+  triggerText,
+} from "./helper-skills";
 
 describe("roleText", () => {
   it("names the four roles and capitalises any other", () => {
@@ -74,5 +82,13 @@ describe("lineText", () => {
 describe("the note", () => {
   it("is one sentence", () => {
     expect(HELPER_SKILLS_NOTE).toBe("Picked by calculated damage, within the curse, mark and Spirit limits.");
+  });
+});
+
+describe("triggerText", () => {
+  it("names the skill and says what it is for", () => {
+    expect(triggerText({ name: "Fireball" })).toBe(
+      "Trigger skill: Fireball · your main skill works only while you use it",
+    );
   });
 });
