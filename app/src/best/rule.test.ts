@@ -6,13 +6,18 @@ import facts055 from "../rules/skill-facts/0.5.5.json?raw";
 import {
   choose,
   comparisonFigure,
+  ehpThreshold,
   type FinalRow,
   finalists,
   GATE_NEEDS,
   gainsSentence,
   gemAttributes,
+  NO_UNIQUE_BETTER,
+  nextUnique,
   type PreRow,
   pickCandidates,
+  uniqueId,
+  uniquesInvalid,
 } from "./rule";
 
 // Invented skills and rows; nothing here is game data.
@@ -361,5 +366,99 @@ describe("choose", () => {
     expect(choose([fin("A", "x", 0, 0, 0, null, "failed")])).toBeNull();
     expect(choose([])).toBeNull();
     expect(choose([fin("A", "x", 0, 0, 100, null), fin("B", "x", 1, 0, 200, null)])?.name).toBe("B");
+  });
+});
+
+describe("nextUnique", () => {
+  const r = (slot: string, name: string, verdict: string, damageChange: number | null) => ({
+    slot,
+    name,
+    verdict,
+    damageChange,
+  });
+  const none = new Set<string>();
+
+  it("takes the largest damage gain among the better rows", () => {
+    const rows = [
+      r("Helmet", "A", "better", 0.1),
+      r("Boots", "B", "better", 0.3),
+      r("Gloves", "C", "better", 0.2),
+    ];
+    expect(nextUnique(rows, none, none)?.name).toBe("B");
+  });
+
+  it("looks at attributes rows only when no better row is left, however large their gain", () => {
+    const rows = [r("Helmet", "A", "attributes", 0.9), r("Boots", "B", "better", 0.01)];
+    expect(nextUnique(rows, none, none)?.name).toBe("B");
+    expect(nextUnique(rows, new Set(["Boots"]), none)?.name).toBe("A");
+  });
+
+  it("never takes a trade or a no row, a failed row or a row without a damage gain", () => {
+    const rows = [
+      r("Helmet", "A", "trade", 0.9),
+      r("Boots", "B", "no", 0.9),
+      r("Gloves", "C", "better", null),
+      r("Belt", "D", "better", -0.01),
+      r("Amulet", "E", "better", 0),
+    ];
+    expect(nextUnique(rows, none, none)).toBeNull();
+  });
+
+  it("uses a place once and never tries an item again", () => {
+    const rows = [
+      r("Helmet", "A", "better", 0.3),
+      r("Helmet", "B", "better", 0.2),
+      r("Boots", "C", "better", 0.1),
+    ];
+    expect(nextUnique(rows, new Set(["Helmet"]), none)?.name).toBe("C");
+    expect(nextUnique(rows, none, new Set([uniqueId("Helmet", "A")]))?.name).toBe("B");
+    expect(nextUnique(rows, new Set(["Helmet", "Boots"]), none)).toBeNull();
+  });
+
+  it("breaks a tie by the engine's order of places, then by name", () => {
+    const rows = [
+      r("Boots", "A", "better", 0.2),
+      r("Helmet", "Z", "better", 0.2),
+      r("Helmet", "Y", "better", 0.2),
+    ];
+    expect(nextUnique(rows, none, none)).toMatchObject({ slot: "Helmet", name: "Y" });
+    expect(
+      nextUnique([r("Ring 2", "A", "better", 0.2), r("Ring 1", "B", "better", 0.2)], none, none)?.slot,
+    ).toBe("Ring 1");
+  });
+});
+
+describe("the check of the version with unique items", () => {
+  const ok = { compare: 120, ehp: 900, plainCompare: 100, threshold: 800, missing: 0 };
+
+  it("is valid when the requirements are met, the floor holds and the figure is higher", () => {
+    expect(uniquesInvalid(ok)).toBeNull();
+    expect(uniquesInvalid({ ...ok, ehp: 800 })).toBeNull();
+  });
+
+  it("names the first thing that fails", () => {
+    expect(uniquesInvalid({ ...ok, missing: 1 })).toMatch(/lacks attributes/);
+    expect(uniquesInvalid({ ...ok, ehp: 799 })).toMatch(/hit points/);
+    expect(uniquesInvalid({ ...ok, ehp: null })).toMatch(/hit points/);
+    expect(uniquesInvalid({ ...ok, compare: 100 })).toBe(NO_UNIQUE_BETTER);
+    expect(uniquesInvalid({ ...ok, compare: 99 })).toBe(NO_UNIQUE_BETTER);
+  });
+
+  it("has no floor when the round gave no threshold", () => {
+    expect(uniquesInvalid({ ...ok, ehp: 1, threshold: null })).toBeNull();
+  });
+});
+
+describe("ehpThreshold", () => {
+  it("is the floor times the median of the round, the same number choose holds builds to", () => {
+    const rows = [
+      fin("A", "x", 0, 0, 900, 4000),
+      fin("B", "x", 1, 0, 100, 20000),
+      fin("C", "x", 2, 0, 800, 9000),
+    ];
+    expect(ehpThreshold(rows)).toBe(0.75 * 9000);
+    expect(ehpThreshold(rows, 0.5)).toBe(4500);
+    expect(choose(rows)?.name).toBe("C");
+    expect(ehpThreshold([])).toBeNull();
   });
 });
