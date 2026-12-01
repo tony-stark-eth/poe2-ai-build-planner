@@ -524,6 +524,12 @@ export function createSession(deps: SessionDeps) {
   const hasBuild = computed(() => stats.value !== null);
   /** True while gear, gems and helper skills are being chosen (a fit); the strip says so. */
   const fitting = signal(false);
+  /**
+   * How many builds are in the making: from the start of "New build" or a remake until the fit that follows has ended. The
+   * numbers show before that (the frame's), so "has numbers" does not say that the build is the one to work on.
+   */
+  const makingCount = signal(0);
+  const making = computed(() => makingCount.value > 0);
   /** The step of the command the player waits for (create, gear change, fit) as the engine reports it; null when none runs. */
   const step = signal<StepInfo | null>(null);
   /** False when the engine in use cannot fit (an older engine): nothing is then offered or done about it. */
@@ -1000,10 +1006,20 @@ export function createSession(deps: SessionDeps) {
     const t0 = performance.now();
     const failed = (error: string) => ({ error, done: Promise.resolve() });
     if (!deps.graph.peek()) return failed("The passive tree is not loaded yet.");
+    makingCount.value++;
+    const made = () => {
+      makingCount.value--;
+    };
     // the fit right after chooses gear, Support Gems and helper skills from the request alone, so the engine makes the frame
     // only; what the frame says about them is left out here, the fit's answer replaces it
-    const code = await makeCode(request, true);
-    if ("error" in code) return failed(code.error);
+    const code = await makeCode(request, true).catch((e) => {
+      made();
+      throw e;
+    });
+    if ("error" in code) {
+      made();
+      return failed(code.error);
+    }
     if (options.scratch !== true) newBuildOpen.value = false;
     const assumed = assumedOf(request, code.skeleton ? { ...code.made, gearPlan: undefined } : code.made);
     return {
@@ -1017,15 +1033,22 @@ export function createSession(deps: SessionDeps) {
         },
         "new-build",
         options.scratch === true,
-      ).then(async () => {
-        // the gear the engine made on the empty tree is chosen again the way every fit chooses it
-        if (assumedGear.peek() !== null && engine.peek().kind === "ready" && pool?.fitCode) {
-          const fit = await fitBuild();
-          // a frame whose fit failed is no build to keep: make the full one as before
-          if (fit.error !== null && code.skeleton) await keepFull(request, options.scratch === true, t0);
-        }
-        if (assumedGear.peek() !== null && engine.peek().kind === "ready") deps.onBuildCreated?.();
-      }),
+      ).then(
+        async () => {
+          // the gear the engine made on the empty tree is chosen again the way every fit chooses it
+          if (assumedGear.peek() !== null && engine.peek().kind === "ready" && pool?.fitCode) {
+            const fit = await fitBuild();
+            // a frame whose fit failed is no build to keep: make the full one as before
+            if (fit.error !== null && code.skeleton) await keepFull(request, options.scratch === true, t0);
+          }
+          made();
+          if (assumedGear.peek() !== null && engine.peek().kind === "ready") deps.onBuildCreated?.();
+        },
+        (e) => {
+          made();
+          throw e;
+        },
+      ),
     };
   }
 
@@ -1035,6 +1058,15 @@ export function createSession(deps: SessionDeps) {
    * gear tier and the helper skills as they were, the support gems left out stay left out. Only builds made by "New build".
    */
   async function remake(change: { level?: number; skillId?: string }): Promise<{ error: string | null }> {
+    makingCount.value++;
+    try {
+      return await remakeNow(change);
+    } finally {
+      makingCount.value--;
+    }
+  }
+
+  async function remakeNow(change: { level?: number; skillId?: string }): Promise<{ error: string | null }> {
     const assumed = assumedGear.peek();
     const g = deps.graph.peek();
     const h = deps.history.peek();
@@ -1556,6 +1588,7 @@ export function createSession(deps: SessionDeps) {
     setCompanions,
     fit: fitBuild,
     fitting,
+    making,
     step,
     applyFit,
     fitRequestFor,

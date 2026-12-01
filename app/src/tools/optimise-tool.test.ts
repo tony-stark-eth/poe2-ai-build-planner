@@ -48,6 +48,37 @@ describe("optimise", () => {
     expect(info?.inputSchema.properties?.seconds).toBeUndefined();
   });
 
+  it("waits for a build in the making before it starts, and says so when that takes too long", async () => {
+    const fake = fakeOptimise();
+    let settled = false;
+    const deps = fakeDeps({
+      optimise: fake.handle,
+      buildSettled: async () => {
+        await new Promise((r) => setTimeout(r, 5));
+        expect(fake.calls).toEqual([]);
+        settled = true;
+        return true;
+      },
+    });
+    fake.hooks.onStart = () => {
+      expect(settled).toBe(true);
+      fake.proposal.value = proposalFor(deps, "damage");
+      fake.phase.value = "proposal";
+    };
+    expect((await optimise({ goal: "damage" }, deps)).ok).toBe(true);
+
+    const late = fakeOptimise();
+    const answer = await optimise(
+      { goal: "damage" },
+      fakeDeps({ optimise: late.handle, buildSettled: async () => false }),
+    );
+    expect(answer).toEqual({
+      ok: false,
+      error: "The build is still being made: its gear and gems are being chosen. Ask again in a moment.",
+    });
+    expect(late.calls).toEqual([]);
+  });
+
   it("starts the search with the goal, waits for it and returns the proposal without applying it", async () => {
     const fake = fakeOptimise();
     const deps = fakeDeps({ optimise: fake.handle });

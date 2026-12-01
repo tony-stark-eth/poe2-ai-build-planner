@@ -202,6 +202,11 @@ export interface ToolDeps {
   evaluator(): ((candidate: Candidate) => Promise<Stats | null>) | null;
   /** True when a build with numbers is loaded and the optimiser can search. */
   optimiseAvailable(): boolean;
+  /**
+   * Waits until no build is in the making and no gear is being chosen (a build shows numbers before its fit has ended);
+   * false when that took longer than a tool may wait. Absent: nothing to wait for.
+   */
+  buildSettled?(): Promise<boolean>;
   optimise: OptimiseHandle;
   guide: GuideHandle;
   rank: RankHandle;

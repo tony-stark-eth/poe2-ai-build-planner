@@ -822,9 +822,13 @@ describe("new build", () => {
   it("imports the made build, closes the dialog and remembers the assumed gear", async () => {
     const t = setup();
     t.session.newBuildOpen.value = true;
+    expect(t.session.making.value).toBe(false);
     const result = await t.session.createBuild(request);
     expect(result.error).toBeNull();
+    // in the making until the fit that follows the frame has ended
+    expect(t.session.making.value).toBe(true);
     await result.done;
+    expect(t.session.making.value).toBe(false);
     // the engine makes the frame only: the fit chooses gear, gems and helper skills once
     expect(t.pool.created).toEqual([{ ...request, skeleton: true }]);
     // the engine's build, then the same build with gear, gems and helper skills chosen again on its (empty) tree

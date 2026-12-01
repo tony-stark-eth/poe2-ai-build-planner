@@ -184,7 +184,7 @@ test.describe("tools on the real engine", () => {
   test("get_guide makes the guide of a new build with an optimised tree and leaves the build alone", {
     tag: "@live",
   }, async ({ page }) => {
-    test.setTimeout(12 * 60_000);
+    test.setTimeout(22 * 60_000);
     await openWithShell(page);
     // a new build at level 60 with the first skill the list allows, then one Optimise proposal applied
     await page.getByTestId("newbuild-open").click();
@@ -209,7 +209,8 @@ test.describe("tools on the real engine", () => {
     const t0 = Date.now();
     let answer: Json = null;
     const seen: string[] = [];
-    for (let calls = 1; calls <= 8; calls++) {
+    // each call waits up to 45 s; a slow machine (CI) needs more than ten minutes for a guide with a stand-in
+    for (let calls = 1; calls <= 20; calls++) {
       const r = await callTool(page, "get_guide", {});
       expect(r.isError, r.content[0]?.text).toBeFalsy();
       answer = r.structuredContent as Json;
@@ -299,7 +300,7 @@ test.describe("tools on the real engine", () => {
   test("get_guide chooses a stand-in for a main skill whose first level lies above level 31", {
     tag: "@live",
   }, async ({ page }) => {
-    test.setTimeout(14 * 60_000);
+    test.setTimeout(28 * 60_000);
     await openWithShell(page);
     await page.getByTestId("newbuild-open").click();
     await expect(page.getByTestId("newbuild-skill-list")).toBeVisible({ timeout: 300_000 });
@@ -339,7 +340,8 @@ test.describe("tools on the real engine", () => {
     await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready", { timeout: 120_000 });
 
     let answer: Json = null;
-    for (let calls = 1; calls <= 8; calls++) {
+    // each call waits up to 45 s; a slow machine (CI) needs more than ten minutes for a guide with a stand-in
+    for (let calls = 1; calls <= 20; calls++) {
       const r = await callTool(page, "get_guide", {});
       expect(r.isError, r.content[0]?.text).toBeFalsy();
       answer = r.structuredContent as Json;

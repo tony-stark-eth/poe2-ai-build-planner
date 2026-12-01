@@ -116,6 +116,11 @@ export function optimiseTool(deps: ToolDeps): Tool {
         }
         remember(null);
       }
+      // a new build shows numbers before its gear and gems are chosen; a search started then would stop at that change
+      if (deps.buildSettled && !(await deps.buildSettled()))
+        throw new ToolError(
+          "The build is still being made: its gear and gems are being chosen. Ask again in a moment.",
+        );
       if (optimise.phase.peek() === "running")
         throw new ToolError("A search is already running. Wait until it ends, then ask again.");
       if (deps.guide.state.peek().kind === "running")
