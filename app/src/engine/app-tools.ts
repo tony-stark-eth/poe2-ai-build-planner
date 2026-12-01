@@ -41,6 +41,7 @@ import {
   session,
   uniqueSession,
   whenRepicked,
+  yieldUniques,
 } from "./app-session";
 import { bestSession } from "./best-wiring";
 import { engineIdNow } from "./engine-id";
@@ -105,11 +106,9 @@ const assistant: AssistantDeps = {
         ? "The leveling guide of the player is being made."
         : rankSession.running.peek()
           ? "A skill ranking is running."
-          : uniqueSession.running.peek()
-            ? "The unique items are being measured."
-            : bestSession.running.peek()
-              ? "The best-build rule is running."
-              : null,
+          : bestSession.running.peek()
+            ? "The best-build rule is running."
+            : yieldUniques(),
   async choices() {
     const g = graph.peek();
     if (!g) return { error: "The passive tree is not loaded yet." };

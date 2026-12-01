@@ -30,6 +30,7 @@ import {
   session,
   uniqueSession,
   whenRepicked,
+  yieldUniques,
 } from "./app-session";
 import { bestDriving, bestRunning } from "./best-state";
 import { damageFigure } from "./figure";
@@ -336,9 +337,7 @@ export const bestSession = createBestSession({
         ? "The leveling guide of the player is being made."
         : rankSession.running.peek()
           ? "A skill ranking is running."
-          : uniqueSession.running.peek()
-            ? "Unique items are being measured."
-            : null,
+          : yieldUniques(),
 });
 
 function optimiseBlocked(): boolean {
