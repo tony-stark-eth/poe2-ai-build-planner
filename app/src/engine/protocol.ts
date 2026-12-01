@@ -196,6 +196,8 @@ export interface ChosenTrigger {
   gemLevel: number;
   /** The damage figure of the skill alone (as the main skill, without Support Gems). */
   figure: number;
+  /** Its own Support Gems, in the group's order; optional: an engine of an earlier version says nothing. */
+  supports?: ChosenSupport[];
 }
 
 /** A helper skill createBuild chose: its own socket group without support gems. `gain` is a fraction of the damage figure. */

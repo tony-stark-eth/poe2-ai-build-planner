@@ -299,6 +299,31 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
     `Cast ${onScreen} to trigger Raging Spirits`,
   );
 
+  // under the step's "Cast X to trigger Y" line stands one line with the Support Gems chosen for X; the screen names the gems of the last step
+  const triggerName = String(onScreen);
+  const gemLines = await page.getByTestId("guide-dialog").evaluate(
+    (d, name) =>
+      (d as HTMLElement).textContent
+        .split("\n")
+        .map((l) => l.trim())
+        .filter((l) => l.startsWith(`Support Gems for ${name}:`)),
+    triggerName,
+  );
+  known.triggerGemLines = gemLines;
+  dump();
+  expect(gemLines, `the guide's steps name no "Support Gems for ${triggerName}" line`).not.toEqual([]);
+  const namesIn = (text: string): string[] =>
+    /none yet/.test(text)
+      ? []
+      : text
+          .replace(/^[^:]*:\s*/, "")
+          .split(/\),\s*/)
+          .map((g) => g.replace(/\s*\(tier \d+\)?\.?$/, "").trim())
+          .filter((g) => g !== "");
+  const lastGems = namesIn(String(gemLines.at(-1)));
+  const screenGems = namesIn(String(known.triggerOnScreen).split(" · Support Gems: ")[1] ?? "none yet");
+  expect(screenGems, `${known.triggerOnScreen} against ${gemLines.at(-1)}`).toEqual(lastGems);
+
   // the last step that has numbers: its heading, its rows and its notes, read as shown
   const last = await page.evaluate(() => {
     const sections = [...document.querySelectorAll('[data-testid="guide-section"]')];

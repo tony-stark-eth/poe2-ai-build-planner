@@ -505,6 +505,13 @@ function storedTrigger(value: unknown): Pick<AssumedGear, "trigger"> {
       name: value.name,
       gemLevel: typeof value.gemLevel === "number" ? value.gemLevel : 0,
       figure: typeof value.figure === "number" ? value.figure : 0,
+      ...(Array.isArray(value.supports) && {
+        supports: value.supports.flatMap((s: unknown): ChosenSupport[] =>
+          isRecord(s) && isText(s.name) && isText(s.id) && typeof s.tier === "number"
+            ? [{ id: s.id, name: s.name, tier: s.tier }]
+            : [],
+        ),
+      }),
     },
   };
 }
