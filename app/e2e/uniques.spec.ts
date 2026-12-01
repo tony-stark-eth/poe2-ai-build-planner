@@ -177,3 +177,106 @@ test("the unique items of a made build are measured, wearing one gives the annou
   expect(restored.rows).toEqual(found.rows);
   expect(seconds.afterReload, "from the store").toBeLessThan(15);
 });
+
+/** The tool's answer once it is ready: asked without waiting, every second, so that a slow run does not time out. */
+async function until(page: Page, name: string, args: Record<string, unknown>): Promise<Json> {
+  let found: Json = null;
+  for (let call = 0; call < 3000; call++) {
+    found = await callTool(page, name, { ...args, wait: false });
+    if (found.status === "ready") return found;
+    expect(["running", "busy"], JSON.stringify(found).slice(0, 400)).toContain(found.status);
+    await page.waitForTimeout(1000);
+  }
+  throw new Error(`${name} did not get ready: ${JSON.stringify(found).slice(0, 400)}`);
+}
+
+test("the guide names the unique items worth looking for and the one the build wears, and its last step equals the build @live", async ({
+  page,
+}) => {
+  test.setTimeout(60 * 60_000);
+  const log: Record<string, unknown> = {};
+  const dump = () => {
+    const out = process.env.E2E_OUT;
+    if (out) writeFileSync(join(out, "uniques-guide.json"), JSON.stringify(log, null, 2));
+  };
+  await openWithShell(page);
+  await callTool(page, "create_build", {
+    className: "Witch",
+    ascendancy: "Infernalist",
+    level: 90,
+    skill: "Fireball",
+    gearTier: "typical",
+  });
+  await settled(page);
+
+  // find an item and wear the first row that beats the assumed piece
+  let found = await until(page, "get_uniques", { all: true });
+  // the first row that beats the assumed piece; when there is none, the first shown row with numbers (the verdict says which)
+  const withNumbers = (found.rows as Json[]).filter((r) => r.numbers !== undefined && r.verdict !== "no");
+  const better = withNumbers.find((r) => r.verdict === "better") ?? withNumbers[0];
+  log.chosen = better ?? null;
+  if (better) {
+    await callTool(page, "set_unique", { slot: better.slot, name: better.name });
+    await settled(page);
+    // the build is another one now: the findings are measured again for it
+    found = await until(page, "get_uniques", { all: true });
+  } else
+    log.note =
+      "No row with a verdict worth showing for this build: the part of the test that wears an item and reads it in the Gear block was skipped.";
+  dump();
+
+  // the guide of the build on screen (it waits for the run; each call waits up to 45 seconds)
+  let made: Json = null;
+  for (let calls = 1; calls <= 40; calls++) {
+    made = await callTool(page, "get_guide", {});
+    if (made.status === "ready") break;
+    expect(["running", "busy"], JSON.stringify(made).slice(0, 400)).toContain(made.status);
+  }
+  expect(made.status, JSON.stringify(made).slice(0, 400)).toBe("ready");
+  expect(made.summary.uniques.status).toBe("measured");
+  let text = "";
+  for (let n = 1; n <= made.parts.pages; n++)
+    text += (await callTool(page, "get_guide", { page: n })).text as string;
+  const out = process.env.E2E_OUT;
+  if (out) writeFileSync(join(out, "uniques-guide.txt"), text);
+  log.summaryUniques = made.summary.uniques;
+  dump();
+
+  // the block of the findings follows the block Gear
+  const blockAt = text.indexOf("\n## Unique items worth looking for\n");
+  expect(blockAt, "the block of unique items").toBeGreaterThan(-1);
+  const gearAt = text.indexOf("\n## Gear\n");
+  expect(gearAt).toBeGreaterThan(-1);
+  expect(blockAt).toBeGreaterThan(gearAt);
+  expect(text.slice(blockAt)).toContain("This build does not need any of them.");
+
+  if (better) {
+    // the Gear block names the worn item in its slot, with no line of rare mods under it
+    const gear = text.slice(gearAt + 1, text.indexOf("\n## ", gearAt + 1));
+    const lines = gear.split("\n");
+    const at = lines.indexOf(`- ${better.slot}: ${better.name}`);
+    expect(at, `the slot line of the worn item in the Gear block`).toBeGreaterThan(-1);
+    const under: string[] = [];
+    for (let i = at + 1; i < lines.length && lines[i]?.startsWith("  "); i++) under.push(lines[i] as string);
+    log.gearLines = [lines[at], ...under];
+    dump();
+    expect(under.some((l) => l.includes("A unique item you chose. It can be worn from level"))).toBe(true);
+    expect(under.filter((l) => /^\s+- (Look for|Also assumed):/.test(l))).toEqual([]);
+    for (const line of better.notCalculated as string[])
+      expect(under, "a line the numbers leave out").toContain(`  - Not in the numbers: ${line}`);
+    // the steps say the same item in their gear lines
+    expect(text).toContain(`${better.slot}: ${better.name}`);
+    const built = await callTool(page, "get_build", {});
+    expect(built.wears.map((w: Json) => [w.slot, w.name])).toEqual([[better.slot, better.name]]);
+  }
+
+  // the guide's last step is the build on screen
+  const last = (await callTool(page, "get_guide", { checkpoint: made.parts.checkpoints })).checkpoint;
+  const now = (await callTool(page, "get_build", {})).numbers;
+  log.lastStep = last.answer.stats;
+  log.build = now;
+  dump();
+  expect(last.answer.stats.Life).toBe(now.Life);
+  expect(last.answer.stats.TotalEHP).toBe(now.TotalEHP);
+  expect(Math.max(last.answer.stats.TotalDPS ?? 0, last.answer.stats.CombinedDPS ?? 0)).toBe(now.damage);
+});
