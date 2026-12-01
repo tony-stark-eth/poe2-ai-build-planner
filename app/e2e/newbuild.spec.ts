@@ -672,7 +672,7 @@ for (const size of [
       ...(size.touch ? { hasTouch: true, isMobile: true } : {}),
     });
 
-    const makeBuild = async (page: Page, tier?: "starter" | "strong") => {
+    const makeBuild = async (page: Page, tier?: "starter" | "strong", waitFirstFit = true) => {
       await openDialog(page);
       await page.getByTestId("newbuild-level").fill("34");
       await skill(page, "Zeta Bolt").click();
@@ -680,7 +680,7 @@ for (const size of [
       await page.getByTestId("newbuild-create").click();
       await expect(page.getByTestId("newbuild-dialog")).toBeHidden();
       await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready");
-      await waitForFirstFit(page);
+      if (waitFirstFit) await waitForFirstFit(page);
     };
     const requests = (page: Page) =>
       page.evaluate(() => (window as unknown as { __fake: FakeHook }).__fake.requests);
@@ -790,6 +790,47 @@ for (const size of [
       await expect(page.getByTestId("gear-tier-busy")).toHaveText("Choosing gear (3 of 9)");
       await expect(page.getByTestId("gear-tier-busy")).toHaveText("Choosing Support Gems (2 of 5)");
       await expect(page.getByTestId("gear-tier-busy")).toHaveCount(0, { timeout: 10_000 });
+    });
+
+    test("the row is never enabled between the build showing and its first fit ending, then Strong applies", async ({
+      page,
+    }) => {
+      await open(page);
+      // Polling cannot catch a gap of a few frames, so the page itself looks at every change of the document: a moment with
+      // the numbers shown ("ready"), the Strong button enabled and no fit answered yet is the gap in which a tap would meet
+      // a row that a fit then takes away, or start a second fit beside the first.
+      await page.evaluate(() => {
+        const w = window as unknown as { __fake: { fits: number }; __gap: boolean };
+        w.__gap = false;
+        const look = () => {
+          const bar = document.querySelector('[data-testid="stats-bar"]');
+          const strong = document.querySelector<HTMLInputElement>('[data-testid="gear-tier-strong"]');
+          if (
+            bar?.getAttribute("data-state") === "ready" &&
+            strong &&
+            !strong.disabled &&
+            w.__fake.fits === 0
+          )
+            w.__gap = true;
+        };
+        new MutationObserver(look).observe(document.body, {
+          subtree: true,
+          childList: true,
+          attributes: true,
+        });
+      });
+      await makeBuild(page, undefined, false);
+      await expect(page.getByTestId("gear-tier-strong")).toBeEnabled();
+      expect(await page.evaluate(() => (window as unknown as { __gap: boolean }).__gap)).toBe(false);
+      expect(await page.evaluate(() => (window as unknown as { __fake: FakeHook }).__fake.fits)).toBe(1);
+      // the input itself takes no taps (its label does)
+      await page.getByTestId("gear-tier").locator("label").filter({ hasText: "Strong" }).click();
+      await expect(page.getByTestId("gear-tier-strong")).toBeChecked();
+      await expect(page.getByTestId("gear-tier-busy")).toHaveCount(0, { timeout: 10_000 });
+      await expect(damage(page)).toHaveText("20,000");
+      expect(await page.evaluate(() => (window as unknown as { __fake: FakeHook }).__fake.tiers)).toEqual([
+        "strong",
+      ]);
     });
 
     test("an engine refusal shows its sentence and keeps the tier", async ({ page }) => {
