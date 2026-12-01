@@ -7,8 +7,10 @@ import {
   type BestRequest,
   type BestResult,
   type BestStore,
+  finalKey,
   runBest,
 } from "./run";
+import { isUniquesVersion, uniquesRowKey } from "./uniques";
 
 export type BestState =
   | { kind: "idle" }
@@ -37,6 +39,11 @@ export interface BestSession {
   cancel(): void;
   /** After a failed answer was given: back to idle. */
   forgetOutcome(): void;
+  /**
+   * Makes the second version of the shown result (the winner wearing unique items) a build of the player's list, opens it and
+   * waits until it is fitted. An `error` sentence when there is none to take over.
+   */
+  takeUniques(): Promise<{ error: string | null }>;
 }
 
 const same = (a: BestRequest, b: BestRequest): boolean =>
@@ -102,6 +109,28 @@ export function createBestSession(options: BestSessionDeps): BestSession {
     forgetOutcome() {
       const k = state.peek().kind;
       if (k === "failed" || k === "ready") state.value = { kind: "idle" };
+    },
+    async takeUniques() {
+      const s = state.peek();
+      if (s.kind !== "ready") return { error: "There is no best build to take over." };
+      const { result } = s;
+      const version = result.withUniques;
+      if (!result.winner || !isUniquesVersion(version))
+        return { error: "There is no version with unique items to take over." };
+      const deps = options.deps();
+      const store = options.store();
+      if (!deps || !store) return { error: "The calculation engine is not running." };
+      try {
+        const snapshot = await store.snapshot(
+          result.key,
+          uniquesRowKey(finalKey(result.winner.id, result.winner.ascendancy)),
+        );
+        if (!snapshot) return { error: "The build with unique items is not kept on this device." };
+        const id = await deps.place(null, { snapshot, name: version.buildName, skill: result.winner.name });
+        return id === null ? { error: "The build could not be opened." } : { error: null };
+      } catch (e) {
+        return { error: (e instanceof Error ? e.message : String(e)).split("\n")[0] || "It failed." };
+      }
     },
   };
 }

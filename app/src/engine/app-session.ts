@@ -696,7 +696,8 @@ const realUniqueSession = createUniqueSession({
   optimiseRunning: () => optimise.phase.peek() === "running",
   guideRunning: () => guideSession.guide.peek().kind === "running",
   rankRunning: () => rankSession.running.peek(),
-  otherRunning: () => bestRunning.peek(),
+  // the best-build rule itself measures unique items (`bestDriving`); a run of anyone else waits for it
+  otherRunning: () => bestRunning.peek() && !bestDriving.value,
 });
 
 /**
