@@ -4,6 +4,7 @@
 import { BEST_BUILD_LEVEL, EHP_FLOOR, FINAL_COUNT, gainsSentence, PRESELECT_COUNT } from "../best/rule";
 import type { BestResult } from "../best/run";
 import type { GearTier } from "../engine/protocol";
+import { isMarkingLevel, MAX_PLAYER_LEVEL } from "../guide/blocks";
 import { KIND_SENTENCE } from "./common";
 import type { JsonValue } from "./schema";
 import { WRITES } from "./schema";
@@ -29,7 +30,7 @@ const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(r
 
 const round = (n: number | null): number | null => (n === null ? null : Math.round(n));
 
-function resultJson(r: BestResult, dataNote: string | undefined): JsonValue {
+function resultJson(r: BestResult, dataNote: string | undefined, playerLevel: number | null): JsonValue {
   const w = r.winner;
   return {
     ...(dataNote && { dataNote }),
@@ -76,7 +77,12 @@ function resultJson(r: BestResult, dataNote: string | undefined): JsonValue {
     },
     cannotKnow:
       "The figure is for one target and assumes the skill works without preparation. It does not measure clear speed or feel.",
-    next: "The build is saved in the player's list and open: get_build gives its numbers, get_guide makes the leveling guide.",
+    ...(playerLevel !== null && { playerLevel }),
+    next:
+      "The build is saved in the player's list and open: get_build gives its numbers, get_guide makes the leveling guide" +
+      (playerLevel === null
+        ? "."
+        : ` and marks the step of the player's level ${playerLevel} (the level is stored with the build, so call get_guide without it).`),
     seconds: r.seconds.total,
     source: {
       pobCommit: r.pob.commit,
@@ -89,6 +95,8 @@ function resultJson(r: BestResult, dataNote: string | undefined): JsonValue {
 }
 
 export function bestBuildTool(deps: ToolDeps): Tool {
+  /** The level named in a call whose run has not ended yet; it goes to the build the run makes. */
+  let pendingLevel: number | null = null;
   return {
     name: "best_build",
     description:
@@ -102,7 +110,7 @@ export function bestBuildTool(deps: ToolDeps): Tool {
       KIND_SENTENCE +
       " A skill that only gains from something (charges, channelling, a shield) stays a candidate and carries `gains`: its figure is the plain use. The rule cannot know: the figure is for one target and assumes the skill works without preparation; it does not measure clear " +
       "speed or feel. You may deviate from its choice with reasons: the table of the final round and the set-aside list are in the answer. " +
-      "Input: className (required), gearTier (default typical). A first run takes about 20 minutes on a desktop computer (the " +
+      "Input: className (required), gearTier (default typical), playerLevel (optional: when the player names the level their character has, pass it; it is stored with the build and get_guide then marks where they stand). A first run takes about 20 minutes on a desktop computer (the " +
       "steps are not equal in length; the ranking alone is a quarter of it): the call waits up to " +
       `${TOOL_WAIT_SECONDS} seconds and then answers { status: "running", step, done, total, leader, note }; keep calling until it is ` +
       "ready, it keeps running between calls, and " +
@@ -121,6 +129,13 @@ export function bestBuildTool(deps: ToolDeps): Tool {
           description:
             "Assumed gear. Default typical. starter: what drops while levelling and in the first maps; typical: solid gear after some weeks, bought cheaply or crafted simply; strong: what characters at the top of the ladder wear. A guide or build says what each assumes.",
         },
+        playerLevel: {
+          type: "integer",
+          minimum: 1,
+          maximum: MAX_PLAYER_LEVEL,
+          description:
+            "The level of the player's character, 1 to 100. Pass it when the player names it; it is stored with the build that is made.",
+        },
         wait: {
           type: "boolean",
           description: "Wait for a running run (default true). False answers at once with the progress.",
@@ -135,6 +150,14 @@ export function bestBuildTool(deps: ToolDeps): Tool {
         throw new ToolError(
           "The calculation engine is off for this game version, so no build can be chosen.",
         );
+      const given = input.playerLevel;
+      if (given !== undefined) {
+        if (!(Number.isInteger(given) && (given as number) >= 1 && (given as number) <= MAX_PLAYER_LEVEL))
+          throw new ToolError(
+            `\`playerLevel\` is the level of the character, a whole number from 1 to ${MAX_PLAYER_LEVEL}.`,
+          );
+        pendingLevel = given as number;
+      }
       const a = assistantOf(deps);
       const choices = await a.choices();
       if ("error" in choices) throw new ToolError(choices.error);
@@ -149,7 +172,20 @@ export function bestBuildTool(deps: ToolDeps): Tool {
         if ("error" in started) throw new ToolError(started.error);
       }
 
-      const answer = (): JsonValue => {
+      /** The level of this answer's build: stored with it when a call named one, else what the build already has. */
+      const levelOf = async (entryId: string | null): Promise<number | null> => {
+        if (entryId === null || !deps.playerLevel) return null;
+        const level = pendingLevel;
+        if (level === null) {
+          const kept = deps.playerLevel.get();
+          return isMarkingLevel(kept) ? kept : null;
+        }
+        pendingLevel = null;
+        await deps.playerLevel.set(entryId, isMarkingLevel(level) ? level : null);
+        return isMarkingLevel(level) ? level : null;
+      };
+
+      const answer = async (): Promise<JsonValue> => {
         const s = best.state.peek();
         if (s.kind === "running") {
           if (s.request.className !== className || s.request.gearTier !== request.gearTier)
@@ -182,7 +218,7 @@ export function bestBuildTool(deps: ToolDeps): Tool {
           s.request.className === className &&
           s.request.gearTier === request.gearTier
         )
-          return resultJson(s.result, deps.dataNote);
+          return resultJson(s.result, deps.dataNote, await levelOf(s.result.entryId));
         return { status: "failed", message: "The run was stopped. Ask again to go on." };
       };
 
@@ -195,7 +231,7 @@ export function bestBuildTool(deps: ToolDeps): Tool {
           };
         return { status: "busy", message: best.busyReason() };
       }
-      if (input.wait === false || best.state.peek().kind !== "running") return answer();
+      if (input.wait === false || best.state.peek().kind !== "running") return await answer();
       await new Promise<void>((resolve) => {
         let done = false;
         let stop: (() => void) | null = null;
@@ -215,7 +251,7 @@ export function bestBuildTool(deps: ToolDeps): Tool {
         else unhook = onNudge(finish);
         void (deps.sleep ?? defaultSleep)(TOOL_WAIT_SECONDS * 1000).then(finish);
       });
-      return answer();
+      return await answer();
     },
   };
 }

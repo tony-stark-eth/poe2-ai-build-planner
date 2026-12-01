@@ -249,4 +249,54 @@ describe("best_build", () => {
     expect(tool?.description).toMatch(/does not measure clear speed or feel/);
     expect(tool?.description).toMatch(/deviate/);
   });
+
+  describe("the player's level", () => {
+    const withLevel = (kept: number | null = null) => {
+      const stored: { id: string; level: number | null }[] = [];
+      const best = fakeBest();
+      best.hooks.onStart = (request) => {
+        best.state.value = { kind: "ready", request, result: result() };
+      };
+      const deps = {
+        ...fakeDeps({ assistant: fakeAssistant(), best: best.handle, sleep: async () => {} }),
+        playerLevel: {
+          get: () => kept,
+          set: async (id: string, level: number | null) => {
+            stored.push({ id, level });
+          },
+        },
+      };
+      return { deps, stored };
+    };
+
+    it("stores the level with the build the run made and tells get_guide to be called", async () => {
+      const { deps, stored } = withLevel();
+      const answer = await call(deps, { className: "Tester", playerLevel: 37 });
+      const r = (answer as unknown as { result: { playerLevel: number; next: string } }).result;
+      expect(stored).toEqual([{ id: "b9", level: 37 }]);
+      expect(r.playerLevel).toBe(37);
+      expect(r.next).toMatch(/get_guide/);
+      expect(r.next).toMatch(/level 37/);
+    });
+
+    it("stores nothing when no level is passed, and a level of 1 removes the stored one", async () => {
+      const none = withLevel();
+      const plain = (await call(none.deps, { className: "Tester" })) as { result: Record<string, unknown> };
+      expect(none.stored).toEqual([]);
+      expect(plain.result).not.toHaveProperty("playerLevel");
+      expect(plain.result.next).toMatch(/get_guide/);
+      const one = withLevel(30);
+      await call(one.deps, { className: "Tester", playerLevel: 1 });
+      expect(one.stored).toEqual([{ id: "b9", level: null }]);
+    });
+
+    it("refuses a level outside 1 to 100 with a sentence and starts no run", async () => {
+      const { deps } = withLevel();
+      for (const bad of [0, 101, 3.5, "high"]) {
+        const answer = await call(deps, { className: "Tester", playerLevel: bad });
+        expect(answer.ok).toBe(false);
+        expect(!answer.ok && answer.error).toMatch(/level/i);
+      }
+    });
+  });
 });

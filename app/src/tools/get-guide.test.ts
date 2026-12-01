@@ -29,6 +29,7 @@ describe("get_guide", () => {
       "restart",
       "wait",
       "checkpoint",
+      "playerLevel",
       "page",
     ]);
     expect(info?.description).toMatch(/about a minute/);
@@ -153,6 +154,54 @@ describe("get_guide", () => {
     const badPage = await guideTool(deps, { page: 2 });
     expect(!badPage.ok && badPage.error).toMatch(/1 to 1/);
     expect(await guideTool(deps, { checkpoint: 0 })).toMatchObject({ ok: false });
+  });
+
+  describe("the player's level", () => {
+    const level = (stored: number | null = null) => ({
+      get: () => stored,
+      set: async () => {},
+    });
+
+    it("answers youAreHere in the summary and marks the page, and leaves the guide alone without a level", async () => {
+      const fake = fakeGuide(ready());
+      const deps = fakeDeps({ guide: fake.handle });
+      const plain = (await guideTool(deps)) as Answer;
+      expect(JSON.stringify(plain.result)).not.toContain("youAreHere");
+      const marked = (await guideTool(deps, { playerLevel: 8 })) as Answer;
+      const summary = marked.result.summary as { youAreHere: Record<string, unknown> };
+      expect(summary.youAreHere).toMatchObject({
+        level: 8,
+        checkpoint: 2,
+        from: 6,
+        to: 12,
+        have: { skill: "Skill Z", supportGems: ["Support A", "Support B"] },
+      });
+      const { youAreHere: _no, ...rest } = summary;
+      expect(rest).toEqual((plain.result.summary as object) ?? {});
+      const page = (await guideTool(deps, { page: 1, playerLevel: 8 })) as Answer;
+      expect(page.result.text).toBe(guideText(guide(), { playerLevel: 8 }));
+      expect(page.result.text).toContain("(you are here)");
+      expect(((await guideTool(deps, { page: 1 })) as Answer).result.text).toBe(text());
+    });
+
+    it("uses the level stored with the open build when none is passed, and a passed one wins", async () => {
+      const deps = { ...fakeDeps({ guide: fakeGuide(ready()).handle }), playerLevel: level(13) };
+      const stored = (await guideTool(deps)) as Answer;
+      expect((stored.result.summary as { youAreHere: { checkpoint: number } }).youAreHere.checkpoint).toBe(3);
+      const passed = (await guideTool(deps, { playerLevel: 3 })) as Answer;
+      expect((passed.result.summary as { youAreHere: { checkpoint: number } }).youAreHere.checkpoint).toBe(1);
+      const one = (await guideTool(deps, { playerLevel: 1 })) as Answer;
+      expect(JSON.stringify(one.result)).not.toContain("youAreHere");
+    });
+
+    it("refuses a level that is not a whole number from 1 to 100, with a sentence", async () => {
+      const deps = fakeDeps({ guide: fakeGuide(ready()).handle });
+      for (const bad of [0, 101, 2.5, "ten", null]) {
+        const answer = await guideTool(deps, { playerLevel: bad });
+        expect(answer.ok).toBe(false);
+        expect(!answer.ok && answer.error).toMatch(/playerLevel|level/);
+      }
+    });
   });
 
   describe("waiting", () => {
