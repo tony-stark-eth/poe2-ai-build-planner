@@ -157,7 +157,7 @@ rückwärts für Builds mit eigenen Gegenständen. Beide Durchgänge bleiben im 
    zwei Kernen spielen, Vorschau-APK senden.
 3. P3 nach P1, P6 nach dem Lesen der neuen Ergebnisse, P7 nach P3.
 
-## P7: Auswahl-Belohnungen einmal wählen (Entwurf)
+## P7: Auswahl-Belohnungen einmal wählen
 
 PoB2 kennt acht Quests mit Auswahl (Akt 2 bis Zwischenspiel 2). Messbar sind davon Attribute, Resistenzen und
 Verteidigung; Charm-, Flaschen- und Betäubungswerte ändern keine Zahl des Planers.
@@ -176,3 +176,53 @@ Verteidigung; Charm-, Flaschen- und Betäubungswerte ändern keine Zahl des Plan
   anderen darunter. `get_build` antwortet die Wahl.
 - Folgen: Die Zahlen jedes gemachten Builds ändern sich, also `BEST_RULE_VERSION` und `GUIDE_FORMAT` hoch; die
   Regeln nennen die Annahme. Der Workflow rechnet die acht Klassen neu.
+
+### Stand (1. Dezember, Pull Request 115)
+
+Gebaut wie entschieden. `checkpoint` nimmt `questChoices` und antwortet sie (Schlüssel, Möglichkeit, Grund); die
+Einträge der Regeln tragen den Schlüssel, `rules.assumptions.questChoice` nennt die Regel. Das Build im Kopf merkt die
+Wahl seiner Füllung (`AssumedGear.questChoices`), die Stufen des Leitfadens wenden sie an, die letzte wählt selbst.
+Im Leitfaden steht unter der Quest zuerst „take: … (more damage)“ oder „(more survival)“, darunter die Möglichkeiten
+wie bisher; eine offene Quest liest sich wie zuvor. `get_build` antwortet `questRewardChoices`. `GUIDE_FORMAT` 18,
+`BEST_RULE_VERSION` 9.
+
+Messung (Level 90, typical, Comet-Witch und Sunder-Warrior, je drei Läufe): Die Wahl kostet etwa 2 s je
+`checkpoint` (rund 20 %, acht Quests mit zwei bis vier Möglichkeiten). Beide Builds wählen gleich: drei Quests
+bekommen eine Möglichkeit (Tribal Medicine: 30 % mehr Rüstung, Ausweichen und Energieschild; Ngamahu's Test: +5
+Stärke; Seven Pillars: 15 % mehr Rüstung, Ausweichen und Energieschild), fünf bleiben offen, weil keine Möglichkeit
+eine Zahl ändert. Der Schaden bleibt gleich; `TotalEHP` steigt bei der Witch von 11.491 auf 13.509 (+18 %), beim
+Warrior von 8.438 auf 8.918 (+6 %).
+
+Offen: Keine Möglichkeit änderte in den zwei Builds den Schaden; die Zeile „more damage“ ist nur durch Unit-Tests
+gedeckt. Eine gegebene Wahl wird vor der Ausrüstung angewendet und ändert deren Auswahl leicht; darum wählt die letzte
+Stufe selbst und gleicht so dem Build im Kopf.
+
+## P8: Ziel der Punkte-Reihenfolge (gemessen am 1. Dezember, bleibt „Schaden“)
+
+Frage: Soll die Reihenfolge der Punkte statt nach Schaden nach beidem gehen, Schaden und Überleben („balanced“)? Anlass:
+Im Leitfaden des Auftraggebers kam ein Knoten für das Überleben erst spät.
+
+Messung an den acht veröffentlichten besten Builds (Regelversion 7), Reihenfolge einmal mit dem Ziel „Schaden“ und
+einmal mit „balanced“, an jeder Stufe des Leitfadens die Schadenszahl und `TotalEHP` gelesen. Mittel über die Stufen,
+„balanced“ gegen „Schaden“:
+
+| Klasse | Schaden | `TotalEHP` |
+| --- | --- | --- |
+| Druid | +0,2 % | +1,7 % |
+| Huntress | −3,9 % | +7,5 % |
+| Mercenary | −0,3 % | +0,1 % |
+| Monk | −0,2 % | +0,9 % |
+| Ranger | 0,0 % | +3,5 % |
+| Sorceress | −0,7 % | +5,3 % |
+| Warrior | −0,6 % | +1,6 % |
+| Witch | −0,4 % | +7,0 % |
+
+Einzelne Stufen schwanken in beide Richtungen: Witch mit Level 70 −20,9 % Schaden bei +20,9 % `TotalEHP`, mit Level 45
+−13,8 % bei +13,6 %, mit Level 31 dagegen +13,4 % Schaden; Huntress mit Level 70 +26,9 % `TotalEHP`. Beide Ziele sind
+wiederholbar und brauchen gleich lang (2 bis 4 s).
+
+Entscheidung: Das Ziel bleibt vor dem Einfrieren „Schaden“. Der Gewinn im Mittel ist klein und gemischt, und eine
+einzelne Stufe verliert bis zu einem Fünftel ihres Schadens; das merkt ein Spieler beim Leveln eher als 7 % mehr
+`TotalEHP`. Der Fall des Auftraggebers ließ sich an den veröffentlichten Siegern nicht nachstellen (der Sieger der
+Witch hält den Knoten nicht). Idee für später: einen einzelnen Knoten vorziehen, wenn er allein `TotalEHP` um einen
+großen Anteil hebt, statt das Ziel für alle Punkte zu wechseln.

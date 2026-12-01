@@ -208,10 +208,71 @@ Der Nachbau auf dem Stand nach Pull Request 98 gibt bei gleichen Eingaben vierma
 - **D4, Karten.** Eine eigene Stufe „Start of maps“ beim ersten Gebietslevel der Karten aus den Fakten, mit einem Satz
   über die Spanne der Waystone-Stufen. Sie kommt zusätzlich zu den Zehnern; fällt sie auf einen Zehner, behält sie ihren
   Namen. Ohne die Fakten oder wenn der Beginn innerhalb der Akte läge, gibt es die Stufe nicht.
-- **D5, offen.** Die Messungen des Übergangs-Skills werden gemerkt (je Klasse, Level, Stufe der Ausrüstung, Skill,
+- **D5.** Die Messungen des Übergangs-Skills werden gemerkt (je Klasse, Level, Stufe der Ausrüstung, Skill,
   PoB2-Commit und Engine), damit ein zweiter Leitfaden derselben Klasse nicht neu misst.
 - `GUIDE_FORMAT` steigt um eins. Die Regeln und die veröffentlichten besten Builds bleiben unberührt.
 
 ### Stand
 
 - D1 bis D4 fertig mit Pull Request 114 (1. Dezember). Dazu im selben Pull Request: Die Support Gems einer Stufe stehen in der Reihenfolge der Stufe davor, neue am Ende (`steadySupports`); der Ersatz für P3 aus `M6-leitfaden-befunde.md`, das vor dem Einfrieren nicht kommt (Messung: weder Toleranz noch Kette verhindern, dass ein Gem zurückkehrt).
+- D5 fertig mit Pull Request 115 (1. Dezember). Ein Eintrag je PoB2-Commit, Engine-Kennung, Regel-Kennung, Klasse, Stufe der Ausrüstung und Level im Datei-Speicher der Engine (`standin:v1:…`), darin je Skill die gemessene Zeile. Gemerkt wird nur eine gemessene Zeile; eine Ablehnung oder ein abgebrochener Lauf wird neu gefragt. Beweis auf der echten Engine (Witch / Infernalist, Level 60, Comet, Telefon-Fenster): erster Leitfaden 108 s, davon 97 s für die 52 Messungen; nach einem Neustart der App 22 s, davon 3 s für den Übergangs-Skill; beide Texte Zeichen für Zeichen gleich. Der erste Stand des Agenten brach den Leitfaden auf der echten Engine ab (`pool.rankSkills` ohne `this` weitergereicht; seine Tests nutzten Attrappen ohne `this`); behoben mit `.bind(pool)`.
+
+## Teil E: Skills, die einen anderen Skill brauchen (Rückmeldung vom 1. Dezember)
+
+### Befund des Auftraggebers
+
+„Raging Spirits kann doch gar nicht verwendet werden ohne so was wie Fireball?“ Das stimmt: PoB2 beschreibt den Skill
+als Dauer-Skill, der Geister nur beschwört, wenn der Spieler selbst einen Feuerzauber wirkt. Wählt man ihn als
+Haupt-Skill, nennt der Leitfaden keinen Feuerzauber und plant keinen ein.
+
+### Ursache (im Code gelesen)
+
+- Der Planer kennt einen Haupt-Skill und Helfer-Skills. Ein Helfer wird nur gewählt, wenn er die Schadenszahl des
+  Haupt-Skills erhöht (`chooseCompanions`). Ein Skill, den der Haupt-Skill braucht, um überhaupt zu wirken, erhöht
+  diese Zahl nicht und kommt deshalb nie vor.
+- Die Skill-Fakten (`app/src/rules/skill-facts/`) kennen nur einen Satz über eine Bedingung, kein Feld „braucht einen
+  Skill der Art X“.
+- PoB2 rechnet die Schadenszahl der Geister, als wären sie da. Die Zahl sagt nichts darüber, womit sie beschworen werden.
+
+### Entscheidung
+
+- **E1, Fakt.** Ein Skill-Fakt bekommt das freiwillige Feld `needs`: die PoB2-Skill-Arten, die der auslösende Skill
+  alle tragen muss (bei Raging Spirits `Fire` und `Spell`), und ein Verb für den Leitfaden (`cast`). Der Satz steht wie
+  bisher in eigenen Worten. Welche Skills das Feld bekommen, entscheide ich an einer Liste: Ein Agent stellt aus der
+  Liste der nutzbaren Skills alle zusammen, deren PoB2-Beschreibung einen eigenen anderen Skill verlangt; ich lese sie
+  und schreibe die Fakten. Erste Fassung: nur Fälle nach demselben Muster („wirkt nur, wenn du selbst einen Skill der
+  Art X benutzt“). Skills, die Leichen, Ladungen oder eingesetzte Zauber verlangen, bleiben für später.
+  Erste Durchsicht der PoB2-Beschreibungen (1. Dezember, selbst gelesen): `needs` bekommt Raging Spirits (Feuerzauber).
+  Tempest Bell und Mantra of Destruction (Combo aus Treffern mit anderen Skills) und Briarpatch (gespeicherter
+  Angriffsschaden, ausgelöst durch einen Zauber) bekommen zunächst nur den Satz. Ein Skill mit `needs`, dessen Auslöser
+  der Planer wählt, wird in der Rangliste der besten Builds nicht beiseitegelegt; ein Skill nur mit Satz wie bisher.
+- **E2, Wahl durch Messung.** Hat der Haupt-Skill ein `needs`, wählt die Engine je Stufe den Auslöser: Kandidaten sind
+  die aktiven Skills des Spielers mit allen genannten Arten, die keine Dauer-, Meta- oder Beschwörungs-Skills sind, mit
+  dem Level und den Attributen der Stufe nutzbar (wie bei den Helfer-Skills) und ohne eigenen Fakt mit Bedingung.
+  Jeder Kandidat wird als Gruppe eingesetzt und seine eigene Schadenszahl gelesen; die höchste gewinnt, bei Gleichstand
+  die kleinste Kennung. Kein Kandidat: Der Leitfaden sagt, dass auf dieser Stufe keiner nutzbar ist.
+- **E3, im Build.** Der Auslöser steht als eigene Gruppe ohne Support Gems hinter den Helfer-Skills und ist markiert.
+  Der Haupt-Skill bleibt Haupt-Skill; seine Zahlen ändern sich nicht. Der Export nach PoB2 trägt die Gruppe.
+- **E4, im Leitfaden.** Jede Stufe nennt ihn unter „Skills while leveling“ („Cast Fireball to summon the spirits“) mit
+  dem Grund in einem Satz und dem Kriterium der Wahl. „How to play“ bekommt einen Schritt für ihn vor dem Haupt-Skill.
+  Wechselt der Auslöser zwischen zwei Stufen, steht er unter „New here“.
+- **E5, Assistent.** `get_build` nennt den Auslöser; `get_skill_rules` nennt das Feld `needs`.
+- **E6, Auswahl im Dialog „New build“.** Der Satz des Fakts steht beim Skill in der Liste, damit man vor der Wahl weiß,
+  dass ein zweiter Skill dazugehört. Nur wenn E1 bis E4 stehen.
+- `GUIDE_FORMAT` steigt um eins. Der Regeltext ändert sich (neuer Schritt in `checkpoint` und `createBuild`), also
+  steigt `BEST_RULE_VERSION` mit.
+
+### Offen
+
+- Wie viele Geister stehen, hängt davon ab, wie oft man zaubert. PoB2 rechnet mit einer festen Zahl; der Fakt sagt das
+  in einem Satz. Die Wahl nach der höchsten eigenen Schadenszahl bevorzugt nicht den schnellsten Zauber.
+- Support Gems für den Auslöser: nicht in der ersten Fassung.
+
+### Reihenfolge
+
+Nach den Quest-Belohnungen (P7), weil beide `checkpoint` in `api.lua` ändern; der Zweig baut auf deren Stand auf.
+
+### Stand
+
+- Geplant (1. Dezember), nicht gebaut. Der eigene Telefon-Ablauf (`app/e2e/phoneflow.spec.ts`) baut genau diesen Fall
+  (Witch, Raging Spirits) und hat die Lücke nicht bemerkt; mit E4 prüft er, dass der Leitfaden den Auslöser nennt.
