@@ -1,5 +1,6 @@
 import { damageFigure } from "../engine/figure";
 import type { StatKey } from "../engine/protocol";
+import { whereYouAre } from "./blocks";
 import {
   gearCheckLines,
   gearCheckSentences,
@@ -93,8 +94,9 @@ function checkpointSummary(sections: readonly GuideSection[], index: number): Js
  * The guide in short, for a model to tell the player in its own words: the build, per checkpoint what to take and what
  * the numbers are, the helper skills of the last checkpoint with their first appearance, how to play and the assumptions.
  */
-export function guideSummary(guide: Guide): { [key: string]: Json } {
+export function guideSummary(guide: Guide, playerLevel?: number | null): { [key: string]: Json } {
   const h = guide.header;
+  const where = whereYouAre(guide, playerLevel);
   const last = [...guide.sections].reverse().find((s) => s.answer !== null)?.answer ?? null;
   return {
     ...(h.dataNote && { dataNote: h.dataNote }),
@@ -105,6 +107,8 @@ export function guideSummary(guide: Guide): { [key: string]: Json } {
       level: h.level,
       gearTier: h.gearTier,
     },
+    // the step the player is in and what the character should have by now (the facts of the block "Where you are")
+    ...(where && { youAreHere: JSON.parse(JSON.stringify(where)) as Json }),
     damageKind: last?.stats.DamageKind ?? null,
     ...(last?.stats.DamageKind === "per minion" &&
       typeof last.stats.MinionLimit === "number" && { minionLimit: last.stats.MinionLimit }),

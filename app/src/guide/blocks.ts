@@ -302,6 +302,16 @@ function mapsSentence(m: NonNullable<GuideSection["maps"]>): string {
   return `From here you run maps: the early endgame starts. Waystones go from tier ${m.firstTier} (area level ${m.firstAreaLevel}) to tier ${m.lastTier} (area level ${m.lastAreaLevel}).`;
 }
 
+/** What a step's heading says about the player: the step lies behind them, or it is the one they are in. */
+export type StepMark = "behind" | "here";
+
+/** The end of the heading of a step the player has left behind. */
+export const BEHIND_MARK = "(behind you)";
+/** The end of the heading of the step the player is in. */
+export const HERE_MARK = "(you are here)";
+/** The heading of the block that says where the player stands. */
+export const WHERE_HEADING = "Where you are";
+
 function sectionBlocks(
   s: GuideSection,
   first: boolean,
@@ -309,9 +319,13 @@ function sectionBlocks(
   gearBelow: boolean,
   needs?: GuideNeeds,
   saysHow = false,
+  mark: StepMark | null = null,
 ): GuideBlock[] {
   // "Level 60" already names its level; an act's end gets it in brackets
-  const out: GuideBlock[] = [h2(s.label === `Level ${s.level}` ? s.label : `${s.label} (level ${s.level})`)];
+  const heading = s.label === `Level ${s.level}` ? s.label : `${s.label} (level ${s.level})`;
+  const out: GuideBlock[] = [
+    h2(mark === null ? heading : `${heading} ${mark === "here" ? HERE_MARK : BEHIND_MARK}`),
+  ];
   out.push(
     paragraph(
       `Points: ${pointsPart(s.spent.passive, s.points.passive, "passive")}, ${pointsPart(s.spent.ascendancy, s.points.ascendancy, "ascendancy")}.` +
@@ -378,8 +392,144 @@ function gearBlocks(gear: GuideGear, level: number): GuideBlock[] {
   return out;
 }
 
-/** The guide as a flat list of blocks, in the order of the Markdown text. The same guide always gives the same list. */
-export function guideBlocks(guide: Guide): GuideBlock[] {
+/** What `guideBlocks` takes besides the guide. */
+export interface GuideBlocksOptions {
+  /** The level the player's character has; a display input only. Absent, null or 1: no marks, the blocks of the guide alone. */
+  playerLevel?: number | null;
+}
+
+/** The highest level a character has. */
+export const MAX_PLAYER_LEVEL = 100;
+
+/** What the guide says a character should have by the player's level; every number and name is read from the finished guide. */
+export interface WhereYouAre {
+  /** The level the player named. */
+  level: number;
+  /** The step the player is in, counted from 1 (the guide's checkpoints). */
+  checkpoint: number;
+  checkpoints: number;
+  /** The step covers the levels `from` to `to`. */
+  from: number;
+  to: number;
+  /** The level is above the build's level: the last step applies. */
+  aboveBuild: boolean;
+  have: {
+    /** What the guide spends before the step and at its end. */
+    passivePoints: { before: number; atEnd: number };
+    ascendancyPoints: { before: number; atEnd: number };
+    /** The last node that is not small in the steps before this one, and the first one of this step; null when there is none. */
+    lastBigNode: string | null;
+    nextBigNode: string | null;
+    /** The skill of the step and its Support Gems (empty when the guide has no numbers). */
+    skill: string | null;
+    supportGems: string[];
+    /** Present only when the step has one (null: none is usable yet). */
+    triggerSkill?: string | null;
+    helperSkills?: string[];
+    /** The quest rewards up to the player's level, up to this step, as the guide names them. */
+    questRewards: string[];
+  };
+}
+
+/** True for a level that marks a step: a whole number from 2 to 100 (level 1 is where every guide starts). */
+export const isMarkingLevel = (level: unknown): level is number =>
+  typeof level === "number" && Number.isInteger(level) && level >= 2 && level <= MAX_PLAYER_LEVEL;
+
+/**
+ * The step a player of this level is in: the first step whose end level is not below theirs, so a level at the boundary
+ * belongs to the step that ends there; above the last step's level the last step. -1 when the guide has no step.
+ */
+export function stepOfLevel(guide: Guide, level: number): number {
+  if (guide.sections.length === 0) return -1;
+  const i = guide.sections.findIndex((s) => s.level >= level);
+  return i === -1 ? guide.sections.length - 1 : i;
+}
+
+/** The head of a quest reward line, as the guide's own list names it. */
+const questHead = (q: GuideQuestReward): string => (questBlocks(q)[0] as GuideBlock).text;
+
+/** The facts of "Where you are" for a level; null when the level marks nothing or the guide has no step. */
+export function whereYouAre(guide: Guide, playerLevel: unknown): WhereYouAre | null {
+  if (!isMarkingLevel(playerLevel)) return null;
+  const at = stepOfLevel(guide, playerLevel);
+  if (at < 0) return null;
+  const s = guide.sections[at] as GuideSection;
+  const before = guide.sections[at - 1];
+  const a = s.answer;
+  const earlier = guide.sections.slice(0, at);
+  const lastBig = earlier
+    .flatMap((x) => x.passiveNodes)
+    .filter((n) => n.kind !== "small")
+    .at(-1);
+  const nextBig = s.passiveNodes.find((n) => n.kind !== "small");
+  return {
+    level: playerLevel,
+    checkpoint: at + 1,
+    checkpoints: guide.sections.length,
+    from: before ? before.level + 1 : 1,
+    to: s.level,
+    aboveBuild: playerLevel > s.level && at === guide.sections.length - 1,
+    have: {
+      passivePoints: { before: before?.spent.passive ?? 0, atEnd: s.spent.passive },
+      ascendancyPoints: { before: before?.spent.ascendancy ?? 0, atEnd: s.spent.ascendancy },
+      lastBigNode: lastBig?.name ?? null,
+      nextBigNode: nextBig?.name ?? null,
+      skill: s.standIn?.name ?? guide.header.skill?.name ?? null,
+      supportGems: a ? a.supports.map((g) => g.name) : [],
+      ...(a?.trigger !== undefined && { triggerSkill: a.trigger?.name ?? null }),
+      ...(a?.helpers && a.helpers.length > 0 && { helperSkills: a.helpers.map((x) => x.name) }),
+      questRewards: guide.sections
+        .slice(0, at + 1)
+        .flatMap((x) => x.questRewards)
+        .filter((q) => q.areaLevel <= playerLevel)
+        .map(questHead),
+    },
+  };
+}
+
+/** The block "Where you are": the step and what the character should have by now, in the guide's own words and numbers. */
+function whereBlocks(w: WhereYouAre): GuideBlock[] {
+  const h = w.have;
+  const out: GuideBlock[] = [
+    h2(WHERE_HEADING),
+    paragraph(
+      `You are level ${w.level}. That is step ${w.checkpoint} of ${w.checkpoints} of this guide: level ${w.from} to ${w.to}.` +
+        (w.aboveBuild ? ` Your level is above the build's level, so the last step applies.` : ""),
+    ),
+    paragraph("By now your character should have:"),
+  ];
+  const list: string[] = [
+    `Passive points: ${formatGuideNumber(h.passivePoints.before)} before this step, ${formatGuideNumber(h.passivePoints.atEnd)} at its end`,
+    `Ascendancy points: ${formatGuideNumber(h.ascendancyPoints.before)} before this step, ${formatGuideNumber(h.ascendancyPoints.atEnd)} at its end`,
+  ];
+  if (h.lastBigNode !== null) list.push(`Last big node of the steps before: ${h.lastBigNode}`);
+  if (h.nextBigNode !== null) list.push(`First big node of this step: ${h.nextBigNode}`);
+  if (h.skill !== null) list.push(`Skill: ${h.skill}`);
+  if (h.supportGems.length > 0) list.push(`Support Gems: ${h.supportGems.join(", ")}`);
+  if (h.triggerSkill !== undefined) list.push(`Trigger skill: ${h.triggerSkill ?? "none usable yet"}`);
+  if (h.helperSkills) list.push(`Helper skills: ${h.helperSkills.join(", ")}`);
+  out.push(...bullets(list));
+  if (h.questRewards.length > 0)
+    out.push(
+      paragraph("Quest rewards up to your level:"),
+      ...h.questRewards.map((text): GuideBlock => ({ kind: "item", text, marker: "-", depth: 0 })),
+    );
+  out.push(
+    paragraph(
+      "If your character looks different, moving passive points costs gold. Following the guide from the next step on works too.",
+    ),
+  );
+  return out;
+}
+
+/**
+ * The guide as a flat list of blocks, in the order of the Markdown text. The same guide always gives the same list. With a
+ * `playerLevel` of 2 or more the block "Where you are" follows the opening blocks and the headings of the steps carry
+ * "(behind you)" and "(you are here)"; nothing is left out, and without a level the list is the one without options.
+ */
+export function guideBlocks(guide: Guide, options?: GuideBlocksOptions): GuideBlock[] {
+  const where = whereYouAre(guide, options?.playerLevel);
+  const hereAt = where ? where.checkpoint - 1 : -1;
   const h = guide.header;
   const out: GuideBlock[] = [
     title(
@@ -388,6 +538,7 @@ export function guideBlocks(guide: Guide): GuideBlock[] {
   ];
   if (h.dataNote) out.push(paragraph(h.dataNote));
   out.push(...skillsWhileLevelingBlocks(guide.skillsWhileLeveling));
+  if (where) out.push(...whereBlocks(where));
   // how the trigger skill is chosen is said once, at the first step that names one
   const firstTrigger = guide.sections.findIndex((x) => x.answer?.trigger);
   for (const [i, s] of guide.sections.entries())
@@ -399,6 +550,7 @@ export function guideBlocks(guide: Guide): GuideBlock[] {
         guide.gear !== undefined && i === guide.sections.length - 1,
         guide.needs,
         i === firstTrigger,
+        hereAt < 0 ? null : i < hereAt ? "behind" : i === hereAt ? "here" : null,
       ),
     );
   if (guide.notOrdered.length > 0) {

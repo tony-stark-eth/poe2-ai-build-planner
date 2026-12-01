@@ -1,4 +1,4 @@
-import { type GuideBlock, guideBlocks } from "./blocks";
+import { type GuideBlock, type GuideBlocksOptions, guideBlocks } from "./blocks";
 import type { Guide } from "./guide";
 
 export { formatGuideNumber } from "./blocks";
@@ -13,8 +13,8 @@ function blockLine(block: GuideBlock): string {
 }
 
 /** The guide as Markdown in English. The same guide always gives the same string; it ends with one newline. */
-export function guideText(guide: Guide): string {
-  const blocks = guideBlocks(guide);
+export function guideText(guide: Guide, options?: GuideBlocksOptions): string {
+  const blocks = guideBlocks(guide, options);
   let out = "";
   blocks.forEach((block, i) => {
     const before = blocks[i - 1];

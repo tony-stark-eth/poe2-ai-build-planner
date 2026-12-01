@@ -3,7 +3,7 @@
  * bytes. The file is PDF 1.4 with plain objects and the standard fonts Helvetica and Helvetica-Bold (nothing is embedded), the
  * text in WinAnsi. The content comes from `guideBlocks`, the same list the Markdown text is written from.
  */
-import { type GuideBlock, guideBlocks } from "./blocks";
+import { type GuideBlock, type GuideBlocksOptions, guideBlocks } from "./blocks";
 import type { Guide } from "./guide";
 import { WIDTHS_BOLD, WIDTHS_REGULAR } from "./pdf-widths";
 
@@ -267,9 +267,13 @@ const HEX16 = /^[0-9a-f]{16}$/;
  * The guide as a PDF 1.4 file. `replaced` lists the characters outside WinAnsi that were written as "?", each once, in order of
  * first appearance. Synchronous and pure: no clock, no random numbers, no locale.
  */
-export function guidePdf(guide: Guide): { bytes: Uint8Array; replaced: string[] } {
+export function guidePdf(
+  guide: Guide,
+  options?: GuideBlocksOptions,
+): { bytes: Uint8Array; replaced: string[] } {
   const replaced = new Set<string>();
-  const pages = paginate(layoutLines(guideBlocks(guide), replaced));
+  const blocks = guideBlocks(guide, options);
+  const pages = paginate(layoutLines(blocks, replaced));
   const footer = footerLines(guide);
   const contents = pages.map((placed, i) => pageContent(placed, footer, i + 1, pages.length));
 
@@ -282,7 +286,7 @@ export function guidePdf(guide: Guide): { bytes: Uint8Array; replaced: string[] 
   );
   objects.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
   objects.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
-  const title = guideBlocks(guide)[0]?.text ?? "Leveling guide";
+  const title = blocks[0]?.text ?? "Leveling guide";
   objects.push(`<< /Title ${infoString(title)} /Producer (PoE2 Build Planner) >>`);
   contents.forEach((content, i) => {
     objects.push(
