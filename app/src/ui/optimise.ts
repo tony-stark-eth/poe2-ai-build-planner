@@ -9,6 +9,7 @@ import {
   branchKey,
   type CandidateKind,
   candidateOf,
+  changedChoices,
   composeState,
   createGoal,
   createOptimiserRun,
@@ -209,9 +210,10 @@ function worseThan(
   return gain !== null && gain <= 0;
 }
 
-/** True when two states hold the same nodes. */
+/** True when two states hold the same nodes with the same attribute choices. */
 const sameTree = (a: BuildState, b: BuildState): boolean =>
-  a.allocated.size === b.allocated.size && [...a.allocated].every((i) => b.allocated.has(i));
+  a.allocated.size === b.allocated.size &&
+  [...a.allocated].every((i) => b.allocated.has(i) && a.attributes.get(i) === b.attributes.get(i));
 
 const flip = (set: ReadonlySet<string>, key: string): Set<string> => {
   const next = new Set(set);
@@ -337,7 +339,11 @@ export function createOptimise(deps: OptimiseDeps): {
   const branches = computed<readonly ProposalBranch[]>(() => {
     const p = proposal.value;
     const g = deps.graph.value;
-    return p && g && !p.empty ? splitBranches(g, p.base, p.result.state) : [];
+    // a candidate cannot name the choice of a node the build holds, so the switches could not calculate a proposal that changes
+    // such choices: it is applied as a whole
+    return p && g && !p.empty && changedChoices(p.base, p.result.state).length === 0
+      ? splitBranches(g, p.base, p.result.state)
+      : [];
   });
   const composed = computed<BuildState | null>(() => {
     const p = proposal.value;
@@ -513,7 +519,7 @@ export function createOptimise(deps: OptimiseDeps): {
       result,
       added,
       removed,
-      empty: added.length === 0 && removed.length === 0,
+      empty: added.length === 0 && removed.length === 0 && changedChoices(base, result.state).length === 0,
       goal: startGoal,
       base,
       limits: startLimits,
@@ -907,7 +913,12 @@ export function createOptimise(deps: OptimiseDeps): {
     if (runner?.pool === pool && runner.graph === graph) return runner.run;
     runner?.run.cancel();
     runner?.unsubscribe();
-    const made = createOptimiserRun({ pool, graph, ...(deps.clock && { clock: deps.clock }) });
+    const made = createOptimiserRun({
+      pool,
+      graph,
+      ...(deps.clock && { clock: deps.clock }),
+      ...(deps.verify && { verify: deps.verify }),
+    });
     runner = { pool, graph, run: made, unsubscribe: made.state.subscribe(onRun) };
     return made;
   }
@@ -1046,7 +1057,8 @@ export function createOptimise(deps: OptimiseDeps): {
       const line = pointsLine.peek();
       if (!p.empty && line && line.over > 0) return;
       const { added, removed } = shown.peek();
-      const nothing = added.length === 0 && removed.length === 0;
+      const nothing =
+        added.length === 0 && removed.length === 0 && changedChoices(p.base, tree ?? p.base).length === 0;
       const asked = order.peek();
       phase.value = "closed";
       proposal.value = null;

@@ -1,12 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { makeTree } from "../../tests/helpers/make-tree";
-import { type Attribute, allocateNodes, createBuild } from "../tree/build";
+import { type Attribute, allocateNodes, type BuildState, createBuild, setAttribute } from "../tree/build";
 import { buildGraph } from "../tree/model";
 import { indexOf, statsOf } from "./fake";
 import { createGoal } from "./goal";
 import type { SearchSpace } from "./moves";
 import { orderPoints } from "./order";
-import { attributeGaps, meetRequirements, relabelAttributes } from "./requirements";
+import {
+  attributeGaps,
+  changedChoices,
+  meetRequirements,
+  rechooseAttributes,
+  relabelAttributes,
+} from "./requirements";
 import type { Candidate, Evaluator } from "./types";
 
 // Class start 1. Arm A: small 101, attribute nodes 102, 103, 104. Arm B: attribute nodes 201, 202. Arm C: attribute 301.
@@ -295,5 +301,168 @@ describe("goal with a start tree", () => {
     expect(goal.score({ ...start, TotalDPS: 150 })).toBe(1.5);
     // without a start the build on screen sets the floor
     expect(createGoal({ kind: "damage" }, screen).violations({ ...start, Str: 15 })).toEqual([]);
+  });
+});
+
+describe("rechooseAttributes", () => {
+  /** Five attribute nodes the build holds, all Intelligence: Int 35, Str and Dex 10. */
+  const held = (): BuildState => {
+    let s = allocateNodes(graph, base, [ix(101), ix(102), ix(103), ix(104), ix(201), ix(202)]);
+    for (const id of [102, 103, 104, 201, 202]) s = setAttribute(graph, s, ix(id), "intelligence");
+    return s;
+  };
+  /** The whole-tree calculation: 10 of each attribute plus 5 per attribute node of its choice; the requirements are fixed. */
+  const calc =
+    (need: Need, log: BuildState[] = []) =>
+    async (state: BuildState) => {
+      log.push(state);
+      const have = { strength: 10, dexterity: 10, intelligence: 10 };
+      for (const [i, choice] of state.attributes) if (state.allocated.has(i)) have[choice] += 5;
+      return statsOf({
+        TotalDPS: 100,
+        TotalEHP: 100,
+        Str: have.strength,
+        Dex: have.dexterity,
+        Int: have.intelligence,
+        ReqStr: need.str,
+        ReqDex: need.dex,
+        ReqInt: need.int,
+        Spirit: 0,
+        SpiritUnreserved: null,
+      });
+    };
+  const statsOfState = async (s: BuildState, need: Need) =>
+    (await calc(need)(s)) as ReturnType<typeof statsOf>;
+
+  it("closes a gap with one node when the other attribute has a surplus", async () => {
+    const need = { str: 15, dex: 0, int: 20 };
+    const s = held();
+    const out = await rechooseAttributes({
+      graph,
+      base: s,
+      state: s,
+      stats: await statsOfState(s, need),
+      verify: calc(need),
+    });
+    expect(out.rechosen).toEqual([{ from: "intelligence", to: "strength", count: 1 }]);
+    expect(attributeGaps(out.stats)).toEqual({ str: 0, dex: 0, int: 0 });
+    expect(changedChoices(s, out.state)).toEqual([ix(102)]);
+    expect(out.state.attributes.get(ix(102))).toBe("strength");
+    expect(out.state.allocated).toEqual(s.allocated);
+  });
+
+  it("changes several nodes, in node id order, until the gap is closed", async () => {
+    const need = { str: 25, dex: 0, int: 20 };
+    const s = held();
+    const out = await rechooseAttributes({
+      graph,
+      base: s,
+      state: s,
+      stats: await statsOfState(s, need),
+      verify: calc(need),
+    });
+    expect(out.rechosen).toEqual([{ from: "intelligence", to: "strength", count: 3 }]);
+    expect(idsOf(changedChoices(s, out.state))).toEqual([102, 103, 104]);
+    expect(attributeGaps(out.stats)).toEqual({ str: 0, dex: 0, int: 0 });
+  });
+
+  it("changes nothing when no attribute has a surplus, and calculates nothing for nodes it cannot use", async () => {
+    const need = { str: 15, dex: 0, int: 35 };
+    const s = held();
+    const log: BuildState[] = [];
+    const out = await rechooseAttributes({
+      graph,
+      base: s,
+      state: s,
+      stats: await statsOfState(s, need),
+      verify: calc(need, log),
+    });
+    expect(out.state).toBe(s);
+    expect(out.rechosen).toEqual([]);
+    expect(log.length).toBe(1);
+  });
+
+  it("does nothing, without a calculation, when nothing is missing", async () => {
+    const need = { str: 5, dex: 0, int: 20 };
+    const s = held();
+    const log: BuildState[] = [];
+    const out = await rechooseAttributes({
+      graph,
+      base: s,
+      state: s,
+      stats: await statsOfState(s, need),
+      verify: calc(need, log),
+    });
+    expect(out.state).toBe(s);
+    expect(out.evaluations).toBe(0);
+    expect(log).toEqual([]);
+  });
+
+  it("undoes a step that opens another gap", async () => {
+    // Intelligence has a surplus of 3, a node moves 5: Strength would be met, Intelligence would fall 2 short
+    const need = { str: 15, dex: 0, int: 32 };
+    const s = held();
+    const stats = await statsOfState(s, need);
+    expect(attributeGaps(stats)).toEqual({ str: 5, dex: 0, int: 0 });
+    const out = await rechooseAttributes({ graph, base: s, state: s, stats, verify: calc(need) });
+    expect(out.rechosen).toEqual([]);
+    expect(out.state).toBe(s);
+  });
+
+  it("stops after the most steps it may calculate", async () => {
+    const need = { str: 40, dex: 0, int: 0 };
+    const s = held();
+    const log: BuildState[] = [];
+    const out = await rechooseAttributes({
+      graph,
+      base: s,
+      state: s,
+      stats: await statsOfState(s, need),
+      verify: calc(need, log),
+      maxSteps: 2,
+    });
+    expect(log.length).toBe(3);
+    expect(out.rechosen).toEqual([{ from: "intelligence", to: "strength", count: 2 }]);
+  });
+
+  it("leaves nodes the base build lacks, nodes it is told to skip and cancelled runs alone", async () => {
+    const need = { str: 15, dex: 0, int: 20 };
+    const s = held();
+    const stats = await statsOfState(s, need);
+    const none = createBuild(0, 30);
+    const added = await rechooseAttributes({ graph, base: none, state: s, stats, verify: calc(need) });
+    expect(added.state).toBe(s);
+    const skipped = await rechooseAttributes({
+      graph,
+      base: s,
+      state: s,
+      stats,
+      verify: calc(need),
+      skip: new Set([ix(102)]),
+    });
+    expect(idsOf(changedChoices(s, skipped.state))).toEqual([103]);
+    const log: BuildState[] = [];
+    const cancelled = await rechooseAttributes({
+      graph,
+      base: s,
+      state: s,
+      stats,
+      verify: calc(need, log),
+      cancelled: () => true,
+    });
+    expect(cancelled.state).toBe(s);
+    expect(log).toEqual([]);
+  });
+
+  it("gives the same result twice, and nothing when the whole-tree calculation fails", async () => {
+    const need = { str: 25, dex: 0, int: 20 };
+    const s = held();
+    const stats = await statsOfState(s, need);
+    const a = await rechooseAttributes({ graph, base: s, state: s, stats, verify: calc(need) });
+    const b = await rechooseAttributes({ graph, base: s, state: s, stats, verify: calc(need) });
+    expect([...a.state.attributes]).toEqual([...b.state.attributes]);
+    expect(a.rechosen).toEqual(b.rechosen);
+    const failed = await rechooseAttributes({ graph, base: s, state: s, stats, verify: async () => null });
+    expect(failed.state).toBe(s);
   });
 });
