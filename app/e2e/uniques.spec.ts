@@ -288,18 +288,32 @@ test("the guide names the unique items worth looking for and the one the build w
 });
 
 /** Optimise as the New build dialog starts it (the goal "damage"), until its proposal is there, then Apply. */
-async function optimiseAndApply(page: Page): Promise<{ answer: Json; seconds: number }> {
+async function optimiseAndApply(
+  page: Page,
+  shot?: string,
+): Promise<{ answer: Json; seconds: number; steps: string[] }> {
   const t0 = Date.now();
   let answer: Json = null;
+  // what the tool said the run was doing each time it answered "running" (the same words the panel shows)
+  const steps: string[] = [];
+  let taken = false;
   for (let call = 0; call < 200; call++) {
     answer = await callTool(page, "optimise", { goal: "damage" });
     if (answer.status !== "running") break;
+    if (typeof answer.step === "string") {
+      steps.push(answer.step);
+      // one picture of the panel while the attribute pass runs, for the reader of the output directory
+      if (shot && !taken && process.env.E2E_OUT && /attribute nodes/.test(answer.step)) {
+        taken = true;
+        await page.screenshot({ path: join(process.env.E2E_OUT, shot) });
+      }
+    }
   }
   const seconds = Math.round((Date.now() - t0) / 100) / 10;
   expect(answer.status === "running", "the search ended").toBe(false);
   await callTool(page, "apply_proposal", {});
   await settled(page);
-  return { answer, seconds };
+  return { answer, seconds, steps };
 }
 
 const CASES = [
@@ -359,8 +373,9 @@ for (const c of CASES) {
     log.lackingAfterWearing = lacking;
     dump();
 
-    const optimised = await optimiseAndApply(page);
+    const optimised = await optimiseAndApply(page, `uniques-attrs-${c.label}-pass.png`);
     log.optimiseSeconds = optimised.seconds;
+    log.optimiseSteps = optimised.steps;
     log.proposal = {
       gain: optimised.answer.gain,
       added: optimised.answer.added,
