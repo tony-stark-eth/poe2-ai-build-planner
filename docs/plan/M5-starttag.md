@@ -88,6 +88,30 @@ v0.20.0 (Unikate). Nichts davon liegt im Repository. Der Ablauf von Hand steht i
   Ständen ohne Änderung.
 - **Nicht geprobt:** die langen Engine-Tests und der volle Ablauf des Spielers auf den alten Ständen (Zeitgrenze).
 
+## ExileCon-Keynote zu 1.0 (gelesen am 1. Dezember)
+
+Quelle: Untertitel der Keynote (vom Auftraggeber genannt), Auswertung in eigenen Worten; Namen aus Untertiteln sind unsicher. Was die Keynote für den Planer bedeutet:
+
+- **Termin der Daten.** Die Patch Notes kommen eine Woche vor dem Start, also um den 4. Dezember. Vorher gibt es keine Zahlen zu Baum, Klassen und Uniques. Der Wächter auf den Baum-Export bleibt die erste Quelle; die Patch Notes lese ich an dem Tag gegen diese Liste.
+- **Baum.** „Total makeover“ mit Hunderten neuer Werte. Juwelenplätze: statt 18 an den Hauptwegen etwa 60 in den Clustern, dazu neue Verbindungen zwischen Clustern. Der Leser duldet neue Felder schon (Pull Request 51); neu zu prüfen am echten Export: Plätze in Clustern, die Wegsuche über die neuen Verbindungen, und ob die Suche einen Juwelenplatz als wertlosen Knoten behandelt. Juwelen selbst plant der Planer nicht; mit 60 Plätzen wird das die größte Lücke im Schaden eines fertigen Builds (nach dem Start, eigener Plan).
+- **Klassen.** Zehn Klassen und 26 Aufstiegsklassen zum Start; neu sind Shadow (Dolche, Fallen, Stealth, Darkness als Ressource) und Duelist (Schwerter; Knight mit Knappe und Bannern). Klassenliste, Schlüssel und die Matrix des Vorab-Rechenlaufs kommen aus den Daten; geprüft am 1. Dezember: im Code der App, in der Engine-Anbindung und in den Workflows steht nirgends eine feste Klassenliste (nur Tests und Beispieltexte nennen Klassen). Stealth, Shades und Darkness rechnet der Planer erst, wenn Path of Building sie rechnet; bis dahin steht ein solcher Skill bei den beiseite gestellten, mit Grund.
+- **Uniques.** Rund 70 überarbeitete und über 40 neue Uniques, viele mit eigenem Skill („tun wirklich etwas“). Die Stufe „With unique items“ misst den Schaden des Hauptskills; ein Unique, dessen Wert in einem eigenen Skill liegt, misst sie nicht. Das wird nach dem Start wichtiger: zuerst die Liste solcher Stücke mit Hinweis („gibt den Skill X“), dann die Messung.
+- **Support Gems.** Großer Ausgleich, Supports zählen je nach Skill als Angriff oder Zauber, drei Durchdringungen werden eine. Die Wahl der Support Gems misst die Engine, also folgt sie den Daten; die Fakten-Dateien von Hand (Skill-Fakten) sind nach dem Start durchzusehen.
+- **Kampagne.** Akt 5 und 6 (24 Gebiete, 18 Bosse) ersetzen den zweiten Durchgang. Stufen je Akt, Quest-Belohnungen und der Beginn des Endgames wurden nicht genannt: die Kampagnen-Fakten für 1.0 schreibe ich von Hand, sobald sie öffentlich sind, frühestens mit den Patch Notes.
+- **Mechaniken mit neuer Rechnung.** Corrupted Blood (doppelter Schaden, wird verbraucht), Impale nach Treffern statt Zeit, Decay für Chaos-Schaden über Zeit, Nachladen des Mercenary. Alles Sache von Path of Building; unser Abgleich je festgelegtem Commit zeigt, wann es da ist.
+
+Am Plan ändert sich nichts: Version 0.1 für 0.5.5 am 8. Dezember, der 1.0-Baum ohne Zahlen, sobald er veröffentlicht ist, Zahlen, sobald Path of Building sie hat. Neu ist der Prüftermin 4. Dezember (Patch Notes) und die Reihenfolge nach dem Start: erst Uniques mit eigenem Skill und Juwelen, dann „vom Skill rückwärts“.
+
+Nachtrag aus den neun weiteren Videos des Kanals seit der Keynote (Fragestunde, Vortrag zu Duelist und Shadow, sieben weitere; Auswertungen in eigenen Worten, 1. Dezember):
+
+- **Zahlen bewegen sich spät.** Die meisten Verbesserungen zu 1.0 kommen über Support Gems, die Patch Notes bringen dazu viele Abschwächungen; ein Duelist-Build wird laut den Entwicklern noch vor 1.0 abgeschwächt. Nach dem Start folgen schnelle Patches (1.0.1, 1.0.2). Folge: der Stand der Daten steht in jeder Ausgabe (ist so), und nach jedem festgelegten Commit rechnet der Vorab-Lauf neu.
+- **Zustände.** Stealth, Darkness (teilt sich die Leiste mit Rage), Shades, die Haltungen des Duelist und Parry sind Zustände. Ein Build, dessen Zahl an einem Zustand hängt, braucht den Satz, welcher Zustand angenommen ist; das prüfe ich an Path of Buildings Schaltern, sobald die Daten da sind.
+- **Aufstieg.** Die dritte Prüfung kommt nicht mit 1.0; neue Klassen starten mit zwei Aufstiegsklassen, weitere folgen (auch versteckte). Die Zahl der Aufstiegspunkte bleibt also, wie sie ist; die Liste kommt aus den Daten.
+- **Kampagne.** Sechs Akte; freiwillige Bosse geben dauerhafte Belohnungen und gelten den Entwicklern selbst als Pflicht. Der Leitfaden führt solche Belohnungen schon; für Akt 5 und 6 fehlen die Fakten bis zur Veröffentlichung.
+- **Anfangs-Skills.** Shadow beginnt mit Shroud (braucht einen Dolch), Duelist mit Bloody Blade. Für „die ersten Level“ des Leitfadens zu prüfen, wenn die Daten da sind.
+- **Tod-Übersicht im Spiel.** Sie zeigt je Schadensart, wie viel abgewehrt wurde. Die Prüfzeile des Leitfadens zu den Widerständen passt dazu; eine Zeile je Schadensart wäre die gleiche Sprache (nach dem Start).
+- **Nicht gesagt:** nichts zu einem Planer im Spiel, zu einer Schnittstelle, zum Handel oder dazu, wann der Baum veröffentlicht wird. Ein Entwickler nennt 1.0 „am 11. Dezember“.
+
 ## Reihenfolge der Veröffentlichungen
 
 - **Einfrieren am 6. Dezember abends.** Danach nur noch Fehler. Beim Einfrieren `BEST_RULE_VERSION` einmal erhöhen: Der Schlüssel der vorab gerechneten Builds kennt den Code der App nicht, und nur so rechnet der Workflow alle Klassen mit genau dem Stand neu, den die Version 0.1.0 ausliefert.
