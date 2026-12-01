@@ -118,6 +118,19 @@ local function jlist(t)
   return "[" .. table.concat(out, ",") .. "]"
 end
 
+-- Unique items the planner wears as an input of a made build (request field `uniques`, see U.parse further down). The functions
+-- of U are defined where the unique commands are; the table is here so that the gear code above them can call them.
+-- A worn unique carries `uniqueID` = U.MARK: PoB2 keeps that field in the build file (the line "Unique ID:"), and no real item
+-- has it (a character import writes a hexadecimal id there), so after a save and a load the item is still told as the planner's.
+local U = { MARK = "planner-unique" }
+
+-- Whether an equipped item is one the planner made for the slot: its own rare ("Gear <slot>", crafted) or a unique it wore.
+function U.isWorn(item) return item.rarity == "UNIQUE" and item.uniqueID == U.MARK end
+function U.isOwn(slotName, item)
+  if item.crafted and item.title == "Gear " .. slotName then return true end
+  return U.isWorn(item)
+end
+
 local function sortedKeys(t)
   local keys = {}
   for k in pairs(t) do keys[#keys + 1] = k end
@@ -209,7 +222,7 @@ local function plannerGear()
   for slotName, control in pairs(build.itemsTab.slots) do
     local item = build.itemsTab.items[control.selItemId]
     if item then
-      if not (item.crafted and item.title == "Gear " .. slotName) then return false end
+      if not U.isOwn(slotName, item) then return false end
       any = true
     end
   end
@@ -1608,7 +1621,9 @@ end
 -- element then stands at its cap and no element that stood at its cap before is below it now, else the piece is put back as it
 -- was. `pieceList` entries are {slot, base, picks, parts}; `swap(piece, picks)` makes the piece again with the picks, puts it in
 -- its slot and records it. Returns the list of what was kept: {slot, element, replaced = the entry that went or nil, trials}.
-local function capSuffixes(pieceList, tier, swap)
+-- With `progressive` (measureWorn only, for a build that lost a whole piece's resistances) a swap is also kept when it raises
+-- the element without reaching its cap, as long as no element that stood at its cap falls below it; the early skip is off then.
+local function capSuffixes(pieceList, tier, swap, progressive)
   local first = resistanceState()
   local below = {}
   for i, entry in ipairs(first) do
@@ -1652,7 +1667,7 @@ local function capSuffixes(pieceList, tier, swap)
         end
       end
       -- no candidate can bring the element to its cap: nothing to measure and nothing to try (the result is the same)
-      if #candidates > 0 and not rawget(_G, "plannerCapSkipOff") then
+      if #candidates > 0 and not progressive and not rawget(_G, "plannerCapSkipOff") then
         local bound = capGainBound(RESISTANCE_ELEMENTS[element.index] .. "Resist", candidates)
         if bound and before[element.index].total + bound <= before[element.index].cap then
           candidates = {}
@@ -1679,6 +1694,7 @@ local function capSuffixes(pieceList, tier, swap)
         recalculate()
         local now = resistanceState()
         local ok = now[element.index].total >= now[element.index].cap
+          or (progressive and now[element.index].total > before[element.index].total)
         for i, entry in ipairs(before) do
           if entry.total >= entry.cap and now[i].total < now[i].cap then ok = false end
         end
@@ -1702,9 +1718,25 @@ end
 -- `handsOnly`, the mods of the pieces are then chosen by measurement (chooseGear) on the damage figure of the build as it stands,
 -- one piece after the other in GEAR_PIECE_ORDER, each calculated while the pieces before it are chosen and the ones after it
 -- carry the template's mods; a build without a damage figure keeps the template. The items carry `plannerPlan` (planPiece).
-local function equipGear(level, effect, skillTags, attribute, handsOnly, tier)
+local function equipGear(level, effect, skillTags, attribute, handsOnly, tier, worn)
   tier = tier or GEAR_TIERS.typical
   local items, untemplated, pieceList = {}, {}, {}
+  -- The unique items to wear (U.parse): each takes its slot before the other pieces are made, so the choice by measurement and
+  -- the cap step work around it, and neither changes it. A piece that is not worn (character below its level requirement) or a
+  -- frame made for the fit that follows (`handsOnly`) leaves the slot to the planner's rare. An entry with `existing` is an item
+  -- the build already wears (setGearTier); it stays as it is.
+  local wearing = {}
+  for _, entry in ipairs(handsOnly and {} or worn or {}) do
+    if entry.wear then wearing[entry.slot] = entry end
+  end
+  local function wearAt(slotName)
+    local entry = wearing[slotName]
+    if not entry then return false end
+    local item = entry.existing or U.put(slotName, entry.item)
+    item.plannerSlot = slotName
+    items[#items + 1] = item
+    return true
+  end
   -- the elements go round (fire, cold, lightning) without a break over the armour and jewellery pieces in the order they are
   -- equipped; the last pieces carry one more than `tier.resists` so that the total is a multiple of three and the three
   -- elements come out even (never above the tier's suffix limit)
@@ -1752,29 +1784,39 @@ local function equipGear(level, effect, skillTags, attribute, handsOnly, tier)
     -- A shield skill: a shield in the off hand, so a one-handed weapon in the main hand: the skill's own choice among one-handed
     -- types, or, when it names none, the best one-handed mace (a plain melee weapon).
     -- every shield base carries an implicit that grants the shield skill, so grants are allowed here
-    local shield = bestBase("Shield", level, armourType, true) or bestBase("Shield", level, nil, true)
-    if shield then equip("Weapon 2", shield) end
-    local hand = weaponChoice(effect, level, true)
-    local handBase = hand and weaponBase(hand.typeName, hand.subType)
-      or (next(effect.weaponTypes or {}) == nil and weaponBase("One Hand Mace", nil))
-    if handBase then equip("Weapon 1", handBase) end
+    if not wearAt("Weapon 2") then
+      local shield = bestBase("Shield", level, armourType, true) or bestBase("Shield", level, nil, true)
+      if shield then equip("Weapon 2", shield) end
+    end
+    if not wearAt("Weapon 1") then
+      local hand = weaponChoice(effect, level, true)
+      local handBase = hand and weaponBase(hand.typeName, hand.subType)
+        or (next(effect.weaponTypes or {}) == nil and weaponBase("One Hand Mace", nil))
+      if handBase then equip("Weapon 1", handBase) end
+    end
   elseif weapon then
-    equip("Weapon 1", weaponBase(weapon.typeName, weapon.subType))
+    if not wearAt("Weapon 1") then equip("Weapon 1", weaponBase(weapon.typeName, weapon.subType)) end
   elseif next(effect.weaponTypes or {}) == nil then
     -- a spell or another skill without a weapon restriction: a wand and a focus
-    local wand = weaponBase("Wand", nil)
-    if wand then equip("Weapon 1", wand) end
-    local focus = bestBase("Focus", level)
-    if focus then equip("Weapon 2", focus) end
+    if not wearAt("Weapon 1") then
+      local wand = weaponBase("Wand", nil)
+      if wand then equip("Weapon 1", wand) end
+    end
+    if not wearAt("Weapon 2") then
+      local focus = bestBase("Focus", level)
+      if focus then equip("Weapon 2", focus) end
+    end
   end
   if handsOnly then return items, untemplated end
+  -- the unique armour and jewellery, before any other piece is made
+  for _, slotName in ipairs(U.WEARABLE_FIXED) do wearAt(slotName) end
   local pieces = {}
   for _, slot in ipairs(ARMOUR_SLOTS) do
-    local baseName = bestBase(slot[2], level, armourType)
+    local baseName = not wearing[slot[1]] and bestBase(slot[2], level, armourType)
     if baseName then pieces[#pieces + 1] = { slot[1], baseName } end
   end
   for _, slot in ipairs(JEWELLERY_SLOTS) do
-    local baseName = bestBase(slot[2], level)
+    local baseName = not wearing[slot[1]] and bestBase(slot[2], level)
     if baseName then pieces[#pieces + 1] = { slot[1], baseName } end
   end
   pieceCount = #pieces
@@ -2408,7 +2450,11 @@ local function gearPlanJson(unordered)
   for i, item in ipairs(items) do
     local plan = item.plannerPlan
     local mods = {}
-    if plan then
+    -- a unique item the planner wears has no mods of the planner's choice: the entry says so (`unique`) and lists none
+    local unique = U.isWorn(item)
+    if unique then
+      -- nothing
+    elseif plan then
       for j, mod in ipairs(plan.mods) do
         mods[j] = string.format('{"id":%s,"text":%s,"kind":%s,"why":%s,"damage":%s,"ehp":%s,"tier":%s,"tiers":%s,"itemLevel":%s}', jstr(mod.id),
           jstr(mod.text), jstr(mod.kind), jstr(mod.why), jnum(mod.damage), jnum(mod.ehp), jnum(mod.tier), jnum(mod.tiers), jnum(mod.itemLevel))
@@ -2442,7 +2488,7 @@ local function gearPlanJson(unordered)
       ranking[j] = string.format('{"id":%s,"text":%s,"kind":%s,"damage":%s,"ehp":%s}', jstr(entry.id), jstr(entry.text), jstr(entry.kind),
         jnum(entry.damage), jnum(entry.ehp))
     end
-    out[i] = out[i]:sub(1, -2) .. ',"ranking":[' .. table.concat(ranking, ",") .. "]}"
+    out[i] = out[i]:sub(1, -2) .. ',"ranking":[' .. table.concat(ranking, ",") .. "]" .. (unique and ',"unique":true' or "") .. "}"
   end
   return "[" .. table.concat(out, ",") .. "]"
 end
@@ -2544,6 +2590,12 @@ function engine_api.createBuild(text)
   if skeleton and not tierName then error("a skeleton needs gear: the fit that follows takes the weapons away", 0) end
   local wantCompanions = companionsRequest(req.companions)
   local wantTrigger = needsRequest(req)
+  -- `uniques`: unique items to wear (U.parse), checked before the build is touched; a frame for the fit that follows wears none
+  local wornList = U.parse(req.uniques, level, skillEffect, req.className, req.ascendancyName)
+  if wornList and not tierName then error("uniques need gear: the unique items are worn inside the gear step", 0) end
+  if wornList and skeleton then
+    for _, entry in ipairs(wornList) do entry.wear = false end
+  end
   -- `supports` is a number of support gems to choose by calculation (absent: the number for the level), or a list of gem ids
   local supports, supportCount = {}, nil
   if type(req.supports) == "table" then
@@ -2586,7 +2638,7 @@ function engine_api.createBuild(text)
   local items, untemplated = {}, {}
   if tierName then
     items, untemplated = withoutSupports(groups[1], function()
-      return equipGear(level, skillEffect, skillGem.tags or {}, classAttribute(tree.classes[classId]), skeleton, GEAR_TIERS[tierName])
+      return equipGear(level, skillEffect, skillGem.tags or {}, classAttribute(tree.classes[classId]), skeleton, GEAR_TIERS[tierName], wornList)
     end)
   end
   recalculate()
@@ -2605,7 +2657,7 @@ function engine_api.createBuild(text)
   if req.allMinions == true then
     reply = reply:sub(1, -2) .. ',"allMinions":' .. (allMinions and string.format("%.17g", allMinions) or "null") .. "}"
   end
-  return reply
+  return U.addTo(reply, wornList)
 end
 
 -- The gear createBuild made, for the commands that change a made build: the items of every equipped slot (each tagged with
@@ -2617,7 +2669,7 @@ local function ownGear()
   for slotName, control in pairs(build.itemsTab.slots) do
     local item = build.itemsTab.items[control.selItemId]
     if item then
-      if not (item.crafted and item.title == "Gear " .. slotName) then
+      if not U.isOwn(slotName, item) then
         error("This build has its own items; only the gear that was assumed for a new build can be changed.", 0)
       end
       item.plannerSlot = slotName
@@ -2643,11 +2695,19 @@ function engine_api.setGearTier(text)
   local tierName = type(req.tier) == "string" and GEAR_TIERS[req.tier] and req.tier
   if not tierName then error('tier must be "starter", "typical" or "strong": ' .. tostring(req.tier), 0) end
   local made, group, skillGem, skillEffect = ownGear()
-  for _, item in ipairs(made) do build.itemsTab:DeleteItem(item, true) end
+  -- the unique items the planner wears stay where they are; the rest is made again
+  local worn = {}
+  for _, item in ipairs(made) do
+    if U.isWorn(item) then
+      worn[#worn + 1] = { slot = item.plannerSlot, wear = true, existing = item }
+    else
+      build.itemsTab:DeleteItem(item, true)
+    end
+  end
   local tree = build.spec.tree
   local items, untemplated = withoutSupports(group, function()
     return equipGear(build.characterLevel, skillEffect, skillGem.tags or {}, classAttribute(tree.classes[build.spec.curClassId]), false,
-      GEAR_TIERS[tierName])
+      GEAR_TIERS[tierName], worn)
   end)
   recalculate()
   local chosen = {}
@@ -2935,6 +2995,17 @@ function engine_api.checkpoint(text)
     error("questsUpTo must be a whole number of at least 1: " .. tostring(questsUpTo), 0)
   end
   local givenQuests = questChoicesRequest(req.questChoices)
+  -- `uniques`: unique items to wear (U.parse), checked before the build is touched, against the main skill the gear is made for
+  local wornList
+  if req.uniques ~= nil then
+    local group0 = build.skillsTab.socketGroupList[build.mainSocketGroup or 1]
+    local gem0 = group0 and (group0.plannerStandInOriginal or group0.gemList[1])
+    local gemId = req.skill or (gem0 and gem0.gemId)
+    if gemId then
+      local _, effect0 = entryOfGem(gemId, "skill")
+      wornList = U.parse(req.uniques, level, effect0, build.spec.curClassName, build.spec.curAscendClassName)
+    end
+  end
   -- The main skill: the request's `skill` stands in for the build's own (a gem id, an active skill gem), or the build's own
   -- skill is put back when an earlier call swapped it (the group keeps the gem it had as `plannerStandInOriginal`; a build
   -- that is loaded again has new groups, so the field never outlives its build). Done before ownGear reads the group's gem.
@@ -2984,7 +3055,7 @@ function engine_api.checkpoint(text)
   for i = #group.gemList, 2, -1 do group.gemList[i] = nil end
   build.skillsTab:ProcessSocketGroup(group)
   local items, untemplated = equipGear(level, skillEffect, skillGem.tags or {}, classAttribute(build.spec.tree.classes[build.spec.curClassId]),
-    false, GEAR_TIERS[tierName])
+    false, GEAR_TIERS[tierName], wornList)
   recalculate()
   chooseMainActive(group)
   local chosen = chooseSupports(group, level, supportSockets(level), supportTierCap(level), excluded)
@@ -3009,10 +3080,10 @@ function engine_api.checkpoint(text)
   local extra = build.calcsTab.mainOutput.ExtraPoints or 0
   local reply = madeReply(items, untemplated, chosen, tierName)
   local usedPenalty = build.calcsTab.mainEnv.configInput.resistancePenalty
-  return reply:sub(1, -2) .. string.format(
+  return U.addTo(reply:sub(1, -2) .. string.format(
     ',"gemLevel":%d,"unknownNodes":%s,"counted":{"used":%d,"ascendancyUsed":%d,"weaponSet1":%d,"weaponSet2":%d,"extra":%s,"max":%s},"resistancePenalty":%d,"questChoices":%s%s}',
     gemLevel, jlist(unknown), used, asc, w1, w2, string.format("%.17g", extra), string.format("%.17g", PASSIVE_POINTS_BASE + build.maxWeaponSets + extra), usedPenalty,
-    questChoicesJson(questAnswer), questsUpTo and string.format(',"quests":{"counted":%d,"later":%d}', questsCounted, questsLater) or "")
+    questChoicesJson(questAnswer), questsUpTo and string.format(',"quests":{"counted":%d,"later":%d}', questsCounted, questsLater) or ""), wornList)
 end
 
 -- ---- the rules: rules and skillRules ----
@@ -3413,6 +3484,43 @@ end
 -- weapon types without "None"; a skill without any takes the caster weapons) and only those of the hand shape of the weapon
 -- held now (one-handed stays one-handed); Weapon 2 takes the base type of the item held there; both are empty when the place
 -- holds nothing. An item restricted to another class is left out.
+local function uniqueOneHanded(typeName)
+  local info = data.weaponTypeInfo[typeName]
+  if info then return info.oneHand end
+  return typeName ~= "Staff"
+end
+
+-- The weapon types a skill names (without "None") as a set, and whether it names any.
+local function uniqueSkillTypes(effect)
+  local skillTypes = {}
+  for name in pairs(effect and effect.weaponTypes or {}) do
+    if name ~= "None" then skillTypes[name] = true end
+  end
+  return skillTypes, next(skillTypes) ~= nil
+end
+
+-- The place a unique item goes in, or nil: `ctx` = {w1Type, w2Type, skillTypes, restricted} says which base types the weapon
+-- places hold (nil: nothing there) and what the main skill can be used with.
+function U.slotOf(item, ctx)
+  local baseType = item.base.type
+  local slot = UNIQUE_SLOT_OF_TYPE[baseType]
+  if not slot and ctx.w1Type and baseType ~= "Talisman" and uniqueOneHanded(baseType) == uniqueOneHanded(ctx.w1Type) then
+    local usable
+    if baseType == "Staff" then
+      -- a quarterstaff for the skills that name "Staff", a caster staff for the ones that name no weapon
+      usable = ctx.restricted and ctx.skillTypes.Staff and item.base.subType == "Warstaff"
+        or not ctx.restricted and item.base.subType ~= "Warstaff"
+    else
+      usable = ctx.restricted and ctx.skillTypes[baseType] or not ctx.restricted and UNIQUE_CASTER_WEAPONS[baseType]
+    end
+    if usable then slot = "Weapon 1" end
+  end
+  if not slot and ctx.w2Type and baseType == ctx.w2Type and (baseType == "Shield" or baseType == "Focus" or baseType == "Quiver") then
+    slot = "Weapon 2"
+  end
+  return slot
+end
+
 local function uniqueCandidates(wanted)
   local list, skipped = uniqueItems()
   skipped.classRestricted = 0
@@ -3424,37 +3532,13 @@ local function uniqueCandidates(wanted)
   local w1, w2 = held("Weapon 1"), held("Weapon 2")
   local mainSkill = build.calcsTab.mainEnv and build.calcsTab.mainEnv.player and build.calcsTab.mainEnv.player.mainSkill
   local effect = mainSkill and mainSkill.activeEffect and mainSkill.activeEffect.grantedEffect
-  local skillTypes = {}
-  for name in pairs(effect and effect.weaponTypes or {}) do
-    if name ~= "None" then skillTypes[name] = true end
-  end
-  local restricted = next(skillTypes) ~= nil
-  local function oneHanded(typeName)
-    local info = data.weaponTypeInfo[typeName]
-    if info then return info.oneHand end
-    return typeName ~= "Staff"
-  end
-  local handShape = w1 and oneHanded(w1.base.type)
+  local skillTypes, restricted = uniqueSkillTypes(effect)
+  local ctx = { w1Type = w1 and w1.base.type, w2Type = w2 and w2.base.type, skillTypes = skillTypes, restricted = restricted }
   local class, ascendancy = build.spec.curClassName, build.spec.curAscendClassName
   local out = {}
   for _, slot in ipairs(UNIQUE_SLOTS) do out[slot] = {} end
   for _, item in ipairs(list) do
-    local baseType = item.base.type
-    local slot = UNIQUE_SLOT_OF_TYPE[baseType]
-    if not slot and w1 and baseType ~= "Talisman" and oneHanded(baseType) == handShape then
-      local usable
-      if baseType == "Staff" then
-        -- a quarterstaff for the skills that name "Staff", a caster staff for the ones that name no weapon
-        usable = restricted and skillTypes.Staff and item.base.subType == "Warstaff"
-          or not restricted and item.base.subType ~= "Warstaff"
-      else
-        usable = restricted and skillTypes[baseType] or not restricted and UNIQUE_CASTER_WEAPONS[baseType]
-      end
-      if usable then slot = "Weapon 1" end
-    end
-    if not slot and w2 and baseType == w2.base.type and (baseType == "Shield" or baseType == "Focus" or baseType == "Quiver") then
-      slot = "Weapon 2"
-    end
+    local slot = U.slotOf(item, ctx)
     if slot and wanted[slot] then
       local restriction = item.classRestriction
       if restriction and restriction ~= class and restriction ~= ascendancy then
@@ -3510,6 +3594,139 @@ local function uniqueLines(item)
   return lines, grants
 end
 
+-- ---- wearing a unique item: the request field `uniques` of createBuild and checkpoint ----
+
+-- The places a unique can be worn in: the ranking's places and Ring 2 (the same rings as Ring 1). The fixed ones (armour,
+-- jewellery) are worn before the other pieces of the gear step are made; the weapons inside the weapon step.
+U.WEARABLE_FIXED = { "Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2", "Belt" }
+
+-- The level a character needs for a unique item: the larger of the item's and its base's requirement.
+function U.levelRequirement(item)
+  return math.max(item.requirements.level or 0, item.base.req and item.base.req.level or 0)
+end
+
+-- The base types the weapon places hold in the gear the planner makes for a main skill (what equipGear does): {w1Type, w2Type}.
+function U.plannedWeapons(effect, level)
+  local w1, w2
+  if requiresShield(effect) then
+    w2 = "Shield"
+    local hand = weaponChoice(effect, level, true)
+    w1 = hand and hand.typeName or (next(effect.weaponTypes or {}) == nil and "One Hand Mace" or nil)
+  else
+    local weapon = weaponChoice(effect, level)
+    if weapon then
+      w1 = weapon.typeName
+    elseif next(effect.weaponTypes or {}) == nil then
+      w1, w2 = "Wand", "Focus"
+    end
+  end
+  return w1, w2
+end
+
+-- The request field `uniques`: absent, null or an empty list is nothing (returns nil); else a list of {slot, name}, at most one
+-- per slot, each name a unique item of PoB2's list that fits the slot for a build whose main skill is `effect`: the armour and
+-- jewellery places by base type (Ring 1 and Ring 2 both take rings), Weapon 1 a type the skill can be used with in the hand
+-- shape of the weapon the planner makes, Weapon 2 the type the planner holds there (a shield or a focus). Anything else is an
+-- error, raised before the build is touched. Returns the entries in the order of the request: {slot, name, item (the item of
+-- PoB2's list), wear (the character level reaches the item's requirement)}.
+function U.parse(value, level, effect, class, ascendancy)
+  if value == nil then return nil end
+  if type(value) ~= "table" or (next(value) ~= nil and value[1] == nil) then error("uniques must be a list of {slot, name}", 0) end
+  if #value == 0 then return nil end
+  local known = { ["Ring 2"] = true }
+  for _, slot in ipairs(UNIQUE_SLOTS) do known[slot] = true end
+  local list = uniqueItems()
+  local byName = {}
+  for _, item in ipairs(list) do byName[item.name] = item end
+  local w1Type, w2Type = U.plannedWeapons(effect, level)
+  local skillTypes, restricted = uniqueSkillTypes(effect)
+  local ctx = { w1Type = w1Type, w2Type = w2Type, skillTypes = skillTypes, restricted = restricted }
+  local out, seen = {}, {}
+  for _, entry in ipairs(value) do
+    if type(entry) ~= "table" or type(entry.slot) ~= "string" or type(entry.name) ~= "string" then
+      error("every entry of uniques needs a slot and a name", 0)
+    end
+    if not known[entry.slot] then error("unknown place: " .. entry.slot, 0) end
+    if seen[entry.slot] then error("more than one unique for " .. entry.slot, 0) end
+    seen[entry.slot] = true
+    local item = byName[entry.name]
+    if not item then error("unknown unique item: " .. entry.name, 0) end
+    local slot = U.slotOf(item, ctx)
+    if not (slot == entry.slot or (entry.slot == "Ring 2" and slot == "Ring 1")) then
+      error(entry.name .. " does not fit " .. entry.slot .. " of this build", 0)
+    end
+    local restriction = item.classRestriction
+    if restriction and restriction ~= class and restriction ~= ascendancy then
+      error(entry.name .. " is for another class", 0)
+    end
+    out[#out + 1] = { slot = entry.slot, name = entry.name, item = item, wear = level >= U.levelRequirement(item) }
+  end
+  return out
+end
+
+-- A new item from PoB2's unique, in the way rankUniques measures it (the text of the list's item: ranges at the middle, the
+-- variant PoB2 chose), marked as the planner's (U.MARK) and put in the slot. The item is returned.
+function U.make(dbItem)
+  local item = new("Item"):Item(dbItem.raw, "UNIQUE", true)
+  item.uniqueID = U.MARK
+  return item
+end
+
+function U.put(slotName, dbItem)
+  local item = U.make(dbItem)
+  build.itemsTab:AddItem(item, true)
+  build.itemsTab.slots[slotName]:SetSelItemId(item.id)
+  return item
+end
+
+-- The "uniques" of an answer: per entry of the request {slot, name, base, levelRequirement, worn, notCalculated, grantsSkill,
+-- unmetAttributes}, read from the build as it stands. `notCalculated` is the text of the item's lines PoB2 does not calculate,
+-- `grantsSkill` the first skill the item grants, `unmetAttributes` what the item requires above what the build has.
+function U.reply(entries)
+  local o = build.calcsTab.mainOutput
+  local out = {}
+  for i, entry in ipairs(entries) do
+    local item = entry.item
+    local unmet = {}
+    for _, a in ipairs(ATTRIBUTE_ORDER) do
+      local required = item.requirements[a] or 0
+      local have = tonumber(o[a:sub(1, 1):upper() .. a:sub(2)]) or 0
+      if required > have then
+        unmet[#unmet + 1] = string.format('{"attribute":%s,"required":%s,"have":%s}', jstr(a), jnum(required), jnum(have))
+      end
+    end
+    local lines, grants = uniqueLines(item)
+    out[i] = string.format('{"slot":%s,"name":%s,"base":%s,"levelRequirement":%s,"worn":%s,"notCalculated":%s,"grantsSkill":%s,"unmetAttributes":[%s]}',
+      jstr(entry.slot), jstr(entry.name), jstr(item.baseName), jnum(U.levelRequirement(item)), tostring(entry.wear), jlist(lines),
+      grants[1] and jstr(grants[1]) or "null", table.concat(unmet, ","))
+  end
+  return "[" .. table.concat(out, ",") .. "]"
+end
+
+-- The reply with the "uniques" key added; no entries: the reply as it is.
+function U.addTo(reply, entries)
+  if not entries then return reply end
+  return reply:sub(1, -2) .. ',"uniques":' .. U.reply(entries) .. "}"
+end
+
+-- The full calculation of the held build with a unique in a slot (and its figures), the build put back as it was.
+-- Returns the damage figure and TotalEHP.
+function U.fullWith(slotName, dbItem)
+  local control = build.itemsTab.slots[slotName]
+  local old = control.selItemId
+  local item = U.make(dbItem)
+  build.itemsTab:AddItem(item, true)
+  control:SetSelItemId(item.id)
+  local ok, err = pcall(recalculate)
+  local figure, ehp
+  if ok then figure, ehp = report.figure(build.calcsTab.mainOutput), tonumber(build.calcsTab.mainOutput.TotalEHP) or 0 end
+  control:SetSelItemId(old)
+  build.itemsTab:DeleteItem(item, true)
+  recalculate()
+  if not ok then error(err, 0) end
+  return figure, ehp
+end
+
 local function uniqueRequestSlots(req)
   local wanted = {}
   if req.slots == nil then
@@ -3558,8 +3775,9 @@ end
 -- Answer: {"total","offset","limit","candidates":[{name, base, slot, levelRequirement, damageChange, survivalChange,
 -- unmetAttributes:[{attribute, required, have}], notCalculated:[text], grantsSkill, costsSurvival, league, variant}]}, by place,
 -- then damageChange descending, then name. `grantsSkill` is the first skill the unique grants that the item held in the place does
--- not (from its own lines or its base); the misc calculator leaves what a granted skill does out, so the numbers of such a
--- candidate are not those of wearing it. `costsSurvival` is a negative survivalChange.
+-- not (from its own lines or its base); the misc calculator leaves what a granted skill does out, so such a candidate is
+-- measured by a full calculation instead (the item put on, calculated, taken off, against the held build's full numbers): its
+-- numbers are those of wearing it. `costsSurvival` is a negative survivalChange.
 function engine_api.rankUniques(text)
   checkHealthy()
   json = json or require("dkjson")
@@ -3573,7 +3791,10 @@ function engine_api.rankUniques(text)
   end
   local last = limit and math.min(#flat, offset + limit) or #flat
   recalculate()
-  local results = {}
+  -- the numbers of the held build on the full calculation: a candidate that grants a skill is measured by one (the misc
+  -- calculator leaves what a granted skill does out), against this base
+  local fullFigure0, fullEhp0 = report.figure(build.calcsTab.mainOutput), tonumber(build.calcsTab.mainOutput.TotalEHP) or 0
+  local results, pending = {}, {}
   withCalcsView(function()
     local calcFunc = calculator()
     local base = calcFunc({}, false)
@@ -3605,15 +3826,23 @@ function engine_api.rankUniques(text)
       for _, name in ipairs(grants) do
         if not heldGrants[name] then newGrant = name break end
       end
-      local variantName = item.variantList and item.variantList[item.variant]
-      results[#results + 1] = { slot = entry.slot, damage = damage, name = item.name, row = O(
-        "name", item.name, "base", item.baseName, "slot", entry.slot,
-        "levelRequirement", math.max(item.requirements.level or 0, item.base.req and item.base.req.level or 0),
-        "damageChange", damage, "survivalChange", survival, "unmetAttributes", unmet, "notCalculated", lines,
-        "grantsSkill", newGrant or NULL, "costsSurvival", survival < 0, "league", item.league or NULL,
-        "variant", type(variantName) == "string" and variantName or NULL) }
+      pending[#pending + 1] = { entry = entry, item = item, damage = damage, survival = survival, unmet = unmet, lines = lines,
+        newGrant = newGrant }
     end
   end)
+  for _, p in ipairs(pending) do
+    if p.newGrant then
+      local figure, ehp = U.fullWith(p.entry.slot, p.item)
+      p.damage, p.survival = gainOf(figure, fullFigure0), gainOf(ehp, fullEhp0)
+    end
+    local item, slot = p.item, p.entry.slot
+    local variantName = item.variantList and item.variantList[item.variant]
+    results[#results + 1] = { slot = slot, damage = p.damage, name = item.name, row = O(
+      "name", item.name, "base", item.baseName, "slot", slot, "levelRequirement", U.levelRequirement(item),
+      "damageChange", p.damage, "survivalChange", p.survival, "unmetAttributes", p.unmet, "notCalculated", p.lines,
+      "grantsSkill", p.newGrant or NULL, "costsSurvival", p.survival < 0, "league", item.league or NULL,
+      "variant", type(variantName) == "string" and variantName or NULL) }
+  end
   local order = {}
   for i, slot in ipairs(UNIQUE_SLOTS) do order[slot] = i end
   table.sort(results, function(a, b)
@@ -3624,6 +3853,114 @@ function engine_api.rankUniques(text)
   local rows = {}
   for i, r in ipairs(results) do rows[i] = r.row end
   return jsonText(O("total", #flat, "offset", offset, "limit", limit or #flat - offset, "candidates", rows))
+end
+
+-- {"candidates":[{slot, name}], "tier":"typical"?} -> for each candidate the build as held with that unique item worn and the
+-- other pieces taking over its resistances: the item (as rankUniques measures it) goes in its slot, the cap suffix step runs on
+-- the planner's own rare pieces of the other slots (their mods are read from the items; `tier` is the gear tier they were made
+-- at, default typical), the build is calculated in full and the damage figure and TotalEHP read; then the build is put back
+-- exactly (the same items in the same slots, the items that were made for the measurement deleted). Answer: {"candidates":
+-- [{slot, name, damageChange, survivalChange, resistances: [{element, resist, cap, atCap}]}]} in the order of the request, the
+-- changes as a ratio minus one against the build as held. A candidate must be one rankUniques lists for the build as held (Ring 2
+-- takes the rings); a character below the item's level requirement is measured all the same.
+-- The held build's other pieces are not chosen again, only the cap step is run, so the numbers are a little below what a fit with
+-- the unique as an input gives (which also chooses the mods of the other pieces around the unique).
+local WORN_CAP_ROUNDS = 8
+function engine_api.measureWorn(text)
+  collectorPause()
+  checkHealthy()
+  json = json or require("dkjson")
+  local req = assert(json.decode(text))
+  if type(req.candidates) ~= "table" then error("candidates must be a list of {slot, name}", 0) end
+  local tierName = req.tier == nil and "typical" or req.tier
+  local tier = type(tierName) == "string" and GEAR_TIERS[tierName]
+  if not tier then error('tier must be "starter", "typical" or "strong": ' .. tostring(req.tier), 0) end
+  local fits = uniqueCandidates(uniqueRequestSlots({}))
+  local byKey = {}
+  for slot, list in pairs(fits) do
+    for _, item in ipairs(list) do byKey[slot .. "|" .. item.name] = item end
+  end
+  local wanted = {}
+  for _, c in ipairs(req.candidates) do
+    if type(c) ~= "table" or type(c.slot) ~= "string" or type(c.name) ~= "string" then error("every candidate needs a slot and a name", 0) end
+    local item = byKey[(c.slot == "Ring 2" and "Ring 1" or c.slot) .. "|" .. c.name]
+    if not item then error(c.name .. " is no candidate for " .. c.slot .. " of this build", 0) end
+    wanted[#wanted + 1] = { slot = c.slot, name = c.name, item = item }
+  end
+  recalculate()
+  local slots = build.itemsTab.slots
+  local group = build.skillsTab.socketGroupList[build.mainSocketGroup or 1]
+  local first = group and group.gemList[1]
+  local gem = first and data.gems[first.gemId]
+  local skillTags = gem and gem.tags or {}
+  local level = build.characterLevel
+  local main = build.calcsTab.mainOutput
+  local figure0, ehp0 = report.figure(main), tonumber(main.TotalEHP) or 0
+  -- the planner's own rare pieces the cap step may change, with the entries their mods are made of
+  local pieces = {}
+  for _, slotName in ipairs(CAP_SUFFIX_ORDER) do
+    local control = slots[slotName]
+    local item = control and build.itemsTab.items[control.selItemId]
+    if item and item.crafted and item.title == "Gear " .. slotName and item.affixes and data.itemBases[item.baseName] then
+      local parts = rareParts(slotName, item.baseName, level, skillTags, tier, nil)
+      local picks = {}
+      for _, list in ipairs({ item.prefixes or {}, item.suffixes or {} }) do
+        for _, affix in ipairs(list) do
+          local mod = affix.modId ~= "None" and item.affixes[affix.modId]
+          if mod then picks[#picks + 1] = { id = affix.modId, kind = mod.type, group = mod.group, why = "held" } end
+        end
+      end
+      local runes = {}
+      for _, name in ipairs(item.runes or {}) do if name ~= "None" then runes[#runes + 1] = name end end
+      if (item.itemSocketCount or 0) > 0 then parts.socketed = { count = item.itemSocketCount, runes = runes } end
+      pieces[slotName] = { slot = slotName, base = item.baseName, item = item, picks = picks, parts = parts, originalId = item.id }
+    end
+  end
+  local out = {}
+  for i, c in ipairs(wanted) do
+    local control = slots[c.slot]
+    local oldId = control.selItemId
+    local temp, touched, list = {}, {}, {}
+    for _, slotName in ipairs(CAP_SUFFIX_ORDER) do
+      local p = pieces[slotName]
+      if p and slotName ~= c.slot then
+        p.item, p.picks = build.itemsTab.items[p.originalId], copyList(p.picks0 or p.picks)
+        p.picks0 = p.picks0 or copyList(p.picks)
+        list[#list + 1] = p
+      end
+    end
+    local figure, ehp, resistances
+    local ok, err = pcall(function()
+      temp[#temp + 1] = U.put(c.slot, c.item)
+      recalculate()
+      local function swap(piece, picks)
+        local made = assembleRare(piece.slot, piece.base, picks, tier.range, piece.parts.socketed)
+        build.itemsTab:AddItem(made, true)
+        slots[piece.slot]:SetSelItemId(made.id)
+        temp[#temp + 1] = made
+        touched[piece.slot] = true
+        piece.item, piece.picks = made, picks
+      end
+      -- one swap fixes what one suffix can; a piece lost with its resistances needs several, so the step is repeated while it
+      -- keeps something (each round puts one more resistance suffix on pieces that do not carry that element yet)
+      for _ = 1, WORN_CAP_ROUNDS do
+        local kept = capSuffixes(list, tier, swap, true)
+        if #kept == 0 then break end
+      end
+      recalculate()
+      figure, ehp = report.figure(build.calcsTab.mainOutput), tonumber(build.calcsTab.mainOutput.TotalEHP) or 0
+      resistances = gearCheckJson()
+    end)
+    -- the build as it was: the same items in the same slots, what was made for this candidate deleted
+    control:SetSelItemId(oldId)
+    for slotName in pairs(touched) do slots[slotName]:SetSelItemId(pieces[slotName].originalId) end
+    for _, made in ipairs(temp) do build.itemsTab:DeleteItem(made, true) end
+    recalculate()
+    if not ok then error(err, 0) end
+    out[i] = string.format('{"slot":%s,"name":%s,"damageChange":%s,"survivalChange":%s,"resistances":%s}', jstr(c.slot), jstr(c.name),
+      jnum(gainOf(figure, figure0)), jnum(gainOf(ehp, ehp0)), resistances)
+  end
+  return '{"candidates":[' .. table.concat(out, ",") .. "]}"
 end
 
 -- ---- the build as a file for the game's build planner ----
