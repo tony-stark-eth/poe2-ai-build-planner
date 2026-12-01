@@ -2,6 +2,7 @@
 // error. No DOM, no Pixi; the signals are read by the interface. Every number comes from the engine pool.
 import { type ReadonlySignal, signal } from "@preact/signals";
 import { type DamageKey, damageKeyOf } from "../engine/figure";
+import type { Visibility } from "../engine/limits";
 import type { Attribute, Stats } from "../engine/protocol";
 import { addPart, type RoundParts } from "../timings";
 import { type BuildState, defaultAttribute } from "../tree/build";
@@ -26,6 +27,7 @@ import {
   totalGap,
 } from "./requirements";
 import { optimise, type SearchResult } from "./search";
+import { type Silence, watchSilence } from "./silence";
 import type { Progress } from "./types";
 
 export type RunGoal = GoalKind;
@@ -63,6 +65,11 @@ export type RunState =
       elapsedMs: number;
       /** With a budget: share (0 to 1) of the trees the budget allows that the run has tried. */
       budgetShare: number | null;
+      /**
+       * Set while a pass re-chooses the attribute nodes the build already has: the whole-build calculations this run's
+       * passes have asked of the engine so far (answers from the run's table do not count). No total: it is not known.
+       */
+      rechoose?: { calculations: number };
     }
   | { kind: "done"; result: SearchResult; profile?: RunProfile }
   | { kind: "stopped"; reason: "cancelled" | "build-changed" }
@@ -135,6 +142,10 @@ export interface RunDeps {
    * seconds and more in every round, which a build without a unique item must not pay.
    */
   rechoose?: () => boolean;
+  /** Where the page says whether it is visible; the safety net leaves hidden time out. Default the page's own. */
+  visibility?: Visibility;
+  /** Milliseconds for the safety net, a clock that moves with the timers. Default `Date.now`. */
+  now?: () => number;
 }
 
 /** How far past `maxTakeCost` a key node may be and still be asked for its power (paths get shorter as the tree grows). */
@@ -241,22 +252,31 @@ export function createOptimiserRun(deps: RunDeps): {
     // One run has one build and one frame, so a whole tree gives the same numbers every time: a tree asked for again is
     // answered from here (the passes over the proposals meet the same trees again).
     const verified = new Map<string, Stats>();
+    /** Whole-tree calculations really asked of the engine in this run's re-choice passes. */
+    let calculated = 0;
     const log: { part: string; seconds: number; calls: number; trees: number }[] = [];
+    // The safety net counts silence: every sign of progress (an engine call that came back, a whole-tree calculation, a
+    // change of part) starts it again. Created below, once the run has shown its first state.
+    let silence: Silence | undefined;
+    const sign = (): void => silence?.sign();
     let current = "setup";
     const wall = (): number => (deps.clock ?? (() => performance.now()))();
     const book = (part: string, seconds: number, calls: number, trees: number): void => {
+      sign();
       log.push({ part, seconds, calls, trees });
       addPart(parts, part, { seconds: 0, calls, trees });
     };
     const timed = async <T>(part: string, work: () => Promise<T>): Promise<T> => {
       const was = current;
       current = part;
+      sign();
       const t = wall();
       try {
         return await work();
       } finally {
         addPart(parts, part, { seconds: (wall() - t) / 1000 });
         current = was;
+        sign();
       }
     };
     const pool: typeof deps.pool = {
@@ -316,13 +336,17 @@ export function createOptimiserRun(deps: RunDeps): {
     // and the search tries nothing but the base build.
     const budget = options.budget;
     let tripped = false;
-    const safety =
-      budget &&
-      setTimeout(() => {
-        if (!live()) return;
-        tripped = true;
-        if (state.peek().kind !== "preparing") controller.abort();
-      }, budget.safetyMs);
+    if (budget)
+      silence = watchSilence({
+        ms: budget.safetyMs,
+        ...(deps.visibility && { visibility: deps.visibility }),
+        ...(deps.now && { now: deps.now }),
+        trip: () => {
+          if (!live()) return;
+          tripped = true;
+          if (state.peek().kind !== "preparing") controller.abort();
+        },
+      });
     try {
       // The nodes of the locked groups (weapon sets) are walls for the search: PoB2 lets a weapon-set node conduct only to
       // nodes of its own set, so a node the search adds must reach the start through ordinary nodes. The search runs on
@@ -516,6 +540,7 @@ export function createOptimiserRun(deps: RunDeps): {
         const was = current;
         current = label;
         const logFrom = log.length;
+        sign();
         let shown = Number.NEGATIVE_INFINITY;
         let pending: Progress | null = null;
         const showProgress = (p: Progress): void => {
@@ -574,6 +599,7 @@ export function createOptimiserRun(deps: RunDeps): {
         addPart(parts, label, { seconds: (clock() - started) / 1000 });
         splitTail(label, logFrom, found);
         current = was;
+        sign();
         return found;
       };
 
@@ -609,6 +635,11 @@ export function createOptimiserRun(deps: RunDeps): {
           totalGap(attributeGaps(stats)) > 0
         ) {
           const verify = deps.verify;
+          const showCalculations = (): void => {
+            const now = state.peek();
+            if (now.kind === "searching") show({ ...now, rechoose: { calculations: calculated } });
+          };
+          showCalculations();
           const more = await timed(`${label}Rechoose`, () =>
             rechooseAttributes({
               graph,
@@ -624,6 +655,9 @@ export function createOptimiserRun(deps: RunDeps): {
                 if (known) return Promise.resolve(known);
                 return verify(whole).then((answer) => {
                   if (answer) verified.set(key, answer);
+                  calculated++;
+                  sign();
+                  showCalculations();
                   return answer;
                 });
               },
@@ -631,6 +665,11 @@ export function createOptimiserRun(deps: RunDeps): {
               cancelled: () => !live() || (!budget && clock() > deadline + OVERRUN_MS),
             }),
           );
+          const after = state.peek();
+          if (after.kind === "searching" && after.rechoose) {
+            const { rechoose: _over, ...plain } = after;
+            show(plain);
+          }
           evaluations += more.evaluations;
           tree = more.state;
           stats = more.stats;
@@ -832,7 +871,7 @@ export function createOptimiserRun(deps: RunDeps): {
           ? { kind: "stopped", reason: "build-changed" }
           : { kind: "error", message: error instanceof Error ? error.message : String(error) };
     } finally {
-      clearTimeout(safety);
+      silence?.stop();
     }
   }
 

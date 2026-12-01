@@ -5,6 +5,7 @@ import {
   checkingText,
   createProgress,
   preparingText,
+  rechooseText,
   roundText,
   startText,
   startTextWidth,
@@ -117,5 +118,15 @@ describe("the round in front of a line of the panel", () => {
 
   it("leaves the line alone for a run that cannot go in rounds", () => {
     expect(roundText(null, "Tried 1 tree")).toBe("Tried 1 tree");
+  });
+});
+
+describe("the attribute pass line", () => {
+  it("names the pass and the calculation under way, with no total and no time", () => {
+    expect(rechooseText(0)).toBe("Re-choosing attribute nodes for the unique item: calculation 1");
+    expect(rechooseText(3)).toBe("Re-choosing attribute nodes for the unique item: calculation 4");
+    expect(roundText({ at: 2, of: 3 }, rechooseText(3))).toBe(
+      "Round 2 of up to 3: Re-choosing attribute nodes for the unique item: calculation 4",
+    );
   });
 });

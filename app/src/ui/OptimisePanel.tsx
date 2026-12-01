@@ -18,7 +18,7 @@ import {
   takebackRow,
 } from "./order-rows";
 import { NO_PINS, pins, pinsText } from "./pins";
-import { bestText, checkingText, preparingText, roundText } from "./progress-text";
+import { bestText, checkingText, preparingText, rechooseText, roundText } from "./progress-text";
 import { requirementsChosenText, requirementsRechosenText, requirementsShortText } from "./requirements";
 import { changedRows } from "./stat-pairs";
 import { graph } from "./state";
@@ -175,7 +175,12 @@ function Running(props: { run: RunState }) {
         {searching ? (
           <>
             <p class="optimise-line" data-testid="optimise-tried">
-              {roundText(round, triedText(searching.evaluations))}
+              {roundText(
+                round,
+                searching.rechoose
+                  ? rechooseText(searching.rechoose.calculations)
+                  : triedText(searching.evaluations),
+              )}
             </p>
             {best && (
               <p class="optimise-line optimise-best" data-testid="optimise-best">
