@@ -269,6 +269,8 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
 
   // the block "Skills while leveling" as shown: every stretch of levels names the Support Gems the engine chose for it
   known.firstLevels = await page.getByTestId("guide-dialog").evaluate((d) => {
+    // a closed section shows only its heading: open them all (a run without E2E_OUT has not done so above)
+    for (const el of d.querySelectorAll("details")) el.setAttribute("open", "");
     // biome-ignore lint/performance/useDomNodeTextContent: the block is read as the lines of the rendered text
     const lines = (d as HTMLElement).innerText.split("\n").map((l) => l.trim());
     const from = lines.indexOf("Skills while leveling");
