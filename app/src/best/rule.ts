@@ -3,7 +3,7 @@
 // rows give the same answer on every run and every device.
 
 import { figureNumber } from "../engine/figure";
-import type { SkillInfo } from "../engine/protocol";
+import { type SkillInfo, WEAR_SLOTS } from "../engine/protocol";
 import type { RankRow } from "../engine/rank-session";
 import { OPTIMISE_BUDGET, type RunBudget } from "../optimizer/budget";
 import type { SkillFactsFile } from "../rules/skill-facts";
@@ -264,16 +264,26 @@ export function finalists(rows: readonly PreRow[], count = FINAL_COUNT): PreRow[
 }
 
 /**
- * The winner of the final round: the highest comparison figure among the builds whose effective hit points are at least
- * `EHP_FLOOR` of the median of the round (the lower middle value for an even count; every build that gave a figure
- * counts, also one that loses). Ties: the earlier candidate, then the earlier ascendancy.
+ * The least effective hit points a build of the round may have: `floor` of the median of the round (the lower middle value for
+ * an even count; every build that gave a figure counts, also one that loses). Null when no build gave a figure.
  */
-export function choose(rows: readonly FinalRow[], floor = EHP_FLOOR): FinalRow | null {
+export function ehpThreshold(rows: readonly FinalRow[], floor = EHP_FLOOR): number | null {
   const ok = rows.filter((r) => r.error === undefined && r.compare > 0);
   if (ok.length === 0) return null;
   const sorted = ok.map((r) => r.ehp ?? 0).sort((a, b) => a - b);
   const median = sorted[Math.floor((sorted.length - 1) / 2)] ?? 0;
-  const held = ok.filter((r) => (r.ehp ?? 0) >= floor * median);
+  return floor * median;
+}
+
+/**
+ * The winner of the final round: the highest comparison figure among the builds whose effective hit points are at least
+ * `EHP_FLOOR` of the median of the round (`ehpThreshold`). Ties: the earlier candidate, then the earlier ascendancy.
+ */
+export function choose(rows: readonly FinalRow[], floor = EHP_FLOOR): FinalRow | null {
+  const threshold = ehpThreshold(rows, floor);
+  if (threshold === null) return null;
+  const ok = rows.filter((r) => r.error === undefined && r.compare > 0);
+  const held = ok.filter((r) => (r.ehp ?? 0) >= threshold);
   return (
     [...held].sort(
       (a, b) => b.compare - a.compare || a.order - b.order || a.ascendancyOrder - b.ascendancyOrder,
@@ -286,3 +296,79 @@ export const leader = (rows: readonly FinalRow[]): FinalRow | null => choose(row
 
 /** The figure of a build's stats as the engine defines it: the larger of TotalDPS and CombinedDPS. */
 export const figureOfStats = figureNumber;
+
+/** The second version of the best build wears at most this many unique items. */
+export const UNIQUES_MAX = 3;
+/** How many items are tried in all (one that does not hold is taken off again and never tried twice); ends the stage for sure. */
+export const UNIQUES_ATTEMPTS = 6;
+
+/** The sentence when no unique item makes the winner better. */
+export const NO_UNIQUE_BETTER = "No unique item beats the assumed gear for this build.";
+
+/** The part of a row of the unique-item job the rule looks at. */
+export interface UniqueChoice {
+  slot: string;
+  name: string;
+  verdict: string;
+  damageChange: number | null;
+}
+
+/** The name an item is remembered by in the sets of used places and tried items. */
+export const uniqueId = (slot: string, name: string): string => `${slot}|${name}`;
+
+const slotOrder = (slot: string): number => {
+  const i = (WEAR_SLOTS as readonly string[]).indexOf(slot);
+  return i < 0 ? WEAR_SLOTS.length : i;
+};
+
+/**
+ * The next item to wear, from the rows of the job: among the rows with verdict `better` the largest damage gain, and only when
+ * there is none among the rows with verdict `attributes`. A row counts only with a damage gain above zero, not in a place
+ * already used, and not among `tried` (items that were taken off again). Ties: the engine's order, the place and then the name.
+ * Null when no row is left.
+ */
+export function nextUnique<T extends UniqueChoice>(
+  rows: readonly T[],
+  usedSlots: ReadonlySet<string>,
+  tried: ReadonlySet<string>,
+): T | null {
+  for (const verdict of ["better", "attributes"]) {
+    const left = rows.filter(
+      (r) =>
+        r.verdict === verdict &&
+        r.damageChange !== null &&
+        r.damageChange > 0 &&
+        !usedSlots.has(r.slot) &&
+        !tried.has(uniqueId(r.slot, r.name)),
+    );
+    const best = [...left].sort(
+      (a, b) =>
+        (b.damageChange as number) - (a.damageChange as number) ||
+        slotOrder(a.slot) - slotOrder(b.slot) ||
+        byName(a.name, b.name),
+    )[0];
+    if (best) return best;
+  }
+  return null;
+}
+
+/** The numbers of the finished second version, for its check. */
+export interface UniquesCheck {
+  compare: number;
+  ehp: number | null;
+  /** The comparison figure of the version without unique items. */
+  plainCompare: number;
+  /** `ehpThreshold` of the final round. */
+  threshold: number | null;
+  /** How much Strength, Dexterity and Intelligence the build still lacks (the sum). */
+  missing: number;
+}
+
+/** Why the second version is not valid, or null when it is: every requirement met, the survival floor held, the figure above the plain version. */
+export function uniquesInvalid(c: UniquesCheck): string | null {
+  if (c.missing > 0) return "The build with unique items still lacks attributes for its items.";
+  if (c.threshold !== null && (c.ehp ?? 0) < c.threshold)
+    return "The build with unique items has too few effective hit points.";
+  if (!(c.compare > c.plainCompare)) return NO_UNIQUE_BETTER;
+  return null;
+}
