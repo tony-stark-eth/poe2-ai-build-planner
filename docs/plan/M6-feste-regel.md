@@ -16,6 +16,24 @@ Der Spieler steht auf Level y. Das Build wird für ein festes Ziel-Level gemacht
 Leitfaden zeigt den Weg dorthin und markiert, wo der Spieler steht. Ein Build nur für Level y wäre nach zwei Abenden
 überholt.
 
+### Wo der Spieler steht (Detailplan vom 1. Dezember)
+
+Bis zum 1. Dezember markierte kein Code das Level des Spielers; `best_build` und `get_guide` kannten es nicht. Regeln:
+
+- Das Level des Spielers ist eine Angabe zur **Darstellung**, kein Eingang der Rechnung. Der Leitfaden eines Builds bleibt
+  derselbe; ohne Angabe sind Text und PDF Byte für Byte wie vorher. Mit Angabe kommt nur dazu, was aus dem fertigen
+  Leitfaden abzulesen ist. Kein Engine-Aufruf.
+- Oben ein Block „Where you are": Level, in welchem Schritt der Spieler steht, und was er bis hier haben sollte: Zahl der
+  Punkte, der letzte große Knoten der Reihenfolge bis zu diesem Level (und der nächste), Aufstiegspunkte, der Skill dieser
+  Spanne mit seinen Support Gems, Begleit-Skills, die Quest-Belohnungen bis zu diesem Level. Ein Satz, was zu tun ist,
+  wenn der eigene Charakter anders aussieht (Punkte neu setzen kostet Gold; erst ab dem nächsten Schritt folgen geht auch).
+- Die Schritte davor heißen „(behind you)", der Schritt des Spielers „(you are here)". Nichts fällt weg.
+- App: Feld „Your level" im Leitfaden-Dialog, je Build gemerkt; der Dialog springt zum Schritt, frühere Schritte sind
+  eingeklappt. Vorgabe leer.
+- Assistent: `get_guide` nimmt `playerLevel` und antwortet `youAreHere`; `best_build` nimmt `playerLevel` und merkt es am
+  Build, damit der Satz „ab Level y" in einem Zug geht. Die Beschreibungen sagen dem Modell, das Level weiterzugeben.
+- Level über dem des Builds: der letzte Schritt gilt. Level 1 oder leer: keine Markierung.
+
 ## Verfahren
 
 1. **Rangliste** (gibt es): alle nutzbaren Skills am leeren Baum, Ziel-Level, Stufe „Typical“. Einmal je Spielversion,
