@@ -519,6 +519,9 @@ test("stop and try unique items on the real engine @live", async ({ playwright, 
     await expect(row).toBeVisible({ timeout: 25 * 60_000 });
     record.stageSeconds = seconds(tRow);
     record.rowText = ((await row.first().textContent()) ?? "").trim();
+    // what the store kept, with the trail of the stage (names may stand in the result file, never in the repository)
+    const kept = (await stored(page, `${await keyOf(page, className)}:result`)) as BestResult | undefined;
+    record.storedWithUniques = kept?.withUniques ?? null;
     await screen("stage-row.png");
     write();
     await expect(page.getByTestId("best-uniques"), String(record.rowText)).toBeVisible();
