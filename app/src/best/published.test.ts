@@ -11,6 +11,7 @@ import {
   kvBestStore,
   runBest,
 } from "./run";
+import type { UniquesVersion } from "./uniques";
 
 // Invented keys, builds and numbers; nothing here is game data.
 const KEY = bestKey("abc123", "rules9", "Witch", "typical");
@@ -136,6 +137,63 @@ describe("readPublished", () => {
       },
     };
     expect(readPublished(evil, KEY, expectFor)).toBeNull();
+  });
+});
+
+describe("a file with the version with unique items", () => {
+  const version: UniquesVersion = {
+    buildName: "Best Witch: Skill A (Asc One) with unique items",
+    items: [{ slot: "Helmet", name: "Invented Helm" }],
+    figure: 1200,
+    damageKind: "hit",
+    ehp: 520,
+    compare: 1200,
+    totalDps: 1200,
+    code: "abc",
+    seconds: 40,
+  };
+  const withSecond = (): PublishedFile => ({
+    ...fileFor(),
+    result: { ...resultFor(KEY), withUniques: version },
+    uniquesSnapshot: { tree: { nodes: [3] }, engine: { worn: [{ slot: "Helmet", name: "Invented Helm" }] } },
+  });
+
+  it("reads a file with and a file without the field", () => {
+    const f = withSecond();
+    expect(readPublished(JSON.parse(JSON.stringify(f)), KEY, expectFor)).toEqual(f);
+    const older = fileFor();
+    expect(older.result.withUniques).toBeUndefined();
+    expect(readPublished(JSON.parse(JSON.stringify(older)), KEY, expectFor)).toEqual(older);
+  });
+
+  it("reads a file that says there is none", () => {
+    const f = { ...fileFor(), result: { ...resultFor(KEY), withUniques: { none: "No help.", seconds: 1 } } };
+    expect(readPublished(JSON.parse(JSON.stringify(f)), KEY, expectFor)?.result.withUniques).toEqual({
+      none: "No help.",
+      seconds: 1,
+    });
+  });
+
+  it("drops the version, not the file, when its build is missing or the field is broken", () => {
+    const { uniquesSnapshot: _gone, ...noBuild } = withSecond();
+    const a = readPublished(JSON.parse(JSON.stringify(noBuild)), KEY, expectFor);
+    expect(a).not.toBeNull();
+    expect(a?.result.withUniques).toBeUndefined();
+    const broken = { ...withSecond(), result: { ...resultFor(KEY), withUniques: { items: [] } } };
+    const b = readPublished(JSON.parse(JSON.stringify(broken)), KEY, expectFor);
+    expect(b?.result.winner).toBeTruthy();
+    expect(b?.result.withUniques).toBeUndefined();
+    expect(b?.uniquesSnapshot).toBeUndefined();
+  });
+
+  it("keeps the build of the version next to the winner's when it takes the file over", async () => {
+    const kv = kvBestStore(createMemoryStore());
+    const s = withPublished(kv, async () => JSON.parse(JSON.stringify(withSecond())));
+    const got = await s.result(KEY, expectFor);
+    expect(got?.withUniques).toEqual(version);
+    expect(await kv.snapshot(KEY, `${finalKey("skill_a", "Asc One")}|uniques`)).toEqual(
+      withSecond().uniquesSnapshot,
+    );
   });
 });
 

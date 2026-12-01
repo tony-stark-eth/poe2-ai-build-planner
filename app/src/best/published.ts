@@ -3,6 +3,7 @@
 // store, so that `runBest` finds a finished result. Whatever is wrong with the file or the network, the answer is "not
 // there" and the run goes on as it always did. The file name is shared by the app and the workflow.
 import { type BestExpect, type BestResult, type BestStore, finalKey, type Snapshot } from "./run";
+import { isUniquesVersion, uniquesRowKey } from "./uniques";
 
 export const PUBLISHED_BASE = "https://tony-stark-eth.github.io/poe2-ai-build-planner/best";
 
@@ -14,6 +15,8 @@ export interface PublishedFile {
   key: string;
   result: BestResult;
   snapshot: Snapshot;
+  /** The build of `result.withUniques`; absent in a file without that version. */
+  uniquesSnapshot?: Snapshot;
   /** ISO date of the day the workflow calculated it. */
   publishedAt: string;
 }
@@ -65,7 +68,24 @@ export function readPublished(value: unknown, key: string, expect: BestExpect): 
     if (!Array.isArray(result.final) || !Array.isArray(result.pre) || !Array.isArray(result.setAside))
       return null;
     if (!isSnapshot(value.snapshot)) return null;
-    return value as unknown as PublishedFile;
+    const file = value as unknown as PublishedFile;
+    // the second version stands only with its own build; a file without the field (an older one) stays valid as it is
+    const second = result.withUniques;
+    if (second !== undefined) {
+      const sound =
+        isObject(second) &&
+        (typeof second.none === "string" ||
+          (typeof second.buildName === "string" &&
+            Array.isArray(second.items) &&
+            second.items.length > 0 &&
+            isSnapshot(value.uniquesSnapshot)));
+      if (!sound) {
+        const { withUniques: _dropped, ...rest } = file.result;
+        const { uniquesSnapshot: _snapshot, ...others } = file;
+        return { ...others, result: rest as BestResult };
+      }
+    }
+    return file;
   } catch {
     return null;
   }
@@ -97,6 +117,12 @@ export function withPublished(
           const winner = result.winner;
           if (!winner) return null;
           await store.keepSnapshot(key, finalKey(winner.id, winner.ascendancy), file.snapshot);
+          if (isUniquesVersion(result.withUniques) && file.uniquesSnapshot)
+            await store.keepSnapshot(
+              key,
+              uniquesRowKey(finalKey(winner.id, winner.ascendancy)),
+              file.uniquesSnapshot,
+            );
           await store.keepResult(key, result);
           return result;
         } catch {

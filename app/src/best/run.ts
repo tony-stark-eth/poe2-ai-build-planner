@@ -13,6 +13,7 @@ import {
   BEST_RULE_VERSION,
   type Candidates,
   choose,
+  ehpThreshold,
   type FinalRow,
   finalists,
   leader,
@@ -21,7 +22,9 @@ import {
   type PreRow,
   pickCandidates,
   type SetAside,
+  UNIQUES_MAX,
 } from "./rule";
+import { type UniqueDeps, uniquesRowKey, type WithUniques, wearUniques } from "./uniques";
 
 /** A build as the library stores it: the tree and the engine part. */
 export interface Snapshot {
@@ -84,6 +87,11 @@ export interface BestDeps {
     winner: { snapshot: Snapshot; name: string; skill: string },
   ): Promise<string | null>;
   now(): number;
+  /**
+   * The second version of the best build (the winner wearing unique items). Absent: the run makes the plain version only
+   * (tests with fakes; the app always has it).
+   */
+  uniques?: UniqueDeps;
 }
 
 export interface BestRequest {
@@ -131,10 +139,15 @@ export interface BestResult {
   /** "published" when the result was calculated in advance and taken over, absent when this device calculated it. */
   source?: "published";
   seconds: { ranking: number; preselect: number; final: number; total: number };
+  /**
+   * The winner wearing the unique items that help it most, or why there is none. Absent in a result of an older version; the
+   * plain part of the result is the same with or without it.
+   */
+  withUniques?: WithUniques;
 }
 
 export interface BestProgress {
-  phase: "ranking" | "preselect" | "final";
+  phase: "ranking" | "preselect" | "final" | "uniques";
   /** "Ranking skills", "Trying X (3 of 12)", "Comparing X as Y (4 of 9)". */
   text: string;
   done: number;
@@ -242,7 +255,7 @@ export async function runBest(
     const ascendancies = deps.ascendancies(className);
     const finalAscendancies: (string | null)[] = ascendancies.length > 0 ? ascendancies : [null];
     const total = (finalistCount: number): number =>
-      1 + PRESELECT_COUNT + finalistCount * finalAscendancies.length;
+      1 + PRESELECT_COUNT + finalistCount * finalAscendancies.length + (deps.uniques ? UNIQUES_MAX : 0);
     let stepsDone = 0;
     const show = (p: Omit<BestProgress, "leader">): void => {
       onProgress({
@@ -386,6 +399,41 @@ export async function runBest(
     const winner = choose(finalRows);
     const buildName = winner ? buildNameOf(className, winner.name, winner.ascendancy) : null;
     const snapshot = winner ? await store.snapshot(key, finalKey(winner.id, winner.ascendancy)) : null;
+    // 6. the second version: the winner wearing unique items (the plain version stays what it is)
+    let withUniques: WithUniques | undefined;
+    let uniquesSnapshot: Snapshot | null = null;
+    if (winner && snapshot && buildName && deps.uniques) {
+      const candidate = tried.find((c) => c.id === winner.id);
+      const wearing = { ...deps, uniques: deps.uniques };
+      try {
+        const worn = await wearUniques({
+          deps: wearing,
+          plain: { snapshot, name: buildName, compare: winner.compare },
+          minionRatio: candidate?.minionRatio ?? null,
+          threshold: ehpThreshold(finalRows),
+          stopped: stop,
+          show: (text, count, measuring) =>
+            show({
+              phase: "uniques",
+              text,
+              done:
+                stepsDone + count + (measuring && measuring.total > 0 ? measuring.done / measuring.total : 0),
+              total: total(chosenSkills.length),
+            }),
+        });
+        if (worn.kind === "stopped") return await cancelled(deps);
+        withUniques = worn.withUniques;
+        uniquesSnapshot = worn.snapshot;
+      } catch (e) {
+        if (stop()) return await cancelled(deps);
+        withUniques = {
+          none: `The unique items could not be tried: ${(e instanceof Error ? e.message : String(e)).split("\n")[0] ?? ""}`,
+          seconds: 0,
+        };
+      }
+      if (uniquesSnapshot)
+        await store.keepSnapshot(key, uniquesRowKey(finalKey(winner.id, winner.ascendancy)), uniquesSnapshot);
+    }
     const entryId = await deps.end(
       winner && snapshot && buildName ? { snapshot, name: buildName, skill: winner.name } : null,
     );
@@ -421,6 +469,7 @@ export async function runBest(
         ...kept.seconds,
         total: Math.round((kept.seconds.ranking + kept.seconds.preselect + kept.seconds.final) * 10) / 10,
       },
+      ...(withUniques !== undefined && { withUniques }),
     };
     if (winner && snapshot) await store.keepResult(key, result);
     return { kind: "done", result };

@@ -13,8 +13,10 @@ import {
   type Snapshot,
 } from "../best/run";
 import { createBestSession } from "../best/session";
+import type { UniqueDeps, UniqueRowInfo } from "../best/uniques";
 import { appLibrary } from "../library/app-library";
 import { publishIndex } from "../library/library-state";
+import { attributeGaps, totalGap } from "../optimizer/requirements";
 import { skillFactsPack } from "../rules/skill-facts";
 import { openBuild, reloadBuild } from "../ui/builds";
 import { mainAttributes } from "../ui/newbuild-skills";
@@ -129,7 +131,89 @@ async function createFrom(winner: { snapshot: Snapshot; name: string; skill: str
   return id;
 }
 
+/** Puts a build into the working entry (made first when the run has none), shows it and fits it. */
+async function openInWorkingEntry(snapshot: Snapshot): Promise<BestOutcome<BuildNumbers>> {
+  const library = await appLibrary();
+  const version = source.peek().version;
+  await flushSave();
+  let id = scratch.id;
+  if (id === null) {
+    id = await library.create(version, {
+      name: "Best build (working)",
+      origin: "new-build",
+      tree: snapshot.tree,
+      engine: snapshot.engine,
+    });
+    scratch.id = id;
+  } else {
+    if (library.activeId(version) !== id) await library.setOpen(version, id);
+    await library.writeTree(version, snapshot.tree as never);
+    await library.writeEngine(version, snapshot.engine);
+  }
+  publishIndex(library);
+  await reloadBuild(id);
+  await loadedAndFitted(id);
+  if (!(await settle())) return { ok: false, error: "The engine did not settle." };
+  const numbers = numbersOf(session.stats.peek());
+  return numbers ? { ok: true, value: numbers } : { ok: false, error: "The build has no numbers." };
+}
+
+/** The job "Unique items" on the working build, and the wait for its end. */
+async function measureUniques(
+  onProgress: (done: number, total: number) => void,
+): Promise<BestOutcome<UniqueRowInfo[]>> {
+  bestDriving.value = true;
+  try {
+    const started = await uniqueSession.start();
+    if (started === "busy") return { ok: false, error: "Another long run holds the engine." };
+    if (typeof started === "object") return { ok: false, error: started.refused };
+    await new Promise<void>((resolve) => {
+      let finished = false;
+      let stop: (() => void) | null = null;
+      stop = uniqueSession.state.subscribe((s) => {
+        if (s.kind === "running") onProgress(s.done, s.total);
+        else {
+          finished = true;
+          stop?.();
+          resolve();
+        }
+      });
+      if (finished) stop();
+    });
+  } finally {
+    bestDriving.value = false;
+  }
+  const s = uniqueSession.state.peek();
+  if (s.kind === "ready") return { ok: true, value: s.findings.rows };
+  if (s.kind === "failed") {
+    uniqueSession.forgetOutcome();
+    return { ok: false, error: s.message };
+  }
+  return { ok: false, error: "The measurement was stopped." };
+}
+
+const uniqueDeps: UniqueDeps = {
+  open: openInWorkingEntry,
+  measure: measureUniques,
+  async wear(slot, name) {
+    const done = await session.setUnique(slot as never, name);
+    if (done.error !== null) return { ok: false, error: done.error };
+    if (!(await settle())) return { ok: false, error: "The engine did not settle after the change." };
+    const numbers = numbersOf(session.stats.peek());
+    return numbers ? { ok: true, value: numbers } : { ok: false, error: "The build has no numbers." };
+  },
+  state() {
+    const stats = session.stats.peek();
+    return {
+      worn: (session.assumedGear.peek()?.uniques ?? []).map((u) => ({ slot: u.slot, name: u.name })),
+      // numbers that cannot be read count as a gap: a version that cannot be checked is not valid
+      missing: stats === null ? 1 : totalGap(attributeGaps(stats)),
+    };
+  },
+};
+
 const deps: BestDeps = {
+  uniques: uniqueDeps,
   mains(className) {
     const g = graph.peek();
     return mainAttributes(g?.classes.find((c) => c.name === className));
