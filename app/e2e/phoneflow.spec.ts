@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { damageFalls, guideSteps, openMore, ready } from "./support";
@@ -78,7 +78,7 @@ async function header(page: Page): Promise<Record<string, string>> {
 test("the owner's flow on a phone: new build, tier round trip, guide; the header is the guide's last step @live", async ({
   page,
 }) => {
-  test.setTimeout(10 * 60_000 + 5 * 60_000);
+  test.setTimeout(10 * 60_000 + 5 * 60_000 + 10 * 60_000);
   const problems: string[] = [];
   const consoleErrors: string[] = [];
   page.on("console", (m) => {
@@ -418,6 +418,100 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
       JSON.stringify({ seconds: since(tRestart), header: restarted, problems, consoleErrors }, null, 2),
     );
   expect(restarted).toEqual(back);
+  expect(problems).toEqual([]);
+  expect(consoleErrors).toEqual([]);
+
+  // 7. the unique items, from the dialog "Assumed gear": find, wear the first one of the first group, check the header against the
+  // row's announced change, take it off. What the section showed is kept for whoever reads the run.
+  const uniques: Record<string, unknown> = {};
+  const writeUniques = () => {
+    if (!out) return;
+    let file: Record<string, unknown> = {};
+    try {
+      file = JSON.parse(readFileSync(join(out, "phoneflow.json"), "utf8")) as Record<string, unknown>;
+    } catch {
+      // the file of the flow above is the base; without it the numbers stand alone
+    }
+    writeFileSync(join(out, "phoneflow.json"), JSON.stringify({ ...file, uniques }, null, 2));
+  };
+  const damageNow = async () =>
+    Number(((await page.getByTestId("stat-TotalDPS-value").textContent()) ?? "").replace(/[^\d.]/g, ""));
+  const before = await header(page);
+  const damageBefore = await damageNow();
+  await page.getByTestId("gear-view-open").click();
+  await expect(page.getByTestId("gear-view")).toBeVisible();
+  await expect(page.getByTestId("uniques-intro")).toBeVisible();
+  const tFind = Date.now();
+  await page.getByTestId("uniques-find").click();
+  const rowsShown = page.getByTestId("unique-row").first();
+  const none = page.getByTestId("uniques-none");
+  const stopped = page.getByTestId("uniques-note");
+  await expect(rowsShown.or(none).or(stopped)).toBeVisible({ timeout: 540_000 });
+  uniques.jobSeconds = since(tFind);
+  const sectionText = async () =>
+    page.getByTestId("uniques").evaluate((el) => {
+      for (const d of el.querySelectorAll("details")) d.setAttribute("open", "");
+      // biome-ignore lint/performance/useDomNodeTextContent: the section is read as the lines of the rendered text
+      return (el as HTMLElement).innerText;
+    });
+  uniques.shown = await sectionText();
+  if (out) {
+    writeFileSync(join(out, "phoneflow-uniques.txt"), String(uniques.shown));
+    await page.getByTestId("uniques").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: join(out, "phoneflow-uniques.png") });
+  }
+  writeUniques();
+  await expect(stopped, String(uniques.shown)).toHaveCount(0);
+  const sideways = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(sideways).toBe(0);
+  const firstGroup = page.getByTestId("unique-group").first();
+  if ((await firstGroup.count()) > 0 && (await firstGroup.getAttribute("data-verdict")) === "better") {
+    const row = firstGroup.getByTestId("unique-row").first();
+    const announced = ((await row.getByTestId("unique-damage").textContent()) ?? "").trim();
+    // biome-ignore lint/performance/useDomNodeTextContent: the row is read as the lines of the rendered text
+    uniques.wornRow = (await row.evaluate((el) => (el as HTMLElement).innerText)).replace(/\n+/g, " | ");
+    uniques.announced = announced;
+    const tWear = Date.now();
+    await row.getByTestId("unique-wear").click();
+    await expect(page.getByTestId("gear-view-busy")).toBeVisible({ timeout: 60_000 });
+    uniques.wearTexts = await page.getByTestId("gear-view-busy-text").textContent();
+    await expect(page.getByTestId("gear-view-busy")).toHaveCount(0, { timeout: 540_000 });
+    await expect(page.getByTestId("gear-view-error")).toHaveCount(0);
+    await settled(page, problems);
+    uniques.wearSeconds = since(tWear);
+    const damageAfter = await damageNow();
+    uniques.damageBefore = damageBefore;
+    uniques.damageAfter = damageAfter;
+    uniques.headerWorn = await header(page);
+    // the piece list names the item and offers to take it off
+    const worn = page.getByTestId("unique-worn");
+    await expect(worn).toHaveCount(1);
+    // biome-ignore lint/performance/useDomNodeTextContent: the piece is read as the lines of the rendered text
+    uniques.pieceList = await worn.evaluate((el) => (el.parentElement as HTMLElement).innerText);
+    if (out) await page.screenshot({ path: join(out, "phoneflow-uniques-worn.png") });
+    writeUniques();
+    // the header's change equals the row's, within the rounding of the two texts
+    const real = (damageAfter / damageBefore - 1) * 100;
+    const said = announced.includes("about the same") ? 0 : Number(announced.replace(/[^\d.+-]/g, ""));
+    const slack =
+      100 * (0.5 / damageBefore + 0.5 / damageAfter) + (announced.includes("about the same") ? 0.5 : 0.06);
+    uniques.headerChange = Math.round(real * 100) / 100;
+    expect(Math.abs(real - said), `${announced} against ${real.toFixed(2)} %`).toBeLessThanOrEqual(slack);
+    // taking it off brings back the numbers
+    const tOff = Date.now();
+    await page.getByTestId("unique-off").first().click();
+    await expect(page.getByTestId("gear-view-busy")).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByTestId("gear-view-busy")).toHaveCount(0, { timeout: 540_000 });
+    await settled(page, problems);
+    uniques.offSeconds = since(tOff);
+    await expect(page.getByTestId("unique-worn")).toHaveCount(0);
+    expect(await header(page)).toEqual(before);
+  } else {
+    uniques.note = "no group of better items to wear";
+  }
+  writeUniques();
   expect(problems).toEqual([]);
   expect(consoleErrors).toEqual([]);
 });
