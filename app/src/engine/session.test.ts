@@ -1139,6 +1139,94 @@ describe("new build", () => {
       expect(t.pool.fitRequests.at(-1)).toEqual(first);
     });
 
+    describe("one fit after another", () => {
+      /** Holds every fit request until the test lets it go; `running` is the most that were in the engine at once. */
+      const gated = (pool: FakePool) => {
+        const gates: Array<() => void> = [];
+        const seen = { running: 0, most: 0 };
+        const real = pool.fitCode.bind(pool);
+        pool.fitCode = async (request) => {
+          seen.running++;
+          seen.most = Math.max(seen.most, seen.running);
+          await new Promise<void>((go) => gates.push(go));
+          try {
+            return await real(request);
+          } finally {
+            seen.running--;
+          }
+        };
+        return { gates, seen };
+      };
+
+      it("keeps fitting true from the call, runs two calls one after the other and ends on the second's inputs", async () => {
+        const t = setup();
+        await (await t.session.createBuild(request)).done;
+        t.pool.fitRequests.length = 0;
+        const g = gated(t.pool);
+        const first = t.session.setGearTier("strong");
+        const second = t.session.setSupports(["S"]);
+        // set at once, before the engine was asked
+        expect(t.session.fitting.value).toBe(true);
+        await vi.waitFor(() => expect(g.gates).toHaveLength(1));
+        // the second waits: one request in the engine
+        await vi.advanceTimersByTimeAsync(20);
+        expect(g.gates).toHaveLength(1);
+        g.gates[0]?.();
+        await first;
+        expect(t.session.fitting.value).toBe(true);
+        await vi.waitFor(() => expect(g.gates).toHaveLength(2));
+        g.gates[1]?.();
+        await second;
+        expect(g.seen.most).toBe(1);
+        expect(t.pool.fitRequests.map((r) => [r.tier, r.exclude])).toEqual([
+          ["strong", []],
+          ["strong", ["S"]],
+        ]);
+        expect(t.session.assumedGear.value).toMatchObject({ tier: "strong", excluded: [{ id: "S" }] });
+        expect(t.session.fitting.value).toBe(false);
+      });
+
+      it("does not let a refused fit block the next one", async () => {
+        const t = setup();
+        await (await t.session.createBuild(request)).done;
+        t.pool.fitRequests.length = 0;
+        // the engine refuses the first request only
+        const real = t.pool.fitCode.bind(t.pool);
+        let calls = 0;
+        t.pool.fitCode = async (r) => {
+          if (calls++ === 0) throw new Error("This build has its own items.");
+          return real(r);
+        };
+        const first = t.session.setGearTier("strong");
+        const second = t.session.setSupports(["S"]);
+        expect((await first).error).toBe("This build has its own items.");
+        expect((await second).error).toBeNull();
+        expect(t.pool.fitRequests.map((r) => [r.tier, r.exclude])).toEqual([["typical", ["S"]]]);
+        expect(t.session.fitting.value).toBe(false);
+      });
+
+      it("answers a build without assumed gear with its sentence and leaves fitting false", async () => {
+        const t = setup();
+        const result = await t.session.setGearTier("strong");
+        expect(result.error).toBe("This build has no assumed gear to change.");
+        expect(t.session.fitting.value).toBe(false);
+        expect(t.pool.fitRequests).toHaveLength(0);
+      });
+
+      it("keeps fitting true from the new build's import to the end of its first fit", async () => {
+        const t = setup();
+        const g = gated(t.pool);
+        const made = await t.session.createBuild(request);
+        await vi.waitFor(() => expect(t.session.hasBuild.value).toBe(true));
+        expect(t.session.fitting.value).toBe(true);
+        await vi.waitFor(() => expect(g.gates).toHaveLength(1));
+        expect(t.session.fitting.value).toBe(true);
+        g.gates[0]?.();
+        await made.done;
+        expect(t.session.fitting.value).toBe(false);
+      });
+    });
+
     it("marks the build not fitted when the tree changes, and clears the mark with a fit or an undo to the fitted tree", async () => {
       const t = setup();
       await (await t.session.createBuild(request)).done;

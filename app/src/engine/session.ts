@@ -1171,6 +1171,8 @@ export function createSession(deps: SessionDeps) {
     }
     if (options.scratch !== true) newBuildOpen.value = false;
     const assumed = assumedOf(request, code.skeleton ? { ...code.made, gearPlan: undefined } : code.made);
+    // the fit that follows the import starts a moment after the build shows: the gear controls stay disabled in between
+    const holdFirst = pool?.fitCode ? holdFitting() : () => {};
     return {
       error: null,
       done: runImport(
@@ -1184,16 +1186,21 @@ export function createSession(deps: SessionDeps) {
         options.scratch === true,
       ).then(
         async () => {
-          // the gear the engine made on the empty tree is chosen again the way every fit chooses it
-          if (assumedGear.peek() !== null && engine.peek().kind === "ready" && pool?.fitCode) {
-            const fit = await fitBuild();
-            // a frame whose fit failed is no build to keep: make the full one as before
-            if (fit.error !== null && code.skeleton) await keepFull(request, options.scratch === true, t0);
+          try {
+            // the gear the engine made on the empty tree is chosen again the way every fit chooses it
+            if (assumedGear.peek() !== null && engine.peek().kind === "ready" && pool?.fitCode) {
+              const fit = await fitBuild();
+              // a frame whose fit failed is no build to keep: make the full one as before
+              if (fit.error !== null && code.skeleton) await keepFull(request, options.scratch === true, t0);
+            }
+          } finally {
+            holdFirst();
           }
           made();
           if (assumedGear.peek() !== null && engine.peek().kind === "ready") deps.onBuildCreated?.();
         },
         (e) => {
+          holdFirst();
           made();
           throw e;
         },
@@ -1269,23 +1276,29 @@ export function createSession(deps: SessionDeps) {
     if (change.level !== undefined) deps.history.value = record(h, setLevel(state, level));
     const shown = (c: { made: NewBuildCode; skeleton: boolean }) =>
       assumedOf(request, c.skeleton ? { ...c.made, gearPlan: undefined } : c.made);
-    await runImport({ xml: code.xml, code: code.made.code, assumed: shown(code) }, true, {
-      t0,
-      gearSwitch: true,
-    });
-    const now = engine.peek();
-    if (now.kind === "error") return { error: now.message };
-    if (!pool?.fitCode) return { error: null };
-    const fit = await fitBuild({ exclude: leftOut });
-    if (fit.error === null || !code.skeleton) return fit;
-    // a frame whose fit failed is no build to keep: the full one, as before
-    const full = await makeCode(request);
-    if (!("error" in full))
-      await runImport({ xml: full.xml, code: full.made.code, assumed: shown(full) }, true, {
+    // the fit that follows the import starts a moment after the build shows: the gear controls stay disabled in between
+    const holdFirst = pool?.fitCode ? holdFitting() : () => {};
+    try {
+      await runImport({ xml: code.xml, code: code.made.code, assumed: shown(code) }, true, {
         t0,
         gearSwitch: true,
       });
-    return fit;
+      const now = engine.peek();
+      if (now.kind === "error") return { error: now.message };
+      if (!pool?.fitCode) return { error: null };
+      const fit = await fitBuild({ exclude: leftOut });
+      if (fit.error === null || !code.skeleton) return fit;
+      // a frame whose fit failed is no build to keep: the full one, as before
+      const full = await makeCode(request);
+      if (!("error" in full))
+        await runImport({ xml: full.xml, code: full.made.code, assumed: shown(full) }, true, {
+          t0,
+          gearSwitch: true,
+        });
+      return fit;
+    } finally {
+      holdFirst();
+    }
   }
 
   /**
@@ -1438,11 +1451,41 @@ export function createSession(deps: SessionDeps) {
    */
   async function fitBuild(change: FitChange = {}, use?: NewBuildCode): Promise<{ error: string | null }> {
     if (!assumedGear.peek() || !imported) return { error: "This build has no assumed gear to change." };
+    // `fitting` is true from this call on, not from the engine's request: a tap in between finds the controls disabled
+    const release = holdFitting();
+    // fits run one after another: a call waits for the earlier ones and fits on what they left (its change on top)
+    const run = fitQueue.then(() => fitNow(change, use));
+    fitQueue = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    try {
+      return await run;
+    } finally {
+      release();
+    }
+  }
+
+  /** How many fits run, wait or are held (a made build whose first fit has not begun); `fitting` is true while any. */
+  let fitHolds = 0;
+  let fitQueue: Promise<void> = Promise.resolve();
+  function holdFitting(): () => void {
+    fitHolds++;
+    fitting.value = true;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      if (--fitHolds === 0) fitting.value = false;
+    };
+  }
+
+  async function fitNow(change: FitChange, use?: NewBuildCode): Promise<{ error: string | null }> {
+    if (!assumedGear.peek() || !imported) return { error: "This build has no assumed gear to change." };
     const endgame = await endgamePenalty();
     await needsForMain();
     let key = "";
     let chose: string | null = null;
-    fitting.value = true;
     const result = await changeAssumed(
       {
         problem: "gear and gems",
@@ -1466,7 +1509,6 @@ export function createSession(deps: SessionDeps) {
         return assumedAfterFit(made, base, change);
       },
     );
-    fitting.value = false;
     if (result.error === null && key !== "") {
       fittedFor.value = key;
       // set after the import, which forgets the choice of the build it replaces
