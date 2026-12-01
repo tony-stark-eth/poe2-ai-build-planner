@@ -1,3 +1,4 @@
+import { GATE_NEEDS } from "../best/rule";
 import type { SkillFactsFile } from "../rules/skill-facts";
 import type { NeedsRequest } from "./protocol";
 
@@ -11,6 +12,8 @@ export interface HeldNeeds {
   request: NeedsRequest;
   /** The gem ids that are never the trigger skill: every skill that has a fact of its own. Sorted. */
   excluded: string[];
+  /** The codes of what a skill needs that keep it from being a trigger skill (the fixed rule's `GATE_NEEDS`): it must be castable at will. */
+  gate: string[];
   /** The fact's sentence. */
   statement: string;
 }
@@ -35,6 +38,7 @@ export function needsOf(
       .filter((s) => withFact.has(s.name))
       .map((s) => s.id)
       .sort(),
+    gate: [...GATE_NEEDS],
     statement: fact.statement,
   };
 }

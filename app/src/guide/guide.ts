@@ -332,7 +332,7 @@ export function guideRequests(input: GuideRequestInput): CheckpointRequest[] {
       needs:
         standIn || !build.needs
           ? undefined
-          : { request: build.needs.request, excluded: build.needs.excluded },
+          : { request: build.needs.request, excluded: build.needs.excluded, gate: build.needs.gate },
     });
   });
 }
@@ -354,6 +354,8 @@ export type InputIdRequest = {
   helpersUse?: string[] | null;
   /** The quest choices of the finished build (`GuideBuild.questChoices`); left out: every step chooses its own. */
   questChoices?: QuestChoice[] | null;
+  /** What the main skill needs of another skill (`GuideBuild.needs`); left out: it needs none, and the text is as before. */
+  needs?: { types: string[]; verb: string; excluded: string[]; gate: string[] } | null;
 };
 
 /** The fixed text the id is hashed over. Every list is sorted here, so the caller's order does not matter. */
@@ -375,6 +377,13 @@ function inputIdText(r: InputIdRequest): string {
     `helpersExcluded=${[...(r.helpersExcluded ?? [])].sort().join(",")}`,
     `helpersUse=${(r.helpersUse ?? []).join(",")}`,
     `quests=${r.questChoices ? r.questChoices.map((c) => `${c.key}:${c.option ?? ""}`).join(",") : "off"}`,
+    ...(r.needs
+      ? [
+          `needs=${r.needs.verb}:${[...r.needs.types].sort().join(",")}`,
+          `needsExcluded=${[...r.needs.excluded].sort().join(",")}`,
+          `needsGate=${[...r.needs.gate].sort().join(",")}`,
+        ]
+      : []),
   ].join("\n");
 }
 
@@ -401,6 +410,14 @@ export function inputRequestOf(input: Pick<GuideInput, "build" | "order" | "poin
     helpersExcluded: build.companions ? build.companions.exclude : null,
     helpersUse: build.companions?.use ?? null,
     questChoices: build.questChoices ?? null,
+    needs: build.needs
+      ? {
+          types: build.needs.request.types,
+          verb: build.needs.request.verb,
+          excluded: build.needs.excluded,
+          gate: build.needs.gate,
+        }
+      : null,
   };
 }
 

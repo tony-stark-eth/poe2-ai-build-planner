@@ -216,8 +216,25 @@ local function plannerGear()
   return any
 end
 
+-- The label of the trigger skill's group. PoB2 keeps a group's label in the build file, so a build that is loaded again still
+-- tells it: a group with this label that is not the main group is the trigger skill (see isTriggerGroup).
+local TRIGGER_LABEL = "Trigger skill"
+
+-- Whether the group is the trigger skill's: marked by chooseTrigger, or (after a load) labelled so and not the main group, which
+-- restores the mark (id, name, gem level; the figure is lost).
+local function isTriggerGroup(group, index)
+  if group.plannerTrigger then return true end
+  if group.label ~= TRIGGER_LABEL or index == (build.mainSocketGroup or 1) then return false end
+  local first = group.gemList and group.gemList[1]
+  local gem = first and data.gems[first.gemId]
+  if not gem then return false end
+  group.plannerTrigger = { id = first.gemId, name = gem.name, gemLevel = first.level or 1 }
+  return true
+end
+
 local function isCompanionGroup(group, index)
-  if index == (build.mainSocketGroup or 1) or group.source or group.sourceItem or group.sourceNode or group.plannerTrigger then return false end
+  if isTriggerGroup(group, index) then return false end
+  if index == (build.mainSocketGroup or 1) or group.source or group.sourceItem or group.sourceNode then return false end
   local first = group.gemList and group.gemList[1]
   if not (first and data.gems[first.gemId]) then return false end
   return group.plannerCompanion ~= nil or plannerGear()
@@ -1950,7 +1967,7 @@ end
 local function removeCompanions(keepTrigger)
   local groups = build.skillsTab.socketGroupList
   for i = #groups, 1, -1 do
-    if isCompanionGroup(groups[i], i) or (groups[i].plannerTrigger and not keepTrigger) then table.remove(groups, i) end
+    if isCompanionGroup(groups[i], i) or (not keepTrigger and isTriggerGroup(groups[i], i)) then table.remove(groups, i) end
   end
   local main = groups[1]
   if main then
@@ -2190,7 +2207,13 @@ local function needsRequest(req)
     if type(id) ~= "string" then error("needsExcluded must be a list of gem ids", 0) end
     excluded[id] = true
   end
-  return { types = types, excluded = excluded }
+  local gate = {}
+  if req.needsGate ~= nil and type(req.needsGate) ~= "table" then error("needsGate must be a list of codes", 0) end
+  for _, code in ipairs(req.needsGate or {}) do
+    if type(code) ~= "string" then error("needsGate must be a list of codes", 0) end
+    gate[code] = true
+  end
+  return { types = types, excluded = excluded, gate = gate }
 end
 
 -- Roles whose skills are never a trigger: they are no skill the player casts for its damage.
@@ -2199,7 +2222,7 @@ local TRIGGER_NOT_ROLES = { trigger = true, buff = true, minion = true, curse = 
 -- Chooses the skill that triggers the main skill of `mainGroup` by measurement and puts it into the build as its own enabled
 -- socket group, without Support Gems, after the helper skills. `needs` is needsRequest's answer. Candidates: the active skills
 -- of listSkills whose effect carries every type of `needs.types`, other than the main skill, whose role (roleOf) is none of
--- TRIGGER_NOT_ROLES, that are not in `needs.excluded` and have a gem level at the character level with the attributes the build
+-- TRIGGER_NOT_ROLES, that need nothing of `needs.gate` (the app's gate codes: a corpse, charges, a combo...), that are not in `needs.excluded` and have a gem level at the character level with the attributes the build
 -- has (companionLevel). Each candidate is put in as a group, made the main skill for one full calculation, its figure read
 -- (report.figure), and the group taken out with the main skill restored; the build ends as it began. The highest figure above 0
 -- wins (ties: the lowest id). The group is marked `plannerTrigger` (id, name, gemLevel, figure) and the main group `plannerTriggerTried`
@@ -2223,6 +2246,12 @@ local function chooseTrigger(mainGroup, level, needs)
       end
       local all = true
       for _, name in ipairs(needs.types) do if not has[name] then all = false end end
+      -- a trigger skill must be castable at will: what it needs (report.skillUse, from its skill types) holds no gate code
+      if all then
+        for _, code in ipairs(report.skillUse(skill.effect, nil, SkillTypeName).needs) do
+          if needs.gate[code] then all = false end
+        end
+      end
       if all then
         local gemLevel = companionLevel(skill.gem, skill.effect, level, limits)
         if gemLevel then candidates[#candidates + 1] = { id = skill.id, name = skill.name, gemLevel = gemLevel } end
@@ -2254,7 +2283,7 @@ local function chooseTrigger(mainGroup, level, needs)
   if best then
     local instance = gemInstance(best.id, level)
     instance.level = best.gemLevel
-    local group = { label = best.name, enabled = true, gemList = { instance },
+    local group = { label = TRIGGER_LABEL, enabled = true, gemList = { instance },
       plannerTrigger = { id = best.id, name = best.name, gemLevel = best.gemLevel, figure = best.figure } }
     groups[#groups + 1] = group
     build.skillsTab:ProcessSocketGroup(group)
@@ -2266,7 +2295,7 @@ end
 local function moveTriggerLast()
   local groups = build.skillsTab.socketGroupList
   for i = #groups, 1, -1 do
-    if groups[i].plannerTrigger then table.insert(groups, table.remove(groups, i)) end
+    if isTriggerGroup(groups[i], i) then table.insert(groups, table.remove(groups, i)) end
   end
 end
 
@@ -2298,9 +2327,10 @@ local function companionFields(reply)
     refused[#refused + 1] = string.format('{"id":%s,"name":%s,"reason":%s}', jstr(r.id), jstr(r.name), jstr(r.reason))
   end
   local trigger = "null"
-  for _, group in ipairs(build.skillsTab.socketGroupList) do
-    local t = group.plannerTrigger
-    if t then trigger = string.format('{"id":%s,"name":%s,"gemLevel":%d,"figure":%s}', jstr(t.id), jstr(t.name), t.gemLevel, string.format("%.17g", t.figure)) end
+  for i, group in ipairs(build.skillsTab.socketGroupList) do
+    local t = isTriggerGroup(group, i) and group.plannerTrigger
+    if t then trigger = string.format('{"id":%s,"name":%s,"gemLevel":%d,"figure":%s}', jstr(t.id), jstr(t.name), t.gemLevel,
+      type(t.figure) == "number" and string.format("%.17g", t.figure) or "null") end
   end
   return reply:sub(1, -2) .. string.format(',"companions":[%s],"companionsRejected":[%s],"companionsExcluded":[%s],"companionsRefused":[%s],"trigger":%s,"triggerTried":%d}',
     table.concat(chosen, ","), table.concat(rejected, ","), table.concat(excluded, ","), table.concat(refused, ","), trigger,
@@ -3086,7 +3116,7 @@ function engine_api.rules()
         "note", "The mods of each piece are chosen by calculation on the main skill's damage figure and the total effective hit points: resistance suffixes first, then the free places in turns, damage first, each time the best group that gains at least pickMin; the places still free take the template's groups. The weapon base is chosen by calculation too: of the bases of the weapon type the character can carry, the weaponCandidates with the highest level requirement are each made as the tier's rare and calculated; the best damage figure wins, then the higher level requirement, then the name. The armour pieces (helmet, body armour, gloves, boots) carry the tier's rune sockets (sockets; socketsBody on the body armour; never more than the base's socket limit) with resistance runes, filled once after the pieces carry the template's mods and before the choice by calculation: per element the rune is the one runeBelow places below the best the character level allows (the lowest when there is none below), and going through the sockets from helmet to boots each takes the rune of the element furthest below its resistance cap (ties: fire, cold, lightning), the rune's value added to a running total; when no element is below its cap the socket and all later ones stay empty. After the choice by calculation, each element still below its cap gets a resistance suffix in place of another suffix of a piece of capSuffixOrder (or in a free place): the candidates are calculated like the choice, the best capSuffixTrials of them are tried in that order, and a swap stays only when the calculation puts the element at its cap without taking another element from its cap."),
       "questChoice", O("note", "A made build takes the quest rewards that have a choice, chosen once by calculation on the finished gear, Support Gems and helper skills: quest by quest in the order of the list, each option with the earlier choices in place, the option with the most damage when that beats taking none, else the one with the most total effective hit points when that beats taking none, else none."),
       "companions", companionRules(),
-      "trigger", O("note", "A request with `needs` (the skill types a skill that triggers the main skill must all carry) gets one such skill, chosen by calculation: the active skills with all the types that are no trigger, buff, minion, curse, mark or offering skill and not in needsExcluded, each as the main skill alone without Support Gems, the highest damage figure above 0 wins (ties: the lowest id). It is its own enabled socket group after the helper skills; the main skill and its figure stay.")))
+      "trigger", O("note", "A request with `needs` (the skill types a skill that triggers the main skill must all carry) gets one such skill, chosen by calculation: the active skills with all the types that are no trigger, buff, minion, curse, mark or offering skill and not in needsExcluded, and whose own needs (corpse, charges, combo...) hold none of the request's needsGate codes, each as the main skill alone without Support Gems, the highest damage figure above 0 wins (ties: the lowest id). It is its own enabled socket group after the helper skills; the main skill and its figure stay.")))
   return jsonText(reply)
 end
 

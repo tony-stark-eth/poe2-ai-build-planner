@@ -140,6 +140,8 @@ export interface CreateBuildRequest {
   needs?: NeedsRequest;
   /** Gem ids that are never the trigger skill (the skills that have a fact of their own). */
   needsExcluded?: string[];
+  /** Codes of what a skill needs (`skillUse.needs`) that keep it from being the trigger skill: a corpse, charges, a combo... */
+  needsGate?: string[];
   /**
    * Ask for `allMinions` in the answer: for a per-minion main skill with a limit, PoB2's own Full DPS with the group's count
    * set to the limit (the engine sets the count, reads the figure and puts the count back); null for any other skill.
@@ -427,6 +429,7 @@ export interface CheckpointRequest {
   /** As in `CreateBuildRequest`. */
   needs?: NeedsRequest;
   needsExcluded?: string[];
+  needsGate?: string[];
   /** Gem id of an active skill to calculate with instead of the build's own main skill (a stand-in); left out: the build's own. */
   skill?: string;
 }

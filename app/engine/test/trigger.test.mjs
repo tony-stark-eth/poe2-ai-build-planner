@@ -11,6 +11,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const app = join(here, "..", "..");
 const clone = process.env.POB2_CLONE;
 const NEEDS = { types: ["Fire", "Spell"], verb: "cast" };
+const GATE = ["corpse", "usage condition", "requires charges", "combo", "consumes rage"];
 
 describe("the trigger skill", { skip: !clone && "POB2_CLONE is not set" }, () => {
   let pob;
@@ -120,5 +121,47 @@ describe("the trigger skill", { skip: !clone && "POB2_CLONE is not set" }, () =>
     const back = JSON.parse(call("checkpoint", request(60)));
     assert.equal(back.trigger, null, "a request without needs has none");
     assert.equal(back.skillGroups.length, plain.skillGroups.length);
+  });
+
+  it("never chooses a skill that needs a corpse, charges, a combo or the like, and answers the same twice", () => {
+    for (const level of [31, 60, 90]) {
+      const request = spirits(level, { needs: NEEDS, needsGate: GATE });
+      const a = call("createBuild", request);
+      assert.equal(call("createBuild", request), a, `level ${level}: same answer`);
+      const b = JSON.parse(a);
+      assert.ok(b.trigger, `level ${level}: a trigger`);
+      // the skill alone as main skill: its own needs hold no gate code
+      const alone = JSON.parse(
+        call("createBuild", { className: "Witch", level, skill: b.trigger.id, supports: 0 }),
+      );
+      const needs = alone.skillUse?.needs ?? [];
+      console.log(
+        `level ${level}: ${b.trigger.name} (gem ${b.trigger.gemLevel}, figure ${Math.round(b.trigger.figure)}), needs [${needs}], tried ${b.triggerTried}`,
+      );
+      for (const code of needs) assert.ok(!GATE.includes(code), `${b.trigger.name} needs ${code}`);
+    }
+  });
+
+  it("keeps the mark through a save and a load: the group is the trigger and no helper skill", () => {
+    const made = JSON.parse(
+      call("createBuild", spirits(60, { needs: NEEDS, needsGate: GATE, companions: true })),
+    );
+    assert.ok(made.trigger);
+    const xml = pob.engine.call("exportBuild");
+    pob.engine.call("loadBuild", xml);
+    const loaded = JSON.parse(pob.engine.call("loadBuild", xml));
+    const group = loaded.skillGroups.at(-1);
+    assert.equal(group.label, "Trigger skill");
+    assert.equal(group.skills[0], made.trigger.name);
+    assert.equal(group.companion, null, "not a helper skill");
+    assert.equal(loaded.skillGroups.filter((g) => g.companion).length, made.companions.length);
+    // an answer that lists the helper skills names it as the trigger, without its figure
+    const again = JSON.parse(call("setCompanions", { exclude: [] }));
+    assert.equal(again.trigger.id, made.trigger.id);
+    assert.equal(again.trigger.name, made.trigger.name);
+    assert.equal(again.trigger.gemLevel, made.trigger.gemLevel);
+    assert.equal(again.trigger.figure, null);
+    assert.ok(!again.companions.some((c) => c.id === made.trigger.id));
+    assert.equal(again.skillGroups.at(-1).label, "Trigger skill", "still the last group");
   });
 });

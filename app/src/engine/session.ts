@@ -1072,7 +1072,9 @@ export function createSession(deps: SessionDeps) {
     const sources = await readNeedsSources();
     const name = sources?.skills.find((s) => s.id === request.skill)?.name ?? null;
     const held = await needsOfSkillName(name);
-    return held ? { ...request, needs: held.request, needsExcluded: held.excluded } : request;
+    return held
+      ? { ...request, needs: held.request, needsExcluded: held.excluded, needsGate: held.gate }
+      : request;
   }
 
   /** Makes a build from nothing in the engine and imports it like a pasted one. */
@@ -1312,7 +1314,9 @@ export function createSession(deps: SessionDeps) {
       attributeChoices: spec.attributeChoices,
       tier: change.tier ?? a.tier,
       exclude: change.exclude ?? a.excluded.map((x) => x.id),
-      needs: needsHeld ? { request: needsHeld.request, excluded: needsHeld.excluded } : undefined,
+      needs: needsHeld
+        ? { request: needsHeld.request, excluded: needsHeld.excluded, gate: needsHeld.gate }
+        : undefined,
       companions:
         a.companions === undefined
           ? null
