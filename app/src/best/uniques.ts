@@ -95,6 +95,9 @@ export type UniquesEnd =
   | { kind: "stopped" }
   | { kind: "done"; withUniques: WithUniques; snapshot: Snapshot | null };
 
+/** How often a measurement that failed without a stop is asked again. */
+const MEASURE_RETRIES = 2;
+
 const message = (e: string): string => e.split("\n")[0] ?? "";
 
 /**
@@ -130,7 +133,11 @@ export async function wearUniques(input: UniquesInput): Promise<UniquesEnd> {
   let worn = 0;
   for (let attempt = 0; attempt < UNIQUES_ATTEMPTS && worn < UNIQUES_MAX; attempt++) {
     show("Unique items: measuring", worn, { done: 0, total: 0 });
-    const measured = await u.measure((done, total) => show("Unique items: measuring", worn, { done, total }));
+    // a measurement that ends without anyone stopping it (the job gives way to another one, or the build on screen changed
+    // while it ran) is asked again; what it found before is kept, so the second ask is short
+    let measured = await u.measure((done, total) => show("Unique items: measuring", worn, { done, total }));
+    for (let again = 0; again < MEASURE_RETRIES && !measured.ok && !stopped(); again++)
+      measured = await u.measure((done, total) => show("Unique items: measuring", worn, { done, total }));
     if (stopped()) return { kind: "stopped" };
     if (!measured.ok) {
       if (worn === 0) return none(`The unique items could not be measured: ${message(measured.error)}`);
