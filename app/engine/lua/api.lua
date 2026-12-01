@@ -1251,7 +1251,7 @@ local function rareParts(slotName, baseName, level, skillTags, tier, resistGroup
   for group in pairs(modsByGroup(probe.affixes)) do groups[#groups + 1] = group end
   table.sort(groups)
   return { slotName = slotName, baseName = baseName, tier = tier, limits = limits, resist = resist, templ = templ, groups = groups,
-    pickOf = pickOf, tierOf = tierOf, untemplated = template == nil and base.type or nil }
+    pickOf = pickOf, tierOf = tierOf, affixOf = function(id) return probe.affixes[id] end, untemplated = template == nil and base.type or nil }
 end
 
 -- The item of a slot with exactly these entries (as rareParts makes them), in this order, rolled as the tier says; the base's
@@ -1564,6 +1564,40 @@ local function fillRunes(pieces, level, tier)
   end
 end
 
+-- An upper bound of how far one swap of the cap suffix step can raise the total of an element (the total as PoB2 calculates it:
+-- the BASE resistances times the INC and MORE of the element, truncated), or nil when none is certain. The swap adds one resistance
+-- suffix of the element and takes away at most one suffix that is none of the three resistance groups; so the total rises by the
+-- suffix's own value times the build's multiplier (adding a BASE changes no multiplier, taking a suffix away can only lower
+-- them), plus one for the truncation. No bound when a suffix that could be replaced has any word about resistances (it could
+-- lower the cap, which makes the check easier to pass). The value of the suffix is read from the item PoB2 makes with it.
+-- Test switch: the global plannerCapSkipOff turns the skip off; plannerCapSkipCount counts the elements skipped.
+local function capGainBound(stat, candidates)
+  local env = build.calcsTab.mainEnv
+  local modDB = env and env.player and env.player.modDB
+  if not modDB then return nil end
+  local multiplier = math.max(calcLib.mod(modDB, nil, stat, "ElementalResist"), 0)
+  local best, valueOf = 0, {}
+  for _, c in ipairs(candidates) do
+    local p = c.piece
+    if c.replaced then
+      local affix = p.parts.affixOf(c.replaced.id)
+      if not affix then return nil end
+      for _, line in ipairs(affix) do
+        if type(line) ~= "string" or line:lower():find("resist") then return nil end
+      end
+    end
+    local new = c.picks[c.index]
+    local key = p.slot .. "|" .. new.id
+    if valueOf[key] == nil then
+      local with = assembleRare(p.slot, p.base, { new }, p.parts.tier.range, p.parts.socketed)
+      local without = assembleRare(p.slot, p.base, {}, p.parts.tier.range, p.parts.socketed)
+      valueOf[key] = with.baseModList:Sum("BASE", nil, stat) - without.baseModList:Sum("BASE", nil, stat)
+    end
+    best = math.max(best, valueOf[key])
+  end
+  return best * multiplier + 1
+end
+
 -- The cap suffix step (after the choice by measurement, on the calculated build with every piece in its slot): the elements below
 -- their cap, furthest below first (ties: fire, cold, lightning; the order is fixed once), are handled one after the other on the
 -- build as it then stands. The candidates for an element are every pair of a piece of CAP_SUFFIX_ORDER that does not carry the
@@ -1617,13 +1651,21 @@ local function capSuffixes(pieceList, tier, swap)
           end
         end
       end
-      withCalcsView(function()
+      -- no candidate can bring the element to its cap: nothing to measure and nothing to try (the result is the same)
+      if #candidates > 0 and not rawget(_G, "plannerCapSkipOff") then
+        local bound = capGainBound(RESISTANCE_ELEMENTS[element.index] .. "Resist", candidates)
+        if bound and before[element.index].total + bound <= before[element.index].cap then
+          candidates = {}
+          _G.plannerCapSkipCount = (rawget(_G, "plannerCapSkipCount") or 0) + 1
+        end
+      end
+      if #candidates > 0 then withCalcsView(function()
         local calcFunc = calculator()
         for _, c in ipairs(candidates) do
           local p = c.piece
           c.figure, c.ehp = measureItem(calcFunc, p.slot, assembleRare(p.slot, p.base, c.picks, p.parts.tier.range, p.parts.socketed))
         end
-      end)
+      end) end
       table.sort(candidates, function(a, b)
         if a.figure ~= b.figure then return a.figure > b.figure end
         if a.ehp ~= b.ehp then return a.ehp > b.ehp end
