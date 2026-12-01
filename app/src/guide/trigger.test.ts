@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { GATE_NEEDS } from "../best/rule";
 import { needsOf } from "../engine/needs";
 import type { CheckpointInfo } from "../engine/protocol";
 import type { SkillFactsFile } from "../rules/skill-facts";
 import { guideBlocks } from "./blocks";
 import { exactAnswers, input } from "./fixtures";
-import { assembleGuide, guideRequests } from "./guide";
+import { assembleGuide, guideRequests, inputIdOf, inputRequestOf } from "./guide";
 import { guideText } from "./text";
 
 // invented skills; no real names
@@ -58,6 +59,7 @@ describe("the needs of a skill fact", () => {
       skill: "Skill Z",
       request: { types: ["Fire", "Spell"], verb: "cast" },
       excluded: ["skill.q", "skill.z"],
+      gate: [...GATE_NEEDS],
       statement: FACTS.facts[0]?.statement,
     });
   });
@@ -80,6 +82,7 @@ describe("the requests of a guide whose main skill needs another skill", () => {
     for (const r of requests()) {
       expect(r.needs).toEqual({ types: ["Fire", "Spell"], verb: "cast" });
       expect(r.needsExcluded).toEqual(["skill.q", "skill.z"]);
+      expect(r.needsGate).toEqual([...GATE_NEEDS].sort());
     }
   });
 
@@ -152,5 +155,20 @@ describe("the guide of a main skill that needs another skill", () => {
     expect(g.howToPlay).toBeNull();
     for (const s of g.sections) expect(s.answer).not.toHaveProperty("trigger");
     expect(guideText(g)).not.toMatch(/trigger/i);
+  });
+});
+
+describe("the input id of a guide", () => {
+  it("is the same text as before without needs, and changes with needs, its gate and its excluded skills", async () => {
+    const plain = input();
+    const id = await inputIdOf(inputRequestOf(plain));
+    expect(inputRequestOf(plain).needs).toBeNull();
+    const withNeeds = needsInput([]);
+    const idWith = await inputIdOf(inputRequestOf(withNeeds));
+    expect(idWith).not.toBe(id);
+    expect(await inputIdOf(inputRequestOf(needsInput([])))).toBe(idWith);
+    const r = inputRequestOf(withNeeds);
+    expect(await inputIdOf({ ...r, needs: r.needs && { ...r.needs, gate: [] } })).not.toBe(idWith);
+    expect(await inputIdOf({ ...r, needs: r.needs && { ...r.needs, excluded: [] } })).not.toBe(idWith);
   });
 });
