@@ -9,13 +9,25 @@ import {
   type BestStore,
   finalKey,
   runBest,
+  runUniquesStage,
 } from "./run";
 import { isUniquesVersion, uniquesRowKey } from "./uniques";
 
 export type BestState =
   | { kind: "idle" }
   | { kind: "running"; request: BestRequest; progress: BestProgress | null }
-  | { kind: "ready"; request: BestRequest; result: BestResult }
+  | {
+      kind: "ready";
+      request: BestRequest;
+      result: BestResult;
+      /**
+       * Present while the stage with unique items runs after the plain result (its latest step; null before the first). The
+       * plain result is shown and stored meanwhile; the session counts as running, so everything else waits as for the rule.
+       */
+      uniques?: { progress: BestProgress | null };
+      /** The sentence why the last stage did not run to its end (an error, not a stop). */
+      uniquesError?: string;
+    }
   | { kind: "failed"; request: BestRequest; message: string };
 
 export interface BestSessionDeps {
@@ -35,8 +47,15 @@ export interface BestSession {
    * something else runs or a run for another request is going; "started" otherwise, also when the same request already runs.
    */
   start(request: BestRequest): "started" | "busy";
-  /** Stops the run; the steps finished so far are kept. */
+  /** Stops the run (or the stage with unique items); the steps finished so far are kept. */
   cancel(): void;
+  /**
+   * Runs only the stage with unique items on the shown result that has none yet (the player asked for it). "busy" while something
+   * else runs; "started" otherwise.
+   */
+  tryUniques(): "started" | "busy";
+  /** Stops the stage with unique items, if it runs, and answers when the winner is back on screen. The plain result stays. */
+  stopUniques(): Promise<void>;
   /** After a failed answer was given: back to idle. */
   forgetOutcome(): void;
   /**
@@ -53,7 +72,12 @@ export function createBestSession(options: BestSessionDeps): BestSession {
   const state = signal<BestState>({ kind: "idle" });
   const busyReason = signal("");
   let current: { request: BestRequest; controller: AbortController; deps: BestDeps } | null = null;
-  const running = computed(() => state.value.kind === "running");
+  let stage: Promise<void> | null = null;
+  // one truth for "the rule holds the engine": the run, and the stage that follows it
+  const running = computed(
+    () =>
+      state.value.kind === "running" || (state.value.kind === "ready" && state.value.uniques !== undefined),
+  );
 
   async function go(
     request: BestRequest,
@@ -66,10 +90,45 @@ export function createBestSession(options: BestSessionDeps): BestSession {
       if (live()) state.value = { kind: "running", request, progress };
     });
     if (!live()) return;
+    if (end.kind === "done") {
+      // the plain result stands (stored, shown); the stage with unique items follows by itself only for a result made in this run
+      if (end.fresh === true && end.result.withUniques === undefined && deps.uniques) {
+        beginStage(request, end.result, controller, deps, store);
+        return;
+      }
+      current = null;
+      state.value = { kind: "ready", request, result: end.result };
+      return;
+    }
     current = null;
-    if (end.kind === "done") state.value = { kind: "ready", request, result: end.result };
-    else if (end.kind === "failed") state.value = { kind: "failed", request, message: end.message };
+    if (end.kind === "failed") state.value = { kind: "failed", request, message: end.message };
     else state.value = { kind: "idle" };
+  }
+
+  /** The stage: the state stays `ready` with the result, `uniques` says it runs; `current` stays set, so nothing else starts. */
+  function beginStage(
+    request: BestRequest,
+    result: BestResult,
+    controller: AbortController,
+    deps: BestDeps,
+    store: BestStore,
+  ): void {
+    current = { request, controller, deps };
+    state.value = { kind: "ready", request, result, uniques: { progress: null } };
+    const live = (): boolean => current?.controller === controller;
+    stage = (async () => {
+      const end = await runUniquesStage(deps, result, store, controller.signal, (progress) => {
+        if (live()) state.value = { kind: "ready", request, result, uniques: { progress } };
+      });
+      if (!live()) return;
+      current = null;
+      if (end.kind === "done") state.value = { kind: "ready", request, result: end.result };
+      else if (end.kind === "failed")
+        state.value = { kind: "ready", request, result, uniquesError: end.message };
+      else state.value = { kind: "ready", request, result };
+    })().finally(() => {
+      stage = null;
+    });
   }
 
   return {
@@ -100,6 +159,32 @@ export function createBestSession(options: BestSessionDeps): BestSession {
       void go(request, controller, deps, store);
       return "started";
     },
+    tryUniques() {
+      busyReason.value = "";
+      const s = state.peek();
+      if (s.kind !== "ready" || s.uniques !== undefined || s.result.withUniques !== undefined) return "busy";
+      if (current) {
+        busyReason.value = "A best-build run is going.";
+        return "busy";
+      }
+      const reason = options.blocked();
+      const deps = options.deps();
+      const store = options.store();
+      if (reason !== null || !deps?.uniques || !store) {
+        busyReason.value = reason ?? "The calculation engine is not running.";
+        return "busy";
+      }
+      beginStage(s.request, s.result, new AbortController(), deps, store);
+      return "started";
+    },
+    async stopUniques() {
+      const s = state.peek();
+      if (s.kind !== "ready" || s.uniques === undefined || !current) return;
+      const ending = stage;
+      current.controller.abort();
+      current.deps.abortWork();
+      await ending;
+    },
     cancel() {
       if (!current) return;
       current.controller.abort();
@@ -107,8 +192,10 @@ export function createBestSession(options: BestSessionDeps): BestSession {
       // the run ends itself: it stops the search, puts back what was open and then sets the state to idle
     },
     forgetOutcome() {
-      const k = state.peek().kind;
-      if (k === "failed" || k === "ready") state.value = { kind: "idle" };
+      const s = state.peek();
+      // the stage with unique items holds the engine: its screen goes away only when it has ended or was stopped
+      if (s.kind === "ready" && s.uniques !== undefined) return;
+      if (s.kind === "failed" || s.kind === "ready") state.value = { kind: "idle" };
     },
     async takeUniques() {
       const s = state.peek();

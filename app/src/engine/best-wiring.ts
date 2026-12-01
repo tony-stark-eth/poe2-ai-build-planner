@@ -202,6 +202,12 @@ const uniqueDeps: UniqueDeps = {
     const numbers = numbersOf(session.stats.peek());
     return numbers ? { ok: true, value: numbers } : { ok: false, error: "The build has no numbers." };
   },
+  async close() {
+    const had = scratch.id !== null;
+    await deps.end(null);
+    // the winner's entry is opened again; the fit is the calculation every made build is shown by
+    if (had && previousId !== null) await loadedAndFitted(previousId);
+  },
   state() {
     const stats = session.stats.peek();
     return {

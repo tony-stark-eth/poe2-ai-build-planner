@@ -156,7 +156,7 @@ export interface BestProgress {
 }
 
 export type BestRunEnd =
-  | { kind: "done"; result: BestResult }
+  | { kind: "done"; result: BestResult; fresh?: boolean }
   | { kind: "cancelled" }
   | { kind: "failed"; message: string };
 
@@ -255,7 +255,7 @@ export async function runBest(
     const ascendancies = deps.ascendancies(className);
     const finalAscendancies: (string | null)[] = ascendancies.length > 0 ? ascendancies : [null];
     const total = (finalistCount: number): number =>
-      1 + PRESELECT_COUNT + finalistCount * finalAscendancies.length + (deps.uniques ? UNIQUES_MAX : 0);
+      1 + PRESELECT_COUNT + finalistCount * finalAscendancies.length;
     let stepsDone = 0;
     const show = (p: Omit<BestProgress, "leader">): void => {
       onProgress({
@@ -399,41 +399,6 @@ export async function runBest(
     const winner = choose(finalRows);
     const buildName = winner ? buildNameOf(className, winner.name, winner.ascendancy) : null;
     const snapshot = winner ? await store.snapshot(key, finalKey(winner.id, winner.ascendancy)) : null;
-    // 6. the second version: the winner wearing unique items (the plain version stays what it is)
-    let withUniques: WithUniques | undefined;
-    let uniquesSnapshot: Snapshot | null = null;
-    if (winner && snapshot && buildName && deps.uniques) {
-      const candidate = tried.find((c) => c.id === winner.id);
-      const wearing = { ...deps, uniques: deps.uniques };
-      try {
-        const worn = await wearUniques({
-          deps: wearing,
-          plain: { snapshot, name: buildName, compare: winner.compare },
-          minionRatio: candidate?.minionRatio ?? null,
-          threshold: ehpThreshold(finalRows),
-          stopped: stop,
-          show: (text, count, measuring) =>
-            show({
-              phase: "uniques",
-              text,
-              done:
-                stepsDone + count + (measuring && measuring.total > 0 ? measuring.done / measuring.total : 0),
-              total: total(chosenSkills.length),
-            }),
-        });
-        if (worn.kind === "stopped") return await cancelled(deps);
-        withUniques = worn.withUniques;
-        uniquesSnapshot = worn.snapshot;
-      } catch (e) {
-        if (stop()) return await cancelled(deps);
-        withUniques = {
-          none: `The unique items could not be tried: ${(e instanceof Error ? e.message : String(e)).split("\n")[0] ?? ""}`,
-          seconds: 0,
-        };
-      }
-      if (uniquesSnapshot)
-        await store.keepSnapshot(key, uniquesRowKey(finalKey(winner.id, winner.ascendancy)), uniquesSnapshot);
-    }
     const entryId = await deps.end(
       winner && snapshot && buildName ? { snapshot, name: buildName, skill: winner.name } : null,
     );
@@ -469,10 +434,10 @@ export async function runBest(
         ...kept.seconds,
         total: Math.round((kept.seconds.ranking + kept.seconds.preselect + kept.seconds.final) * 10) / 10,
       },
-      ...(withUniques !== undefined && { withUniques }),
     };
     if (winner && snapshot) await store.keepResult(key, result);
-    return { kind: "done", result };
+    // `fresh`: this run made the result, so the stage with unique items may follow; a result found in the store never starts it
+    return { kind: "done", result, fresh: true };
   } catch (e) {
     if (begun) await deps.end(null).catch(() => null);
     return {
@@ -527,3 +492,87 @@ const measureOf = (numbers: BuildNumbers, ratio: number | null) => ({
 });
 
 const NO_MEASURE = { figure: 0, compare: 0, damageKind: null, ehp: null, totalDps: null };
+
+export type UniquesRunEnd =
+  | { kind: "done"; result: BestResult }
+  | { kind: "cancelled" }
+  | { kind: "failed"; message: string };
+
+/**
+ * The second part of a best-build run: the winner of a stored result wearing unique items. It starts from the winner's build in
+ * the store, works in a working entry of its own (the winner's library entry is never written to) and puts the winner back on
+ * screen at its end, also when it is stopped. Done: the result is stored again with `withUniques` and the version's build is kept
+ * under the winner's row with `|uniques`. Stopped: nothing about the stage is stored. Never rejects.
+ */
+export async function runUniquesStage(
+  deps: BestDeps,
+  result: BestResult,
+  store: BestStore,
+  signal: AbortSignal,
+  onProgress: (p: BestProgress) => void,
+): Promise<UniquesRunEnd> {
+  const winner = result.winner;
+  const uniques = deps.uniques;
+  if (!uniques || !winner || result.buildName === null)
+    return { kind: "failed", message: "There is no winner to try unique items on." };
+  const row = finalKey(winner.id, winner.ascendancy);
+  let begun = false;
+  const stopped = (): boolean => signal.aborted;
+  try {
+    const snapshot = await store.snapshot(result.key, row);
+    if (!snapshot) return { kind: "failed", message: "The winner's build is not kept on this device." };
+    await deps.begin();
+    begun = true;
+    const t0 = deps.now();
+    const took = (): number => Math.round((deps.now() - t0) / 100) / 10;
+    let withUniques: WithUniques;
+    let versionSnapshot: Snapshot | null = null;
+    try {
+      const worn = await wearUniques({
+        deps: { ...deps, uniques },
+        plain: { snapshot, name: result.buildName, compare: winner.compare },
+        // compare is the figure times the ratio of all minions to one (1 for every other skill): the same formula for every start
+        minionRatio: winner.figure > 0 ? winner.compare / winner.figure : null,
+        threshold: ehpThreshold(result.final),
+        stopped,
+        show: (text, count, measuring) =>
+          onProgress({
+            phase: "uniques",
+            text,
+            done: count + (measuring && measuring.total > 0 ? measuring.done / measuring.total : 0),
+            total: UNIQUES_MAX,
+            leader: null,
+          }),
+      });
+      if (worn.kind === "stopped") return await stoppedStage();
+      withUniques = worn.withUniques;
+      versionSnapshot = worn.snapshot;
+    } catch (e) {
+      if (stopped()) return await stoppedStage();
+      withUniques = {
+        none: `The unique items could not be tried: ${(e instanceof Error ? e.message : String(e)).split("\n")[0] ?? ""}`,
+        seconds: took(),
+      };
+    }
+    if (stopped()) return await stoppedStage();
+    if (versionSnapshot) await store.keepSnapshot(result.key, uniquesRowKey(row), versionSnapshot);
+    const done: BestResult = { ...result, withUniques };
+    await store.keepResult(result.key, done);
+    begun = false;
+    await uniques.close();
+    return { kind: "done", result: done };
+  } catch (e) {
+    if (begun) await uniques.close().catch(() => undefined);
+    return {
+      kind: "failed",
+      message: (e instanceof Error ? e.message : String(e)).split("\n")[0] ?? "The unique items failed.",
+    };
+  }
+
+  async function stoppedStage(): Promise<UniquesRunEnd> {
+    deps.abortWork();
+    begun = false;
+    await uniques?.close();
+    return { kind: "cancelled" };
+  }
+}
