@@ -429,6 +429,8 @@ export async function guideSteps(page: Page): Promise<GuideStepFacts[]> {
   let skill = "main";
   let helpers: string[] = [];
   for (const { heading, items } of raw) {
+    // the block at the top repeats the last step's helper skills: it is no step
+    if (heading === "At a glance") continue;
     for (const t of items) {
       const stand = /^Skill for this step: (.+?)\. The numbers below/.exec(t);
       const first = /^You play (.+?) from level \d+\. The Support Gems below are for it/.exec(t);

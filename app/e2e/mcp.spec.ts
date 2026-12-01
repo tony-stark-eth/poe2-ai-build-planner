@@ -279,11 +279,12 @@ test.describe("tools on the real engine", () => {
     // a build the planner made carries its assumed gear: the section "Gear" is one more
     expect(answer.summary.gear.slots.length).toBeGreaterThan(4);
     expect(answer.text).toContain("## Gear");
+    // the block "At a glance" opens the guide: one more section (with "Gear", the + 2 below)
     // "Skills while leveling" is one more section when the main skill has a stand-in
     const standInList = answer.summary.skillsWhileLeveling ? 1 : 0;
     expect(answer.text.includes("## Skills while leveling")).toBe(standInList === 1);
     await expect(page.getByTestId("guide-section")).toHaveCount(
-      answer.guide.sections.length + howTo + standInList + 1,
+      answer.guide.sections.length + howTo + standInList + 2,
     );
     await expect(page.getByTestId("guide-stale")).toHaveCount(0);
     const download = page.waitForEvent("download");

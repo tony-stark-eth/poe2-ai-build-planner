@@ -12,6 +12,7 @@ import type { TreeGraph } from "../tree/model";
 import { nodeCost } from "../tree/rules";
 import { checkpointLevels, pointsAtLevel } from "./checkpoints";
 import {
+  type AscendancyLeftNode,
   assembleGuide,
   type Guide,
   type GuideBuild,
@@ -157,6 +158,27 @@ async function standInOf(deps: GuideDeps, build: GuideBuild, options: GuideOptio
   );
 }
 
+/** The bigger nodes (not small, not the start, not an option of a choice) of the named ascendancy that the build does not have. */
+export function ascendancyLeftOf(
+  graph: TreeGraph,
+  state: BuildState,
+  ascendancyName: string,
+): AscendancyLeftNode[] {
+  const own = graph.ascendancies.find((a) => a.name === ascendancyName);
+  if (own === undefined) return [];
+  return graph.nodes
+    .filter(
+      (n) =>
+        n.ascendancy === own.index &&
+        n.kind !== "small" &&
+        !n.ascendancyStart &&
+        !n.multipleChoiceOption &&
+        n.stats.length > 0 &&
+        !state.allocated.has(n.index),
+    )
+    .map((n) => ({ name: n.name, kind: n.kind, stats: [...n.stats] }));
+}
+
 /**
  * The passive pass of a build's order: forward in chunks for a build the planner made (assumed gear), backward for a build
  * with its own items. Measured on the eight published best builds (`leveling-order-passes-measure.test.ts`).
@@ -283,6 +305,9 @@ export async function makeGuide(deps: GuideDeps, options: GuideOptions = {}): Pr
       skillUsableFrom,
       standIn,
       ...(skillTexts && { skillTexts }),
+      ...(build.gearTier !== null && {
+        ascendancyLeft: ascendancyLeftOf(graph, state, build.ascendancyName),
+      }),
     });
     return {
       status: "ok",

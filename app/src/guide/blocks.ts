@@ -14,6 +14,7 @@ import {
   uniqueSlotLines,
 } from "./gear";
 import type {
+  FreeAscendancy,
   Guide,
   GuideHelper,
   GuideNeeds,
@@ -321,6 +322,105 @@ interface StepContext {
   weaponSetNote: boolean;
   /** The rows of the numbers that some step of the guide prints: every step prints them. */
   rows: ReadonlySet<StatKey>;
+  /** What this step says about where its ascendancy points come from; empty where they do not rise. */
+  ascendancyLines: string[];
+  /** The part "Free ascendancy points": only the last step has it. */
+  free: FreeAscendancy | null;
+}
+
+/** The heading of the part about ascendancy points the build leaves unspent. */
+export const FREE_ASCENDANCY_HEADING = "Free ascendancy points";
+
+/** The heading of the block at the top. */
+export const AT_A_GLANCE_HEADING = "At a glance";
+
+/**
+ * What a step says about its ascendancy points when they are more than at the step before. The first points come from the
+ * first trial: the campaign facts' own sentences, then the choice of the guide's ascendancy. Later points are assumed at the
+ * level (the planner's sentence). Nothing where the build has no ascendancy or the facts hold nothing.
+ */
+function ascendancyLinesOf(guide: Guide, i: number): string[] {
+  const s = guide.sections[i] as GuideSection;
+  const before = guide.sections[i - 1]?.points.ascendancy ?? 0;
+  if (guide.header.ascendancyName === "" || s.points.ascendancy <= before) return [];
+  if (before > 0) return s.ascendancyAssumed ?? [];
+  const facts = guide.ascendancyFacts;
+  if (facts === undefined) return [];
+  return [
+    [facts.first, facts.entrance, `Choose ${guide.header.ascendancyName} there.`]
+      .filter((x): x is string => x !== null)
+      .join(" "),
+  ];
+}
+
+/** The part about free ascendancy points: how many, why the search left them, and the bigger nodes left to choose from. */
+function freeAscendancyBlocks(f: FreeAscendancy): GuideBlock[] {
+  const out: GuideBlock[] = [
+    h3(FREE_ASCENDANCY_HEADING),
+    paragraph(
+      `${plural(f.free, "ascendancy point is", "ascendancy points are")} free. The search found no ascendancy node that raises this build's numbers in Path of Building.`,
+    ),
+  ];
+  if (f.nodes.length === 0) {
+    out.push(paragraph("The ascendancy has no other bigger node left to choose."));
+    return out;
+  }
+  out.push(
+    paragraph(
+      `Some of these may still help in play, under conditions Path of Building does not assume. ${f.free === 1 ? "Take one" : "Take any"} you like:`,
+    ),
+    ...f.nodes.map(
+      (n): GuideBlock => ({
+        kind: "item",
+        text: `${n.name}: ${n.stats.map((x) => x.replace(/\s*\n\s*/g, " ").trim()).join("; ")}`,
+        marker: "-",
+        depth: 0,
+      }),
+    ),
+  );
+  return out;
+}
+
+/** The block at the top: what to play, from when, with what, how strong it gets. Every value is one the guide shows elsewhere. */
+function glanceBlocks(guide: Guide): GuideBlock[] {
+  const h = guide.header;
+  const lines: string[] = [];
+  const who = h.ascendancyName === "" ? h.className : `${h.className} / ${h.ascendancyName}`;
+  const spans = guide.skillsWhileLeveling;
+  const main = spans?.at(-1);
+  const until =
+    spans && spans.length > 1 && main
+      ? `, from level ${main.from} (until then: ${[...new Set(spans.slice(0, -1).map((x) => x.name))].join(", ")})`
+      : "";
+  lines.push(h.skill ? `You play: ${h.skill.name} as ${who}${until}` : `You play: ${who}`);
+  const gear = guide.gear;
+  const weapons =
+    gear?.pieces.filter((p) => p.slot.startsWith("Weapon")).map((p) => pieceName(gear, p)) ?? [];
+  if (gear && weapons.length > 0) lines.push(`Weapon: ${weapons.join(" and ")}`);
+  const top = gear ? gearPriorities(gear).slice(0, 3) : [];
+  if (top.length > 0) lines.push(`Look first for: ${top.join("; ")}`);
+  const lastStep = guide.sections.at(-1);
+  const a = lastStep?.answer;
+  if (lastStep && a) {
+    const parts: string[] = [];
+    const dps = shownStat(a.stats, "TotalDPS");
+    if (a.skillUsable && dps !== null)
+      parts.push(
+        `${formatWholeNumber(dps)} damage${a.stats.DamageKind === "per minion" ? " per minion" : ""}`,
+      );
+    const ehp = shownStat(a.stats, "TotalEHP");
+    if (ehp !== null) parts.push(`${formatWholeNumber(ehp)} effective hit points`);
+    if (parts.length > 0) lines.push(`At level ${lastStep.level}: ${parts.join(", ")}`);
+  }
+  const maps = guide.sections.find((x) => x.maps !== undefined);
+  if (maps) lines.push(`Maps start at level ${maps.level}`);
+  const helpers = a?.helpers ?? [];
+  if (helpers.length > 0) lines.push(`Helper skills: ${helpers.map((x) => x.name).join(", ")}`);
+  if (guide.freeAscendancy)
+    lines.push(
+      `${plural(guide.freeAscendancy.free, "ascendancy point is", "ascendancy points are")} free: see the last step.`,
+    );
+  return [h2(AT_A_GLANCE_HEADING), ...bullets(lines)];
 }
 
 /** The sentence before the first list of nodes, once per guide. */
@@ -439,6 +539,7 @@ function sectionBlocks(
     if (s.ascendancyNodes.length > 0)
       out.push(paragraph("Ascendancy:"), ...nodeList(s.ascendancyNodes, ctx.towardsAscendancy));
   }
+  for (const line of ctx.ascendancyLines) out.push(paragraph(line));
   const a = s.answer;
   if (a !== null) {
     out.push(h3("Support Gems"));
@@ -488,6 +589,7 @@ function sectionBlocks(
       paragraph(a !== null ? `${s.resistancePenalty.label}. ${PENALTY_SENTENCE}` : s.resistancePenalty.label),
     );
   if (s.notes.length > 0) out.push(h3("Notes"), ...bullets(s.notes));
+  if (ctx.free) out.push(...freeAscendancyBlocks(ctx.free));
   return out;
 }
 
@@ -884,6 +986,7 @@ export function guideBlocks(guide: Guide, options?: GuideBlocksOptions): GuideBl
     ),
   ];
   if (h.dataNote) out.push(paragraph(h.dataNote));
+  out.push(...glanceBlocks(guide));
   out.push(...skillsWhileLevelingBlocks(guide.skillsWhileLeveling));
   if (where) out.push(...whereBlocks(where));
   // how the trigger skill is chosen is said once, at the first step that names one
@@ -916,6 +1019,8 @@ export function guideBlocks(guide: Guide, options?: GuideBlocksOptions): GuideBl
           legend: i === firstList,
           weaponSetNote: i === firstWeaponSet,
           rows,
+          ascendancyLines: ascendancyLinesOf(guide, i),
+          free: i === guide.sections.length - 1 ? (guide.freeAscendancy ?? null) : null,
         },
       ),
     );

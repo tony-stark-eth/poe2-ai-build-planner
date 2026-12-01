@@ -402,24 +402,28 @@ test.describe("leveling guide, desktop", () => {
     await showGuide(page);
     await page.getByTestId("guide-make").click();
     const sections = page.getByTestId("guide-section");
-    // three acts and the nodes that are not placed
-    await expect(sections).toHaveCount(5);
+    // "At a glance", three acts and the nodes that are not placed
+    await expect(sections).toHaveCount(6);
     await expect(page.getByTestId("guide-title")).toHaveText("Leveling guide: Tester, Alpha Slash");
+    // the block at the top comes first, is open, and answers what to play and how strong it gets
+    await expect(sections.nth(0).locator("summary")).toHaveText("At a glance");
     await expect(sections.nth(0)).toHaveAttribute("open", "");
+    await expect(sections.nth(0)).toContainText("You play: Alpha Slash as Tester");
+    await expect(sections.nth(0)).toContainText("effective hit points");
     await expect(sections.nth(1)).not.toHaveAttribute("open", "");
-    await expect(sections.nth(0)).toContainText("Left One");
-    await expect(sections.nth(0)).toContainText("Helper skills: Invented Buff (buff, Spirit 100)");
-    // an unchanged list is written out again
+    await expect(sections.nth(1)).toContainText("Left One");
     await expect(sections.nth(1)).toContainText("Helper skills: Invented Buff (buff, Spirit 100)");
-    await expect(sections.nth(2)).toContainText("New here: Invented Curse (curse)");
-    const howTo = sections.nth(4);
+    // an unchanged list is written out again
+    await expect(sections.nth(2)).toContainText("Helper skills: Invented Buff (buff, Spirit 100)");
+    await expect(sections.nth(3)).toContainText("New here: Invented Curse (curse)");
+    const howTo = sections.nth(5);
     await expect(howTo.locator("summary")).toHaveText("How to play");
     await expect(howTo).toContainText("This order follows from what each skill does");
     await expect(howTo).toContainText("Path of Building says: Invented description of the buff.");
     await expect(howTo).toContainText("Alpha Slash (main): Your main damage skill.");
-    await sections.nth(1).locator("summary").click();
-    await expect(sections.nth(1)).toHaveAttribute("open", "");
-    await expect(sections.nth(1)).toContainText("A node with a very long name that must wrap");
+    await sections.nth(2).locator("summary").click();
+    await expect(sections.nth(2)).toHaveAttribute("open", "");
+    await expect(sections.nth(2)).toContainText("A node with a very long name that must wrap");
     const about = page.getByTestId("guide-about");
     await expect(about).not.toHaveAttribute("open", "");
     await expect(about.locator("summary")).toHaveText("About this guide");
@@ -451,7 +455,7 @@ test.describe("leveling guide, desktop", () => {
     // the job started by itself; the line stands where the block will be, and the guide is not stale and was made once
     await expect(page.getByTestId("guide-uniques-progress")).toHaveText("Measuring unique items: 3 of 7");
     await expect(page.getByTestId("guide-stale")).toHaveCount(0);
-    await expect(page.getByTestId("guide-section")).toHaveCount(5);
+    await expect(page.getByTestId("guide-section")).toHaveCount(6);
     expect(await page.evaluate(() => (window as unknown as { __guideRuns: number }).__guideRuns)).toBe(1);
     await page.evaluate(() => (window as unknown as { __uniquesRelease?: () => void }).__uniquesRelease?.());
     await expect(page.getByTestId("guide-uniques-progress")).toHaveCount(0);
@@ -490,25 +494,26 @@ test.describe("leveling guide, desktop", () => {
     await page.getByTestId("guide-make").click();
     const sections = page.getByTestId("guide-section");
     const level = page.getByTestId("guide-player-level");
-    await expect(sections).toHaveCount(5);
+    await expect(sections).toHaveCount(6);
     await expect(level).toHaveValue("");
     // no level: no marks, the first section open
-    await expect(sections.nth(0).locator("summary")).toHaveText("End of Act 1 (level 12)");
+    await expect(sections.nth(0).locator("summary")).toHaveText("At a glance");
+    await expect(sections.nth(1).locator("summary")).toHaveText("End of Act 1 (level 12)");
     await level.fill("30");
-    await expect(sections).toHaveCount(6);
-    await expect(sections.nth(0).locator("summary")).toHaveText("Where you are");
-    await expect(sections.nth(0)).toHaveAttribute("open", "");
-    await expect(sections.nth(0)).toContainText("You are level 30.");
-    await expect(sections.nth(0)).toContainText("step 3 of 3 of this guide: level 25 to 40");
-    await expect(sections.nth(1).locator("summary")).toHaveText("End of Act 1 (level 12), behind you");
-    await expect(sections.nth(1)).not.toHaveAttribute("open", "");
-    await expect(sections.nth(2).locator("summary")).toHaveText("End of Act 2 (level 24), behind you");
-    await expect(sections.nth(2)).not.toHaveAttribute("open", "");
-    await expect(sections.nth(3).locator("summary")).toHaveText("End of Act 3 (level 40), you are here");
-    await expect(sections.nth(3)).toHaveAttribute("open", "");
-    // a tap opens an earlier step
-    await sections.nth(1).locator("summary").click();
+    await expect(sections).toHaveCount(7);
+    await expect(sections.nth(1).locator("summary")).toHaveText("Where you are");
     await expect(sections.nth(1)).toHaveAttribute("open", "");
+    await expect(sections.nth(1)).toContainText("You are level 30.");
+    await expect(sections.nth(1)).toContainText("step 3 of 3 of this guide: level 25 to 40");
+    await expect(sections.nth(2).locator("summary")).toHaveText("End of Act 1 (level 12), behind you");
+    await expect(sections.nth(2)).not.toHaveAttribute("open", "");
+    await expect(sections.nth(3).locator("summary")).toHaveText("End of Act 2 (level 24), behind you");
+    await expect(sections.nth(3)).not.toHaveAttribute("open", "");
+    await expect(sections.nth(4).locator("summary")).toHaveText("End of Act 3 (level 40), you are here");
+    await expect(sections.nth(4)).toHaveAttribute("open", "");
+    // a tap opens an earlier step
+    await sections.nth(2).locator("summary").click();
+    await expect(sections.nth(2)).toHaveAttribute("open", "");
     await shot(dialog(page), "guide-you-are-here-desktop.png");
     // the level is kept with the build
     await page.waitForTimeout(500);
@@ -518,13 +523,13 @@ test.describe("leveling guide, desktop", () => {
     await showGuide(page);
     await page.getByTestId("guide-make").click();
     await expect(page.getByTestId("guide-player-level")).toHaveValue("30");
-    await expect(page.getByTestId("guide-section").nth(3).locator("summary")).toHaveText(
+    await expect(page.getByTestId("guide-section").nth(4).locator("summary")).toHaveText(
       "End of Act 3 (level 40), you are here",
     );
     // emptying the field takes the marks away
     await page.getByTestId("guide-player-level").fill("");
-    await expect(page.getByTestId("guide-section")).toHaveCount(5);
-    await expect(page.getByTestId("guide-section").nth(0).locator("summary")).toHaveText(
+    await expect(page.getByTestId("guide-section")).toHaveCount(6);
+    await expect(page.getByTestId("guide-section").nth(1).locator("summary")).toHaveText(
       "End of Act 1 (level 12)",
     );
   });
@@ -626,12 +631,12 @@ test.describe("leveling guide, phone", () => {
       .getByTestId("guide-body")
       .evaluate((el) => el.scrollWidth - el.clientWidth);
     expect(scrollWidth).toBeLessThanOrEqual(0);
-    await page.getByTestId("guide-section").nth(1).locator("summary").click();
-    await expect(page.getByTestId("guide-section").nth(1)).toContainText(
+    await page.getByTestId("guide-section").nth(2).locator("summary").click();
+    await expect(page.getByTestId("guide-section").nth(2)).toContainText(
       "Helper skills: Invented Buff (buff, Spirit 100)",
     );
-    await page.getByTestId("guide-section").nth(4).locator("summary").click();
-    await expect(page.getByTestId("guide-section").nth(4)).toContainText("Path of Building says");
+    await page.getByTestId("guide-section").nth(5).locator("summary").click();
+    await expect(page.getByTestId("guide-section").nth(5)).toContainText("Path of Building says");
     const wide = await page.getByTestId("guide-body").evaluate((el) => el.scrollWidth - el.clientWidth);
     expect(wide).toBeLessThanOrEqual(0);
     await shot(page, "guide-ready-phone.png");

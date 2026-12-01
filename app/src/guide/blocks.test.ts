@@ -7,6 +7,11 @@ import { guideText } from "./text";
 // The Markdown of the fixture guide as it was written before `guideText` was rewritten over the blocks.
 const PINNED = `# Leveling guide: Class X / Ascendancy Y, Skill Z
 
+## At a glance
+
+- You play: Skill Z as Class X / Ascendancy Y
+- At level 20: 1,235 damage, 20,000 effective hit points
+
 ## End of Act 1 (level 5)
 
 Points: 2 passive, 0 ascendancy. Gem level: 1.
@@ -103,6 +108,8 @@ Points: 8 of 20 passive, 3 ascendancy. Gem level: 5.
 Ascendancy:
 
 1. Take: Node 103
+
+Assumption Q.
 
 ### Support Gems
 
@@ -286,7 +293,7 @@ describe("a guide with a stand-in skill", () => {
   it("lists the skills while leveling near the top, the main skill last", () => {
     const blocks = guideBlocks(assembleGuide(input({ standIn: spans })));
     const at = blocks.findIndex((b) => b.text === "Skills while leveling");
-    expect(at).toBe(1);
+    expect(blocks[at - 1]?.kind).toBe("item");
     expect(blocks[at]?.kind).toBe("h2");
     expect(texts(blocks.slice(at + 1, at + 4))).toEqual([
       "Skill Z cannot be used before level 12. Until then the guide uses skills that are like it, chosen by calculation, and its numbers are for them.",
