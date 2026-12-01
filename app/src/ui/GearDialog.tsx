@@ -68,6 +68,8 @@ export function GearDialog(props: {
             {props.wearError}
           </p>
         )}
+        {/* before the pieces: the list of pieces is long, and the section must be found without scrolling to its end */}
+        <UniqueItems fitting={fitting} onWear={(slot, name) => props.onWear(slot, name)} />
         {view.slots.map((slot) => (
           <section key={slot.slot} class="gear-view-slot" data-testid="gear-view-slot" data-slot={slot.slot}>
             <h3>
@@ -132,7 +134,6 @@ export function GearDialog(props: {
             </ul>
           </section>
         ))}
-        <UniqueItems fitting={fitting} onWear={(slot, name) => props.onWear(slot, name)} />
         {view.resistances.length > 0 && (
           <section class="gear-view-slot" data-testid="gear-view-resistances">
             <h3>Resistances</h3>

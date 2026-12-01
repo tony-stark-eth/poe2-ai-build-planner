@@ -2120,9 +2120,9 @@ button.gear-view-open {
 
 /* ---- unique items in the gear dialog ---- */
 .unique-items {
-  margin-top: 1rem;
-  border-top: 1px solid var(--line);
-  padding-top: 0.2rem;
+  margin-bottom: 1rem;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 0.8rem;
 }
 .unique-items h3,
 .unique-group h4 {
