@@ -3,6 +3,7 @@
 import { type ReadonlySignal, signal } from "@preact/signals";
 import { type DamageKey, damageKeyOf } from "../engine/figure";
 import type { Attribute, Stats } from "../engine/protocol";
+import { addPart, type RoundParts } from "../timings";
 import { type BuildState, defaultAttribute } from "../tree/build";
 import type { TreeGraph } from "../tree/model";
 import { computeReach, rootNodes, UNREACHED } from "../tree/path";
@@ -29,6 +30,12 @@ import type { Progress } from "./types";
 
 export type RunGoal = GoalKind;
 
+/** Where the seconds of one run went (see `RoundParts`); `seconds` is the run's own total, the parts add to it with "remainder". */
+export interface RunProfile {
+  seconds: number;
+  parts: RoundParts;
+}
+
 export type RunState =
   | { kind: "idle" }
   | {
@@ -48,7 +55,7 @@ export type RunState =
       /** With a budget: share (0 to 1) of the trees the budget allows that the run has tried. */
       budgetShare: number | null;
     }
-  | { kind: "done"; result: SearchResult }
+  | { kind: "done"; result: SearchResult; profile?: RunProfile }
   | { kind: "stopped"; reason: "cancelled" | "build-changed" }
   | { kind: "error"; message: string };
 
@@ -218,7 +225,76 @@ export function createOptimiserRun(deps: RunDeps): {
   };
 
   async function run(controller: AbortController, given: BuildState, options: RunOptions): Promise<void> {
-    const { graph, pool } = deps;
+    const { graph } = deps;
+    // Timing only: every engine call goes through `counted`, which books it to the part the run is in.
+    const profileStart = (deps.clock ?? (() => performance.now()))();
+    const parts: RoundParts = {};
+    const log: { part: string; seconds: number; calls: number; trees: number }[] = [];
+    let current = "setup";
+    const wall = (): number => (deps.clock ?? (() => performance.now()))();
+    const book = (part: string, seconds: number, calls: number, trees: number): void => {
+      log.push({ part, seconds, calls, trees });
+      addPart(parts, part, { seconds: 0, calls, trees });
+    };
+    const timed = async <T>(part: string, work: () => Promise<T>): Promise<T> => {
+      const was = current;
+      current = part;
+      const t = wall();
+      try {
+        return await work();
+      } finally {
+        addPart(parts, part, { seconds: (wall() - t) / 1000 });
+        current = was;
+      }
+    };
+    const pool: typeof deps.pool = {
+      get size() {
+        return deps.pool.size;
+      },
+      async evaluateMany(candidates) {
+        const t = wall();
+        const part = current;
+        try {
+          return await deps.pool.evaluateMany(candidates);
+        } finally {
+          book(part, (wall() - t) / 1000, 1, candidates.length);
+        }
+      },
+      async nodePower(stat, nodeIds, options) {
+        const t = wall();
+        const part = current;
+        try {
+          return await deps.pool.nodePower(stat, nodeIds, options);
+        } finally {
+          book(part, (wall() - t) / 1000, 1, nodeIds?.length ?? 0);
+        }
+      },
+      async powerGroups() {
+        const t = wall();
+        const part = current;
+        try {
+          return await deps.pool.powerGroups();
+        } finally {
+          book(part, (wall() - t) / 1000, 1, 0);
+        }
+      },
+    };
+    /** After a search: the clean-up's and the filling's trees are the last ones it asked for; their calls move to parts of their own. */
+    const splitTail = (label: string, from: number, found: SearchResult): void => {
+      const move = (to: string, trees: number): void => {
+        let need = trees;
+        for (let i = log.length - 1; i >= from && need > 0; i--) {
+          const e = log[i] as (typeof log)[number];
+          if (e.part !== label) continue;
+          need -= e.trees;
+          addPart(parts, label, { seconds: -e.seconds, calls: -e.calls, trees: -e.trees });
+          addPart(parts, to, { seconds: e.seconds, calls: e.calls, trees: e.trees });
+          e.part = to;
+        }
+      };
+      move(`${label}Fill`, found.fill?.evaluations ?? 0);
+      move(`${label}Cleanup`, found.cleanup?.evaluations ?? 0);
+    };
     const live = (): boolean => active === controller;
     const show = (next: RunState): void => {
       if (live()) state.value = next;
@@ -302,6 +378,7 @@ export function createOptimiserRun(deps: RunDeps): {
       // The limit counts from the start of the run: the prior is asked for in parts, nearest nodes first, and ends when its share
       // of the limit is used; the search gets what is left.
       const runStarted = clock();
+      current = "prior";
       const timeLimit = options.timeLimitMs ?? 60_000;
       const deadline = runStarted + timeLimit;
       const asker = new PoolEvaluator(pool, graph);
@@ -336,6 +413,7 @@ export function createOptimiserRun(deps: RunDeps): {
           }
         );
       };
+      const priorStarted = wall();
       let taken = 0;
       let size = FIRST_PRIOR_PART;
       show({ kind: "preparing", done: 0, total: order.length });
@@ -363,22 +441,24 @@ export function createOptimiserRun(deps: RunDeps): {
         // With a budget the count of nodes ends the prior (the part size above follows the time but changes no answer).
         if (budget ? tripped : clock() - runStarted >= timeLimit * PRIOR_SHARE) break;
       }
+      addPart(parts, "prior", { seconds: (wall() - priorStarted) / 1000 });
+      current = "other";
       if (controller.signal.aborted || !live()) return;
-      const parts: PowerPart[] = [...powers.values()];
-      if (parts.length === 0) throw new Error("The engine gave no node power.");
+      const powerParts: PowerPart[] = [...powers.values()];
+      if (powerParts.length === 0) throw new Error("The engine gave no node power.");
 
       const prior = new Map<number, number>();
       for (const i of near) {
-        if (!parts.some((p) => p.power.has(i))) continue;
+        if (!powerParts.some((p) => p.power.has(i))) continue;
         prior.set(
           i,
-          parts.reduce((sum, p) => sum + relative(p.power.get(i), p.base), 0),
+          powerParts.reduce((sum, p) => sum + relative(p.power.get(i), p.base), 0),
         );
       }
       let attribute = defaultAttribute(graph, base.classIndex);
       let bestPower = 0;
       for (const choice of CHOICES) {
-        const power = parts.reduce(
+        const power = powerParts.reduce(
           (sum, p) => sum + relative(p.attributes?.[choice] ?? undefined, p.base),
           0,
         );
@@ -418,8 +498,12 @@ export function createOptimiserRun(deps: RunDeps): {
         /** Trees the clean-up at the end may try, and the filling of free points after it. */
         cleanup = 0,
         fill = 0,
+        label = "search",
       ): Promise<SearchResult> => {
         const started = clock();
+        const was = current;
+        current = label;
+        const logFrom = log.length;
         let shown = Number.NEGATIVE_INFINITY;
         let pending: Progress | null = null;
         const showProgress = (p: Progress): void => {
@@ -475,23 +559,32 @@ export function createOptimiserRun(deps: RunDeps): {
         const last = pending as Progress | null;
         if (last && live()) showProgress(last);
         evaluations += found.evaluations;
+        addPart(parts, label, { seconds: (clock() - started) / 1000 });
+        splitTail(label, logFrom, found);
+        current = was;
         return found;
       };
 
       /** The result with its added attribute nodes given the choices the requirements need. */
-      const relabelled = async (found: SearchResult, phase: RequirementsPhase | null): Promise<Attempt> => {
+      const relabelled = async (
+        found: SearchResult,
+        phase: RequirementsPhase | null,
+        label: string,
+      ): Promise<Attempt> => {
         const spent = phase?.spent ?? noCounts();
         const own = new Set(phase ? [...phase.state.allocated].filter((i) => !base.allocated.has(i)) : []);
         // Asked without the signal: a finished (aborted) search still gets its few evaluations.
-        const pass = await relabelAttributes({
-          graph,
-          base,
-          state: found.state,
-          stats: found.stats,
-          evaluator: new PoolEvaluator(pool, graph, attribute),
-          skip: own,
-          cancelled: () => !live() || (!budget && clock() > deadline + OVERRUN_MS),
-        });
+        const pass = await timed(`${label}Relabel`, () =>
+          relabelAttributes({
+            graph,
+            base,
+            state: found.state,
+            stats: found.stats,
+            evaluator: new PoolEvaluator(pool, graph, attribute),
+            skip: own,
+            cancelled: () => !live() || (!budget && clock() > deadline + OVERRUN_MS),
+          }),
+        );
         evaluations += pass.evaluations;
         // the build's own attribute nodes change their choice (no points): a whole-tree calculation per step
         let tree = pass.state;
@@ -504,15 +597,20 @@ export function createOptimiserRun(deps: RunDeps): {
           totalGap(attributeGaps(stats)) > 0
         ) {
           const verify = deps.verify;
-          const more = await rechooseAttributes({
-            graph,
-            base,
-            state: tree,
-            stats,
-            verify: (s) => verify(withNodes(s, given, walls)),
-            skip: space.locked,
-            cancelled: () => !live() || (!budget && clock() > deadline + OVERRUN_MS),
-          });
+          const more = await timed(`${label}Rechoose`, () =>
+            rechooseAttributes({
+              graph,
+              base,
+              state: tree,
+              stats,
+              verify: (s) => {
+                addPart(parts, `${label}Rechoose`, { wholeTree: 1 });
+                return verify(withNodes(s, given, walls));
+              },
+              skip: space.locked,
+              cancelled: () => !live() || (!budget && clock() > deadline + OVERRUN_MS),
+            }),
+          );
           evaluations += more.evaluations;
           tree = more.state;
           stats = more.stats;
@@ -553,7 +651,7 @@ export function createOptimiserRun(deps: RunDeps): {
       );
       // A cancel has dropped `active`; an abort alone is a finish and keeps the best result.
       if (!live()) return;
-      attempt = options.meetRequirements ? await relabelled(first, null) : { result: first };
+      attempt = options.meetRequirements ? await relabelled(first, null, "first") : { result: first };
       if (!live()) return;
 
       // Fallback: the attribute nodes of the proposal were not enough, so free points go into attribute nodes first.
@@ -569,16 +667,28 @@ export function createOptimiserRun(deps: RunDeps): {
         !controller.signal.aborted &&
         freePoints(space, base).passive > 0
       ) {
-        const phase = await meetRequirements({
-          space,
-          evaluator: new PoolEvaluator(pool, graph, attribute),
-          signal: controller.signal,
-        });
+        const phase = await timed("fallbackMeet", () =>
+          meetRequirements({
+            space,
+            evaluator: new PoolEvaluator(pool, graph, attribute),
+            signal: controller.signal,
+          }),
+        );
         if (phase && !controller.signal.aborted && live()) {
           evaluations += phase.evaluations;
           const second = await relabelled(
-            await searchFrom(phase, left, budget?.fallbackEvaluations ?? 0),
+            await searchFrom(
+              phase,
+              left,
+              budget?.fallbackEvaluations ?? 0,
+              undefined,
+              false,
+              0,
+              0,
+              "fallback",
+            ),
             phase,
+            "fallback",
           );
           const a = attempt.result;
           const b = second.result;
@@ -607,7 +717,7 @@ export function createOptimiserRun(deps: RunDeps): {
         const plain = createGoal({ kind: options.goal, damageKey }, first.baseStats, first.baselineStats);
         const treat = async (state: BuildState, stats: Stats): Promise<SearchResult> =>
           options.meetRequirements
-            ? (await relabelled({ ...first, state, stats }, null)).result
+            ? (await relabelled({ ...first, state, stats }, null, "treat")).result
             : { ...first, state, stats };
         let balanced = attempt.result;
         const held = archive.best("balanced");
@@ -639,6 +749,9 @@ export function createOptimiserRun(deps: RunDeps): {
             budget?.secondEvaluations ?? 0,
             FLOORS.bold,
             true,
+            0,
+            0,
+            "second",
           );
           if (!live()) return;
           const p2 = archive.primaryOf(found2.stats) ?? Number.NEGATIVE_INFINITY;
@@ -662,6 +775,13 @@ export function createOptimiserRun(deps: RunDeps): {
           candidates?.push(asCandidate("bold", t, plain.score(t.stats) ?? t.score));
         }
       }
+      const profileOf = (): RunProfile => {
+        const seconds = (clock() - runStarted) / 1000 + (runStarted - profileStart) / 1000;
+        const sum = Object.values(parts).reduce((t, p) => t + p.seconds, 0);
+        const out: RoundParts = { ...parts };
+        addPart(out, "remainder", { seconds: Math.max(0, seconds - sum) });
+        return { seconds, parts: out };
+      };
       active = null;
       // The walls (weapon-set nodes) go back into the result; the search and the requirement code worked without them.
       const final = attempt.result;
@@ -677,6 +797,7 @@ export function createOptimiserRun(deps: RunDeps): {
           evaluations,
           ...(tripped ? { stoppedEarly: true } : {}),
         },
+        profile: profileOf(),
       };
     } catch (error) {
       if (!live()) return;

@@ -2,6 +2,30 @@
 // content of a build. The places that know a moment write here with `performance.now()` at start and end.
 import { signal } from "@preact/signals";
 
+/** What one part of a round cost: seconds, engine calls (a batch of candidates, a node power, a group listing), trees in them, whole-tree calculations. */
+export interface PartTiming {
+  seconds: number;
+  /** Calls to the pool's evaluateMany, nodePower and powerGroups. */
+  calls: number;
+  /** Candidates (evaluateMany) or nodes (nodePower) in those calls. */
+  trees: number;
+  /** Whole-tree calculations: setTree (the check, the attribute re-choice) or the fit. */
+  wholeTree: number;
+}
+
+/** The parts of a round by name, with the seconds the parts do not cover as "remainder". */
+export type RoundParts = Record<string, PartTiming>;
+
+export const addPart = (parts: RoundParts, name: string, part: Partial<PartTiming>): void => {
+  const held = parts[name] ?? { seconds: 0, calls: 0, trees: 0, wholeTree: 0 };
+  parts[name] = {
+    seconds: held.seconds + (part.seconds ?? 0),
+    calls: held.calls + (part.calls ?? 0),
+    trees: held.trees + (part.trees ?? 0),
+    wholeTree: held.wholeTree + (part.wholeTree ?? 0),
+  };
+};
+
 /** One round of a search (see `createOptimise`): what it tried, what the check of its tree gave and why the run went on or ended. */
 export interface RoundTiming {
   round: number;
@@ -20,6 +44,8 @@ export interface RoundTiming {
   next: string;
   /** True for the round whose tree the proposal shows. */
   shown: boolean;
+  /** Where the round's seconds went; absent for a row that has no run behind it. */
+  parts?: RoundParts;
 }
 
 export interface SearchTiming {
