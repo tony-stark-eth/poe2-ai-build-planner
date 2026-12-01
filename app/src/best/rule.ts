@@ -12,7 +12,8 @@ import type { SkillFactsFile } from "../rules/skill-facts";
 // 8: the assumed gear now carries resistance runes in its armour sockets, so every figure of a made build changed.
 // 10: a skill whose fact says it needs another skill (Raging Spirits needs a Fire Spell) is no longer set aside: the planner chooses that skill.
 // 11: five more skills are set aside by a fact (Incinerate, Bloodhound's Mark, Magnetic Salvo, Walking Calamity, Hexblast).
-export const BEST_RULE_VERSION = 11;
+// 12: the result carries a second version, the winner wearing unique items (`withUniques`); the plain part is unchanged.
+export const BEST_RULE_VERSION = 12;
 /** The character level the build is made for. */
 export const BEST_BUILD_LEVEL = 90;
 /** How many candidates are tried with a small budget. */
