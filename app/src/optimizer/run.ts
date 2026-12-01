@@ -15,9 +15,12 @@ import { DEFAULT_MAX_TAKE_COST, freePoints, keyNodesOf, type SearchSpace, stateK
 import { BuildChangedError, type EvaluationPool, PoolEvaluator } from "./pool-evaluator";
 import {
   attributeGaps,
+  changedChoices,
   meetRequirements,
   noCounts,
+  type Rechosen,
   type RequirementsPhase,
+  rechooseAttributes,
   relabelAttributes,
   totalGap,
 } from "./requirements";
@@ -105,6 +108,11 @@ export interface RunDeps {
   graph: TreeGraph;
   /** Milliseconds; default `performance.now`. */
   clock?: () => number;
+  /**
+   * The numbers of a whole tree of the build (the app's `setTree` beside the display, or the fit), for the pass that changes the
+   * choice of attribute nodes the build already has: a candidate cannot name such a choice. Without it the pass does not run.
+   */
+  verify?: (state: BuildState) => Promise<Stats | null>;
 }
 
 /** How far past `maxTakeCost` a key node may be and still be asked for its power (paths get shorter as the tree grows). */
@@ -479,6 +487,26 @@ export function createOptimiserRun(deps: RunDeps): {
           cancelled: () => !live() || (!budget && clock() > deadline + OVERRUN_MS),
         });
         evaluations += pass.evaluations;
+        // the build's own attribute nodes change their choice (no points): a whole-tree calculation per step
+        let tree = pass.state;
+        let stats = pass.stats;
+        let rechosen: Rechosen[] = [];
+        if (deps.verify && options.meetRequirements && totalGap(attributeGaps(stats)) > 0) {
+          const verify = deps.verify;
+          const more = await rechooseAttributes({
+            graph,
+            base,
+            state: tree,
+            stats,
+            verify: (s) => verify(withNodes(s, given, walls)),
+            skip: space.locked,
+            cancelled: () => !live() || (!budget && clock() > deadline + OVERRUN_MS),
+          });
+          evaluations += more.evaluations;
+          tree = more.state;
+          stats = more.stats;
+          rechosen = more.rechosen;
+        }
         const goal = createGoal(goalOptions, found.baseStats, found.baselineStats);
         const chosen = {
           str: spent.str + pass.chosen.str,
@@ -488,11 +516,15 @@ export function createOptimiserRun(deps: RunDeps): {
         return {
           result: {
             ...found,
-            state: pass.state,
-            stats: pass.stats,
+            state: tree,
+            stats,
             // a relabelling that breaks a constraint stands: a skill the player cannot use gives nothing
-            score: goal.score(pass.stats) ?? found.score,
-            requirements: { chosen, missing: attributeGaps(pass.stats) },
+            score: goal.score(stats) ?? found.score,
+            requirements: {
+              chosen,
+              missing: attributeGaps(stats),
+              ...(rechosen.length > 0 && { rechosen }),
+            },
           },
         };
       };
@@ -555,7 +587,12 @@ export function createOptimiserRun(deps: RunDeps): {
       // floor uses the time the first one left. Every proposal gets the end treatment of a single result.
       let candidates: ResultCandidate[] | null = null;
       if (archive && !replaced) candidates = [];
-      if (archive && !replaced && stateKey(attempt.result.state) !== stateKey(base)) {
+      if (
+        archive &&
+        !replaced &&
+        (stateKey(attempt.result.state) !== stateKey(base) ||
+          changedChoices(base, attempt.result.state).length > 0)
+      ) {
         const plain = createGoal({ kind: options.goal, damageKey }, first.baseStats, first.baselineStats);
         const treat = async (state: BuildState, stats: Stats): Promise<SearchResult> =>
           options.meetRequirements

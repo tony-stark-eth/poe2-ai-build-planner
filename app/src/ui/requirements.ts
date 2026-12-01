@@ -1,5 +1,5 @@
 import type { Stats } from "../engine/protocol";
-import { type AttributeCounts, attributeGaps } from "../optimizer/requirements";
+import { type AttributeCounts, attributeGaps, type Rechosen } from "../optimizer/requirements";
 
 export interface MissingAttribute {
   name: "Strength" | "Dexterity" | "Intelligence";
@@ -61,4 +61,18 @@ export function requirementsShortText(missing: AttributeCounts): string | null {
   return parts.length === 0
     ? null
     : `Not enough free points for every requirement: still ${joined(parts)} short.`;
+}
+
+const NAME_OF = { strength: "Strength", dexterity: "Dexterity", intelligence: "Intelligence" } as const;
+
+/** What the proposal changes in attribute nodes the build already has, in plain words; null when it changes none. */
+export function requirementsRechosenText(rechosen: readonly Rechosen[] | undefined): string | null {
+  const parts = (rechosen ?? [])
+    .filter((r) => r.count > 0)
+    .map((r) =>
+      r.count === 1
+        ? `1 attribute node you already have changes from ${NAME_OF[r.from]} to ${NAME_OF[r.to]}.`
+        : `${r.count} attribute nodes you already have change from ${NAME_OF[r.from]} to ${NAME_OF[r.to]}.`,
+    );
+  return parts.length === 0 ? null : parts.join(" ");
 }

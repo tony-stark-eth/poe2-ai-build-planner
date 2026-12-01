@@ -3,6 +3,7 @@ import { statsOf } from "../optimizer/fake";
 import {
   missingAttributes,
   requirementsChosenText,
+  requirementsRechosenText,
   requirementsShortText,
   requirementText,
 } from "./requirements";
@@ -79,5 +80,28 @@ describe("requirement phase lines", () => {
       "Not enough free points for every requirement: still 13 Strength, 4 Dexterity and 2 Intelligence short.",
     );
     expect(requirementsShortText({ str: 0, dex: 0, int: 0 })).toBeNull();
+  });
+});
+
+describe("requirementsRechosenText", () => {
+  it("says in plain words what changes in the nodes the build already has", () => {
+    expect(requirementsRechosenText([{ from: "intelligence", to: "strength", count: 1 }])).toBe(
+      "1 attribute node you already have changes from Intelligence to Strength.",
+    );
+    expect(requirementsRechosenText([{ from: "intelligence", to: "strength", count: 3 }])).toBe(
+      "3 attribute nodes you already have change from Intelligence to Strength.",
+    );
+    expect(
+      requirementsRechosenText([
+        { from: "intelligence", to: "strength", count: 2 },
+        { from: "dexterity", to: "strength", count: 1 },
+      ]),
+    ).toBe(
+      "2 attribute nodes you already have change from Intelligence to Strength. 1 attribute node you already have changes from Dexterity to Strength.",
+    );
+  });
+  it("is null when nothing changes", () => {
+    expect(requirementsRechosenText(undefined)).toBeNull();
+    expect(requirementsRechosenText([])).toBeNull();
   });
 });

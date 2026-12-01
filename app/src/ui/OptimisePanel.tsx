@@ -19,7 +19,7 @@ import {
 } from "./order-rows";
 import { NO_PINS, pins, pinsText } from "./pins";
 import { bestText, checkingText, preparingText, roundText } from "./progress-text";
-import { requirementsChosenText, requirementsShortText } from "./requirements";
+import { requirementsChosenText, requirementsRechosenText, requirementsShortText } from "./requirements";
 import { changedRows } from "./stat-pairs";
 import { graph } from "./state";
 
@@ -488,6 +488,7 @@ function ProposalView(props: { proposal: Proposal }) {
   const requirements = proposal.result.requirements;
   // the attribute points the search chose belong to the proposal as made; with switches the engine's answer counts
   const spentText = requirements && !changed ? requirementsChosenText(requirements.chosen) : null;
+  const rechosenText = requirements && !changed ? requirementsRechosenText(requirements.rechosen) : null;
   const shortText = changed
     ? requirementsShortText(attributeGaps(totals))
     : requirements
@@ -498,7 +499,9 @@ function ProposalView(props: { proposal: Proposal }) {
   return (
     <>
       <p class="optimise-headline" data-testid="optimise-headline">
-        {proposalHeadline(shown.added.length, shown.removed.length)}
+        {rechosenText && shown.added.length === 0 && shown.removed.length === 0
+          ? "No node added or removed"
+          : proposalHeadline(shown.added.length, shown.removed.length)}
       </p>
       {proposal.result.stoppedEarly && <StoppedEarly />}
       {proposal.filled && (
@@ -529,6 +532,11 @@ function ProposalView(props: { proposal: Proposal }) {
       {spentText && (
         <p class="optimise-help" data-testid="optimise-requirements">
           {spentText}
+        </p>
+      )}
+      {rechosenText && (
+        <p class="optimise-help" data-testid="optimise-rechosen">
+          {rechosenText}
         </p>
       )}
       {shortText && (

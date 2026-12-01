@@ -3,6 +3,7 @@ import type { RunGoal } from "../optimizer";
 import { points } from "../tree/build";
 import { type Proposal, plainMessage } from "../ui/optimise";
 import { gainText, stepGain } from "../ui/order-rows";
+import { requirementsChosenText, requirementsRechosenText, requirementsShortText } from "../ui/requirements";
 import { barNumbers, damageFields, describeNodes, KIND_SENTENCE, sourceLine } from "./common";
 import type { JsonValue } from "./schema";
 import { type Tool, type ToolDeps, ToolError } from "./types";
@@ -143,6 +144,26 @@ export function optimiseTool(deps: ToolDeps): Tool {
   };
 }
 
+/** What the proposal does for the attributes the skill and the gear need, in the words the panel uses; nothing when it does nothing. */
+function requirementFields(p: Proposal): { [key: string]: JsonValue } {
+  const r = p.result.requirements;
+  if (!r) return {};
+  const rechosen = requirementsRechosenText(r.rechosen);
+  const short = requirementsShortText(r.missing);
+  const chosen = requirementsChosenText(r.chosen);
+  if (!rechosen && !short && !chosen) return {};
+  return {
+    requirements: {
+      ...(chosen && { pointsText: chosen }),
+      ...(rechosen && {
+        rechosenText: rechosen,
+        rechosen: (r.rechosen ?? []).map((x) => ({ from: x.from, to: x.to, nodes: x.count })),
+      }),
+      ...(short && { stillMissing: short }),
+    },
+  };
+}
+
 function describeProposal(deps: ToolDeps, p: Proposal): JsonValue {
   const graph = deps.graph();
   if (!graph) throw new ToolError("The passive tree is not loaded yet.");
@@ -162,6 +183,7 @@ function describeProposal(deps: ToolDeps, p: Proposal): JsonValue {
     ...damageFields(baseStats),
     before: barNumbers(baseStats),
     after: barNumbers(stats),
+    ...requirementFields(p),
     added: describeNodes(graph, p.added),
     removed: describeNodes(graph, p.removed),
     points: {
