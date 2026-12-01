@@ -25,11 +25,20 @@ import {
   type RunBudget,
   type RunGoal,
   type RunOptions,
+  type RunProfile,
   type RunState,
   type SearchResult,
   splitBranches,
 } from "../optimizer";
-import { addCheck, type RoundTiming, recordSearch, type SearchTiming, startApply } from "../timings";
+import {
+  addCheck,
+  addPart,
+  type RoundParts,
+  type RoundTiming,
+  recordSearch,
+  type SearchTiming,
+  startApply,
+} from "../timings";
 import { type BuildState, defaultAttribute, points } from "../tree/build";
 import type { TreeGraph } from "../tree/model";
 import { stepGain } from "./order-rows";
@@ -543,8 +552,14 @@ export function createOptimise(deps: OptimiseDeps): {
     if (!deps.verify && !deps.fit) return null;
     const t = performance.now();
     try {
+      const tFit = performance.now();
       const fit = deps.fit ? await deps.fit(state) : null;
+      if (deps.fit)
+        addPart(checkParts, "checkFit", { seconds: (performance.now() - tFit) / 1000, wholeTree: 1 });
+      const tSet = performance.now();
       const calculated = fit?.stats ?? (deps.verify ? await deps.verify(state) : null);
+      if (!fit?.stats && deps.verify)
+        addPart(checkParts, "checkSetTree", { seconds: (performance.now() - tSet) / 1000, wholeTree: 1 });
       if (!calculated) return null;
       const differed = differingStats(searched, calculated);
       if (differed.length > 0)
@@ -594,6 +609,8 @@ export function createOptimise(deps: OptimiseDeps): {
   /** Seconds the searches of the run took, without the checks. */
   let searchSeconds = 0;
   let runCall: RunOptions | null = null;
+  /** Seconds and calls of the checks of the running round (timing only). */
+  let checkParts: RoundParts = {};
 
   const endRounds = async (): Promise<void> => {
     if (!framed) return;
@@ -734,6 +751,7 @@ export function createOptimise(deps: OptimiseDeps): {
     const pool = deps.pool();
     if (!g || !pool || !runCall || !startBase) return false;
     roundFrom = from;
+    checkParts = {};
     roundStarted = performance.now();
     void runnerFor(pool, g).start(from, {
       ...runCall,
@@ -749,7 +767,7 @@ export function createOptimise(deps: OptimiseDeps): {
    * A round's search is done: its tree is checked, and the run goes on with another round, or ends with the best round. The
    * checked figure of a round decides which one is shown; ties keep the earlier round.
    */
-  const conclude = async (searched: SearchResult): Promise<void> => {
+  const conclude = async (searched: SearchResult, profile?: RunProfile): Promise<void> => {
     const base = startBase;
     if (!base) return;
     const at = roundAt;
@@ -760,17 +778,27 @@ export function createOptimise(deps: OptimiseDeps): {
     const found = at === 1 ? searched : onScreen(searched, screen);
     const cleaned = found.cleanup ? found.cleanup.dropped : null;
     const g = deps.graph.peek();
-    const row = (gain: number | null, then: string, kept: SearchResult | null = null): RoundTiming => ({
-      round: at,
-      evaluations: found.evaluations,
-      seconds: (performance.now() - roundStarted) / 1000,
-      gain,
-      damage: damageFigure(kept?.stats).value,
-      ascendancy: kept && g ? points(g, kept.state).ascendancy.used : null,
-      cleaned,
-      next: then,
-      shown: false,
-    });
+    const row = (gain: number | null, then: string, kept: SearchResult | null = null): RoundTiming => {
+      const seconds = (performance.now() - roundStarted) / 1000;
+      const parts: RoundParts = {};
+      for (const [name, part] of Object.entries(profile?.parts ?? {})) addPart(parts, name, part);
+      for (const [name, part] of Object.entries(checkParts)) addPart(parts, name, part);
+      // the run's own remainder stays; what lies outside the run and the checks (the hand-over between them) is added to it
+      const sum = Object.values(parts).reduce((t, p) => t + p.seconds, 0);
+      addPart(parts, "remainder", { seconds: Math.max(0, seconds - sum) });
+      return {
+        round: at,
+        evaluations: found.evaluations,
+        seconds,
+        gain,
+        damage: damageFigure(kept?.stats).value,
+        ascendancy: kept && g ? points(g, kept.state).ascendancy.used : null,
+        cleaned,
+        next: then,
+        shown: false,
+        ...(profile && { parts }),
+      };
+    };
     // "Stop" in a later round shows the best checked round so far; the running round is not checked
     if (stopRequested && rounds.length > 0) {
       roundLog.push(row(null, "stopped"));
@@ -817,7 +845,12 @@ export function createOptimise(deps: OptimiseDeps): {
 
     if (then === "next round" && checked.fit) {
       try {
+        const tFrame = performance.now();
         await deps.setFrame?.(checked.fit.code);
+        // outside the round's own seconds: it is the hand-over to the next round
+        const last = roundLog.at(-1);
+        if (last?.parts)
+          addPart(last.parts, "setFrame", { seconds: (performance.now() - tFrame) / 1000, calls: 1 });
         framed = true;
       } catch (e) {
         console.warn(
@@ -882,7 +915,7 @@ export function createOptimise(deps: OptimiseDeps): {
     run.value = state;
     if (phase.peek() !== "running") return;
     if (state.kind === "done") {
-      void conclude(state.result);
+      void conclude(state.result, state.profile);
     } else if (state.kind === "stopped") {
       if (state.reason === "build-changed") showNotice("The build changed, so the search stopped.");
       else if (stopRequested && rounds.length > 0 && startBase) {

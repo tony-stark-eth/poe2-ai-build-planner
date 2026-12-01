@@ -108,6 +108,8 @@ export interface UniquesTrail {
   searchSeconds: number[];
   /** The same per round of each search: the safety clock counts per round, so this is what would have met it. */
   roundSeconds: number[][];
+  /** The parts of each round of each search (information only; absent in a trail written before it was recorded). */
+  roundParts?: NonNullable<BuildNumbers["roundParts"]>[];
 }
 
 export type WithUniques = UniquesVersion | UniquesNone;
@@ -180,6 +182,7 @@ export async function wearUniques(input: UniquesInput): Promise<UniquesEnd> {
     clockStops: 0,
     searchSeconds: [],
     roundSeconds: [],
+    roundParts: [],
   };
   const none = (reason: string): UniquesEnd => ({
     kind: "done",
@@ -196,6 +199,7 @@ export async function wearUniques(input: UniquesInput): Promise<UniquesEnd> {
     trail.searchSeconds.push(Math.round((deps.now() - tSearch) / 100) / 10);
     if (!found.ok) return { ok: false, error: found.error, clock: false };
     trail.roundSeconds.push(found.value.roundSeconds ?? []);
+    trail.roundParts?.push(found.value.roundParts ?? []);
     if (found.value.stoppedEarly === true) {
       trail.clockStops++;
       return { ok: false, error: CLOCK_STOP_SENTENCE, clock: true };

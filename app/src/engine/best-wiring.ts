@@ -330,6 +330,16 @@ const deps: BestDeps = {
     const numbers = numbersOf(proposal.result.stats);
     // the search has just recorded its timings: the seconds of each round, for the trail of the stage
     const roundSeconds = timings.peek().search?.rounds?.map((r) => Math.round(r.seconds * 10) / 10);
+    const roundParts = timings
+      .peek()
+      .search?.rounds?.map((r) =>
+        Object.fromEntries(
+          Object.entries(r.parts ?? {}).map(([name, p]) => [
+            name,
+            { ...p, seconds: Math.round(p.seconds * 10) / 10 },
+          ]),
+        ),
+      );
     return numbers
       ? {
           ok: true,
@@ -337,6 +347,7 @@ const deps: BestDeps = {
             ...numbers,
             ...(proposal.result.stoppedEarly === true && { stoppedEarly: true }),
             ...(roundSeconds && { roundSeconds }),
+            ...(roundParts && { roundParts }),
           },
         }
       : { ok: false, error: "The search gave no numbers." };

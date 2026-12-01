@@ -45,6 +45,8 @@ export interface BuildNumbers {
   stoppedEarly?: boolean;
   /** Seconds of each round of the search that gave these numbers (information for the trail; the clock counts per round). */
   roundSeconds?: number[];
+  /** Where the seconds of each round went: per part seconds, engine calls, trees in them and whole-tree calculations (information only). */
+  roundParts?: Record<string, { seconds: number; calls: number; trees: number; wholeTree: number }>[];
 }
 
 export type BestOutcome<T> = { ok: true; value: T } | { ok: false; error: string };
