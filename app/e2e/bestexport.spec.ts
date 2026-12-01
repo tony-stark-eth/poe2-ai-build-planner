@@ -492,7 +492,8 @@ test("stop and try unique items on the real engine @live", async ({ playwright, 
     write();
     expect(list.filter((r) => r.open).map((r) => r.name)).toEqual([file.result.buildName]);
     expect(list.filter((r) => /working/i.test(r.name))).toEqual([]);
-    expect(list).toHaveLength(1);
+    // the only other entry is the untouched build every fresh profile starts with
+    expect(list.filter((r) => r.name !== "My build").map((r) => r.name)).toEqual([file.result.buildName]);
     if ((await page.getByTestId("optimise-open").count()) === 0) await openMore(page);
     await page.getByTestId("optimise-open").click();
     await page.getByTestId("optimise-start").click();
