@@ -1,7 +1,7 @@
 // Tests of the trigger skill createBuild and checkpoint choose for a main skill that needs another skill (`needs`) on the
 // WebAssembly engine under Node. Skills are found by name only to make a request; every number comes from the engine.
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -13,9 +13,8 @@ const app = join(here, "..", "..");
 const clone = process.env.POB2_CLONE;
 const NEEDS = { types: ["Fire", "Spell"], verb: "cast" };
 // the api.lua from before the Support Gems of the trigger skill (git show <main>:app/engine/lua/api.lua), for the byte comparison
-const baselineApi =
-  process.env.TRIGGER_BASELINE_API ??
-  (existsSync(join(here, "baseline-api.lua")) ? join(here, "baseline-api.lua") : undefined);
+// given by TRIGGER_BASELINE_API (engine/test.sh mounts the file); without it the baseline cases skip
+const baselineApi = process.env.TRIGGER_BASELINE_API;
 const GATE = ["corpse", "usage condition", "requires charges", "combo", "consumes rage"];
 
 // the Support Gems of a socket group with their granted effect and gem families, one per line, as the build holds them
@@ -276,7 +275,7 @@ describe("the trigger skill", { skip: !clone && "POB2_CLONE is not set" }, () =>
   });
 
   it("never lets the main skill's figure or TotalEHP fall below the engine without the trigger's Support Gems", {
-    skip: !baselineApi && "baseline-api.lua (or TRIGGER_BASELINE_API) is not set",
+    skip: !baselineApi && "TRIGGER_BASELINE_API is not set",
   }, async () => {
     const old = await baselineEngine();
     for (const level of [20, 45, 90]) {
@@ -293,7 +292,7 @@ describe("the trigger skill", { skip: !clone && "POB2_CLONE is not set" }, () =>
   });
 
   it("answers requests without needs byte for byte like the engine before (createBuild and checkpoint, two classes, two levels)", {
-    skip: !baselineApi && "baseline-api.lua (or TRIGGER_BASELINE_API) is not set",
+    skip: !baselineApi && "TRIGGER_BASELINE_API is not set",
   }, async () => {
     const old = await baselineEngine();
     for (const [className, ascendancyName, skill] of [
