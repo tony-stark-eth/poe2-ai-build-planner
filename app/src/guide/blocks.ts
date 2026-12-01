@@ -350,13 +350,23 @@ export const AT_A_GLANCE_HEADING = "At a glance";
 /**
  * What a step says about its ascendancy points when they are more than at the step before. The first points come from the
  * first trial: the campaign facts' own sentences, then the choice of the guide's ascendancy. Later points are assumed at the
- * level (the planner's sentence). Nothing where the build has no ascendancy or the facts hold nothing.
+ * level: the step says so in plain words (the planner's own sentence, with its reason, stays under "Assumptions"). Nothing
+ * where the build has no ascendancy or the facts hold nothing.
  */
 function ascendancyLinesOf(guide: Guide, i: number): string[] {
   const s = guide.sections[i] as GuideSection;
   const before = guide.sections[i - 1]?.points.ascendancy ?? 0;
   if (guide.header.ascendancyName === "" || s.points.ascendancy <= before) return [];
-  if (before > 0) return s.ascendancyAssumed ?? [];
+  if (before > 0) {
+    if (!s.ascendancyAssumed?.length) return [];
+    const now = s.points.ascendancy;
+    const one = now === before + 1;
+    const which = one ? `point ${now}` : `points ${before + 1} ${now === before + 2 ? "and" : "to"} ${now}`;
+    const them = one ? "it" : "them";
+    return [
+      `Ascendancy ${which}: the guide counts ${them} from this step on. Where you earn ${them} is not confirmed for this game version, so spend ${them} as soon as you have ${them}.`,
+    ];
+  }
   const facts = guide.ascendancyFacts;
   if (facts === undefined) return [];
   return [

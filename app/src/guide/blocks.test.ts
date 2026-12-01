@@ -109,7 +109,7 @@ Ascendancy:
 
 1. Take: Node 103
 
-Assumption Q.
+Ascendancy point 3: the guide counts it from this step on. Where you earn it is not confirmed for this game version, so spend it as soon as you have it.
 
 ### Support Gems
 

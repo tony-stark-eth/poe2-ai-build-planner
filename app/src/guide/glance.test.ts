@@ -41,8 +41,12 @@ describe("the ascendancy line at a step", () => {
 
   it("says that later points are assumed at the step where they rise", () => {
     const text = textOf(withFacts(fact("ascendancy.first", FIRST)));
-    expect(step(text, "Level 20")).toContain("\nAssumption Q.\n");
-    expect(step(text, "End of Act 2")).not.toContain("Assumption Q.");
+    expect(step(text, "Level 20")).toContain(
+      "\nAscendancy point 3: the guide counts it from this step on. Where you earn it is not confirmed for this game version, so spend it as soon as you have it.\n",
+    );
+    expect(step(text, "Level 20")).not.toContain("Assumption Q.");
+    expect(step(text, "End of Act 2")).not.toContain("the guide counts");
+    expect(text).toContain("Assumption Q.");
   });
 
   it("writes no line when the facts hold no ascendancy entry", () => {
