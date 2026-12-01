@@ -52,6 +52,9 @@ function WithUniques(props: {
         {v.ehp !== null && `, ${formatNumber(v.ehp)} effective hit points`}
         {survival !== "" && ` (${survival})`}
       </p>
+      <p class="newbuild-hint" data-testid="best-uniques-note">
+        You have to find or trade for these items. The build above needs none of them.
+      </p>
       <button
         type="button"
         class="secondary"

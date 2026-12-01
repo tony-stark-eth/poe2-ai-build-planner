@@ -133,7 +133,8 @@ test("the best build for one class, exported @live", async ({ playwright, baseUR
     mode !== "run" || className === "" || !(process.env.E2E_ONLY ?? "").includes("bestexport"),
     "BEST_EXPORT=run BEST_CLASS=<class>",
   );
-  test.setTimeout(90 * 60_000);
+  // the stage with unique items adds about 14 minutes on a fast machine and more on a runner
+  test.setTimeout(150 * 60_000);
   const dir = outDir();
   // the profile is kept in E2E_OUT, so that a second start after a stop goes on from what the run kept
   const profile = join(dir, `profile-${className.replace(/\W/g, "_")}`);
@@ -148,7 +149,7 @@ test("the best build for one class, exported @live", async ({ playwright, baseUR
     await expect(best).toBeEnabled();
     await best.tap();
     await expect(page.getByTestId("best-panel")).toBeVisible();
-    const deadline = Date.now() + 85 * 60_000;
+    const deadline = Date.now() + 145 * 60_000;
     while (Date.now() < deadline) {
       if ((await page.getByTestId("best-table").count()) > 0) break;
       if ((await page.getByTestId("best-failed").count()) > 0) break;
