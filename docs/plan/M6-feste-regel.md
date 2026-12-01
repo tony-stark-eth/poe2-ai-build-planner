@@ -16,7 +16,7 @@ Der Spieler steht auf Level y. Das Build wird für ein festes Ziel-Level gemacht
 Leitfaden zeigt den Weg dorthin und markiert, wo der Spieler steht. Ein Build nur für Level y wäre nach zwei Abenden
 überholt.
 
-### Wo der Spieler steht (Detailplan vom 1. Dezember)
+### Wo der Spieler steht (Detailplan vom 1. Dezember; gebaut mit Pull Request 117)
 
 Bis zum 1. Dezember markierte kein Code das Level des Spielers; `best_build` und `get_guide` kannten es nicht. Regeln:
 
