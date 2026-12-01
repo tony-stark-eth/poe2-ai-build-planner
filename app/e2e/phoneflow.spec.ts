@@ -120,6 +120,8 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
   await page.getByTestId("newbuild-skill-filter").fill("Raging Spirits");
   const choice = page.getByTestId("newbuild-skill").filter({ hasText: "Raging Spirits" }).first();
   await expect(choice).toBeEnabled({ timeout: 300_000 });
+  // the row says before the choice that the skill needs a second one (its skill fact)
+  await expect(choice.getByTestId("newbuild-skill-fact")).toContainText("Fire Spell");
   await choice.click();
   const t0 = Date.now();
   await page.getByTestId("newbuild-create").click();
