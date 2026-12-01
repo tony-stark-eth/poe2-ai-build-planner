@@ -13,7 +13,9 @@ Points: 2 passive, 0 ascendancy. Gem level: 1.
 
 ### Take these nodes in this order
 
-1. Take: Node 1, Strength ×1
+Each numbered line is a bigger node to reach; "On the way" names the small nodes between it and what you already have. Search the tree in the planner for a node's name to see where it is. The points are for the finished build from the first level on: nothing has to be refunded when the skill changes.
+
+1. Towards Node 3 (you reach it in a later step): Node 1, Strength ×1
 
 ### Support Gems
 
@@ -41,7 +43,7 @@ New: Support A
 
 ### Resistance penalty
 
-Act 1 (0%)
+Act 1 (0%). The resistances under "Numbers" already include it.
 
 ## End of Act 2 (level 12)
 
@@ -50,7 +52,7 @@ Points: 4 passive, 2 ascendancy. Gem level: 3.
 ### Take these nodes in this order
 
 1. Node 3
-2. Then: Dexterity ×1
+2. Towards Node 6 (you reach it in a later step): Dexterity ×1
 
 Ascendancy:
 
@@ -84,9 +86,11 @@ New: Support B
   - Choice 1
   - Choice 2
 
+Weapon Set Passive Skill Points count as passive points in this guide: its lists spend them like any other point.
+
 ### Resistance penalty
 
-Act 2 (-10%)
+Act 2 (-10%). The resistances under "Numbers" already include it.
 
 ## Level 20
 
@@ -129,7 +133,7 @@ Leaves: Support A
 
 ### Resistance penalty
 
-Endgame (-60%)
+Endgame (-60%). The resistances under "Numbers" already include it.
 
 ### Notes
 
@@ -190,7 +194,10 @@ describe("guideBlocks", () => {
       (b) => b.kind === "item" && /^\d+\.$/.test(b.marker),
     );
     expect(items.length).toBeGreaterThan(5);
-    expect(items[0]).toMatchObject({ marker: "1.", text: "Take: Node 1, Strength ×1" });
+    expect(items[0]).toMatchObject({
+      marker: "1.",
+      text: "Towards Node 3 (you reach it in a later step): Node 1, Strength ×1",
+    });
   });
 });
 
@@ -292,11 +299,15 @@ describe("a guide with a stand-in skill", () => {
     const text = guideText(assembleGuide(input({ standIn: spans })));
     const parts = text.split(/(?=^## )/m);
     expect(
-      parts.filter((p) => p.includes("Skill for this step: Stand In. The numbers below are for it.")),
+      parts.filter((p) =>
+        p.includes(
+          "You play Stand In from level 1. The Support Gems below are for it and start new; the numbers are for it.",
+        ),
+      ),
     ).toHaveLength(1);
     const act2 = parts.find((p) => p.startsWith("## End of Act 2")) as string;
     expect(act2).toContain(
-      "From here you play Skill Z. The Support Gems start new with it, and the numbers are for it.",
+      "You play Skill Z from level 12. The Support Gems below are for it and start new; the numbers are for it.",
     );
     expect(act2).not.toContain("Leaves:");
     const last = parts.find((p) => p.startsWith("## Level 20")) as string;

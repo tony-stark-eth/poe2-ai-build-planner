@@ -172,7 +172,12 @@ export type GuideQuestReward = {
   options: string[];
   weaponSetPoints: number;
   /** What the engine took at this quest at this step: the option and why; null for a quest without a choice, or one the engine did not answer for. */
-  choice?: { option: string | null; why: "damage" | "survival" | null };
+  choice?: {
+    option: string | null;
+    why: "damage" | "survival" | null;
+    /** True when the engine tried the options of this quest and none changed damage or survival (the quest stays open on purpose). */
+    open?: true;
+  };
 };
 
 /** The skill that triggers the main skill at a step, as the engine chose it. */
@@ -517,9 +522,14 @@ const QUEST_CHOICE_SENTENCE =
 function choiceAt(
   answer: CheckpointInfo | null,
   key: string | null | undefined,
+  given: readonly QuestChoice[] | undefined,
 ): Pick<GuideQuestReward, "choice"> {
   const found = key ? answer?.questChoices?.find((c) => c.key === key) : undefined;
-  return found ? { choice: { option: found.option, why: found.why } } : {};
+  if (!found) return {};
+  // An answer without an option says "tried, and open" when the engine chose the quest itself, and when the choices it was
+  // given name the quest (the finished build's own choice). A quest the given choices do not name was never tried.
+  const open = found.option === null && (given === undefined || given.some((c) => c.key === key));
+  return { choice: { option: found.option, why: found.why, ...(open && { open: true as const }) } };
 }
 const NO_CAMPAIGN_SENTENCE =
   "There are no campaign facts for this game version, so the checkpoints are every tenth level, not the ends of the acts.";
@@ -528,11 +538,11 @@ function countNotes(answer: CheckpointInfo, expectedPassive: number, expectedAsc
   const notes: string[] = [];
   if (answer.counted.used !== expectedPassive)
     notes.push(
-      `The engine counted ${answer.counted.used} passive points, but this guide's tree has ${expectedPassive}.`,
+      `Path of Building counts ${answer.counted.used} passive points at this level; this guide's order spends ${expectedPassive}.`,
     );
   if (answer.counted.ascendancyUsed !== expectedAscendancy)
     notes.push(
-      `The engine counted ${answer.counted.ascendancyUsed} ascendancy points, but this guide's tree has ${expectedAscendancy}.`,
+      `Path of Building counts ${answer.counted.ascendancyUsed} ascendancy points at this level; this guide's order spends ${expectedAscendancy}.`,
     );
   if (answer.unknownNodes.length > 0)
     notes.push(
@@ -750,7 +760,7 @@ export function assembleGuide(input: GuideInput): Guide {
           reward: e.reward ?? null,
           options: e.options ?? [],
           weaponSetPoints: e.weaponSetPoints,
-          ...choiceAt(answer, e.key),
+          ...choiceAt(answer, e.key, isLast ? undefined : build.questChoices),
         })),
       resistancePenalty: penalty,
       notes,

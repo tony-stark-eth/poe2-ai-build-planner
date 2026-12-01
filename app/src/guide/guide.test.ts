@@ -320,8 +320,8 @@ describe("assembleGuide", () => {
     });
     const notes = assembleGuide(input({ answers })).sections[0]?.notes;
     expect(notes).toEqual([
-      "The engine counted 3 passive points, but this guide's tree has 2.",
-      "The engine counted 1 ascendancy points, but this guide's tree has 0.",
+      "Path of Building counts 3 passive points at this level; this guide's order spends 2.",
+      "Path of Building counts 1 ascendancy points at this level; this guide's order spends 0.",
       "The engine does not know these nodes: 7, 9.",
     ]);
     expect(assembleGuide(input()).sections.flatMap((s) => s.notes)).toEqual([

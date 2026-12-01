@@ -419,12 +419,21 @@ export async function guideSteps(page: Page): Promise<GuideStepFacts[]> {
     }),
   );
   const out: GuideStepFacts[] = [];
+  // the main skill is named in the list "Skills while leveling" ("From level 41: Comet (the main skill)")
+  const mainName = await page.evaluate(() => {
+    const row = [...document.querySelectorAll(".guide-item-text")]
+      .map((el) => (el.textContent ?? "").trim())
+      .find((t) => /^From level \d+: .+ \(the main skill\)$/.test(t));
+    return row ? row.replace(/^From level \d+: /, "").replace(/ \(the main skill\)$/, "") : null;
+  });
   let skill = "main";
   let helpers: string[] = [];
   for (const { heading, items } of raw) {
     for (const t of items) {
       const stand = /^Skill for this step: (.+?)\. The numbers below/.exec(t);
+      const first = /^You play (.+?) from level \d+\. The Support Gems below are for it/.exec(t);
       if (stand) skill = stand[1] as string;
+      else if (first) skill = first[1] === mainName ? "main" : (first[1] as string);
       else if (t.startsWith("From here you play")) skill = "main";
     }
     const line = items.find((t) => t.startsWith("Helper skills:"));
