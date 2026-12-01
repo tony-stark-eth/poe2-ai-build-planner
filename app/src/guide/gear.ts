@@ -96,7 +96,10 @@ function percent(ratio: number): string {
 /** The same stat on another piece or at another roll: the text with its numbers taken out. */
 const statKey = (text: string): string => text.replace(/\d+(\.\d+)?/g, "#");
 
-type Gain = { text: string; damage: number; ehp: number };
+type Gain = { text: string; damage: number; ehp: number; ids: Set<string> };
+
+/** The marker a priority gets when no piece of the plan carries the stat. */
+export const NOT_ON_GEAR = " (not on the assumed gear: an upgrade beyond these numbers)";
 
 /**
  * What every stat brings, best over all slots: the engine's measurement of each group alone on each piece (`ranking`, which
@@ -105,13 +108,14 @@ type Gain = { text: string; damage: number; ehp: number };
  */
 function gainsOf(gear: GuideGear): Gain[] {
   const best = new Map<string, Gain>();
-  const add = (text: string, damage: number | null, ehp: number | null) => {
+  const add = (text: string, id: string, damage: number | null, ehp: number | null) => {
     const key = statKey(text);
     const now = best.get(key);
     const d = damage ?? 0;
     const e = ehp ?? 0;
-    if (now === undefined) best.set(key, { text, damage: d, ehp: e });
+    if (now === undefined) best.set(key, { text, damage: d, ehp: e, ids: new Set([id]) });
     else {
+      now.ids.add(id);
       // the text follows the larger gain, so that the roll shown is the one that was measured
       if (d + e > now.damage + now.ehp) now.text = text;
       now.damage = Math.max(now.damage, d);
@@ -119,8 +123,8 @@ function gainsOf(gear: GuideGear): Gain[] {
     }
   };
   for (const piece of gear.pieces) {
-    for (const r of piece.ranking ?? []) add(r.text, r.damage, r.ehp);
-    for (const m of piece.mods) add(m.text, m.damage, m.ehp);
+    for (const r of piece.ranking ?? []) add(r.text, r.id, r.damage, r.ehp);
+    for (const m of piece.mods) add(m.text, m.id, m.damage, m.ehp);
   }
   return [...best.values()];
 }
@@ -135,6 +139,15 @@ export function gearPriorities(
   maxByDamage = PRIORITY_BY_DAMAGE,
 ): string[] {
   const gains = gainsOf(gear);
+  // A stat is on the gear when a piece carries a mod with its id or with the same text apart from the numbers (the key the
+  // gains are merged by). A unique piece lists no mods, so with one worn nothing can be said and nothing is marked.
+  const mods = gear.pieces.flatMap((p) => p.mods);
+  const carriedIds = new Set(mods.map((m) => m.id));
+  const carriedKeys = new Set(mods.map((m) => statKey(m.text)));
+  const markable = !gear.pieces.some((p) => p.unique === true);
+  const carried = (g: Gain) =>
+    !markable || carriedKeys.has(statKey(g.text)) || [...g.ids].some((id) => carriedIds.has(id));
+  const note = (g: Gain) => (carried(g) ? "" : NOT_ON_GEAR);
   const byDamage = gains
     .filter((g) => g.damage > 0)
     .sort((a, b) => b.damage - a.damage || (a.text < b.text ? -1 : 1))
@@ -145,8 +158,8 @@ export function gearPriorities(
     .sort((a, b) => b.ehp - a.ehp || (a.text < b.text ? -1 : 1))
     .slice(0, max - byDamage.length);
   return [
-    ...byDamage.map((g) => `${g.text} \u2014 about ${percent(g.damage)} more damage`),
-    ...byHitPoints.map((g) => `${g.text} \u2014 about ${percent(g.ehp)} more effective hit points`),
+    ...byDamage.map((g) => `${g.text} \u2014 about ${percent(g.damage)} more damage${note(g)}`),
+    ...byHitPoints.map((g) => `${g.text} \u2014 about ${percent(g.ehp)} more effective hit points${note(g)}`),
   ].filter((line) => !line.includes("about 0 %"));
 }
 

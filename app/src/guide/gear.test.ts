@@ -107,9 +107,9 @@ describe("the gear part of the guide", () => {
     const gear = withGear().gear;
     expect(gear && gearPriorities(gear)).toEqual([
       "Invented damage stat 30 \u2014 about 40 % more damage",
-      "Invented speed stat 8 \u2014 about 10 % more damage",
+      "Invented speed stat 8 \u2014 about 10 % more damage (not on the assumed gear: an upgrade beyond these numbers)",
       "Invented life stat 30 \u2014 about 30 % more effective hit points",
-      "Invented ward stat 5 \u2014 about 20 % more effective hit points",
+      "Invented ward stat 5 \u2014 about 20 % more effective hit points (not on the assumed gear: an upgrade beyond these numbers)",
     ]);
   });
 
