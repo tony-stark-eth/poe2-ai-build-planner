@@ -1,12 +1,27 @@
+import { Fragment } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { guideSession, optimise, rankSession } from "../engine/app-session";
+import { guideSession, optimise, rankSession, uniqueSession } from "../engine/app-session";
 import type { GuideState } from "../engine/guide-session";
-import { guideBlocks, HERE_MARK, isMarkingLevel, MAX_PLAYER_LEVEL, WHERE_HEADING } from "../guide/blocks";
+import {
+  GEAR_HEADING,
+  guideBlocks,
+  HERE_MARK,
+  isMarkingLevel,
+  MAX_PLAYER_LEVEL,
+  WHERE_HEADING,
+} from "../guide/blocks";
 import { guidePdf } from "../guide/pdf";
 import { guideText } from "../guide/text";
 import { browserBytesWays, saveBytesFile } from "./game-file";
 import { guideProgressText } from "./guide-progress";
-import { closeGuide, type GuidePart, guideFileName, guideOpen, layoutGuide } from "./guide-view";
+import {
+  closeGuide,
+  type GuidePart,
+  guideFileName,
+  guideOpen,
+  layoutGuide,
+  uniquesProgressText,
+} from "./guide-view";
 import { openEntryId, playerLevelOfOpen, storePlayerLevel } from "./player-level";
 
 const PDF_FAILED = "The PDF could not be saved. Use Copy as text instead.";
@@ -42,7 +57,24 @@ function Ready(props: { state: Extract<GuideState, { kind: "ready" }>; stale: bo
   const kept = playerLevelOfOpen.value;
   const level = isMarkingLevel(kept) ? kept : null;
   const [typed, setTyped] = useState(kept === null ? "" : String(kept));
-  const layout = layoutGuide(guideBlocks(guide, { playerLevel: level }));
+  // the unique items measured for this build are a display input, like the level: found, they add a block
+  const measured = uniqueSession.state.value;
+  const uniqueStale = uniqueSession.stale.value;
+  const findings = measured.kind === "ready" && !uniqueStale ? measured.findings : null;
+  const options = { playerLevel: level, ...(findings && { uniques: findings }) };
+  const layout = layoutGuide(guideBlocks(guide, options));
+  const measuring = measured.kind === "running" ? measured : null;
+  // a ready guide that is not stale starts the job; "busy" or a refusal does nothing, and a failed run is not started again
+  const needsStart =
+    !props.stale &&
+    (measured.kind === "idle" ||
+      measured.kind === "superseded" ||
+      (measured.kind === "ready" && uniqueStale));
+  useEffect(() => {
+    if (!needsStart) return;
+    if (measured.kind === "superseded") uniqueSession.forgetOutcome();
+    void uniqueSession.start();
+  }, [needsStart]);
   const hereHeading = layout.sections.find((x) => x.heading.endsWith(HERE_MARK))?.heading ?? null;
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -66,7 +98,9 @@ function Ready(props: { state: Extract<GuideState, { kind: "ready" }>; stale: bo
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(level === null ? text : guideText(guide, { playerLevel: level }));
+      await navigator.clipboard.writeText(
+        level === null && findings === null ? text : guideText(guide, options),
+      );
       setCopied(true);
       clearTimeout(timer.current);
       timer.current = setTimeout(() => setCopied(false), 2000);
@@ -77,7 +111,7 @@ function Ready(props: { state: Extract<GuideState, { kind: "ready" }>; stale: bo
   const savePdf = async () => {
     setPdfNote("");
     try {
-      const { bytes } = guidePdf(guide, { playerLevel: level });
+      const { bytes } = guidePdf(guide, options);
       const outcome = await saveBytesFile(
         {
           bytes,
@@ -138,20 +172,26 @@ function Ready(props: { state: Extract<GuideState, { kind: "ready" }>; stale: bo
           {layout.title}
         </h3>
         {layout.sections.map((section, i) => (
-          <details
-            key={section.heading}
-            class="guide-section"
-            data-testid="guide-section"
-            data-here={section.heading === hereHeading ? "true" : undefined}
-            open={
-              hereHeading === null
-                ? i === 0
-                : section.heading === WHERE_HEADING || section.heading === hereHeading
-            }
-          >
-            <summary>{section.heading}</summary>
-            <Parts parts={section.parts} />
-          </details>
+          <Fragment key={section.heading}>
+            <details
+              class="guide-section"
+              data-testid="guide-section"
+              data-here={section.heading === hereHeading ? "true" : undefined}
+              open={
+                hereHeading === null
+                  ? i === 0
+                  : section.heading === WHERE_HEADING || section.heading === hereHeading
+              }
+            >
+              <summary>{section.heading}</summary>
+              <Parts parts={section.parts} />
+            </details>
+            {measuring !== null && section.heading === GEAR_HEADING && (
+              <p class="guide-note" role="status" data-testid="guide-uniques-progress">
+                {uniquesProgressText(measuring.done, measuring.total)}
+              </p>
+            )}
+          </Fragment>
         ))}
         {layout.about.length > 0 && (
           <details class="guide-section guide-about" data-testid="guide-about">

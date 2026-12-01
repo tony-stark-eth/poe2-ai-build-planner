@@ -1,6 +1,7 @@
 import { damageFigure } from "../engine/figure";
 import type { StatKey } from "../engine/protocol";
-import { whereYouAre } from "./blocks";
+import type { UniqueFindings } from "../engine/unique-find";
+import { shownUniqueRows, uniqueMissing, whereYouAre } from "./blocks";
 import {
   gearCheckLines,
   gearCheckSentences,
@@ -94,7 +95,11 @@ function checkpointSummary(sections: readonly GuideSection[], index: number): Js
  * The guide in short, for a model to tell the player in its own words: the build, per checkpoint what to take and what
  * the numbers are, the helper skills of the last checkpoint with their first appearance, how to play and the assumptions.
  */
-export function guideSummary(guide: Guide, playerLevel?: number | null): { [key: string]: Json } {
+export function guideSummary(
+  guide: Guide,
+  playerLevel?: number | null,
+  uniques?: UniqueFindings | null,
+): { [key: string]: Json } {
   const h = guide.header;
   const where = whereYouAre(guide, playerLevel);
   const last = [...guide.sections].reverse().find((s) => s.answer !== null)?.answer ?? null;
@@ -161,7 +166,30 @@ export function guideSummary(guide: Guide, playerLevel?: number | null): { [key:
         sentence: step.sentence,
       })),
     }),
+    ...(uniques !== undefined && { uniques: uniquesSummary(uniques) }),
     assumptions: guide.assumptions,
+  };
+}
+
+/** A change as a percent with one decimal, or null where the engine has none. */
+const percentOf = (ratio: number | null): number | null =>
+  ratio === null ? null : Math.round(ratio * 1000) / 10;
+
+/** The unique items of the block, in short; `null` findings say that nothing was measured for this build. */
+function uniquesSummary(findings: UniqueFindings | null): Json {
+  if (findings === null) return { status: "not measured", next: "call get_uniques" };
+  return {
+    status: "measured",
+    candidates: findings.candidates,
+    measured: findings.measured,
+    shown: shownUniqueRows(findings).map((r) => ({
+      slot: r.slot,
+      name: r.name,
+      verdict: r.verdict,
+      damagePercent: percentOf(r.damageChange),
+      survivalPercent: percentOf(r.survivalChange),
+      ...(r.verdict === "attributes" && { needs: uniqueMissing(r) }),
+    })),
   };
 }
 
