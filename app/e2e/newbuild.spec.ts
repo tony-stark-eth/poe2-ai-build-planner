@@ -680,6 +680,7 @@ for (const size of [
       await page.getByTestId("newbuild-create").click();
       await expect(page.getByTestId("newbuild-dialog")).toBeHidden();
       await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready");
+      await waitForFirstFit(page);
     };
     const requests = (page: Page) =>
       page.evaluate(() => (window as unknown as { __fake: FakeHook }).__fake.requests);
@@ -912,6 +913,18 @@ for (const size of [
   });
 }
 
+/**
+ * A new build is fitted once on its own tree right after it shows; the gear row is disabled while that runs, but the fit starts
+ * a moment after the build shows, so "ready" and "enabled" can both be true before it has begun. A test that changes the
+ * fake's answer or taps the row right after making a build waits for the fake's own count first.
+ */
+async function waitForFirstFit(page: Page) {
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __fake: FakeHook }).__fake.fits))
+    .toBeGreaterThan(0);
+  await expect(page.getByTestId("gear-tier-busy")).toHaveCount(0);
+}
+
 test.describe("gear row on a 360 px phone", () => {
   test.use({ viewport: { width: 360, height: 800 }, hasTouch: true, isMobile: true });
 
@@ -1007,6 +1020,7 @@ test.describe("leaving out support gems", () => {
     await page.getByTestId("newbuild-create").click();
     await expect(page.getByTestId("newbuild-dialog")).toBeHidden();
     await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready");
+    await waitForFirstFit(page);
   };
   const openToggle = async (page: Page) => {
     await page.getByTestId("supports-toggle").click();
