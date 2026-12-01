@@ -306,9 +306,9 @@ function mapsSentence(m: NonNullable<GuideSection["maps"]>): string {
 export type StepMark = "behind" | "here";
 
 /** The end of the heading of a step the player has left behind. */
-export const BEHIND_MARK = "(behind you)";
+export const BEHIND_MARK = "behind you";
 /** The end of the heading of the step the player is in. */
-export const HERE_MARK = "(you are here)";
+export const HERE_MARK = "you are here";
 /** The heading of the block that says where the player stands. */
 export const WHERE_HEADING = "Where you are";
 
@@ -324,7 +324,7 @@ function sectionBlocks(
   // "Level 60" already names its level; an act's end gets it in brackets
   const heading = s.label === `Level ${s.level}` ? s.label : `${s.label} (level ${s.level})`;
   const out: GuideBlock[] = [
-    h2(mark === null ? heading : `${heading} ${mark === "here" ? HERE_MARK : BEHIND_MARK}`),
+    h2(mark === null ? heading : `${heading}, ${mark === "here" ? HERE_MARK : BEHIND_MARK}`),
   ];
   out.push(
     paragraph(
@@ -401,7 +401,18 @@ export interface GuideBlocksOptions {
 /** The highest level a character has. */
 export const MAX_PLAYER_LEVEL = 100;
 
-/** What the guide says a character should have by the player's level; every number and name is read from the finished guide. */
+/** How far a character with the points of a level is along one list of the step's nodes (passive or ascendancy). */
+export interface NodeProgress {
+  /** The first `taken` of the step's `of` nodes. */
+  taken: number;
+  of: number;
+  /** The last node reached that is not small; null when there is none among the step's nodes reached. */
+  lastBigNode: string | null;
+  /** The next node that is not small in the order, and how many points away it is; null when there is none. */
+  next: { name: string; pointsAway: number } | null;
+}
+
+/** What the guide says about the player's step: what lies behind, where the level's points reach, and what the step works towards. */
 export interface WhereYouAre {
   /** The level the player named. */
   level: number;
@@ -414,20 +425,34 @@ export interface WhereYouAre {
   /** The level is above the build's level: the last step applies. */
   aboveBuild: boolean;
   have: {
-    /** What the guide spends before the step and at its end. */
-    passivePoints: { before: number; atEnd: number };
-    ascendancyPoints: { before: number; atEnd: number };
-    /** The last node that is not small in the steps before this one, and the first one of this step; null when there is none. */
-    lastBigNode: string | null;
-    nextBigNode: string | null;
-    /** The skill of the step and its Support Gems (empty when the guide has no numbers). */
+    /** What the steps before this one hold, at their end level; null for the first step. */
+    behind: {
+      level: number;
+      passivePoints: number;
+      ascendancyPoints: number;
+      /** The last node that is not small in the steps before this one; null when there is none. */
+      lastBigNode: string | null;
+    } | null;
+    /** The quest rewards up to the player's level, up to this step, as the guide names them. */
+    questRewards: string[];
+    /** At the player's level: the points a character has and how far they reach in the step; absent when the guide has no points per level. */
+    atLevel?: {
+      passivePoints: number;
+      ascendancyPoints: number;
+      passive: NodeProgress;
+      ascendancy: NodeProgress;
+    };
+  };
+  /** What the step is calculated for: its end level (`to`). */
+  towards: {
+    /** The points the build spends by the step's end. */
+    passivePoints: number;
+    ascendancyPoints: number;
     skill: string | null;
     supportGems: string[];
     /** Present only when the step has one (null: none is usable yet). */
     triggerSkill?: string | null;
     helperSkills?: string[];
-    /** The quest rewards up to the player's level, up to this step, as the guide names them. */
-    questRewards: string[];
   };
 }
 
@@ -448,6 +473,30 @@ export function stepOfLevel(guide: Guide, level: number): number {
 /** The head of a quest reward line, as the guide's own list names it. */
 const questHead = (q: GuideQuestReward): string => (questBlocks(q)[0] as GuideBlock).text;
 
+/**
+ * How far `points` points reach along the nodes of a step. `before` points were spent in the steps before; `later` are the
+ * nodes of the steps after (for the next node that is not small). A build that spends fewer points than the level gives has
+ * no more nodes: the smaller number counts.
+ */
+function progressOf(
+  points: number,
+  before: number,
+  step: readonly OrderNode[],
+  later: readonly OrderNode[],
+): NodeProgress {
+  const taken = Math.min(step.length, Math.max(0, points - before));
+  const reached = step.slice(0, taken).filter((n) => n.kind !== "small");
+  const ahead = [...step.slice(taken), ...later];
+  const at = ahead.findIndex((n) => n.kind !== "small");
+  const nextNode = ahead[at];
+  return {
+    taken,
+    of: step.length,
+    lastBigNode: reached.at(-1)?.name ?? null,
+    next: nextNode ? { name: nextNode.name, pointsAway: at + 1 } : null,
+  };
+}
+
 /** The facts of "Where you are" for a level; null when the level marks nothing or the guide has no step. */
 export function whereYouAre(guide: Guide, playerLevel: unknown): WhereYouAre | null {
   if (!isMarkingLevel(playerLevel)) return null;
@@ -457,11 +506,17 @@ export function whereYouAre(guide: Guide, playerLevel: unknown): WhereYouAre | n
   const before = guide.sections[at - 1];
   const a = s.answer;
   const earlier = guide.sections.slice(0, at);
+  const later = guide.sections.slice(at + 1);
   const lastBig = earlier
     .flatMap((x) => x.passiveNodes)
     .filter((n) => n.kind !== "small")
     .at(-1);
-  const nextBig = s.passiveNodes.find((n) => n.kind !== "small");
+  const byLevel = guide.pointsByLevel;
+  const given = byLevel?.[Math.min(playerLevel, byLevel.length) - 1];
+  const spentBefore = {
+    passive: earlier.reduce((n, x) => n + x.passiveNodes.length, 0),
+    ascendancy: earlier.reduce((n, x) => n + x.ascendancyNodes.length, 0),
+  };
   return {
     level: playerLevel,
     checkpoint: at + 1,
@@ -470,50 +525,103 @@ export function whereYouAre(guide: Guide, playerLevel: unknown): WhereYouAre | n
     to: s.level,
     aboveBuild: playerLevel > s.level && at === guide.sections.length - 1,
     have: {
-      passivePoints: { before: before?.spent.passive ?? 0, atEnd: s.spent.passive },
-      ascendancyPoints: { before: before?.spent.ascendancy ?? 0, atEnd: s.spent.ascendancy },
-      lastBigNode: lastBig?.name ?? null,
-      nextBigNode: nextBig?.name ?? null,
-      skill: s.standIn?.name ?? guide.header.skill?.name ?? null,
-      supportGems: a ? a.supports.map((g) => g.name) : [],
-      ...(a?.trigger !== undefined && { triggerSkill: a.trigger?.name ?? null }),
-      ...(a?.helpers && a.helpers.length > 0 && { helperSkills: a.helpers.map((x) => x.name) }),
+      behind: before
+        ? {
+            level: before.level,
+            passivePoints: before.spent.passive,
+            ascendancyPoints: before.spent.ascendancy,
+            lastBigNode: lastBig?.name ?? null,
+          }
+        : null,
       questRewards: guide.sections
         .slice(0, at + 1)
         .flatMap((x) => x.questRewards)
         .filter((q) => q.areaLevel <= playerLevel)
         .map(questHead),
+      ...(given && {
+        atLevel: {
+          passivePoints: given.passive,
+          ascendancyPoints: given.ascendancy,
+          passive: progressOf(
+            given.passive,
+            spentBefore.passive,
+            s.passiveNodes,
+            later.flatMap((x) => x.passiveNodes),
+          ),
+          ascendancy: progressOf(
+            given.ascendancy,
+            spentBefore.ascendancy,
+            s.ascendancyNodes,
+            later.flatMap((x) => x.ascendancyNodes),
+          ),
+        },
+      }),
+    },
+    towards: {
+      passivePoints: s.spent.passive,
+      ascendancyPoints: s.spent.ascendancy,
+      skill: s.standIn?.name ?? guide.header.skill?.name ?? null,
+      supportGems: a ? a.supports.map((g) => g.name) : [],
+      ...(a?.trigger !== undefined && { triggerSkill: a.trigger?.name ?? null }),
+      ...(a?.helpers && a.helpers.length > 0 && { helperSkills: a.helpers.map((x) => x.name) }),
     },
   };
 }
 
-/** The block "Where you are": the step and what the character should have by now, in the guide's own words and numbers. */
+/** The lines about one list of nodes: how far the level's points reach in the step, the last big node reached and the next one. */
+function progressLines(word: string, p: NodeProgress): string[] {
+  if (p.of === 0) return [];
+  const out = [`${word} nodes of this step: the first ${p.taken} of ${p.of}`];
+  if (p.lastBigNode !== null) out.push(`Last big ${word.toLowerCase()} node reached: ${p.lastBigNode}`);
+  if (p.next !== null)
+    out.push(
+      `Next big ${word.toLowerCase()} node: ${p.next.name}, ${plural(p.next.pointsAway, "point", "points")} away`,
+    );
+  return out;
+}
+
+/** The block "Where you are": what lies behind, where the level's points reach and what the step works towards. */
 function whereBlocks(w: WhereYouAre): GuideBlock[] {
   const h = w.have;
+  const t = w.towards;
   const out: GuideBlock[] = [
     h2(WHERE_HEADING),
     paragraph(
       `You are level ${w.level}. That is step ${w.checkpoint} of ${w.checkpoints} of this guide: level ${w.from} to ${w.to}.` +
         (w.aboveBuild ? ` Your level is above the build's level, so the last step applies.` : ""),
     ),
-    paragraph("By now your character should have:"),
   ];
-  const list: string[] = [
-    `Passive points: ${formatGuideNumber(h.passivePoints.before)} before this step, ${formatGuideNumber(h.passivePoints.atEnd)} at its end`,
-    `Ascendancy points: ${formatGuideNumber(h.ascendancyPoints.before)} before this step, ${formatGuideNumber(h.ascendancyPoints.atEnd)} at its end`,
-  ];
-  if (h.lastBigNode !== null) list.push(`Last big node of the steps before: ${h.lastBigNode}`);
-  if (h.nextBigNode !== null) list.push(`First big node of this step: ${h.nextBigNode}`);
-  if (h.skill !== null) list.push(`Skill: ${h.skill}`);
-  if (h.supportGems.length > 0) list.push(`Support Gems: ${h.supportGems.join(", ")}`);
-  if (h.triggerSkill !== undefined) list.push(`Trigger skill: ${h.triggerSkill ?? "none usable yet"}`);
-  if (h.helperSkills) list.push(`Helper skills: ${h.helperSkills.join(", ")}`);
-  out.push(...bullets(list));
+  const at = h.atLevel;
+  if (at) {
+    out.push(
+      paragraph(
+        `At level ${w.level} a character has ${plural(at.passivePoints, "passive point", "passive points")} and ${plural(at.ascendancyPoints, "ascendancy point", "ascendancy points")}, when the quest rewards up to here are taken.`,
+      ),
+      ...bullets([...progressLines("Passive", at.passive), ...progressLines("Ascendancy", at.ascendancy)]),
+    );
+  }
+  if (h.behind) {
+    const lines = [
+      `Passive points spent: ${formatGuideNumber(h.behind.passivePoints)}`,
+      `Ascendancy points spent: ${formatGuideNumber(h.behind.ascendancyPoints)}`,
+    ];
+    if (h.behind.lastBigNode !== null) lines.push(`Last big node: ${h.behind.lastBigNode}`);
+    out.push(paragraph(`Behind you (by level ${h.behind.level}):`), ...bullets(lines));
+  }
   if (h.questRewards.length > 0)
     out.push(
       paragraph("Quest rewards up to your level:"),
       ...h.questRewards.map((text): GuideBlock => ({ kind: "item", text, marker: "-", depth: 0 })),
     );
+  const towards: string[] = [
+    `Passive points spent: ${formatGuideNumber(t.passivePoints)}`,
+    `Ascendancy points spent: ${formatGuideNumber(t.ascendancyPoints)}`,
+  ];
+  if (t.skill !== null) towards.push(`Skill: ${t.skill}`);
+  if (t.supportGems.length > 0) towards.push(`Support Gems: ${t.supportGems.join(", ")}`);
+  if (t.triggerSkill !== undefined) towards.push(`Trigger skill: ${t.triggerSkill ?? "none usable yet"}`);
+  if (t.helperSkills) towards.push(`Helper skills: ${t.helperSkills.join(", ")}`);
+  out.push(paragraph(`This step works towards (level ${w.to}):`), ...bullets(towards));
   out.push(
     paragraph(
       "If your character looks different, moving passive points costs gold. Following the guide from the next step on works too.",

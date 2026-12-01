@@ -38,7 +38,7 @@ export function getGuideTool(deps: ToolDeps): Tool {
       '{ status: "superseded" } (the build changed during the run; the next call starts again). `restart: true` makes a new ' +
       'guide even when a fresh one exists. When the player names their level ("I am level 23", "I am at level 40"), pass it as ' +
       "`playerLevel`: the summary then answers `youAreHere` (the step the player is in and what the character should have by now) " +
-      'and `page` gives the text with the steps marked "(behind you)" and "(you are here)". Without `playerLevel` the level ' +
+      'and `page` gives the text with the steps marked "behind you" and "you are here". Without `playerLevel` the level ' +
       "stored with the open build is used, if there is one. The level only marks the guide; it never changes it. Does not change the build.",
     inputSchema: {
       type: "object",
