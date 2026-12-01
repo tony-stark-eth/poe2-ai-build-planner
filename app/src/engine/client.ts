@@ -11,6 +11,7 @@ import type {
   StepKey,
   TreeSpec,
   UniqueSlot,
+  UniqueWear,
   WorkerMessage,
 } from "./protocol";
 
@@ -110,6 +111,10 @@ export class EngineClient {
 
   rankUniques(request: { slots?: UniqueSlot[]; offset?: number; limit?: number } = {}) {
     return this.request("rankUniques", request);
+  }
+
+  measureWorn(request: { candidates: UniqueWear[]; tier?: GearTier }) {
+    return this.request("measureWorn", request);
   }
 
   rules() {

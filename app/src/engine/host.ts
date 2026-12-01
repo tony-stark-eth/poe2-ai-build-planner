@@ -21,6 +21,8 @@ import type {
   UniqueChunk,
   UniqueCounts,
   UniqueSlot,
+  UniqueWear,
+  WornMeasure,
 } from "./protocol";
 
 /** The part of the Emscripten file system that is used here. */
@@ -235,6 +237,10 @@ export interface PobEngine {
   listUniques(slots?: UniqueSlot[]): UniqueCounts;
   /** A part of the unique items measured in the build as it stands (api.lua `rankUniques`); the build is not touched. */
   rankUniques(request?: { slots?: UniqueSlot[]; offset?: number; limit?: number }): UniqueChunk;
+  /** Unique items worn in the build as held, the other pieces taking over their resistances (api.lua `measureWorn`); the build is not touched. */
+  measureWorn(request: { candidates: UniqueWear[]; tier?: GearTier | undefined }): {
+    candidates: WornMeasure[];
+  };
   /** The rules PoB2 holds as JSON text, the same text every time (api.lua `rules`); the build is not touched. */
   rules(): string;
   /** The ids of the passive nodes with stat lines of one tree as JSON text (api.lua `treeNodeIds`); the build is not touched. */
@@ -309,6 +315,8 @@ export function startPob(engine: LuaEngine): PobEngine {
       JSON.parse(engine.call("listUniques", JSON.stringify(slots ? { slots } : {}))) as UniqueCounts,
     rankUniques: (request) =>
       JSON.parse(engine.call("rankUniques", JSON.stringify(request ?? {}))) as UniqueChunk,
+    measureWorn: (request) =>
+      JSON.parse(engine.call("measureWorn", JSON.stringify(request))) as { candidates: WornMeasure[] },
     rules: () => engine.call("rules"),
     treeNodeIds: (version) => engine.call("treeNodeIds", JSON.stringify(version ? { version } : {})),
     skillRules: (skill) => engine.call("skillRules", JSON.stringify({ skill })),

@@ -35,8 +35,10 @@ import type {
   UncountedLine,
   UniqueCandidate,
   UniqueSlot,
+  WornUnique,
 } from "./protocol";
 import { UNIQUE_SLOTS } from "./protocol";
+import { WORN_CHUNK, wornPreselection } from "./unique-worn";
 
 /** What `rankSkills` measures: one build per skill, made from nothing with the class, level and gear tier. */
 export interface RankMeasureRequest {
@@ -74,8 +76,11 @@ function companionsOf(
 }
 
 /** The assumed gear of an engine answer, only what it sent (the plan, the resistance check and the facts of the tier). */
-function gearPlanOf(build: NewBuildInfo): Pick<NewBuildCode, "gearPlan" | "gearCheck" | "gearFacts"> {
+function gearPlanOf(
+  build: NewBuildInfo,
+): Pick<NewBuildCode, "gearPlan" | "gearCheck" | "gearFacts" | "uniques"> {
   return {
+    ...(build.uniques !== undefined && { uniques: build.uniques }),
     ...(build.gearPlan !== undefined && { gearPlan: build.gearPlan }),
     ...(build.gearCheck !== undefined && { gearCheck: build.gearCheck }),
     ...(build.gearFacts != null && { gearFacts: build.gearFacts }),
@@ -98,6 +103,8 @@ export interface NewBuildCode {
   gearPlan?: GearPlanPiece[];
   gearCheck?: GearCheckElement[];
   gearFacts?: GearFacts;
+  /** What the engine says of the unique items the request asked for (absent when it asked for none). */
+  uniques?: WornUnique[];
   /** The numbers of the build the code holds, as the engine calculated them (the answers of the fit and of setGearTier). */
   stats?: Stats;
   /** The helper skills chosen (createBuild with `companions`, setCompanions); absent when the engine did not say. */
@@ -617,7 +624,9 @@ export class EnginePool {
    * the next chunk; `onProgress` hears `done` of `total` after each chunk. The command leaves the helper's build as it is, so no
    * state is lost. Superseded (and nothing kept) when the build, the display tree or the main skill changed meanwhile or the
    * `signal` was aborted. With a `key` that names the build and the data (the caller's choice: tree, gear, skill, level, PoB2 commit,
-   * engine id) a finished ranking is kept in memory and answered at once the next time.
+   * engine id, and whether `worn` was asked) a finished ranking is kept in memory and answered at once the next time. With `worn` a
+   * second stage follows the chunks (`measureWorn` for the pre-selection, in chunks of `WORN_CHUNK`); `onProgress` then counts the
+   * measured candidates and the worn ones together.
    */
   async rankUniques(
     options: {
@@ -625,6 +634,11 @@ export class EnginePool {
       slots?: readonly UniqueSlot[];
       signal?: AbortSignal;
       onProgress?: (done: number, total: number) => void;
+      /**
+       * The second number: with the build's character level and gear tier, the candidates of `wornPreselection` are measured
+       * worn (`measureWorn`) and their rows carry `worn`. Left out: the first number only. A ranking of some `slots` is never kept.
+       */
+      worn?: { level: number; tier: GearTier };
     } = {},
   ): Promise<Outcome<UniqueRanking>> {
     this.assertOpen();
@@ -657,6 +671,32 @@ export class EnginePool {
       });
       found.push(...part.candidates);
       options.onProgress?.(Math.min(counts.total, offset + UNIQUE_CHUNK), counts.total);
+    }
+    if (options.signal?.aborted || version !== this.desired.version) return SUPERSEDED;
+    if (options.worn) {
+      // the pre-selection of the first number, measured worn in chunks (each a job of its own, as above)
+      const chosen = wornPreselection(found, options.worn.level);
+      const total = counts.total + chosen.length;
+      for (let at = 0; at < chosen.length; at += WORN_CHUNK) {
+        if (options.signal?.aborted || version !== this.desired.version) return SUPERSEDED;
+        const part = chosen.slice(at, at + WORN_CHUNK);
+        const answer = await this.exclusive(slot, async () => {
+          this.assertOpen();
+          await this.syncForEvaluation(slot);
+          return await this.call(
+            slot,
+            "measureWorn",
+            { candidates: part.map((c) => ({ slot: c.slot, name: c.name })), tier: options.worn?.tier },
+            this.opts.calcTimeoutMs + this.opts.perItemTimeoutMs * 20 * part.length,
+            20 * part.length,
+          );
+        });
+        part.forEach((c, i) => {
+          const m = answer.candidates[i];
+          if (m) c.worn = { damageChange: m.damageChange, survivalChange: m.survivalChange };
+        });
+        options.onProgress?.(counts.total + Math.min(chosen.length, at + WORN_CHUNK), total);
+      }
     }
     if (options.signal?.aborted || version !== this.desired.version) return SUPERSEDED;
     const wanted = new Set<UniqueSlot>(slots ?? UNIQUE_SLOTS);

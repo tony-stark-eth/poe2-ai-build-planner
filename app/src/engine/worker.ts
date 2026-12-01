@@ -132,6 +132,13 @@ async function handle(req: Request): Promise<Reply> {
         type: "rankUniques",
         result: measured((p) => p.rankUniques({ slots: req.slots, offset: req.offset, limit: req.limit })),
       };
+    case "measureWorn":
+      return {
+        id: req.id,
+        ok: true,
+        type: "measureWorn",
+        result: measured((p) => p.measureWorn({ candidates: req.candidates, tier: req.tier })),
+      };
     case "rules":
       return { id: req.id, ok: true, type: "rules", result: measured((p) => ({ text: p.rules() })) };
     case "treeNodeIds":

@@ -153,6 +153,13 @@ export interface CreateBuildRequest {
    * comes out the same as after a full build, and the time of choosing once is saved. Needs gear.
    */
   skeleton?: boolean;
+  /**
+   * Unique items to wear, at most one per place (a ring may go to `Ring 1` and `Ring 2`): each takes its place before the other
+   * pieces are chosen and the cap step and the runes leave it alone. Absent or empty: the planner's rare gear everywhere. Needs
+   * gear; an unknown name, a name that does not fit the place or a weapon the main skill cannot use is an error. A character
+   * below the item's level requirement keeps the rare piece (the answer says so). Sorted by place by the caller.
+   */
+  uniques?: UniqueWear[];
 }
 
 /** Which helper skills may not be chosen. */
@@ -272,6 +279,8 @@ export interface GearPlanPiece {
   sockets?: number;
   /** The runes in them, in the order of the sockets; an empty socket is not listed. */
   runes?: GearPlanRune[];
+  /** True for a unique item the planner wears: `mods` is empty (the item's own lines are not the planner's choice). Absent otherwise. */
+  unique?: boolean;
 }
 
 /** A rune in an armour socket: its name and its mod line as PoB2 gives it. */
@@ -368,6 +377,8 @@ export interface NewBuildInfo extends BuildInfo {
   changed?: boolean;
   /** Base types of the gear that got no explicit modifiers because PoB2 has no template for them. */
   untemplated: string[];
+  /** Only in the answer of a request with `uniques`: one entry per requested item, in the order of the request. */
+  uniques?: WornUnique[];
   /** Only in the answer of a request with `allMinions`: PoB2's Full DPS with all minions out, or null (not a minion skill with a limit). */
   allMinions?: number | null;
 }
@@ -432,6 +443,8 @@ export interface CheckpointRequest {
   needsGate?: string[];
   /** Gem id of an active skill to calculate with instead of the build's own main skill (a stand-in); left out: the build's own. */
   skill?: string;
+  /** As in `CreateBuildRequest`: unique items to wear. */
+  uniques?: UniqueWear[];
 }
 
 /** The passive tree to put into the loaded build (items, skills and configuration stay). */
@@ -487,6 +500,54 @@ export const UNIQUE_SLOTS = [
 ] as const;
 export type UniqueSlot = (typeof UNIQUE_SLOTS)[number];
 
+/** The places a unique item can be worn in, in the order requests keep: the ranking's places and the second ring (the same rings as `Ring 1`). */
+export const WEAR_SLOTS = [
+  "Helmet",
+  "Body Armour",
+  "Gloves",
+  "Boots",
+  "Amulet",
+  "Ring 1",
+  "Ring 2",
+  "Belt",
+  "Weapon 1",
+  "Weapon 2",
+] as const;
+export type WearSlot = (typeof WEAR_SLOTS)[number];
+
+/** A unique item a made build wears (request field `uniques` of `createBuild` and `checkpoint`): at most one per place. */
+export interface UniqueWear {
+  slot: WearSlot;
+  /** The item's name as `rankUniques` answers it. */
+  name: string;
+}
+
+/** What the engine says of one requested unique item (answer field `uniques`). */
+export interface WornUnique {
+  slot: WearSlot;
+  name: string;
+  base: string;
+  levelRequirement: number;
+  /** False when the character level is below the requirement: the place keeps the planner's rare piece. */
+  worn: boolean;
+  /** The text of each line PoB2 does not calculate (at the middle of its range). */
+  notCalculated: string[];
+  /** The first skill the item grants, or null. */
+  grantsSkill: string | null;
+  /** Attributes the build lacks for the item as it is built now. */
+  unmetAttributes: Array<{ attribute: "str" | "dex" | "int"; required: number; have: number }>;
+}
+
+/** One candidate worn, as `measureWorn` calculated it: the changes are ratios minus one against the build as held. */
+export interface WornMeasure {
+  slot: WearSlot;
+  name: string;
+  damageChange: number;
+  survivalChange: number;
+  /** The three elemental resistances with the item worn and the other pieces taking over (as `gearCheck`). */
+  resistances: GearCheckElement[];
+}
+
 /** How many unique items fit each place of the build the worker holds (api.lua `listUniques`); nothing is calculated. */
 export interface UniqueCounts {
   total: number;
@@ -517,6 +578,8 @@ export interface UniqueCandidate {
   league: string | null;
   /** The variant PoB2 chose, or null when the item has none. */
   variant: string | null;
+  /** Only in the pool's ranking, for the candidates of its pre-selection: the numbers with the item worn (`measureWorn`). */
+  worn?: { damageChange: number; survivalChange: number };
 }
 
 /** A part of the ranking: `limit` items from `offset` in the order `listUniques` counts them, by place, damage descending, name. */
@@ -540,6 +603,8 @@ export interface RequestMap {
   listUniques: { slots?: UniqueSlot[] };
   /** A part of the unique items measured in the build as it stands (api.lua `rankUniques`); the build is not changed. */
   rankUniques: { slots?: UniqueSlot[]; offset?: number; limit?: number };
+  /** Unique items worn in the build as held, with the other pieces taking over their resistances (api.lua `measureWorn`); the build is not changed. */
+  measureWorn: { candidates: UniqueWear[]; tier?: GearTier };
   /** The rules PoB2 holds, as JSON text (api.lua `rules`); the same text every time. No change to the build. */
   rules: Record<string, never>;
   /** The ids of the passive nodes with stat lines of one PoB2 tree (api.lua `treeNodeIds`; `version` is a folder name like "0_5", default the newest). No change to the build. */
@@ -609,6 +674,7 @@ export interface ResultMap {
   usableSkills: Measure & { ids: string[] };
   listUniques: Measure & UniqueCounts;
   rankUniques: Measure & UniqueChunk;
+  measureWorn: Measure & { candidates: WornMeasure[] };
   rules: Measure & { text: string };
   /** JSON text: version, ids (sorted numerically). */
   treeNodeIds: Measure & { text: string };
