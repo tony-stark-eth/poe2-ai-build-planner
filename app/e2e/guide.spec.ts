@@ -691,6 +691,8 @@ test.describe("leveling guide, desktop", () => {
     await page.getByTestId("guide-section").nth(1).locator("summary").click();
     await page.getByTestId("guide-section").nth(1).getByTestId("guide-step-show").click();
     await expect(page.getByTestId("guide-step-strip")).toBeVisible();
+    // the dialog closes a moment after the strip shows and takes the focus back with it: type only once it is gone
+    await expect(dialog(page)).toBeHidden();
     await page.getByTestId("level-input").fill("41");
     await page.getByTestId("level-input").press("Tab");
     await expect(page.getByTestId("guide-step-strip")).toHaveCount(0);
