@@ -47,6 +47,7 @@ import {
   requestFor,
 } from "../tree/targets";
 import { compareTreeIds, joinNotes, type TreeComparison, treeDifferenceSentence } from "../tree/tree-check";
+import { computeStepLooks, stepView } from "./guide-step-view";
 import { applyPin, NO_PINS, type PinAction, pinAction, pins, prune } from "./pins";
 import { restoreBuild, restorePins, type SavedBuild, saveBuild } from "./saved-build";
 
@@ -465,6 +466,9 @@ export function stepHit(direction: 1 | -1): void {
 export const looks = computed<Looks | null>(() => {
   const g = graph.value;
   const b = build.value;
+  // the step view of the leveling guide draws its own marks; a running search is suspended meanwhile
+  const stepped = stepView.value;
+  if (g && b && stepped) return computeStepLooks(g, b, stepped, detachedIndices.value);
   return g && b
     ? computeLooks(
         g,

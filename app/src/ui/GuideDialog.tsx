@@ -15,12 +15,16 @@ import { guidePdf } from "../guide/pdf";
 import { guideText } from "../guide/text";
 import { browserBytesWays, saveBytesFile } from "./game-file";
 import { guideProgressText } from "./guide-progress";
+import { enterStepView } from "./guide-step-control";
+import { hasNodes } from "./guide-step-view";
 import {
   closeGuide,
   type GuidePart,
   guideFileName,
+  guideFocusStep,
   guideOpen,
   layoutGuide,
+  stepSectionIndexes,
   uniquesProgressText,
 } from "./guide-view";
 import { openEntryId, playerLevelOfOpen, storePlayerLevel } from "./player-level";
@@ -50,6 +54,23 @@ function Parts(props: { parts: readonly GuidePart[] }) {
         );
       })}
     </>
+  );
+}
+
+/** The button of a step: the guide closes and the tree shows the step. A view matter; no word of the guide's text. */
+function ShowOnTree(props: { step: number }) {
+  return (
+    <p class="guide-show">
+      <button
+        type="button"
+        class="secondary"
+        data-testid="guide-step-show"
+        data-step={props.step}
+        onClick={() => enterStepView(props.step)}
+      >
+        Show on the tree
+      </button>
+    </p>
   );
 }
 
@@ -86,11 +107,27 @@ function Ready(props: { state: Extract<GuideState, { kind: "ready" }>; stale: bo
     void uniqueSession.start();
   }, [needsStart]);
   const hereHeading = layout.sections.find((x) => x.heading.endsWith(HERE_MARK))?.heading ?? null;
+  // which layout section is which step of the guide, and the step the dialog was opened at (from the step view)
+  const stepAt = stepSectionIndexes(guide.sections, layout);
+  const stepOfSection = (i: number): number => stepAt?.indexOf(i) ?? -1;
+  const focus = guideFocusStep.value;
+  const focusHeading =
+    focus !== null && stepAt?.[focus] !== undefined
+      ? (layout.sections[stepAt[focus] as number]?.heading ?? null)
+      : null;
+  const hereStep =
+    hereHeading === null ? -1 : stepOfSection(layout.sections.findIndex((x) => x.heading === hereHeading));
+  const showButton = (step: number) =>
+    step >= 0 && guide.sections[step] !== undefined && hasNodes(guide.sections[step]) && !props.stale;
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (hereHeading === null) return;
     scroller.current?.querySelector("[data-here]")?.scrollIntoView?.({ block: "start" });
   }, [hereHeading]);
+  useEffect(() => {
+    if (focusHeading === null) return;
+    scroller.current?.querySelector("[data-focus]")?.scrollIntoView?.({ block: "start" });
+  }, [focusHeading]);
   const changeLevel = (value: string) => {
     setTyped(value);
     const id = openEntryId.peek();
@@ -188,13 +225,18 @@ function Ready(props: { state: Extract<GuideState, { kind: "ready" }>; stale: bo
               class="guide-section"
               data-testid="guide-section"
               data-here={section.heading === hereHeading ? "true" : undefined}
+              data-focus={section.heading === focusHeading ? "true" : undefined}
               open={
-                hereHeading === null
-                  ? i === 0
-                  : section.heading === WHERE_HEADING || section.heading === hereHeading
+                focusHeading !== null
+                  ? section.heading === focusHeading
+                  : hereHeading === null
+                    ? i === 0
+                    : section.heading === WHERE_HEADING || section.heading === hereHeading
               }
             >
               <summary>{section.heading}</summary>
+              {showButton(stepOfSection(i)) && <ShowOnTree step={stepOfSection(i)} />}
+              {section.heading === WHERE_HEADING && showButton(hereStep) && <ShowOnTree step={hereStep} />}
               <Parts parts={section.parts} />
             </details>
           </Fragment>

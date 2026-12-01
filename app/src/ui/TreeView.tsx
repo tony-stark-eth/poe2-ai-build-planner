@@ -10,11 +10,14 @@ import { TreeScene } from "../tree/render/scene";
 import { DIM } from "../tree/render/states";
 import { formatTour } from "../tree/render/tour";
 import { FloatActions } from "./FloatActions";
+import "./guide-step-control";
+import { stepView } from "./guide-step-view";
 import { HeatControl } from "./HeatControl";
 import { SelectionBar, TargetBar, Tooltip } from "./NodeDetails";
 import { KeptOrderCard, OptimisePanel } from "./OptimisePanel";
 import { isPhone } from "./phone";
 import { pins } from "./pins";
+import { StepStrip } from "./StepStrip";
 import {
   build,
   classJump,
@@ -211,7 +214,7 @@ export function TreeView() {
               selected.value = node;
             },
             tap(node, kind, _x, _y, shift) {
-              if (kind === "touch" || shift) {
+              if (kind === "touch" || shift || stepView.peek()) {
                 hovered.value = -1;
                 selected.value = node;
               } else {
@@ -269,6 +272,17 @@ export function TreeView() {
                 ? { left: 0, top: 64, bottom: Math.round(created.viewport.height * 0.55) }
                 : { left: 380, top: 0, bottom: 0 },
             );
+          }),
+        );
+        // The step view of the leveling guide: frame the step's nodes, clear of the strip.
+        cleanups.push(
+          effect(() => {
+            const v = stepView.value;
+            if (!v) return;
+            const at = v.now.flatMap((id) => g.indexById.get(id) ?? []);
+            if (at.length === 0) return;
+            const narrow = window.matchMedia("(max-width: 640px)").matches;
+            created.fitNodes(at, { left: 0, top: narrow ? 88 : 56, bottom: 0 });
           }),
         );
         let lastJump = classJump.peek();
@@ -332,7 +346,8 @@ export function TreeView() {
             </div>
           )
         : info && touchSelection && !panelOpen && <SelectionBar info={info} />}
-      {panelOpen ? <OptimisePanel /> : <TargetBar />}
+      <StepStrip />
+      {panelOpen ? <OptimisePanel /> : stepView.value ? null : <TargetBar />}
       {!panelOpen && <KeptOrderCard />}
     </div>
   );

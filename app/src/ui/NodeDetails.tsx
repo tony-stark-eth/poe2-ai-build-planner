@@ -1,6 +1,7 @@
 import { heat } from "../engine/app-session";
 import type { Attribute } from "../tree/build";
 import { formatStat } from "./format";
+import { stepView } from "./guide-step-view";
 import { attributeValueText, HEAT_LABEL, nodeValueText } from "./heat";
 import { PIN_LABEL, pins } from "./pins";
 import {
@@ -125,9 +126,11 @@ export function Tooltip(props: { info: NodeInfo; width: number; height: number }
   return (
     <div class="tooltip" data-testid="tooltip" style={{ left: `${left}px`, top: `${top}px` }}>
       <Body info={props.info} />
-      <div class={`node-action ${props.info.action}`} data-testid="tooltip-action">
-        {actionText(props.info)}
-      </div>
+      {!stepView.value && (
+        <div class={`node-action ${props.info.action}`} data-testid="tooltip-action">
+          {actionText(props.info)}
+        </div>
+      )}
     </div>
   );
 }
@@ -135,12 +138,14 @@ export function Tooltip(props: { info: NodeInfo; width: number; height: number }
 /** Bottom bar for touch: the same information plus the button. */
 export function SelectionBar(props: { info: NodeInfo }) {
   const { info } = props;
+  // in the step view of the guide the tree is shown, not edited
+  const stepOn = stepView.value !== null;
   return (
     <div class="selection-bar" data-testid="selection-bar">
       <div class="selection-text">
         <Body info={info} />
-        <div class={`node-action ${info.action}`}>{actionText(info)}</div>
-        {info.attribute?.changeable && (
+        {!stepOn && <div class={`node-action ${info.action}`}>{actionText(info)}</div>}
+        {!stepOn && info.attribute?.changeable && (
           // biome-ignore lint/a11y/useSemanticElements: a fieldset would bring its own box and legend styling
           <div class="attribute-choice" role="group" aria-label="Attribute of this node">
             {ATTRIBUTES.map((a) => (
@@ -159,7 +164,7 @@ export function SelectionBar(props: { info: NodeInfo }) {
         )}
       </div>
       <div class="selection-buttons">
-        {info.action !== "none" && (
+        {info.action !== "none" && !stepOn && (
           <button
             type="button"
             data-testid="selection-apply"

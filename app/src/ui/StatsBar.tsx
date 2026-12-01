@@ -7,6 +7,7 @@ import { extraPointsNote } from "../tree/rules";
 import { GearDialog } from "./GearDialog";
 import { GearTierChoice } from "./GearTierChoice";
 import { GEAR_BUSY_TEXT, GEAR_LABEL, gearLevelText, NOT_FITTED_TEXT } from "./gear-tiers";
+import { endStepView } from "./guide-step-view";
 import { HelperSkills } from "./HelperSkills";
 import { keystoneNames, oddValueNotes } from "./odd-values";
 import { startText, startTextWidth, stepText } from "./progress-text";
@@ -150,7 +151,10 @@ function GearTierRow(props: {
             class="secondary gear-view-open"
             data-testid="gear-view-open"
             disabled={busy}
-            onClick={() => setViewOpen(true)}
+            onClick={() => {
+              endStepView();
+              setViewOpen(true);
+            }}
           >
             View
           </button>
