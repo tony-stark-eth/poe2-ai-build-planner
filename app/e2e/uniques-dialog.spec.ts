@@ -377,6 +377,7 @@ test("none beats the assumed gear, and a changed build asks to measure again", a
 
   // another tier is another build: the old findings are not shown
   await page.getByTestId("gear-view-close").click();
+  await expect(page.getByTestId("gear-view")).toBeHidden();
   await page.getByTestId("gear-tier-strong").check({ force: true });
   await expect(page.getByTestId("gear-tier-busy")).toHaveCount(0);
   await page.getByTestId("gear-view-open").click();
