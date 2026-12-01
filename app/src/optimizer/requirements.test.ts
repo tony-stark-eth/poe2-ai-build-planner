@@ -11,6 +11,7 @@ import {
   changedChoices,
   meetRequirements,
   rechooseAttributes,
+  rechosenOf,
   relabelAttributes,
 } from "./requirements";
 import type { Candidate, Evaluator } from "./types";
@@ -464,5 +465,17 @@ describe("rechooseAttributes", () => {
     expect(a.rechosen).toEqual(b.rechosen);
     const failed = await rechooseAttributes({ graph, base: s, state: s, stats, verify: async () => null });
     expect(failed.state).toBe(s);
+  });
+
+  it("names what a proposal changed in the nodes the build holds, per pair, in a fixed order", () => {
+    const s = held();
+    let next = setAttribute(graph, s, ix(103), "strength");
+    next = setAttribute(graph, next, ix(102), "strength");
+    next = setAttribute(graph, next, ix(201), "dexterity");
+    expect(rechosenOf(s, next)).toEqual([
+      { from: "intelligence", to: "dexterity", count: 1 },
+      { from: "intelligence", to: "strength", count: 2 },
+    ]);
+    expect(rechosenOf(s, s)).toEqual([]);
   });
 });

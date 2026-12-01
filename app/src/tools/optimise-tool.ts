@@ -1,5 +1,6 @@
 import { damageKeyOf } from "../engine/figure";
 import type { RunGoal } from "../optimizer";
+import { rechosenOf } from "../optimizer/requirements";
 import { points } from "../tree/build";
 import { type Proposal, plainMessage } from "../ui/optimise";
 import { gainText, stepGain } from "../ui/order-rows";
@@ -147,17 +148,17 @@ export function optimiseTool(deps: ToolDeps): Tool {
 /** What the proposal does for the attributes the skill and the gear need, in the words the panel uses; nothing when it does nothing. */
 function requirementFields(p: Proposal): { [key: string]: JsonValue } {
   const r = p.result.requirements;
-  if (!r) return {};
-  const rechosen = requirementsRechosenText(r.rechosen);
-  const short = requirementsShortText(r.missing);
-  const chosen = requirementsChosenText(r.chosen);
+  const changes = rechosenOf(p.base, p.result.state);
+  const rechosen = requirementsRechosenText(changes);
+  const short = r ? requirementsShortText(r.missing) : null;
+  const chosen = r ? requirementsChosenText(r.chosen) : null;
   if (!rechosen && !short && !chosen) return {};
   return {
     requirements: {
       ...(chosen && { pointsText: chosen }),
       ...(rechosen && {
         rechosenText: rechosen,
-        rechosen: (r.rechosen ?? []).map((x) => ({ from: x.from, to: x.to, nodes: x.count })),
+        rechosen: changes.map((x) => ({ from: x.from, to: x.to, nodes: x.count })),
       }),
       ...(short && { stillMissing: short }),
     },
