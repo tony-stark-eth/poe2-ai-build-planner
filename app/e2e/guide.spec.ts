@@ -385,11 +385,11 @@ test.describe("leveling guide, desktop", () => {
     await expect(sections.nth(0)).toHaveAttribute("open", "");
     await expect(sections.nth(0)).toContainText("You are level 30.");
     await expect(sections.nth(0)).toContainText("step 3 of 3 of this guide: level 25 to 40");
-    await expect(sections.nth(1).locator("summary")).toHaveText("End of Act 1 (level 12) (behind you)");
+    await expect(sections.nth(1).locator("summary")).toHaveText("End of Act 1 (level 12), behind you");
     await expect(sections.nth(1)).not.toHaveAttribute("open", "");
-    await expect(sections.nth(2).locator("summary")).toHaveText("End of Act 2 (level 24) (behind you)");
+    await expect(sections.nth(2).locator("summary")).toHaveText("End of Act 2 (level 24), behind you");
     await expect(sections.nth(2)).not.toHaveAttribute("open", "");
-    await expect(sections.nth(3).locator("summary")).toHaveText("End of Act 3 (level 40) (you are here)");
+    await expect(sections.nth(3).locator("summary")).toHaveText("End of Act 3 (level 40), you are here");
     await expect(sections.nth(3)).toHaveAttribute("open", "");
     // a tap opens an earlier step
     await sections.nth(1).locator("summary").click();
@@ -404,7 +404,7 @@ test.describe("leveling guide, desktop", () => {
     await page.getByTestId("guide-make").click();
     await expect(page.getByTestId("guide-player-level")).toHaveValue("30");
     await expect(page.getByTestId("guide-section").nth(3).locator("summary")).toHaveText(
-      "End of Act 3 (level 40) (you are here)",
+      "End of Act 3 (level 40), you are here",
     );
     // emptying the field takes the marks away
     await page.getByTestId("guide-player-level").fill("");

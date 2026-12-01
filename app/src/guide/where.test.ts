@@ -6,7 +6,12 @@ import { guidePdf } from "./pdf";
 import { guideText } from "./text";
 
 // The fixture guide has three steps: End of Act 1 (level 5), End of Act 2 (level 12) and Level 20, the build's level.
-const guide = (): Guide => assembleGuide(input({ answers: exactAnswers() }));
+// What a character has at each level 1 to 20; it agrees with the fixture's points at levels 5, 12 and 20.
+const PASSIVE = [0, 0, 1, 1, 2, 2, 2, 2, 3, 3, 3, 4, 5, 6, 7, 8, 9, 10, 11, 20];
+const ASCENDANCY = [0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 3];
+const pointsByLevel = PASSIVE.map((passive, i) => ({ passive, ascendancy: ASCENDANCY[i] as number }));
+const guide = (): Guide => assembleGuide(input({ answers: exactAnswers(), pointsByLevel }));
+const old = (): Guide => assembleGuide(input({ answers: exactAnswers() }));
 const headings = (g: Guide, playerLevel?: number | null) =>
   guideBlocks(g, { playerLevel })
     .filter((b) => b.kind === "h2")
@@ -32,8 +37,8 @@ describe("the player's level in the guide", () => {
     const g = guide();
     expect(headings(g, 8).slice(0, 5)).toEqual([
       WHERE_HEADING,
-      `End of Act 1 (level 5) ${BEHIND_MARK}`,
-      `End of Act 2 (level 12) ${HERE_MARK}`,
+      `End of Act 1 (level 5), ${BEHIND_MARK}`,
+      `End of Act 2 (level 12), ${HERE_MARK}`,
       "Level 20",
       "Not placed in the order",
     ]);
@@ -58,11 +63,14 @@ describe("the player's level in the guide", () => {
     expect(whereYouAre(g, 6)).toMatchObject({ checkpoint: 2, from: 6, to: 12 });
     const h = (level: number) =>
       headings(g, level).filter((x) => x.endsWith(HERE_MARK) || x.endsWith(BEHIND_MARK));
-    expect(h(12)).toEqual([`End of Act 1 (level 5) ${BEHIND_MARK}`, `End of Act 2 (level 12) ${HERE_MARK}`]);
+    expect(h(12)).toEqual([
+      `End of Act 1 (level 5), ${BEHIND_MARK}`,
+      `End of Act 2 (level 12), ${HERE_MARK}`,
+    ]);
     expect(h(13)).toEqual([
-      `End of Act 1 (level 5) ${BEHIND_MARK}`,
-      `End of Act 2 (level 12) ${BEHIND_MARK}`,
-      `Level 20 ${HERE_MARK}`,
+      `End of Act 1 (level 5), ${BEHIND_MARK}`,
+      `End of Act 2 (level 12), ${BEHIND_MARK}`,
+      `Level 20, ${HERE_MARK}`,
     ]);
   });
 
@@ -70,32 +78,85 @@ describe("the player's level in the guide", () => {
     const g = guide();
     const w = whereYouAre(g, 100);
     expect(w).toMatchObject({ checkpoint: 3, aboveBuild: true, level: 100 });
-    expect(headings(g, 100).filter((x) => x.endsWith(HERE_MARK))).toEqual([`Level 20 ${HERE_MARK}`]);
+    expect(headings(g, 100).filter((x) => x.endsWith(HERE_MARK))).toEqual([`Level 20, ${HERE_MARK}`]);
     expect(guideText(g, { playerLevel: 100 })).toContain("above the build's level");
     expect(whereYouAre(g, 20)?.aboveBuild).toBe(false);
   });
 
-  it("states what the guide itself holds at that level", () => {
+  it("says what lies behind, where the level's points reach and what the step works towards", () => {
     const g = guide();
-    const w = whereYouAre(g, 8);
     const s = g.sections[1];
-    const before = g.sections[0];
-    expect(w?.have.passivePoints).toEqual({ before: before?.spent.passive, atEnd: s?.spent.passive });
-    expect(w?.have.ascendancyPoints).toEqual({
-      before: before?.spent.ascendancy,
-      atEnd: s?.spent.ascendancy,
+    const w = whereYouAre(g, 8);
+    // behind: the first step's end, read from the guide
+    expect(w?.have.behind).toEqual({
+      level: 5,
+      passivePoints: g.sections[0]?.spent.passive,
+      ascendancyPoints: g.sections[0]?.spent.ascendancy,
+      lastBigNode: null,
     });
-    expect(w?.have.supportGems).toEqual(s?.answer?.supports.map((x) => x.name));
-    expect(w?.have.skill).toBe(g.header.skill?.name);
-    // the last big node before the step and the first one in it are read from the order
-    expect(w?.have.lastBigNode).toBeNull();
-    expect(w?.have.nextBigNode).toBe("Node 3");
-    expect(whereYouAre(g, 20)?.have.lastBigNode).toBe("Node 3");
-    expect(whereYouAre(g, 20)?.have.nextBigNode).toBe("Node 6");
-    // only quest rewards up to the level, and only from steps up to the player's
-    expect(whereYouAre(g, 3)?.have.questRewards).toEqual([]);
-    expect(whereYouAre(g, 5)?.have.questRewards).toEqual(["Act 1, area level 5, Quest A: Reward A"]);
-    expect(whereYouAre(g, 12)?.have.questRewards).toHaveLength(2);
+    // at level 8 a character has the points of the table: 2 passive (all spent before this step), 1 ascendancy
+    expect(w?.have.atLevel).toEqual({
+      passivePoints: 2,
+      ascendancyPoints: 1,
+      passive: { taken: 0, of: 2, lastBigNode: null, next: { name: "Node 3", pointsAway: 1 } },
+      ascendancy: { taken: 1, of: 2, lastBigNode: "Node 101", next: null },
+    });
+    // towards: the step's answer, calculated at its end level
+    expect(w?.towards).toEqual({
+      passivePoints: s?.spent.passive,
+      ascendancyPoints: s?.spent.ascendancy,
+      skill: g.header.skill?.name,
+      supportGems: s?.answer?.supports.map((x) => x.name),
+    });
+    // level 10: three points, one of this step's two nodes; the next big node is two steps' nodes away
+    expect(whereYouAre(g, 10)?.have.atLevel?.passive).toEqual({
+      taken: 1,
+      of: 2,
+      lastBigNode: "Node 3",
+      next: { name: "Node 6", pointsAway: 3 },
+    });
+    // the first step has nothing behind it
+    expect(whereYouAre(g, 3)?.have.behind).toBeNull();
+    // the last big node of the steps before
+    expect(whereYouAre(g, 20)?.have.behind?.lastBigNode).toBe("Node 3");
+  });
+
+  it("uses the smaller number when the build spends fewer points than the level gives", () => {
+    // level 20 gives 20 passive points; the fixture's order has 6 nodes, of which 4 are before the last step
+    const p = whereYouAre(guide(), 20)?.have.atLevel;
+    expect(p?.passivePoints).toBe(20);
+    expect(p?.passive).toEqual({ taken: 2, of: 2, lastBigNode: "Node 6", next: null });
+  });
+
+  it("falls back to the step's own numbers for a guide without points per level", () => {
+    const g = old();
+    expect(g.pointsByLevel).toBeUndefined();
+    const w = whereYouAre(g, 8);
+    expect(w?.have.atLevel).toBeUndefined();
+    const text = guideText(g, { playerLevel: 8 });
+    expect(text).toContain("## Where you are");
+    expect(text).not.toContain("At level 8 a character has");
+    expect(text).toContain("This step works towards (level 12):");
+  });
+
+  it("keeps the points per level out of every text without a level", () => {
+    const withTable = guide();
+    const without = old();
+    expect(guideText(withTable)).toBe(guideText(without));
+    expect(guideBlocks(withTable)).toEqual(guideBlocks(without));
+    expect(guidePdf(withTable).bytes).toEqual(guidePdf(without).bytes);
+    expect(withTable.pointsByLevel).toHaveLength(20);
+  });
+
+  it("splits the text in what is behind you and what the step works towards", () => {
+    const text = guideText(guide(), { playerLevel: 8 });
+    const i = text.indexOf("Behind you (by level 5):");
+    const j = text.indexOf("This step works towards (level 12):");
+    expect(i).toBeGreaterThan(0);
+    expect(j).toBeGreaterThan(i);
+    expect(text).not.toContain("By now your character should have");
+    expect(text).toContain("- Next big passive node: Node 3, 1 point away");
+    expect(guideText(guide(), { playerLevel: 3 })).not.toContain("Behind you");
   });
 
   it("leaves the numbers of the steps alone", () => {

@@ -174,13 +174,14 @@ describe("get_guide", () => {
         checkpoint: 2,
         from: 6,
         to: 12,
-        have: { skill: "Skill Z", supportGems: ["Support A", "Support B"] },
+        have: { behind: { level: 5 } },
+        towards: { skill: "Skill Z", supportGems: ["Support A", "Support B"] },
       });
       const { youAreHere: _no, ...rest } = summary;
       expect(rest).toEqual((plain.result.summary as object) ?? {});
       const page = (await guideTool(deps, { page: 1, playerLevel: 8 })) as Answer;
       expect(page.result.text).toBe(guideText(guide(), { playerLevel: 8 }));
-      expect(page.result.text).toContain("(you are here)");
+      expect(page.result.text).toContain("you are here");
       expect(((await guideTool(deps, { page: 1 })) as Answer).result.text).toBe(text());
     });
 
