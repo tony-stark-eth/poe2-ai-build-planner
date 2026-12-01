@@ -299,4 +299,50 @@ describe("best_build", () => {
       }
     });
   });
+
+  it("names both versions: the plain build and the one with unique items, or why there is none", async () => {
+    const run = async (r: BestResult) => {
+      const best = fakeBest();
+      const deps = fakeDeps({ assistant: fakeAssistant(), best: best.handle, sleep: async () => {} });
+      best.hooks.onStart = (request) => {
+        best.state.value = { kind: "ready", request, result: r };
+      };
+      return ((await call(deps, { className: "Tester" })) as { result: Record<string, unknown> }).result;
+    };
+    const base = result();
+    const second: BestResult = {
+      ...base,
+      withUniques: {
+        buildName: "Best Tester: Known Skill (Ascender) with unique items",
+        items: [{ slot: "Helmet", name: "Invented Helm" }],
+        figure: 6000,
+        damageKind: "hit",
+        ehp: 8100,
+        compare: 6000,
+        totalDps: 6000,
+        code: null,
+        seconds: 12,
+      },
+    };
+    const both = await run(second);
+    expect(both.build).toMatchObject({ damage: 5000, totalEhp: 9000 });
+    expect(both.withUniques).toMatchObject({
+      available: true,
+      items: [{ slot: "Helmet", name: "Invented Helm" }],
+      damage: 6000,
+      totalEhp: 8100,
+      damageGainPercent: 20,
+      survivalGainPercent: -10,
+    });
+    const none = await run({
+      ...base,
+      withUniques: { none: "No unique item beats the assumed gear for this build.", seconds: 3 },
+    });
+    expect(none.withUniques).toEqual({
+      available: false,
+      why: "No unique item beats the assumed gear for this build.",
+    });
+    // a result of an older version has no field
+    expect((await run(base)).withUniques).toBeUndefined();
+  });
 });

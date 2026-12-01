@@ -1210,6 +1210,22 @@ button[data-testid="export-game"] {
   color: #14161b;
   font-weight: 600;
 }
+.best-uniques {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  overflow-wrap: anywhere;
+}
+.best-uniques ul {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+.best-uniques-gain {
+  margin: 0;
+}
+.best-uniques button {
+  align-self: flex-start;
+}
 .best-aside {
   font-size: 0.8rem;
 }

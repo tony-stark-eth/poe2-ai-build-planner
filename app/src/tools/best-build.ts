@@ -3,6 +3,7 @@
 
 import { BEST_BUILD_LEVEL, EHP_FLOOR, FINAL_COUNT, gainsSentence, PRESELECT_COUNT } from "../best/rule";
 import type { BestResult } from "../best/run";
+import { isUniquesVersion } from "../best/uniques";
 import type { GearTier } from "../engine/protocol";
 import { isMarkingLevel, MAX_PLAYER_LEVEL } from "../guide/blocks";
 import { KIND_SENTENCE } from "./common";
@@ -30,6 +31,30 @@ const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(r
 
 const round = (n: number | null): number | null => (n === null ? null : Math.round(n));
 
+const gain = (now: number | null, was: number | null): number | null =>
+  now === null || was === null || !(was > 0) ? null : Math.round((now / was - 1) * 1000) / 10;
+
+/** The second version of the best build, named next to the plain one; absent for a result without the field. */
+function uniquesJson(r: BestResult): JsonValue | undefined {
+  const v = r.withUniques;
+  const w = r.winner;
+  if (v === undefined || !w) return undefined;
+  if (!isUniquesVersion(v)) return { available: false, why: v.none };
+  return {
+    available: true,
+    name: v.buildName,
+    items: v.items.map((i) => ({ slot: i.slot, name: i.name })),
+    damage: round(v.figure),
+    damageKind: v.damageKind,
+    totalEhp: round(v.ehp),
+    damageGainPercent: gain(v.figure, w.figure),
+    survivalGainPercent: gain(v.ehp, w.ehp),
+    note:
+      "The build above wears assumed gear and needs no unique item. This version wears the unique items listed and is the same " +
+      'build otherwise, searched again. The player takes it over with the button "Take over this version" on the best-build screen.',
+  };
+}
+
 function resultJson(r: BestResult, dataNote: string | undefined, playerLevel: number | null): JsonValue {
   const w = r.winner;
   return {
@@ -48,6 +73,7 @@ function resultJson(r: BestResult, dataNote: string | undefined, playerLevel: nu
       saved: r.entryId !== null,
       ...(gainsSentence(w.gains) !== "" && { gains: w.gains ?? [], gainsNote: gainsSentence(w.gains) }),
     },
+    ...(uniquesJson(r) !== undefined && { withUniques: uniquesJson(r) as JsonValue }),
     finalRound: r.final.map((f) => ({
       skill: f.name,
       ascendancy: f.ascendancy,
@@ -115,7 +141,8 @@ export function bestBuildTool(deps: ToolDeps): Tool {
       `${TOOL_WAIT_SECONDS} seconds and then answers { status: "running", step, done, total, leader, note }; keep calling until it is ` +
       "ready, it keeps running between calls, and " +
       "a cancelled or interrupted run goes on from what it finished. A finished result is kept per game build, class and tier, so asking " +
-      'again answers at once and opens the saved build. Answers { status: "ready", build, finalRound, preselection, setAside, ... }, ' +
+      'again answers at once and opens the saved build. Answers { status: "ready", build, withUniques, finalRound, preselection, setAside, ... }; ' +
+      "`withUniques` is the second version of the build: the same winner wearing the unique items that help it most (at most three), with the gain against `build` in per cent, or `available: false` and why. `build` stays the version without unique items, which every build can be played with; name both to the player. " +
       '{ status: "busy" } while Optimise, the leveling guide or a ranking runs, { status: "failed", message }. ' +
       "Next: get_guide for the leveling guide.",
     annotations: WRITES,
