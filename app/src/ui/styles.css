@@ -1940,6 +1940,16 @@ button.about-close {
   gap: 0.5rem;
   margin-bottom: 0.6rem;
 }
+.guide-level {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+.guide-level-input {
+  width: 5rem;
+  min-height: 2rem;
+}
 .guide-note {
   color: var(--muted);
   font-size: 0.85rem;
@@ -2011,6 +2021,7 @@ button.about-close {
 }
 @media (pointer: coarse), (max-width: 640px) {
   .guide-section summary,
+  .guide-level-input,
   .guide-actions button,
   .guide-stale button,
   .guide-dialog .dialog-buttons button {
