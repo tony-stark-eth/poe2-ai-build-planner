@@ -140,6 +140,8 @@ export interface CreateBuildRequest {
   needs?: NeedsRequest;
   /** Gem ids that are never the trigger skill (the skills that have a fact of their own). */
   needsExcluded?: string[];
+  /** Names of Support Gems that are never a Support Gem of the trigger skill (the ones the planner holds a fact about); unknown names are ignored. */
+  needsSupportsExcluded?: string[];
   /** Codes of what a skill needs (`skillUse.needs`) that keep it from being the trigger skill: a corpse, charges, a combo... */
   needsGate?: string[];
   /**
@@ -442,6 +444,8 @@ export interface CheckpointRequest {
   /** As in `CreateBuildRequest`. */
   needs?: NeedsRequest;
   needsExcluded?: string[];
+  /** Names of Support Gems that are never a Support Gem of the trigger skill (the ones the planner holds a fact about); unknown names are ignored. */
+  needsSupportsExcluded?: string[];
   needsGate?: string[];
   /** Gem id of an active skill to calculate with instead of the build's own main skill (a stand-in); left out: the build's own. */
   skill?: string;

@@ -12,6 +12,8 @@ export interface HeldNeeds {
   request: NeedsRequest;
   /** The gem ids that are never the trigger skill: every skill that has a fact of its own. Sorted. */
   excluded: string[];
+  /** The names of the Support Gems the planner holds a fact about: never a Support Gem of the trigger skill. Sorted. */
+  supportsExcluded: string[];
   /** The codes of what a skill needs that keep it from being a trigger skill (the fixed rule's `GATE_NEEDS`): it must be castable at will. */
   gate: string[];
   /** The fact's sentence. */
@@ -38,6 +40,7 @@ export function needsOf(
       .filter((s) => withFact.has(s.name))
       .map((s) => s.id)
       .sort(),
+    supportsExcluded: (facts.supports ?? []).map((s) => s.support).sort(),
     gate: [...GATE_NEEDS],
     statement: fact.statement,
   };

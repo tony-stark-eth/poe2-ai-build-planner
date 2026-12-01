@@ -47,12 +47,18 @@ export function triggerLine(
 }
 
 /** Said once, at the first step that names a trigger skill: how it was chosen, and (when the engine names them) its Support Gems. */
-export const triggerChosenSentence = (types: readonly string[], withSupports = false): string =>
-  `Chosen as the usable ${types.join(" ")} skill with the highest damage of its own.${
+export const triggerChosenSentence = (
+  types: readonly string[],
+  withSupports = false,
+  leftOut = false,
+): string => {
+  const left = leftOut ? ", and a Support Gem the planner holds a note about is left out" : "";
+  return `Chosen as the usable ${types.join(" ")} skill with the highest damage of its own.${
     withSupports
-      ? " Its Support Gems are chosen for its own damage, among those the main skill does not use."
+      ? ` Its Support Gems are chosen for its own damage, among those the main skill does not use${left}.`
       : ""
   }`;
+};
 
 /** The step line under "Cast X to trigger Y": the trigger skill's Support Gems with their tiers, or that it has none yet. */
 export function triggerSupportsLine(

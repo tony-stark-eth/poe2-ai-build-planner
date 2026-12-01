@@ -30,7 +30,14 @@ export interface FitInput {
    */
   companions: { exclude: readonly string[]; use?: readonly string[] | undefined } | null;
   /** The main skill needs another skill (its fact has `needs`): the engine chooses the trigger skill, without the `excluded` gem ids. Left out: none. */
-  needs?: { request: NeedsRequest; excluded: readonly string[]; gate: readonly string[] } | undefined;
+  needs?:
+    | {
+        request: NeedsRequest;
+        excluded: readonly string[];
+        supportsExcluded?: readonly string[];
+        gate: readonly string[];
+      }
+    | undefined;
   /**
    * The quest rewards with a choice, as the finished build took them: applied exactly (the quests above the level stay open).
    * Left out: the engine chooses them by measurement, which is what the build on screen and the last step of the guide do.
@@ -78,6 +85,10 @@ export function fitRequest(input: FitInput): CheckpointRequest {
     ...(input.needs && {
       needs: { types: [...input.needs.request.types], verb: input.needs.request.verb },
       needsExcluded: [...input.needs.excluded].sort(),
+      ...(input.needs.supportsExcluded &&
+        input.needs.supportsExcluded.length > 0 && {
+          needsSupportsExcluded: [...input.needs.supportsExcluded].sort(),
+        }),
       needsGate: [...input.needs.gate].sort(),
     }),
     ...(input.companions && {

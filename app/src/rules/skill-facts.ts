@@ -27,6 +27,14 @@ export type SkillFact = {
   needs?: SkillNeeds;
 };
 
+/** What the figure assumes of a Support Gem: one sentence; the planner keeps such a gem out of the trigger skill's sockets. */
+export type SupportFact = {
+  /** The Support Gem's name as Path of Building 2 has it. */
+  support: string;
+  statement: string;
+  source: string;
+};
+
 export type SkillFactsFile = {
   gameVersion: string;
   /** The tree version as Path of Building 2 names it; ties the file to the rules. */
@@ -34,6 +42,8 @@ export type SkillFactsFile = {
   /** The day the sentences were written (YYYY-MM-DD). */
   checked: string;
   facts: SkillFact[];
+  /** Optional: Support Gems whose gain the figure counts although the game does not give it in every build. */
+  supports?: SupportFact[];
 };
 
 export type SkillFactsPack = {

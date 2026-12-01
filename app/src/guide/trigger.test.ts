@@ -60,9 +60,21 @@ describe("the needs of a skill fact", () => {
       skill: "Skill Z",
       request: { types: ["Fire", "Spell"], verb: "cast" },
       excluded: ["skill.q", "skill.z"],
+      supportsExcluded: [],
       gate: [...GATE_NEEDS],
       statement: FACTS.facts[0]?.statement,
     });
+  });
+
+  it("name the Support Gems that have a fact, sorted, when the file lists any", () => {
+    const withGems: SkillFactsFile = {
+      ...FACTS,
+      supports: [
+        { support: "Gem B", statement: "Invented.", source: "Invented source for a test." },
+        { support: "Gem A", statement: "Invented.", source: "Invented source for a test." },
+      ],
+    };
+    expect(needsOf(withGems, "Skill Z", SKILLS)?.supportsExcluded).toEqual(["Gem A", "Gem B"]);
   });
 
   it("are none for a skill without a fact, with a fact without needs, and without facts", () => {
@@ -83,6 +95,7 @@ describe("the requests of a guide whose main skill needs another skill", () => {
     for (const r of requests()) {
       expect(r.needs).toEqual({ types: ["Fire", "Spell"], verb: "cast" });
       expect(r.needsExcluded).toEqual(["skill.q", "skill.z"]);
+      expect(r).not.toHaveProperty("needsSupportsExcluded");
       expect(r.needsGate).toEqual([...GATE_NEEDS].sort());
     }
   });
@@ -135,6 +148,18 @@ describe("the Support Gems of the trigger skill in the guide", () => {
       "said once",
     ).toBe(1);
     expect(text).not.toMatch(/supports/i);
+  });
+
+  it("carries the Support Gems that have a fact into the requests, and says once that they are left out", () => {
+    const base = needsInput([withGems, withGems, { ...flame, supports: [] }]);
+    const build = { ...base.build, needs: { ...held(), supportsExcluded: ["Gem Z", "Gem Y"] } };
+    const i = { ...base, build };
+    for (const r of guideRequests(i)) expect(r.needsSupportsExcluded).toEqual(["Gem Y", "Gem Z"]);
+    const text = guideText(assembleGuide(i));
+    const sentence =
+      "Its Support Gems are chosen for its own damage, among those the main skill does not use, and a Support Gem the planner holds a note about is left out.";
+    expect(text.split(sentence).length - 1, "said once").toBe(1);
+    expect(guideText(assembleGuide(needsInput([withGems, withGems, flame])))).not.toContain("is left out");
   });
 
   it("writes nothing about them for an engine that names none", () => {

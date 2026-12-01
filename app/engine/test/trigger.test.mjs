@@ -265,6 +265,57 @@ describe("the trigger skill", { skip: !clone && "POB2_CLONE is not set" }, () =>
     });
   }
 
+  describe("Support Gems the planner holds a note about", () => {
+    const facts = JSON.parse(readFileSync(join(app, "src", "rules", "skill-facts", "0.5.5.json"), "utf8"));
+    const held = facts.supports.map((x) => x.support).sort();
+    const request = (level, extra = {}) =>
+      spirits(level, { supports: undefined, needs: NEEDS, needsGate: GATE, ...extra });
+
+    it("every Support Gem of the fact file exists as a Support Gem at the pinned commit", () => {
+      assert.ok(held.length >= 2);
+      for (const name of held) {
+        const found = run(
+          `for id, gem in pairs(data.gems) do if gem.name == ${JSON.stringify(name)} and gem.grantedEffect and gem.grantedEffect.support then return "yes" end end return "no"`,
+        );
+        assert.equal(found, "yes", name);
+      }
+    });
+
+    it("keeps them out of the trigger skill, and fills the sockets with the next best gems", () => {
+      for (const level of [20, 45, 90]) {
+        const without = JSON.parse(call("createBuild", request(level)));
+        const b = JSON.parse(call("createBuild", request(level, { needsSupportsExcluded: held })));
+        assert.ok(b.trigger);
+        for (const s of b.trigger.supports) assert.ok(!held.includes(s.name), `${s.name} at level ${level}`);
+        assert.equal(
+          b.trigger.supports.length,
+          without.trigger.supports.length,
+          "the sockets are still filled",
+        );
+        console.log(
+          `level ${level}: ${b.trigger.name} with [${b.trigger.supports.map((s) => `${s.name} (tier ${s.tier})`)}] without ${held}, guarded ${b.trigger.guarded}`,
+        );
+      }
+    });
+
+    it("answers the same bytes without the field, with an empty list and with an unknown name", () => {
+      const plain = call("createBuild", request(45));
+      assert.equal(call("createBuild", request(45, { needsSupportsExcluded: [] })), plain);
+      assert.equal(call("createBuild", request(45, { needsSupportsExcluded: ["No Such Gem"] })), plain);
+    });
+
+    it("refuses a malformed field before anything changes", () => {
+      assert.throws(
+        () => call("createBuild", request(20, { needsSupportsExcluded: "Gem" })),
+        /needsSupportsExcluded/,
+      );
+      assert.throws(
+        () => call("createBuild", request(20, { needsSupportsExcluded: [1] })),
+        /needsSupportsExcluded/,
+      );
+    });
+  });
+
   it("gives none with supports 0, and the same answer twice", () => {
     const b = JSON.parse(call("createBuild", spirits(90, { supports: 0, needs: NEEDS })));
     assert.ok(b.trigger);
