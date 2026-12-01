@@ -16,7 +16,7 @@ import {
   runUniquesStage,
 } from "./run";
 import { createBestSession } from "./session";
-import type { UniqueItem, UniqueRowInfo } from "./uniques";
+import type { UniqueDeps, UniqueItem, UniqueRowInfo } from "./uniques";
 
 // Invented skills, numbers and ascendancies; nothing here is game data.
 const rankRow = (name: string, figure: number, extra: Partial<RankRow> = {}): RankRow => ({
@@ -555,6 +555,48 @@ describe("runBest with unique items", () => {
     expect(stage.wears).toEqual([]);
     expect(result.winner).toMatchObject({ name: "S2", ascendancy: "AscA" });
     expect(log.ends).toEqual([{ name: "Best Tester: S2 (AscA)", skill: "S2" }]);
+  });
+
+  it("asks again when a measurement ends without a stop, and gives up with the sentence after the retries", async () => {
+    const controller = new AbortController();
+    const made = withUniquesDeps(baseScript(), better, controller);
+    const real = made.deps.uniques as UniqueDeps;
+    let calls = 0;
+    made.deps.uniques = {
+      ...real,
+      measure: async (onProgress) => {
+        calls++;
+        return calls <= 2 ? { ok: false, error: "The measurement was stopped." } : real.measure(onProgress);
+      },
+    };
+    const store = kvBestStore(createMemoryStore());
+    const plain = await runBest(made.deps, request, store, controller.signal, () => {});
+    const done = await runUniquesStage(
+      made.deps,
+      (plain as { result: BestResult }).result,
+      store,
+      controller.signal,
+      () => {},
+    );
+    expect((done as { result: BestResult }).result.withUniques).toMatchObject({ figure: 14000 });
+    // three failures in a row: the sentence, and the plain result is as it was
+    const failing = withUniquesDeps(baseScript(), better, new AbortController());
+    failing.deps.uniques = {
+      ...(failing.deps.uniques as UniqueDeps),
+      measure: async () => ({ ok: false, error: "gone" }),
+    };
+    const store2 = kvBestStore(createMemoryStore());
+    const plain2 = await runBest(failing.deps, request, store2, new AbortController().signal, () => {});
+    const none = await runUniquesStage(
+      failing.deps,
+      (plain2 as { result: BestResult }).result,
+      store2,
+      new AbortController().signal,
+      () => {},
+    );
+    expect((none as { result: BestResult }).result.withUniques).toMatchObject({
+      none: "The unique items could not be measured: gone",
+    });
   });
 
   it("is not valid when the figure is not above the plain version, a requirement is open or survival is too low", async () => {
