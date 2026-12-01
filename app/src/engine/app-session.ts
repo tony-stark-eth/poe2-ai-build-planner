@@ -522,6 +522,8 @@ const guideFingerprint = computed(() => {
       a.excluded.map((x) => x.id),
       a.companions?.map((x) => x.id) ?? null,
       a.companionsExcluded?.map((x) => x.id) ?? null,
+      // the unique items worn, only when there are some, so that a build without them keeps its fingerprint
+      ...(a.uniques && a.uniques.length > 0 ? [a.uniques.map((u) => `${u.slot}:${u.name}`)] : []),
     ],
   ]);
 });

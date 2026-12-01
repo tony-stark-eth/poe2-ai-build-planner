@@ -13,6 +13,7 @@ import type {
   QuestChoice,
   RefusedCompanion,
   Stats,
+  UniqueWear,
 } from "../engine/protocol";
 import type { RulesData } from "../engine/rules-pack";
 import type { CampaignFile } from "../rules/campaign";
@@ -100,6 +101,11 @@ export type GuideBuild = {
    * every step chooses its own.
    */
   questChoices?: QuestChoice[];
+  /**
+   * The unique items the build on screen wears (`AssumedGear.uniques`), sent with every checkpoint so that the last step equals
+   * the build on screen. Absent or empty: the planner's rare gear. A step calculated with a stand-in skill leaves them out.
+   */
+  uniques?: UniqueWear[];
 };
 
 /** What `skillRules` says of a skill that the guide shows: its role and PoB2's description text (null when none). */
@@ -300,7 +306,14 @@ export function treeAtLevel(order: GuideOrder, points: PointsAtLevel, isLast: bo
 export type GuideRequestInput = Pick<GuideInput, "order" | "checkpoints" | "points"> & {
   build: Pick<
     GuideBuild,
-    "className" | "ascendancyName" | "gearTier" | "exclude" | "companions" | "questChoices" | "needs"
+    | "className"
+    | "ascendancyName"
+    | "gearTier"
+    | "exclude"
+    | "companions"
+    | "questChoices"
+    | "needs"
+    | "uniques"
   >;
   pack: { rules: Pick<GuideRules, "resistancePenalty"> };
   /** The stand-in skills by level; a checkpoint inside a span is asked with that skill as its main skill. */
@@ -335,6 +348,7 @@ export function guideRequests(input: GuideRequestInput): CheckpointRequest[] {
       // the last step chooses the quest rewards itself, as the build on screen does; the others take the finished build's
       questChoices: i === checkpoints.length - 1 ? undefined : build.questChoices,
       skill: standIn?.id,
+      uniques: standIn ? undefined : build.uniques,
       // a step calculated with a stand-in skill is not played with the main skill: it needs nothing
       needs:
         standIn || !build.needs
@@ -363,6 +377,8 @@ export type InputIdRequest = {
   questChoices?: QuestChoice[] | null;
   /** What the main skill needs of another skill (`GuideBuild.needs`); left out: it needs none, and the text is as before. */
   needs?: { types: string[]; verb: string; excluded: string[]; gate: string[] } | null;
+  /** The unique items the build wears (`GuideBuild.uniques`); left out or empty: none, and the text is as before. */
+  uniques?: readonly { slot: string; name: string }[] | null;
 };
 
 /** The fixed text the id is hashed over. Every list is sorted here, so the caller's order does not matter. */
@@ -389,6 +405,14 @@ function inputIdText(r: InputIdRequest): string {
           `needs=${r.needs.verb}:${[...r.needs.types].sort().join(",")}`,
           `needsExcluded=${[...r.needs.excluded].sort().join(",")}`,
           `needsGate=${[...r.needs.gate].sort().join(",")}`,
+        ]
+      : []),
+    ...(r.uniques && r.uniques.length > 0
+      ? [
+          `uniques=${[...r.uniques]
+            .sort((a, b) => (a.slot < b.slot ? -1 : a.slot > b.slot ? 1 : 0))
+            .map((u) => `${u.slot}:${u.name}`)
+            .join("|")}`,
         ]
       : []),
   ].join("\n");
@@ -425,6 +449,7 @@ export function inputRequestOf(input: Pick<GuideInput, "build" | "order" | "poin
           gate: build.needs.gate,
         }
       : null,
+    uniques: build.uniques ?? null,
   };
 }
 

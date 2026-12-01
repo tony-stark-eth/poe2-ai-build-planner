@@ -101,6 +101,8 @@ export async function buildGuideDeps(
     skill,
     gearTier: assumed?.tier ?? null,
     exclude: (assumed?.excluded ?? []).map((x) => x.id),
+    // the unique items the build wears, so that the guide's last step equals the build on screen
+    ...(assumed?.uniques && assumed.uniques.length > 0 && { uniques: assumed.uniques }),
     goal: "Damage",
     ...(needs !== null && { needs }),
     // the finished build's choices of the quest rewards, taken by every step but the last

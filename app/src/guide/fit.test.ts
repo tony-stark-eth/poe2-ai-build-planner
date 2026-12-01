@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { endgamePenaltyOf, fitRequest } from "./fit";
 import { checkpoints, input, order, points } from "./fixtures";
-import { guideRequests } from "./guide";
+import { guideRequests, inputIdOf, inputRequestOf } from "./guide";
 
 const base = {
   className: "Class X",
@@ -50,6 +50,55 @@ describe("fitRequest", () => {
     expect(fitRequest({ ...base, resistancePenalty: -60 }).resistancePenalty).toBe(-60);
     expect(fitRequest({ ...base, weaponSetNodes: {} }).tree).not.toHaveProperty("weaponSetNodes");
     expect(fitRequest({ ...base, weaponSetNodes: { "1": [3] } }).tree.weaponSetNodes).toEqual({ "1": [3] });
+  });
+
+  it("sends the unique items sorted by place, with only the place and the name, and none for none", () => {
+    expect(fitRequest(base)).not.toHaveProperty("uniques");
+    expect(fitRequest({ ...base, uniques: [] })).not.toHaveProperty("uniques");
+    const given = [
+      { slot: "Weapon 1" as const, name: "w", extra: 1 },
+      { slot: "Ring 2" as const, name: "r2" },
+      { slot: "Helmet" as const, name: "h" },
+      { slot: "Ring 1" as const, name: "r1" },
+    ];
+    expect(fitRequest({ ...base, uniques: given }).uniques).toEqual([
+      { slot: "Helmet", name: "h" },
+      { slot: "Ring 1", name: "r1" },
+      { slot: "Ring 2", name: "r2" },
+      { slot: "Weapon 1", name: "w" },
+    ]);
+    // the caller's list is not changed
+    expect(given[0]?.slot).toBe("Weapon 1");
+  });
+
+  it("is the request of the guide's steps too, which send the build's unique items (a stand-in step sends none)", async () => {
+    const plain = input();
+    const worn = input({ build: { ...plain.build, uniques: [{ slot: "Helmet", name: "h" }] } });
+    for (const request of guideRequests(worn))
+      expect(request.uniques).toEqual([{ slot: "Helmet", name: "h" }]);
+    for (const request of guideRequests(plain)) expect(request).not.toHaveProperty("uniques");
+    expect(guideRequests(worn).at(-1)).toEqual({
+      ...guideRequests(plain).at(-1),
+      uniques: [{ slot: "Helmet", name: "h" }],
+    });
+    // a guide of a build with unique items is another input; without them the id is as it was
+    expect(await inputIdOf(inputRequestOf(worn))).not.toBe(await inputIdOf(inputRequestOf(plain)));
+    expect(await inputIdOf({ ...inputRequestOf(plain), uniques: [] })).toBe(
+      await inputIdOf(inputRequestOf(plain)),
+    );
+    const two = inputRequestOf({
+      ...worn,
+      build: {
+        ...plain.build,
+        uniques: [
+          { slot: "Helmet", name: "h" },
+          { slot: "Belt", name: "b" },
+        ],
+      },
+    });
+    expect(await inputIdOf({ ...two, uniques: [...(two.uniques ?? [])].reverse() })).toBe(
+      await inputIdOf(two),
+    );
   });
 
   it("is the request the guide sends for its last step, for the same inputs", () => {
