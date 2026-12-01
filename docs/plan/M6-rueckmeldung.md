@@ -274,5 +274,23 @@ Nach den Quest-Belohnungen (P7), weil beide `checkpoint` in `api.lua` ändern; d
 
 ### Stand
 
-- Geplant (1. Dezember), nicht gebaut. Der eigene Telefon-Ablauf (`app/e2e/phoneflow.spec.ts`) baut genau diesen Fall
-  (Witch, Raging Spirits) und hat die Lücke nicht bemerkt; mit E4 prüft er, dass der Leitfaden den Auslöser nennt.
+- E1 bis E5 fertig mit Pull Request 116 (1. Dezember), gebaut von zwei Agenten nach Brief, selbst geprüft (Diff der
+  Engine und der App gelesen, Rebase, Lint, Unit-Tests, Telefon-Ablauf und `mcp.spec.ts` selbst gefahren).
+- Befund der ersten Fassung: Ab Level 31 gewann Detonate Dead mit dem 20- bis 40-Fachen des Nächsten, weil PoB2 die
+  Explosion ohne die nötige Leiche rechnet. Behoben: Ein Kandidat, der etwas aus der Sperrliste der festen Regel
+  braucht (`GATE_NEEDS`: Leiche, Ladungen, Combo, Bedingung), ist kein Kandidat; er wird nicht gerechnet.
+- Skills mit eigenem Fakt sind ausgeschlossen, also auch Firestorm (Regen-Skill, Zahl zu hoch) und Snap. Ergebnis für
+  Witch / Infernalist mit Raging Spirits im echten Ablauf: Ember Fusillade auf jeder Stufe des Leitfadens (ab Level 15);
+  laut Messung des Agenten auf Level 10 Fireball.
+- Die Marke übersteht Speichern und Laden: Die Gruppe heißt fest „Trigger skill“, PoB2 schreibt den Namen in die
+  Build-Datei. Die eigene Schadenszahl des Auslösers geht dabei verloren, wie die Gewinne der Helfer-Skills.
+- Kosten: 0,1 bis 0,8 s je Build (3 bis 7 Kandidaten). Telefon-Ablauf bei zwei Kernen unverändert: neuer Build 67 s,
+  Leitfaden 68 s.
+- E6 fertig im selben Pull Request: Die Liste von „New build“ zeigt den Satz des Fakts in der Zeile des Skills
+  (alle Skills mit Fakt, nicht nur solche mit `needs`). Dazu steht der Auslöser auf dem Build-Bildschirm in einer
+  Zeile unter den Helfer-Skills.
+- Der Telefon-Ablauf prüft jetzt, dass die Liste den Satz zeigt, dass der Leitfaden den Auslöser nennt und dass der
+  Bildschirm denselben nennt.
+- Offen: Der Auslöser hat keine Support Gems. Die Wahl nach eigener Schadenszahl bevorzugt nicht den schnellsten
+  Zauber. Wird der Name der Gruppe in PoB2 von Hand geändert, gilt sie nach dem Laden wieder als Helfer-Skill.
+  Weitere Skills nach demselben Muster haben noch kein `needs`.
