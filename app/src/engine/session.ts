@@ -54,7 +54,10 @@ import type {
   TreeResult,
   TreeSpec,
   UncountedLine,
+  UniqueWear,
+  WornUnique,
 } from "./protocol";
+import { WEAR_SLOTS } from "./protocol";
 import { treeVersionOf } from "./rules-pack";
 
 /** The part of EnginePool the session uses (a fake in tests). */
@@ -312,6 +315,8 @@ export interface FitChange {
   exclude?: string[];
   /** Helper skill ids left out. */
   companionsExclude?: string[];
+  /** The unique items worn, one per place (an empty list: none). */
+  uniques?: UniqueWear[];
 }
 
 /** The assumed gear as the engine reported it: what the "View" dialog shows. */
@@ -390,6 +395,24 @@ export interface AssumedGear {
    * Absent for a build saved before they were kept: the guide's steps then choose their own.
    */
   questChoices?: QuestChoice[];
+  /**
+   * The unique items the build wears, one per place, sorted by place: an input of the fit like the tier. Absent: the planner's
+   * rare gear everywhere. Part of the build's fingerprint (`guideFingerprint`).
+   */
+  uniques?: UniqueWear[];
+  /** What the engine said of them at the last fit (whether each is worn at the build's level, what PoB2 does not calculate); absent before a fit. */
+  wornUniques?: WornUnique[];
+}
+
+/** The places in the order requests keep, then by name: the form `AssumedGear.uniques` and the requests keep. */
+export function sortedUniques(list: readonly UniqueWear[]): UniqueWear[] {
+  return list
+    .map((u) => ({ slot: u.slot, name: u.name }))
+    .sort(
+      (a, b) =>
+        WEAR_SLOTS.indexOf(a.slot) - WEAR_SLOTS.indexOf(b.slot) ||
+        (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
+    );
 }
 
 const isText = (x: unknown): x is string => typeof x === "string";
@@ -438,6 +461,31 @@ function storedCompanions(
     isRecord(c) && isText(c.id) && c.id !== "" && isText(c.name) ? [{ id: c.id, name: c.name }] : [],
   );
   return { companions: chosen, companionsRejected: rejected, companionsExcluded: excluded };
+}
+
+/** The stored unique items, checked (a known place and a name, one per place); anything else gives nothing. */
+function storedUniques(value: unknown, worn: unknown): Pick<AssumedGear, "uniques" | "wornUniques"> {
+  if (!Array.isArray(value)) return {};
+  const seen = new Set<string>();
+  const list: UniqueWear[] = [];
+  for (const u of value) {
+    const slot = isRecord(u) ? WEAR_SLOTS.find((s) => s === u.slot) : undefined;
+    if (!slot || !isRecord(u) || !isText(u.name) || u.name === "" || seen.has(slot)) continue;
+    seen.add(slot);
+    list.push({ slot, name: u.name });
+  }
+  if (list.length === 0) return {};
+  const answer = Array.isArray(worn)
+    ? worn.filter(
+        (w: unknown): w is WornUnique =>
+          isRecord(w) &&
+          isText(w.name) &&
+          isText(w.slot) &&
+          typeof w.worn === "boolean" &&
+          Array.isArray(w.notCalculated),
+      )
+    : [];
+  return { uniques: sortedUniques(list), ...(answer.length > 0 && { wornUniques: answer }) };
 }
 
 /** The stored trigger skill, checked; anything else gives nothing. */
@@ -999,6 +1047,10 @@ export function createSession(deps: SessionDeps) {
     supports: made.supports ?? [],
     excluded: [],
     ...planOfMade(made),
+    ...(request.uniques && request.uniques.length > 0 && { uniques: sortedUniques(request.uniques) }),
+    ...(made.uniques !== undefined &&
+      request.uniques &&
+      request.uniques.length > 0 && { wornUniques: made.uniques }),
     // the line exists for a build made with the option when the engine answered, whatever it chose
     ...(request.companions &&
       made.companions !== undefined && {
@@ -1184,6 +1236,14 @@ export function createSession(deps: SessionDeps) {
       ...(assumed.companions !== undefined && {
         companions: { exclude: (assumed.companionsExcluded ?? []).map((x) => x.id) },
       }),
+      // the unique items stay; another main skill may not use a weapon, so the weapons go with it
+      ...(assumed.uniques &&
+        (() => {
+          const kept = assumed.uniques.filter(
+            (u) => change.skillId === undefined || !u.slot.startsWith("Weapon"),
+          );
+          return kept.length > 0 ? { uniques: kept } : {};
+        })()),
     });
     // a tree change waiting for its turn goes to the engine first
     if (timer !== undefined) {
@@ -1319,6 +1379,7 @@ export function createSession(deps: SessionDeps) {
       attributeChoices: spec.attributeChoices,
       tier: change.tier ?? a.tier,
       exclude: change.exclude ?? a.excluded.map((x) => x.id),
+      uniques: change.uniques ?? a.uniques,
       needs: needsHeld
         ? { request: needsHeld.request, excluded: needsHeld.excluded, gate: needsHeld.gate }
         : undefined,
@@ -1337,8 +1398,13 @@ export function createSession(deps: SessionDeps) {
   function assumedAfterFit(made: NewBuildCode, base: AssumedGear, change: FitChange): AssumedGear {
     const exclude = change.exclude ?? base.excluded.map((x) => x.id);
     const known = [...base.supports, ...base.excluded];
+    // the unique items: the request's, or the build's own; the engine's say-so of them comes with the answer
+    const { uniques: _held, wornUniques: _heldAnswer, ...baseRest } = base;
+    const wearing = sortedUniques(change.uniques ?? base.uniques ?? []);
     const next: AssumedGear = {
-      ...base,
+      ...baseRest,
+      ...(wearing.length > 0 && { uniques: wearing }),
+      ...(wearing.length > 0 && made.uniques !== undefined && { wornUniques: made.uniques }),
       tier: change.tier ?? base.tier,
       level: made.level ?? base.level,
       supports: made.supports ?? [],
@@ -1420,6 +1486,18 @@ export function createSession(deps: SessionDeps) {
   async function setGearTier(tier: GearTier): Promise<{ error: string | null }> {
     if (assumedGear.peek()?.tier === tier) return { error: null };
     return fitBuild({ tier });
+  }
+
+  /**
+   * Wears a unique item in a place, or takes it off (`name` null): sets the input, then fits (the same path, refusals and progress
+   * as `setGearTier`). The place keeps at most one item; the engine refuses a name that does not fit it.
+   */
+  async function setUnique(slot: UniqueWear["slot"], name: string | null): Promise<{ error: string | null }> {
+    const held = assumedGear.peek()?.uniques ?? [];
+    const now = held.find((u) => u.slot === slot)?.name ?? null;
+    if (now === name) return { error: null };
+    const rest = held.filter((u) => u.slot !== slot);
+    return fitBuild({ uniques: sortedUniques(name === null ? rest : [...rest, { slot, name }]) });
   }
 
   /** Support Gems left out (ids): sets the input, then fits. */
@@ -1508,6 +1586,8 @@ export function createSession(deps: SessionDeps) {
             companionsExcluded?: unknown;
             questChoices?: unknown;
             trigger?: unknown;
+            uniques?: unknown;
+            wornUniques?: unknown;
             fitted?: unknown;
             gear?: unknown;
           };
@@ -1540,6 +1620,7 @@ export function createSession(deps: SessionDeps) {
             ...storedQuestChoices(v.assumed?.questChoices),
             ...storedTrigger(v.assumed?.trigger),
             ...storedPlan(v.assumed?.gear),
+            ...storedUniques(v.assumed?.uniques, v.assumed?.wornUniques),
             ...(v.assumed?.fitted === true && { fitted: true }),
           },
         }),
@@ -1683,6 +1764,7 @@ export function createSession(deps: SessionDeps) {
       } else await flushing;
     },
     setGearTier,
+    setUnique,
     setSupports,
     setCompanions,
     fit: fitBuild,

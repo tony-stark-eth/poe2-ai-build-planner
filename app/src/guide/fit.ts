@@ -5,7 +5,9 @@ import type {
   NeedsRequest,
   QuestChoice,
   TreeSpec,
+  UniqueWear,
 } from "../engine/protocol";
+import { WEAR_SLOTS } from "../engine/protocol";
 
 /**
  * What the engine's `checkpoint` needs for one build at one level with one tree. A made build on screen and every step of the
@@ -40,6 +42,8 @@ export interface FitInput {
   weaponSetNodes?: TreeSpec["weaponSetNodes"];
   /** A stand-in main skill (a gem id) while the build's own cannot be used yet; left out: the build's own skill. */
   skill?: string | undefined;
+  /** The unique items the build wears, one per place, in any order (sorted by place here); left out or empty: the planner's rare gear. */
+  uniques?: readonly UniqueWear[] | undefined;
 }
 
 /** The request of `checkpoint` for a build at a level with a tree: quests up to the level, lists sorted. */
@@ -65,6 +69,12 @@ export function fitRequest(input: FitInput): CheckpointRequest {
     }),
     ...(input.resistancePenalty !== undefined && { resistancePenalty: input.resistancePenalty }),
     ...(input.skill !== undefined && { skill: input.skill }),
+    ...(input.uniques &&
+      input.uniques.length > 0 && {
+        uniques: [...input.uniques]
+          .sort((a, b) => WEAR_SLOTS.indexOf(a.slot) - WEAR_SLOTS.indexOf(b.slot))
+          .map((u) => ({ slot: u.slot, name: u.name })),
+      }),
     ...(input.needs && {
       needs: { types: [...input.needs.request.types], verb: input.needs.request.verb },
       needsExcluded: [...input.needs.excluded].sort(),

@@ -222,6 +222,18 @@ class FakePool implements PoolLike {
           companionsRejected: this.rejectedAnswer,
           companionsExcluded: left.map((id) => ({ id, name: `name of ${id}` })),
         }),
+        ...(request.uniques && {
+          uniques: request.uniques.map((u) => ({
+            slot: u.slot,
+            name: u.name,
+            base: "Base",
+            levelRequirement: 10,
+            worn: request.level >= 10,
+            notCalculated: [],
+            grantsSkill: null,
+            unmetAttributes: [],
+          })),
+        }),
         skillDisabled: this.skillDisabled,
       },
     };
@@ -917,6 +929,108 @@ describe("new build", () => {
     // the tier it already has asks nothing
     await t.session.setGearTier("strong");
     expect(t.pool.tiers).toEqual(["strong"]);
+  });
+
+  it("wears a unique item like a tier: sets the input, fits with the places sorted, keeps it and takes it off again", async () => {
+    const t = setup();
+    await (await t.session.createBuild(request)).done;
+    t.pool.fitRequests.length = 0;
+    expect(t.session.assumedGear.value?.uniques).toBeUndefined();
+    expect(await t.session.setUnique("Belt", "b")).toEqual({ error: null });
+    expect(await t.session.setUnique("Helmet", "h")).toEqual({ error: null });
+    expect(t.pool.fitRequests.map((r) => r.uniques)).toEqual([
+      [{ slot: "Belt", name: "b" }],
+      [
+        { slot: "Helmet", name: "h" },
+        { slot: "Belt", name: "b" },
+      ],
+    ]);
+    expect(t.session.assumedGear.value?.uniques).toEqual([
+      { slot: "Helmet", name: "h" },
+      { slot: "Belt", name: "b" },
+    ]);
+    // what the engine said of them is kept with the input, and the build stays a fitted one
+    expect(t.session.assumedGear.value?.wornUniques?.map((u) => [u.slot, u.worn])).toEqual([
+      ["Helmet", true],
+      ["Belt", true],
+    ]);
+    expect(t.session.assumedGear.value?.fitted).toBe(true);
+    expect(await t.store.get(LAST_IMPORT_KEY)).toMatchObject({
+      assumed: {
+        uniques: [
+          { slot: "Helmet", name: "h" },
+          { slot: "Belt", name: "b" },
+        ],
+      },
+    });
+    // the same name again asks nothing; another name for the place replaces it; null takes it off
+    const asked = t.pool.fitRequests.length;
+    await t.session.setUnique("Belt", "b");
+    expect(t.pool.fitRequests).toHaveLength(asked);
+    await t.session.setUnique("Belt", "c");
+    expect(t.pool.fitRequests.at(-1)?.uniques).toEqual([
+      { slot: "Helmet", name: "h" },
+      { slot: "Belt", name: "c" },
+    ]);
+    await t.session.setUnique("Helmet", null);
+    await t.session.setUnique("Belt", null);
+    expect(t.pool.fitRequests.at(-1)).not.toHaveProperty("uniques");
+    expect(t.session.assumedGear.value).not.toHaveProperty("uniques");
+    expect(t.session.assumedGear.value).not.toHaveProperty("wornUniques");
+  });
+
+  it("refuses a unique item the way a tier is refused: for a build without assumed gear, and with the engine's own words", async () => {
+    const t = setup();
+    expect((await t.session.setUnique("Belt", "b")).error).toBe("This build has no assumed gear to change.");
+    await (await t.session.createBuild(request)).done;
+    t.pool.gearTierError = "b does not fit Belt of this build";
+    const result = await t.session.setUnique("Belt", "b");
+    expect(result.error).toContain("b does not fit Belt of this build");
+    expect(t.session.assumedGear.value?.uniques).toBeUndefined();
+  });
+
+  it("reads the unique items of a saved build back, one per place, and drops what is not a place and a name", async () => {
+    const t = setup();
+    await t.store.put(LAST_IMPORT_KEY, {
+      version: 1,
+      xml: XML,
+      code: await code(),
+      assumed: {
+        level: 30,
+        tier: "typical",
+        supports: [],
+        excluded: [],
+        uniques: [
+          { slot: "Belt", name: "b" },
+          { slot: "Belt", name: "second for the same place" },
+          { slot: "Not a place", name: "x" },
+          { slot: "Helmet", name: "" },
+          { slot: "Ring 2", name: "r" },
+        ],
+      },
+    });
+    await t.session.resume();
+    expect(t.session.assumedGear.value?.uniques).toEqual([
+      { slot: "Ring 2", name: "r" },
+      { slot: "Belt", name: "b" },
+    ]);
+  });
+
+  it("keeps the unique items of the request with the assumed gear of a new build, sorted by place", async () => {
+    const t = setup();
+    await (
+      await t.session.createBuild({
+        ...request,
+        uniques: [
+          { slot: "Weapon 1", name: "w" },
+          { slot: "Belt", name: "b" },
+        ],
+      })
+    ).done;
+    expect(t.session.assumedGear.value?.uniques).toEqual([
+      { slot: "Belt", name: "b" },
+      { slot: "Weapon 1", name: "w" },
+    ]);
   });
 
   it("takes the level of the gear from the engine's answer when the level changed after creation", async () => {
