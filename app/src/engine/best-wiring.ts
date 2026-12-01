@@ -28,6 +28,7 @@ import {
   rankSession,
   scratch,
   session,
+  uniqueSession,
   whenRepicked,
 } from "./app-session";
 import { bestDriving, bestRunning } from "./best-state";
@@ -267,6 +268,7 @@ const deps: BestDeps = {
   abortWork() {
     if (optimise.phase.peek() === "running") optimise.cancel();
     if (rankSession.running.peek()) rankSession.cancel();
+    if (uniqueSession.running.peek()) uniqueSession.cancel();
   },
   async begin() {
     const library = await appLibrary();
@@ -334,7 +336,9 @@ export const bestSession = createBestSession({
         ? "The leveling guide of the player is being made."
         : rankSession.running.peek()
           ? "A skill ranking is running."
-          : null,
+          : uniqueSession.running.peek()
+            ? "Unique items are being measured."
+            : null,
 });
 
 function optimiseBlocked(): boolean {

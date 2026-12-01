@@ -10,6 +10,7 @@ import { getBuildTool } from "./get-build";
 import { getGuideTool } from "./get-guide";
 import { getRulesTool } from "./get-rules";
 import { getSkillRulesTool } from "./get-skill-rules";
+import { getUniquesTool } from "./get-uniques";
 import { optimiseTool } from "./optimise-tool";
 import { rankSkillsTool } from "./rank-skills";
 import { checkInput, type JsonValue, READS, SCHEMA_DIALECT, type ToolInfo } from "./schema";
@@ -21,11 +22,20 @@ import {
   createBuildTool,
   listBuildsTool,
   openBuildTool,
+  setUniqueTool,
   updateBuildTool,
 } from "./write-tools";
 
 export type { JsonSchema, JsonValue, ToolInfo } from "./schema";
-export type { BestHandle, GuideHandle, OptimiseHandle, RankHandle, ToolAnswer, ToolDeps } from "./types";
+export type {
+  BestHandle,
+  GuideHandle,
+  OptimiseHandle,
+  RankHandle,
+  ToolAnswer,
+  ToolDeps,
+  UniqueHandle,
+} from "./types";
 
 /** The most characters of JSON one tool answer may have; a bigger one is an error that names a smaller request. */
 export const MAX_ANSWER_CHARS = 20000;
@@ -50,10 +60,12 @@ const appTools = (deps: ToolDeps): Tool[] => [
   copyBuildTool(deps),
   applyProposalTool(deps),
   updateBuildTool(deps),
+  getUniquesTool(deps),
+  setUniqueTool(deps),
   bestBuildTool(deps),
 ];
 
-/** The tools over these dependencies. `make` is for tests of the frame; the app uses the fifteen tools. */
+/** The tools over these dependencies. `make` is for tests of the frame; the app uses the seventeen tools. */
 export function createTools(deps: ToolDeps, make: (deps: ToolDeps) => Tool[] = appTools): Tools {
   const tools = make(deps);
   const byName = new Map(tools.map((t) => [t.name, t]));

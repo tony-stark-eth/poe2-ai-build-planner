@@ -5,12 +5,21 @@ import { allocateNodes, createBuild } from "../tree/build";
 import { buildGraph } from "../tree/model";
 import { pointsOf } from "../tree/rules";
 import type { Proposal } from "../ui/optimise";
-import { baseNumbers, fakeAssistant, fakeDeps, fakeOptimise, idx, toolGraph } from "./fakes";
+import {
+  baseNumbers,
+  fakeAssistant,
+  fakeDeps,
+  fakeFindings,
+  fakeOptimise,
+  fakeUniques,
+  idx,
+  toolGraph,
+} from "./fakes";
 import { createTools } from "./index";
 import { expectValidSchema } from "./schema-expect";
 import type { MadeBuild } from "./types";
 
-const WRITING = ["open_build", "create_build", "copy_build", "apply_proposal", "update_build"];
+const WRITING = ["open_build", "create_build", "copy_build", "apply_proposal", "update_build", "set_unique"];
 
 const setup = (extra: Parameters<typeof fakeDeps>[0] = {}) => {
   const assistant = fakeAssistant();
@@ -85,15 +94,18 @@ describe("the writing tools as a set", () => {
       "copy_build",
       "apply_proposal",
       "update_build",
+      "set_unique",
     ]) {
       const input: Record<string, unknown> =
-        name === "open_build"
-          ? { id: "b1" }
-          : name === "create_build"
-            ? { className: "Tester", level: 10, skill: "x" }
-            : name === "update_build"
-              ? { name: "x" }
-              : {};
+        name === "set_unique"
+          ? { slot: "Helmet", name: "x" }
+          : name === "open_build"
+            ? { id: "b1" }
+            : name === "create_build"
+              ? { className: "Tester", level: 10, skill: "x" }
+              : name === "update_build"
+                ? { name: "x" }
+                : {};
       expect(failure(await tools.callTool(name, input))).toContain(
         "cannot read or change the list of builds",
       );
@@ -487,5 +499,110 @@ describe("update_build", () => {
     expect(r.refused.at(-1).part).toBe("the rest");
     expect(assistant.calls).not.toContain("rename:b1");
     expect(assistant.calls).not.toContain("rename:b2");
+  });
+});
+
+describe("set_unique", () => {
+  const withUniques = () => {
+    const uniques = fakeUniques({ kind: "ready", fingerprint: "fp", findings: fakeFindings() });
+    return { uniques, ...setup({ made, uniques: uniques.handle }) };
+  };
+
+  it("saves a version, wears the item, answers the new numbers and shows the notice", async () => {
+    const { tools, assistant } = withUniques();
+    const r = ok(await tools.callTool("set_unique", { slot: "Helmet", name: "item a" }));
+    // the findings spell the name as the engine does
+    expect(assistant.calls).toEqual(["save:b1", "setUnique:Helmet:Item A", "settle", "announce:changed"]);
+    expect(assistant.notices[0]).toMatchObject({
+      kind: "changed",
+      id: "b1",
+      rev: 1,
+      parts: ["Item A worn in Helmet"],
+    });
+    expect(r.changed).toEqual(["Item A worn in Helmet"]);
+    expect(r.numbers.Life).toBe(500);
+    expect(r.wears).toEqual([]);
+  });
+
+  it("takes the item in a place off with name null, and says so when nothing is worn there", async () => {
+    const { tools, assistant, uniques } = withUniques();
+    const none = ok(await tools.callTool("set_unique", { slot: "Belt", name: null }));
+    expect(none.changed).toEqual([]);
+    expect(assistant.calls).toEqual([]);
+    uniques.worn.push({
+      slot: "Belt",
+      name: "Worn Item",
+      base: "B",
+      levelRequirement: 1,
+      worn: true,
+      notCalculated: [],
+      grantsSkill: null,
+    });
+    const r = ok(await tools.callTool("set_unique", { slot: "Belt", name: null }));
+    expect(assistant.calls).toEqual(["save:b1", "setUnique:Belt:off", "settle", "announce:changed"]);
+    expect(r.changed).toEqual(["Worn Item taken off in Belt"]);
+  });
+
+  it("changes nothing when the item is worn there already", async () => {
+    const { tools, assistant, uniques } = withUniques();
+    uniques.worn.push({
+      slot: "Helmet",
+      name: "Item A",
+      base: "B",
+      levelRequirement: 1,
+      worn: true,
+      notCalculated: [],
+      grantsSkill: null,
+    });
+    const r = ok(await tools.callTool("set_unique", { slot: "Helmet", name: "Item A" }));
+    expect(r.changed).toEqual([]);
+    expect(assistant.calls).toEqual([]);
+  });
+
+  it("passes a name the findings do not know on, and gives the engine's refusal as the sentence", async () => {
+    const { tools, assistant } = withUniques();
+    assistant.hooks.refuse = "There is no unique item called Nothing.";
+    expect(failure(await tools.callTool("set_unique", { slot: "Helmet", name: "Nothing" }))).toBe(
+      "There is no unique item called Nothing.",
+    );
+    expect(assistant.calls).toEqual(["save:b1", "setUnique:Helmet:Nothing"]);
+    expect(assistant.notices).toEqual([]);
+  });
+
+  it("checks the input: a known slot, a name or null", async () => {
+    const { tools } = withUniques();
+    expect(failure(await tools.callTool("set_unique", { slot: "Pocket", name: "x" }))).toMatch(/one of/);
+    expect(failure(await tools.callTool("set_unique", { slot: "Helmet" }))).toMatch(/"name" is missing/);
+    expect(failure(await tools.callTool("set_unique", { slot: "Helmet", name: 3 }))).toMatch(/string/);
+    expect(failure(await tools.callTool("set_unique", { slot: "Helmet", name: "  " }))).toMatch(
+      /Name the item/,
+    );
+  });
+
+  it("refuses a build with its own items, a busy app and a build without numbers", async () => {
+    const own = setup({ uniques: fakeUniques().handle });
+    expect(failure(await own.tools.callTool("set_unique", { slot: "Helmet", name: "x" }))).toMatch(
+      /own items/,
+    );
+    const { tools, assistant } = withUniques();
+    assistant.hooks.busy = "The unique items are being measured.";
+    expect(failure(await tools.callTool("set_unique", { slot: "Helmet", name: "x" }))).toMatch(
+      /Busy: .*measured/,
+    );
+    assistant.hooks.busy = null;
+    assistant.hooks.ready = false;
+    expect(failure(await tools.callTool("set_unique", { slot: "Helmet", name: "x" }))).toMatch(
+      /No build with numbers/,
+    );
+    expect(assistant.calls).toEqual([]);
+  });
+
+  it("describes what it does without a word about deleting", () => {
+    const info = withUniques()
+      .tools.listTools()
+      .find((t) => t.name === "set_unique");
+    expect(info?.description).toMatch(/previous state is saved first/);
+    expect(info?.description).toMatch(/Undo/);
+    expect(info?.description).not.toMatch(/delet|remov/i);
   });
 });

@@ -4,9 +4,11 @@ import { makeTree } from "../../tests/helpers/make-tree";
 import type { BestRequest } from "../best/run";
 import type { BestState } from "../best/session";
 import type { GuideState } from "../engine/guide-session";
-import type { SkillUse, Stats } from "../engine/protocol";
+import type { SkillUse, Stats, UniqueWear } from "../engine/protocol";
 import { type RankRequest, type RankState, rankKey } from "../engine/rank-session";
 import type { RulesPack } from "../engine/rules-pack";
+import type { UniqueFindings } from "../engine/unique-find";
+import type { UniqueState } from "../engine/unique-session";
 import { statsOf } from "../optimizer/fake";
 import { allocateNodes, type BuildState, createBuild } from "../tree/build";
 import { buildGraph, type TreeGraph } from "../tree/model";
@@ -23,6 +25,8 @@ import type {
   OptimiseHandle,
   RankHandle,
   ToolDeps,
+  UniqueHandle,
+  WornEntry,
 } from "./types";
 
 /**
@@ -77,6 +81,7 @@ export interface FakeSetup {
   optimise?: OptimiseHandle;
   guide?: GuideHandle;
   rank?: RankHandle;
+  uniques?: UniqueHandle;
   best?: BestHandle;
   optimiseAvailable?: boolean;
   buildSettled?: ToolDeps["buildSettled"];
@@ -163,6 +168,7 @@ export function fakeDeps(setup: FakeSetup = {}): ToolDeps {
     optimise: setup.optimise ?? fakeOptimise().handle,
     guide: setup.guide ?? fakeGuide().handle,
     rank: setup.rank ?? fakeRank().handle,
+    uniques: setup.uniques ?? fakeUniques().handle,
     best: setup.best ?? fakeBest().handle,
     rules: setup.rules ?? (async () => fakeRulesPack()),
     skillRules: setup.skillRules ?? fakeSkillRules,
@@ -281,6 +287,7 @@ export function fakeAssistant() {
     setGearTier: (tier) => engine(`setGearTier:${tier}`),
     setSupports: (exclude) => engine(`setSupports:${exclude.join(",")}`),
     setCompanions: (exclude) => engine(`setCompanions:${exclude.join(",")}`),
+    setUnique: (slot: UniqueWear["slot"], name) => engine(`setUnique:${slot}:${name ?? "off"}`),
     announce: async (change) => {
       calls.push(`announce:${change.kind}`);
       notices.push(change);
@@ -399,6 +406,86 @@ export function fakeRank(initial: RankState = { kind: "idle" }) {
     },
   };
   return { handle, state, calls, requests, hooks };
+}
+
+/**
+ * A unique-item handle whose `start` does what a script says: `onStart` runs after the state went to running; `refuse` makes
+ * the next start answer with that sentence and `busy` with "busy". `worn` is what the build wears.
+ */
+export function fakeUniques(initial: UniqueState = { kind: "idle" }) {
+  const state = signal<UniqueState>(initial);
+  const stale = signal(false);
+  const calls: string[] = [];
+  const worn: WornEntry[] = [];
+  const hooks: { onStart: () => void; busy: boolean; refuse: string | null } = {
+    onStart: () => {},
+    busy: false,
+    refuse: null,
+  };
+  const handle: UniqueHandle = {
+    state,
+    stale,
+    start: async () => {
+      calls.push("start");
+      if (hooks.busy) return "busy";
+      if (hooks.refuse !== null) return { refused: hooks.refuse };
+      if (state.value.kind === "ready" && !stale.value) return "started";
+      state.value = { kind: "running", fingerprint: "fp", phase: "measuring", done: 0, total: 10 };
+      hooks.onStart();
+      return "started";
+    },
+    cancel: () => calls.push("cancel"),
+    forgetOutcome: () => {
+      calls.push("forget");
+      const k = state.value.kind;
+      if (k === "failed" || k === "superseded") state.value = { kind: "idle" };
+    },
+    wears: () => worn.map((w) => ({ ...w })),
+  };
+  return { handle, state, stale, calls, hooks, worn };
+}
+
+/** Invented findings for the tests: three rows of the three verdicts and one failed fit. */
+export function fakeFindings(over: Partial<UniqueFindings> = {}): UniqueFindings {
+  const row = (
+    name: string,
+    verdict: "better" | "trade" | "no",
+    damageChange: number | null,
+    survivalChange: number | null,
+    extra: Partial<UniqueFindings["rows"][number]> = {},
+  ): UniqueFindings["rows"][number] => ({
+    slot: "Helmet",
+    name,
+    base: "Test Base",
+    levelRequirement: 10,
+    verdict,
+    damageChange,
+    survivalChange,
+    numbers:
+      damageChange === null
+        ? null
+        : { damage: 1000 * (1 + damageChange), life: 500, totalEhp: 2000 * (1 + (survivalChange ?? 0)) },
+    resistances: [{ element: "fire", resist: 75, cap: 75, atCap: true }],
+    unmetAttributes: [],
+    notCalculated: [],
+    grantsSkill: null,
+    ...extra,
+  });
+  return {
+    fingerprint: "fp",
+    level: 40,
+    tier: "typical",
+    header: { damage: 1000, totalEhp: 2000 },
+    candidates: 80,
+    measured: 4,
+    rows: [
+      row("Item A", "better", 0.1, 0.02, { notCalculated: ["An invented line."] }),
+      row("Item B", "trade", 0.3, -0.2, { slot: "Gloves", grantsSkill: "Invented Skill" }),
+      row("Item C", "no", -0.1, 0.0, { slot: "Boots" }),
+      { ...row("Item D", "no", null, null, { slot: "Belt" }), error: "The engine could not fit it." },
+    ],
+    ...over,
+  };
 }
 
 /**

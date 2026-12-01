@@ -2,9 +2,10 @@ import type { ReadonlySignal } from "@preact/signals";
 import type { BestRequest } from "../best/run";
 import type { BestState } from "../best/session";
 import type { GuideState } from "../engine/guide-session";
-import type { GearTier, SkillUse, Stats } from "../engine/protocol";
+import type { GearTier, SkillUse, Stats, UniqueWear, WearSlot } from "../engine/protocol";
 import type { RankRequest, RankState } from "../engine/rank-session";
 import type { RulesPack, SkillRulesPack } from "../engine/rules-pack";
+import type { UniqueSession, UniqueState } from "../engine/unique-session";
 import type { Candidate } from "../optimizer/types";
 import type { BuildState } from "../tree/build";
 import type { TreeGraph } from "../tree/model";
@@ -106,6 +107,8 @@ export interface AssistantDeps {
   setGearTier(tier: GearTier): Promise<{ error: string | null }>;
   setSupports(exclude: string[]): Promise<{ error: string | null }>;
   setCompanions(exclude: string[]): Promise<{ error: string | null }>;
+  /** Wears a unique item in a place (`name` null: takes the one there off) and fits the build again; only for a made build. */
+  setUnique(slot: UniqueWear["slot"], name: string | null): Promise<{ error: string | null }>;
   /** Shows the notice and marks the list. */
   announce(change: AssistantChange): Promise<void>;
 }
@@ -129,6 +132,31 @@ export interface RankHandle {
   cancel(): void;
   /** After a failed answer was given: back to idle. */
   forgetOutcome(): void;
+}
+
+/** A unique item the build wears, as the engine said it at the last fit. */
+export interface WornEntry {
+  slot: WearSlot;
+  name: string;
+  base: string | null;
+  levelRequirement: number | null;
+  /** False when the character level is below the requirement: the place keeps the planner's rare piece. */
+  worn: boolean | null;
+  notCalculated: string[];
+  grantsSkill: string | null;
+}
+
+/** What the `get_uniques` tool needs of the app's unique-item job: it reads the state and starts or stops a run; it cannot change a build. */
+export interface UniqueHandle {
+  state: ReadonlySignal<UniqueState>;
+  /** True when findings are ready for another build than the one on screen. */
+  stale: ReadonlySignal<boolean>;
+  start: UniqueSession["start"];
+  cancel(): void;
+  /** After a failed or superseded answer was given: back to idle. */
+  forgetOutcome(): void;
+  /** The unique items the build on screen wears now. */
+  wears(): WornEntry[];
 }
 
 /** What the `best_build` tool needs of the app's best-build rule: it reads the state and starts or stops the run. */
@@ -220,6 +248,7 @@ export interface ToolDeps {
   optimise: OptimiseHandle;
   guide: GuideHandle;
   rank: RankHandle;
+  uniques: UniqueHandle;
   best: BestHandle;
   /** The writing tools' access to the library and the engine; absent: the tools that write answer with a sentence. */
   assistant?: AssistantDeps;

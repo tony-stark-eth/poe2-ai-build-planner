@@ -39,6 +39,7 @@ import {
   rankSession,
   searchPool,
   session,
+  uniqueSession,
   whenRepicked,
 } from "./app-session";
 import { bestSession } from "./best-wiring";
@@ -104,9 +105,11 @@ const assistant: AssistantDeps = {
         ? "The leveling guide of the player is being made."
         : rankSession.running.peek()
           ? "A skill ranking is running."
-          : bestSession.running.peek()
-            ? "The best-build rule is running."
-            : null,
+          : uniqueSession.running.peek()
+            ? "The unique items are being measured."
+            : bestSession.running.peek()
+              ? "The best-build rule is running."
+              : null,
   async choices() {
     const g = graph.peek();
     if (!g) return { error: "The passive tree is not loaded yet." };
@@ -206,6 +209,7 @@ const assistant: AssistantDeps = {
   setGearTier: (tier) => session.setGearTier(tier),
   setSupports: (exclude) => session.setSupports(exclude),
   setCompanions: (exclude) => session.setCompanions(exclude),
+  setUnique: (slot, name) => session.setUnique(slot, name),
   async announce(change) {
     const library = await appLibrary();
     if (change.kind === "changed") await library.markAssistant(change.id, change.rev);
@@ -302,6 +306,28 @@ export const tools = createTools({
     start: rankSession.start,
     cancel: rankSession.cancel,
     forgetOutcome: rankSession.forgetOutcome,
+  },
+  uniques: {
+    state: uniqueSession.state,
+    stale: uniqueSession.stale,
+    start: uniqueSession.start,
+    cancel: uniqueSession.cancel,
+    forgetOutcome: uniqueSession.forgetOutcome,
+    wears: () => {
+      const a = session.assumedGear.peek();
+      return (a?.uniques ?? []).map((u) => {
+        const said = a?.wornUniques?.find((w) => w.slot === u.slot && w.name === u.name);
+        return {
+          slot: u.slot,
+          name: u.name,
+          base: said?.base ?? null,
+          levelRequirement: said?.levelRequirement ?? null,
+          worn: said?.worn ?? null,
+          notCalculated: said?.notCalculated ?? [],
+          grantsSkill: said?.grantsSkill ?? null,
+        };
+      });
+    },
   },
   best: {
     state: bestSession.state,
