@@ -5,6 +5,8 @@ import { expect, type Page, test } from "@playwright/test";
 import { bestFileName, type PublishedFile, readPublished } from "../src/best/published";
 import { BEST_RULE_VERSION } from "../src/best/rule";
 import { type BestResult, finalKey, type Snapshot } from "../src/best/run";
+import { isUniquesVersion, uniquesRowKey } from "../src/best/uniques";
+import { formatNumber } from "../src/ui/stat-pairs";
 import { damageFalls, guideSteps, openMore, PUBLISHED_URL, ready } from "./support";
 
 // The export of the best builds calculated in advance (plan docs/plan/M6-vorab.md), run by the workflow
@@ -165,6 +167,23 @@ test("the best build for one class, exported @live", async ({ playwright, baseUR
       | undefined;
     expect(snapshot, "the winner's build").toBeTruthy();
     if (!snapshot) return;
+    // the second version (the winner wearing unique items): its row on the screen, its build in the store
+    const second = result.withUniques;
+    expect(second, "the result names a version with unique items or why there is none").toBeTruthy();
+    const uniquesRow = page.getByTestId("best-uniques").or(page.getByTestId("best-uniques-none"));
+    await expect(uniquesRow).toBeVisible();
+    const sideways = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(sideways, "nothing scrolls sideways at 390 px").toBe(0);
+    const shownUniques = ((await uniquesRow.textContent()) ?? "").trim();
+    await page.screenshot({ path: join(dir, `best-uniques-${className.replace(/\W/g, "_")}.png`) });
+    const uniquesSnapshot = isUniquesVersion(second)
+      ? ((await stored(page, `${key}:snap:${uniquesRowKey(finalKey(winner.id, winner.ascendancy))}`)) as
+          | Snapshot
+          | undefined)
+      : undefined;
+    if (isUniquesVersion(second)) expect(uniquesSnapshot, "the build with unique items").toBeTruthy();
     // not this machine's entry, and not marked as published: the file says what it is
     const { source: _source, ...rest } = result;
     const file: PublishedFile = {
@@ -172,13 +191,14 @@ test("the best build for one class, exported @live", async ({ playwright, baseUR
       key,
       result: { ...rest, entryId: null },
       snapshot,
+      ...(uniquesSnapshot && { uniquesSnapshot }),
       publishedAt: new Date().toISOString(),
     };
     const expectation = { className, gearTier: TIER, ruleVersion: BEST_RULE_VERSION };
-    expect(
-      readPublished(JSON.parse(JSON.stringify(file)), key, expectation),
-      "the file reads well",
-    ).not.toBeNull();
+    const read = readPublished(JSON.parse(JSON.stringify(file)), key, expectation);
+    expect(read, "the file reads well").not.toBeNull();
+    // the file keeps the second version whole
+    expect(read?.result.withUniques).toEqual(second);
     writeFileSync(join(dir, bestFileName(key)), JSON.stringify(file));
     writeFileSync(
       join(dir, `summary.${bestFileName(key)}`),
@@ -194,6 +214,8 @@ test("the best build for one class, exported @live", async ({ playwright, baseUR
           },
           buildName: result.buildName,
           seconds: result.seconds,
+          withUniques: second,
+          shownUniques,
         },
         null,
         2,
@@ -247,6 +269,89 @@ test("the exported file is taken over by a fresh profile at once @live", async (
     expect(header).toContain(file.result.buildName ?? "");
     // the build is also made, loaded and fitted before the panel shows it (about 20 s on the first try, like asking again after a run)
     expect(seconds).toBeLessThan(40);
+  } finally {
+    await context.close();
+  }
+});
+
+test("the version with unique items is taken over by a fresh profile @live", async ({
+  playwright,
+  baseURL,
+}) => {
+  const className = process.env.BEST_CLASS ?? "";
+  test.skip(
+    mode !== "takeover" || className === "" || !(process.env.E2E_ONLY ?? "").includes("bestexport"),
+    "BEST_EXPORT=takeover BEST_CLASS=<class>",
+  );
+  test.setTimeout(20 * 60_000);
+  const dir = outDir();
+  const probe = await appContext(playwright, baseURL, mkdtempSync(join(tmpdir(), "best-probe-")), null);
+  let file: PublishedFile;
+  try {
+    const page = probe.pages()[0] ?? (await probe.newPage());
+    await openDialog(page);
+    const path = join(dir, bestFileName(await keyOf(page, className)));
+    expect(existsSync(path), `exported file ${path}`).toBe(true);
+    file = JSON.parse(readFileSync(path, "utf8")) as PublishedFile;
+  } finally {
+    await probe.close();
+  }
+  const second = file.result.withUniques;
+  test.skip(!isUniquesVersion(second), `${className} has no version with unique items`);
+  if (!isUniquesVersion(second)) return;
+  const context = await appContext(playwright, baseURL, mkdtempSync(join(tmpdir(), "best-fresh-")), file);
+  try {
+    const page = context.pages()[0] ?? (await context.newPage());
+    await openDialog(page);
+    await page.getByTestId("newbuild-class").selectOption({ label: className });
+    await page.getByTestId("newbuild-best").tap();
+    await expect(page.getByTestId("best-header")).toBeVisible({ timeout: 60_000 });
+    // the row names the items and the gain, and the plain version stays what it was
+    await expect(page.getByTestId("best-uniques-items").locator("li")).toHaveCount(second.items.length);
+    const itemsShown = await page
+      .getByTestId("best-uniques-items")
+      .locator("li")
+      .evaluateAll((els) => els.map((e) => (e.textContent ?? "").trim()));
+    expect(itemsShown).toEqual(second.items.map((i) => `${i.slot}: ${i.name}`));
+    const gainShown = ((await page.getByTestId("best-uniques-gain").textContent()) ?? "").trim();
+    const plainHeader = ((await page.getByTestId("best-header-damage").textContent()) ?? "").trim();
+    expect(plainHeader).toContain(formatNumber(file.result.winner?.figure ?? 0));
+    const t0 = Date.now();
+    await page.getByTestId("best-uniques-take").tap();
+    // the panel closes when the build is open and fitted
+    await expect(page.getByTestId("best-panel")).toHaveCount(0, { timeout: 300_000 });
+    const seconds = Math.round((Date.now() - t0) / 100) / 10;
+    const bar = page.getByTestId("stats-bar");
+    await expect(bar).toHaveAttribute("data-state", "ready", { timeout: 300_000 });
+    await page.waitForTimeout(1500);
+    const digits = (v: string) => v.replace(/[^\d.,kKmM]/g, "");
+    const shown = await page.evaluate(() =>
+      [...document.querySelectorAll('[data-testid^="stat-"][data-testid$="-value"]')].map((e) =>
+        (e.textContent ?? "").trim(),
+      ),
+    );
+    const published = formatNumber(second.totalDps ?? second.figure);
+    // the items: the assumed-gear dialog lists every worn unique item
+    if ((await page.getByTestId("gear-view-open").count()) === 0) await openMore(page);
+    await page.getByTestId("gear-view-open").click();
+    await expect(page.getByTestId("gear-view")).toBeVisible();
+    const worn = await page.getByTestId("unique-worn").count();
+    const gearText = (await page.getByTestId("gear-view").textContent()) ?? "";
+    await page.screenshot({ path: join(dir, `best-uniques-takeover-${className.replace(/\W/g, "_")}.png`) });
+    writeFileSync(
+      join(dir, "takeover-uniques.json"),
+      JSON.stringify(
+        { className, seconds, published, header: shown, items: second.items, worn, gainShown },
+        null,
+        2,
+      ),
+    );
+    expect(
+      shown.some((v) => digits(v) === digits(published)),
+      `${published} in ${JSON.stringify(shown)}`,
+    ).toBe(true);
+    expect(worn).toBe(second.items.length);
+    for (const item of second.items) expect(gearText, item.name).toContain(item.name);
   } finally {
     await context.close();
   }
