@@ -238,7 +238,9 @@ export function createOptimiserRun(deps: RunDeps): {
     // Timing only: every engine call goes through `counted`, which books it to the part the run is in.
     const profileStart = (deps.clock ?? (() => performance.now()))();
     const parts: RoundParts = {};
-    const verified = new Set<string>();
+    // One run has one build and one frame, so a whole tree gives the same numbers every time: a tree asked for again is
+    // answered from here (the passes over the proposals meet the same trees again).
+    const verified = new Map<string, Stats>();
     const log: { part: string; seconds: number; calls: number; trees: number }[] = [];
     let current = "setup";
     const wall = (): number => (deps.clock ?? (() => performance.now()))();
@@ -617,9 +619,13 @@ export function createOptimiserRun(deps: RunDeps): {
                 // `trees` of this part counts the calculations of a tree the run had calculated before
                 const whole = withNodes(s, given, walls);
                 const key = wholeTreeKey(whole);
-                addPart(parts, `${label}Rechoose`, { wholeTree: 1, trees: verified.has(key) ? 1 : 0 });
-                verified.add(key);
-                return verify(whole);
+                const known = verified.get(key);
+                addPart(parts, `${label}Rechoose`, { wholeTree: 1, trees: known ? 1 : 0 });
+                if (known) return Promise.resolve(known);
+                return verify(whole).then((answer) => {
+                  if (answer) verified.set(key, answer);
+                  return answer;
+                });
               },
               skip: space.locked,
               cancelled: () => !live() || (!budget && clock() > deadline + OVERRUN_MS),
@@ -794,7 +800,7 @@ export function createOptimiserRun(deps: RunDeps): {
         const sum = Object.values(parts).reduce((t, p) => t + p.seconds, 0);
         const out: RoundParts = { ...parts };
         addPart(out, "remainder", { seconds: Math.max(0, seconds - sum) });
-        return { seconds, parts: out, verified };
+        return { seconds, parts: out, verified: new Set(verified.keys()) };
       };
       active = null;
       // The walls (weapon-set nodes) go back into the result; the search and the requirement code worked without them.
