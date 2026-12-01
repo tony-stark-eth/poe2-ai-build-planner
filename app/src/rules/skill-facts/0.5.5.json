@@ -74,5 +74,17 @@
       "statement": "The blast needs a curse on the enemy that has run for at least half of its time, and it removes that curse.",
       "source": "The planner's own reading of how the skill works in game version 0.5.5; the engine's figure does not include that condition."
     }
+  ],
+  "supports": [
+    {
+      "support": "Minion Pact I",
+      "statement": "The gain needs a minion with enough life, and every use drains that minion.",
+      "source": "The planner's own reading of how the Support Gem works in game version 0.5.5; the engine's figure counts the gain whenever the build has a minion."
+    },
+    {
+      "support": "Minion Pact II",
+      "statement": "The gain needs a minion with enough life, and every use drains that minion.",
+      "source": "The planner's own reading of how the Support Gem works in game version 0.5.5; the engine's figure counts the gain whenever the build has a minion."
+    }
   ]
 }

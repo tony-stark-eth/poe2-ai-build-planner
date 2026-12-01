@@ -99,3 +99,36 @@ describe("the needs of a skill fact", () => {
     );
   });
 });
+
+describe("the Support Gem facts", () => {
+  const files = skillFactsFileTexts().map((t) => JSON.parse(t) as SkillFactsFile);
+
+  it("are an optional list: a name, one sentence and a source, each gem named once", () => {
+    for (const file of files) {
+      const names = (file.supports ?? []).map((s) => s.support);
+      expect(new Set(names).size).toBe(names.length);
+      for (const s of file.supports ?? []) {
+        expect(s.support.length).toBeGreaterThan(0);
+        expect(s.statement.trim().endsWith(".")).toBe(true);
+        expect(s.statement.split(/[.!?]\s/).length).toBe(1);
+        expect(s.source.length).toBeGreaterThan(10);
+      }
+    }
+  });
+
+  it("hold the two Minion Pact gems of the file for game version 0.5.5", () => {
+    const file = files.find((f) => f.gameVersion === "0.5.5");
+    expect((file?.supports ?? []).map((s) => s.support)).toEqual(["Minion Pact I", "Minion Pact II"]);
+  });
+
+  it("leave the pack readable when the list is absent", async () => {
+    const text = JSON.stringify({
+      gameVersion: "9.9.9",
+      treeVersion: "9_9",
+      checked: "2026-01-01",
+      facts: [],
+    });
+    const pack = await skillFactsPack("9_9", [text]);
+    expect(pack?.file.supports).toBeUndefined();
+  });
+});

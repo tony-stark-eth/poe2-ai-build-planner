@@ -250,7 +250,12 @@ function triggerBlocks(
   const out: GuideBlock[] = [paragraph(triggerLine(needs, a.trigger.name, main ?? needs.skill))];
   if (a.trigger.supports !== undefined)
     out.push(paragraph(triggerSupportsLine(a.trigger.name, a.trigger.supports)));
-  if (saysHow) out.push(paragraph(triggerChosenSentence(needs.types, a.trigger.supports !== undefined)));
+  if (saysHow)
+    out.push(
+      paragraph(
+        triggerChosenSentence(needs.types, a.trigger.supports !== undefined, needs.supportsLeftOut === true),
+      ),
+    );
   if (a.triggerNew) out.push(paragraph(`New here: ${a.trigger.name} (trigger skill)`));
   return out;
 }

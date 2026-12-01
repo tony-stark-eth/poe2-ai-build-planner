@@ -1144,7 +1144,13 @@ export function createSession(deps: SessionDeps) {
     const name = sources?.skills.find((s) => s.id === request.skill)?.name ?? null;
     const held = await needsOfSkillName(name);
     return held
-      ? { ...request, needs: held.request, needsExcluded: held.excluded, needsGate: held.gate }
+      ? {
+          ...request,
+          needs: held.request,
+          needsExcluded: held.excluded,
+          needsSupportsExcluded: held.supportsExcluded,
+          needsGate: held.gate,
+        }
       : request;
   }
 
@@ -1408,7 +1414,12 @@ export function createSession(deps: SessionDeps) {
       exclude: change.exclude ?? a.excluded.map((x) => x.id),
       uniques: change.uniques ?? a.uniques,
       needs: needsHeld
-        ? { request: needsHeld.request, excluded: needsHeld.excluded, gate: needsHeld.gate }
+        ? {
+            request: needsHeld.request,
+            excluded: needsHeld.excluded,
+            supportsExcluded: needsHeld.supportsExcluded,
+            gate: needsHeld.gate,
+          }
         : undefined,
       companions:
         a.companions === undefined

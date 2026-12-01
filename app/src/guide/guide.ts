@@ -219,6 +219,8 @@ export type GuideNeeds = {
   types: string[];
   /** The fact's sentence. */
   statement: string;
+  /** True when a Support Gem the planner holds a fact about is kept out of the trigger skill's Support Gems. */
+  supportsLeftOut?: true;
 };
 
 export type GuideHelper = { id: string; name: string; role: string; gemLevel: number; spirit: number };
@@ -414,7 +416,12 @@ export function guideRequests(input: GuideRequestInput): CheckpointRequest[] {
       needs:
         standIn || !build.needs
           ? undefined
-          : { request: build.needs.request, excluded: build.needs.excluded, gate: build.needs.gate },
+          : {
+              request: build.needs.request,
+              excluded: build.needs.excluded,
+              supportsExcluded: build.needs.supportsExcluded,
+              gate: build.needs.gate,
+            },
     });
   });
 }
@@ -437,7 +444,13 @@ export type InputIdRequest = {
   /** The quest choices of the finished build (`GuideBuild.questChoices`); left out: every step chooses its own. */
   questChoices?: QuestChoice[] | null;
   /** What the main skill needs of another skill (`GuideBuild.needs`); left out: it needs none, and the text is as before. */
-  needs?: { types: string[]; verb: string; excluded: string[]; gate: string[] } | null;
+  needs?: {
+    types: string[];
+    verb: string;
+    excluded: string[];
+    supportsExcluded?: string[];
+    gate: string[];
+  } | null;
   /** The unique items the build wears (`GuideBuild.uniques`); left out or empty: none, and the text is as before. */
   uniques?: readonly { slot: string; name: string }[] | null;
 };
@@ -465,6 +478,9 @@ function inputIdText(r: InputIdRequest): string {
       ? [
           `needs=${r.needs.verb}:${[...r.needs.types].sort().join(",")}`,
           `needsExcluded=${[...r.needs.excluded].sort().join(",")}`,
+          ...(r.needs.supportsExcluded && r.needs.supportsExcluded.length > 0
+            ? [`needsSupportsExcluded=${[...r.needs.supportsExcluded].sort().join(",")}`]
+            : []),
           `needsGate=${[...r.needs.gate].sort().join(",")}`,
         ]
       : []),
@@ -507,6 +523,7 @@ export function inputRequestOf(input: Pick<GuideInput, "build" | "order" | "poin
           types: build.needs.request.types,
           verb: build.needs.request.verb,
           excluded: build.needs.excluded,
+          supportsExcluded: build.needs.supportsExcluded,
           gate: build.needs.gate,
         }
       : null,
@@ -969,6 +986,7 @@ export function assembleGuide(input: GuideInput): Guide {
         verb: needs.request.verb,
         types: [...needs.request.types],
         statement: needs.statement,
+        ...(needs.supportsExcluded.length > 0 && { supportsLeftOut: true as const }),
       },
     }),
     ...(gear !== null && { gear }),
