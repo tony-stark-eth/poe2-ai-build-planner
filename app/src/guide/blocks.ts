@@ -1,5 +1,6 @@
 import { shownStat } from "../engine/figure";
 import type { StatKey, Stats } from "../engine/protocol";
+import type { UniqueFindings, UniqueRow } from "../engine/unique-find";
 import {
   type GuideGear,
   gearCheckLines,
@@ -7,8 +8,10 @@ import {
   gearIntro,
   gearPriorities,
   gearSlotLines,
+  pieceName,
   requirementLine,
   runeLine,
+  uniqueSlotLines,
 } from "./gear";
 import type {
   Guide,
@@ -294,6 +297,7 @@ function stepGearBlocks(a: NonNullable<GuideSection["answer"]>, fullListBelow: b
   if (look.lookFor.length > 0) out.push(...bullets(look.lookFor));
   if (look.weapons.length > 0)
     out.push(paragraph(`Weapons the numbers assume: ${look.weapons.join(" and ")}.`));
+  if (look.uniques && look.uniques.length > 0) out.push(paragraph("Unique items:"), ...bullets(look.uniques));
   return out;
 }
 
@@ -374,12 +378,15 @@ function gearBlocks(gear: GuideGear, level: number): GuideBlock[] {
   if (priorities.length > 0) out.push(h3("Priorities"), ...bullets(priorities));
   out.push(h3("Per slot"));
   for (const piece of gear.pieces) {
-    out.push({ kind: "item", text: `${piece.slot}: ${piece.base}`, marker: "-", depth: 0 });
+    out.push({ kind: "item", text: `${piece.slot}: ${pieceName(gear, piece)}`, marker: "-", depth: 0 });
+    for (const line of uniqueSlotLines(gear, piece.slot))
+      out.push({ kind: "item", text: line, marker: "-", depth: 1 });
     const requires = requirementLine(piece.requires);
     if (requires !== "") out.push({ kind: "item", text: requires, marker: "-", depth: 1 });
     const runes = runeLine(piece);
     if (runes !== "") out.push({ kind: "item", text: runes, marker: "-", depth: 1 });
-    const { lookFor, alsoAssumed } = gearSlotLines(piece);
+    const { lookFor, alsoAssumed } =
+      piece.unique === true ? { lookFor: [], alsoAssumed: [] } : gearSlotLines(piece);
     if (lookFor.length > 0)
       out.push({ kind: "item", text: `Look for: ${lookFor.join(", ")}`, marker: "-", depth: 1 });
     if (alsoAssumed.length > 0)
@@ -396,6 +403,100 @@ function gearBlocks(gear: GuideGear, level: number): GuideBlock[] {
 export interface GuideBlocksOptions {
   /** The level the player's character has; a display input only. Absent, null or 1: no marks, the blocks of the guide alone. */
   playerLevel?: number | null;
+  /** The unique items measured for this build (`uniqueSession`); a display input only. Absent: no block, the blocks of the guide alone. */
+  uniques?: UniqueFindings | null;
+}
+
+/** The heading of the block about unique items worth looking for. */
+export const UNIQUES_HEADING = "Unique items worth looking for";
+
+const UNIQUES_BETTER_MAX = 6;
+const UNIQUES_TRADE_MAX = 3;
+const UNIQUES_ATTRIBUTES_MAX = 3;
+
+/** A change (ratio minus one) as "+12.3 %"; between -0.5 % and +0.5 % it reads "about the same". */
+function changeText(ratio: number | null, what: string): string {
+  if (ratio === null) return `${what} not measured`;
+  const pct = ratio * 100;
+  if (pct > -0.5 && pct < 0.5) return `${what} about the same`;
+  return `${pct > 0 ? "+" : ""}${formatGuideNumber(pct)} % ${what}`;
+}
+
+const UNIQUE_LISTS: ReadonlyArray<{ heading: string; verdict: UniqueRow["verdict"]; max: number }> = [
+  { heading: "Better than the assumed piece", verdict: "better", max: UNIQUES_BETTER_MAX },
+  { heading: "More damage, less survival", verdict: "trade", max: UNIQUES_TRADE_MAX },
+  {
+    heading: "Would help, but your build lacks the attributes",
+    verdict: "attributes",
+    max: UNIQUES_ATTRIBUTES_MAX,
+  },
+];
+
+/** The rows the block shows, in its order, with the limit of each list; the summary of `get_guide` shows the same ones. */
+export function shownUniqueRows(u: UniqueFindings): UniqueRow[] {
+  return UNIQUE_LISTS.flatMap((l) => u.rows.filter((r) => r.verdict === l.verdict).slice(0, l.max));
+}
+
+/** "needs 29 more Strength and 4 more Dexterity" for a row of the attributes list; empty when nothing is missing. */
+export function uniqueMissing(row: UniqueRow): string {
+  return missingText(row);
+}
+
+const ATTRIBUTE_WORDS = { str: "Strength", dex: "Dexterity", int: "Intelligence" } as const;
+
+/** "needs 29 more Strength and 4 more Dexterity". */
+function missingText(row: UniqueRow): string {
+  const parts = row.unmetAttributes.map(
+    (m) => `${formatGuideNumber(Math.max(0, m.required - m.have))} more ${ATTRIBUTE_WORDS[m.attribute]}`,
+  );
+  return parts.length === 0 ? "" : `needs ${parts.join(" and ")}`;
+}
+
+function uniqueRowBlocks(row: UniqueRow, withMissing: boolean): GuideBlock[] {
+  const numbers = `${changeText(row.damageChange, "damage")}, ${changeText(row.survivalChange, "survival")}`;
+  const missing = withMissing ? missingText(row) : "";
+  const out: GuideBlock[] = [
+    {
+      kind: "item",
+      text: `${row.slot}: ${row.name} (from level ${row.levelRequirement}): ${numbers}${missing === "" ? "" : `; ${missing}`}`,
+      marker: "-",
+      depth: 0,
+    },
+  ];
+  for (const line of row.notCalculated)
+    out.push({ kind: "item", text: `Not in the numbers: ${line}`, marker: "-", depth: 1 });
+  if (row.grantsSkill !== null)
+    out.push({ kind: "item", text: `Grants the skill ${row.grantsSkill}`, marker: "-", depth: 1 });
+  return out;
+}
+
+/** The block of unique items: what each was measured as, in the order the findings keep, with the limits of each list. */
+function uniquesBlocks(u: UniqueFindings): GuideBlock[] {
+  const out: GuideBlock[] = [
+    h2(UNIQUES_HEADING),
+    paragraph(
+      "This build does not need any of them. Each item below was measured on this build with the item worn and the rest of the gear chosen again around it; a number is what the build shows when you wear the item.",
+    ),
+  ];
+  let shown = 0;
+  for (const l of UNIQUE_LISTS) {
+    const rows = u.rows.filter((r) => r.verdict === l.verdict).slice(0, l.max);
+    if (rows.length === 0) continue;
+    shown += rows.length;
+    out.push(h3(l.heading), ...rows.flatMap((r) => uniqueRowBlocks(r, l.verdict === "attributes")));
+  }
+  if (shown === 0)
+    out.push(
+      paragraph(
+        `None of the ${formatGuideNumber(u.measured)} items measured in full (of ${formatGuideNumber(u.candidates)} looked at) beats the assumed gear for this build.`,
+      ),
+    );
+  out.push(
+    paragraph(
+      'Found one? Wear it in the planner (under "Assumed gear") and the whole build is calculated with it.',
+    ),
+  );
+  return out;
 }
 
 /** The highest level a character has. */
@@ -677,6 +778,7 @@ export function guideBlocks(guide: Guide, options?: GuideBlocksOptions): GuideBl
     );
   }
   if (guide.gear) out.push(...gearBlocks(guide.gear, guide.sections.at(-1)?.level ?? h.level));
+  if (options?.uniques) out.push(...uniquesBlocks(options.uniques));
   if (guide.howToPlay !== null && guide.howToPlay.length > 0)
     out.push(
       h2(HOW_TO_PLAY_HEADING),

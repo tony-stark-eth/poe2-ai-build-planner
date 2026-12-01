@@ -6,6 +6,7 @@ import type {
   GearPlanPiece,
   GearRequirements,
   GearTier,
+  WornUnique,
 } from "../engine/protocol";
 
 /** The assumed gear of the guide's last step: what the numbers of the guide were calculated with. */
@@ -17,6 +18,8 @@ export type GuideGear = {
   check: GearCheckElement[];
   /** The facts of the tier (most prefixes and suffixes, the roll); null in a guide made before they were sent. */
   facts: GearFacts | null;
+  /** The unique items the build wears as the last step's answer names them; absent when it wears none (the bytes stay as before). */
+  uniques?: WornUnique[];
 };
 
 /** The most priority lines the block shows. */
@@ -31,12 +34,58 @@ export function gearOf(
     gearPlan?: GearPlanPiece[];
     gearCheck?: GearCheckElement[];
     gearFacts?: GearFacts | null;
+    uniques?: WornUnique[];
   } | null,
 ): GuideGear | null {
   if (answer === null || answer.gearTier === null) return null;
   const pieces = answer.gearPlan ?? [];
   if (pieces.length === 0) return null;
-  return { tier: answer.gearTier, pieces, check: answer.gearCheck ?? [], facts: answer.gearFacts ?? null };
+  const uniques = answer.uniques ?? [];
+  return {
+    tier: answer.gearTier,
+    pieces,
+    check: answer.gearCheck ?? [],
+    facts: answer.gearFacts ?? null,
+    ...(uniques.length > 0 && { uniques }),
+  };
+}
+
+/** The unique item a piece of the plan is: the engine marks the piece (`unique`) and the answer names it. */
+export function uniqueOfPiece(gear: GuideGear, piece: GearPlanPiece): WornUnique | undefined {
+  if (piece.unique !== true) return undefined;
+  return gear.uniques?.find((u) => u.slot === piece.slot && u.worn);
+}
+
+/** What a piece is called: the unique's name where the build wears one, else the base. */
+export function pieceName(gear: GuideGear, piece: GearPlanPiece): string {
+  return uniqueOfPiece(gear, piece)?.name ?? piece.base;
+}
+
+/** The place an item is worn from, as one sentence part: "level 40" is its requirement. */
+function fromLevel(u: WornUnique): string {
+  return `level ${u.levelRequirement}`;
+}
+
+/**
+ * The lines about the unique items of the gear plan, for the "Per slot" list: one entry per unique item of the answer, with
+ * the lines that belong under its slot. A piece that wears it carries them under its name; an item the level is still below
+ * is named at its slot too, because the guide assumes the rare piece there.
+ */
+export function uniqueSlotLines(gear: GuideGear, slot: string): string[] {
+  const out: string[] = [];
+  for (const u of gear.uniques ?? []) {
+    if (u.slot !== slot) continue;
+    out.push(
+      u.worn
+        ? `A unique item you chose. It can be worn from ${fromLevel(u)}; the steps before that level assume the rare piece.`
+        : `You chose ${u.name}, a unique item. It can be worn from ${fromLevel(u)}; until then, and in this guide's last step, the rare piece is assumed.`,
+    );
+    if (u.worn) {
+      for (const line of u.notCalculated) out.push(`Not in the numbers: ${line}`);
+      if (u.grantsSkill !== null) out.push(`Grants the skill ${u.grantsSkill}`);
+    }
+  }
+  return out;
 }
 
 /** A gain (ratio minus one) as a whole percentage, as in "about 7 %". */
@@ -238,15 +287,20 @@ export const STEP_PRIORITY_MAX = 4;
 const STEP_PRIORITY_BY_DAMAGE = 3;
 
 /** What a step says about gear: the stats that bring most at its level and the weapon bases its numbers assume. */
-export type StepGear = { lookFor: string[]; weapons: string[] };
+export type StepGear = { lookFor: string[]; weapons: string[]; uniques?: string[] };
 
 /** The gear lines of one step from its measured plan; null when the step has none. */
 export function stepGear(gear: GuideGear | null): StepGear | null {
   if (gear === null) return null;
   const lookFor = gearPriorities(gear, STEP_PRIORITY_MAX, STEP_PRIORITY_BY_DAMAGE);
-  const weapons = gear.pieces.filter((p) => p.slot.startsWith("Weapon")).map((p) => p.base);
-  if (lookFor.length === 0 && weapons.length === 0) return null;
-  return { lookFor, weapons };
+  const weapons = gear.pieces.filter((p) => p.slot.startsWith("Weapon")).map((p) => pieceName(gear, p));
+  const uniques = (gear.uniques ?? []).map((u) =>
+    u.worn
+      ? `${u.slot}: ${u.name}, the unique item you chose (from ${fromLevel(u)})`
+      : `${u.slot}: ${u.name} comes from ${fromLevel(u)}; this step assumes the rare piece`,
+  );
+  if (lookFor.length === 0 && weapons.length === 0 && uniques.length === 0) return null;
+  return { lookFor, weapons, ...(uniques.length > 0 && { uniques }) };
 }
 
 /**

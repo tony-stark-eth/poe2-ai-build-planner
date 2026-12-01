@@ -27,6 +27,31 @@ export function engineFields(deps: Pick<ToolDeps, "appVersion" | "engineId">): {
   };
 }
 
+const WEARS_LINES = 10;
+const WEARS_LINE_CHARS = 240;
+
+/** The unique items the build wears, as `get_uniques` names them; nothing for a build that wears none (its answer stays as it was). */
+function wearsOf(deps: ToolDeps): { [key: string]: JsonValue } {
+  const worn = deps.uniques?.wears() ?? [];
+  if (worn.length === 0) return {};
+  return {
+    wears: worn.map((w) => ({
+      slot: w.slot,
+      name: w.name,
+      base: w.base,
+      levelRequirement: w.levelRequirement,
+      worn: w.worn,
+      notCalculated: w.notCalculated
+        .slice(0, WEARS_LINES)
+        .map((l) => (l.length > WEARS_LINE_CHARS ? `${l.slice(0, WEARS_LINE_CHARS - 1)}\u2026` : l)),
+      ...(w.notCalculated.length > WEARS_LINES && {
+        notCalculatedMore: w.notCalculated.length - WEARS_LINES,
+      }),
+      grantsSkill: w.grantsSkill,
+    })),
+  };
+}
+
 /** What `get_build` answers for the build on screen; the writing tools answer the same after a change. */
 export function buildSummary(deps: ToolDeps): JsonValue {
   const graph = deps.graph();
@@ -71,6 +96,7 @@ export function buildSummary(deps: ToolDeps): JsonValue {
     helperSkillsRejected: made?.companionsRejected ?? [],
     questRewardChoices: made?.questChoices ?? null,
     helperSkillsLeftOut: made?.companionsExcluded.map((x) => x.name) ?? [],
+    ...wearsOf(deps),
     numbers: stats ? barNumbers(stats) : null,
     ...damageFields(stats),
     numbersMissing: stats ? null : whyNoNumbers(deps),
@@ -93,7 +119,7 @@ export function getBuildTool(deps: ToolDeps): Tool {
       "as Path of Building 2 calculated them, what the main skill needs and how it reaches enemies (`skillUse`: cast time, reach, needs such as a corpse or charges, its description), the keystones and notables the build holds by name (small passives only as a count), " +
       "the game version of the tree and the pinned Path of Building 2 commit. For a build made by New build it also says the gear " +
       "tier, the main skill's gem level and support gems, the helper skills the planner chose (name, role, gem level, Spirit, gain " +
-      "as a fraction of the damage figure) and the ones it rejected with the reason, and the quest rewards with a choice (`questRewardChoices`: the quest's key, the option taken or null, why: damage or survival); these are null or empty for any other build. When the main skill needs another skill (Raging Spirits needs a Fire Spell), `triggerSkill` names the one the planner chose. " +
+      "as a fraction of the damage figure) and the ones it rejected with the reason, and the quest rewards with a choice (`questRewardChoices`: the quest's key, the option taken or null, why: damage or survival); these are null or empty for any other build. A build that wears unique items (`set_unique`) also answers `wears`, as `get_uniques` names them. When the main skill needs another skill (Raging Spirits needs a Fire Spell), `triggerSkill` names the one the planner chose. " +
       "The numbers are null, with a sentence saying why, " +
       "when the engine is off or no build with numbers is loaded. Takes no input. Read this first; never estimate numbers yourself. " +
       "For what a level gives (points, quest rewards, gem and support requirements) ask get_rules, not your memory. " +

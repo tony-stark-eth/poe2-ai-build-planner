@@ -1,7 +1,7 @@
 // The leveling guide on screen: whether its dialog is open, how the blocks of the guide are laid out in it and what the
 // PDF is called. The words come from `guideBlocks`; nothing here formats a number.
 import { signal } from "@preact/signals";
-import { ABOUT_HEADING, ASSUMPTIONS_HEADING, type GuideBlock } from "../guide/blocks";
+import { ABOUT_HEADING, ASSUMPTIONS_HEADING, formatGuideNumber, type GuideBlock } from "../guide/blocks";
 
 /** Whether the dialog of the leveling guide is open. */
 export const guideOpen = signal(false);
@@ -92,4 +92,9 @@ const slug = (text: string): string =>
 export function guideFileName(className: string, skillName: string | null): string {
   const parts = ["leveling-guide", slug(className), slug(skillName ?? "")].filter((p) => p !== "");
   return `${parts.join("-")}.pdf`;
+}
+
+/** The one status line in the place of the block of unique items while the job runs. */
+export function uniquesProgressText(done: number, total: number): string {
+  return `Measuring unique items: ${formatGuideNumber(done)} of ${formatGuideNumber(total)}`;
 }

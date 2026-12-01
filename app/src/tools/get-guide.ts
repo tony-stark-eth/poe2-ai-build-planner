@@ -38,7 +38,7 @@ export function getGuideTool(deps: ToolDeps): Tool {
       '{ status: "superseded" } (the build changed during the run; the next call starts again). `restart: true` makes a new ' +
       'guide even when a fresh one exists. When the player names their level ("I am level 23", "I am at level 40"), pass it as ' +
       "`playerLevel`: the summary then answers `youAreHere` (the step the player is in and what the character should have by now) " +
-      'and `page` gives the text with the steps marked "behind you" and "you are here". Without `playerLevel` the level ' +
+      'and `page` gives the text with the steps marked "behind you" and "you are here". When the unique items were measured for the build (`get_uniques`), the text has the block "Unique items worth looking for" and the summary a short `uniques` part; else the summary says `uniques: { status: "not measured" }`. Without `playerLevel` the level ' +
       "stored with the open build is used, if there is one. The level only marks the guide; it never changes it. Does not change the build.",
     inputSchema: {
       type: "object",
@@ -98,6 +98,11 @@ export function getGuideTool(deps: ToolDeps): Tool {
           "Ask for either `checkpoint` or `page`, not both: data and text never come together.",
         );
       const guide = deps.guide;
+      /** The unique items measured for the build on screen, or null when there are none for it (then the guide has no block). */
+      const findings = () => {
+        const u = deps.uniques.state.peek();
+        return u.kind === "ready" && !deps.uniques.stale.peek() ? u.findings : null;
+      };
       const progress = (): JsonValue | null => {
         const s = guide.state.peek();
         return s.kind === "running"
@@ -108,7 +113,12 @@ export function getGuideTool(deps: ToolDeps): Tool {
       const readyAnswer = (): JsonValue => {
         const s = guide.state.peek();
         if (s.kind !== "ready") return { status: "busy" };
-        const pages = guidePages(marking === null ? s.text : guideText(s.guide, { playerLevel: marking }));
+        const found = findings();
+        const pages = guidePages(
+          marking === null && found === null
+            ? s.text
+            : guideText(s.guide, { playerLevel: marking, ...(found && { uniques: found }) }),
+        );
         const count = s.guide.sections.length;
         if (checkpoint !== undefined) {
           if (checkpoint > count)
@@ -124,7 +134,7 @@ export function getGuideTool(deps: ToolDeps): Tool {
         }
         return {
           status: "ready",
-          summary: guideSummary(s.guide, marking) as JsonValue,
+          summary: guideSummary(s.guide, marking, found) as JsonValue,
           parts: { checkpoints: count, pages: pages.length },
         };
       };
