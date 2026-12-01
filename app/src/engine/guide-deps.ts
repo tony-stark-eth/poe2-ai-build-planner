@@ -161,7 +161,7 @@ export async function buildGuideDeps(
                 const listed = await session.skills();
                 if ("error" in listed) throw new Error(listed.error);
                 const byId = new Map(listed.skills.map((s) => [s.id, s]));
-                const rank = pool.rankSkills as NonNullable<CheckpointPool["rankSkills"]>;
+                const rank = (pool.rankSkills as NonNullable<CheckpointPool["rankSkills"]>).bind(pool);
                 const ask: StandInAsk = async (ids, askOptions) => {
                   const measures = await rank(
                     {
