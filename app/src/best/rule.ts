@@ -26,6 +26,17 @@ export const FINAL_COUNT = 3;
  * a build with six times the damage and 7,100 hit points lost to one with 11,000).
  */
 export const EHP_FLOOR = 0.75;
+/**
+ * The safety clock of every search of the rule: six hours, so long that it never decides on any device. The ten minutes of the
+ * Optimise button would end a search of the rule early on a slow runner or a phone and make the result depend on the speed.
+ */
+export const RULE_SAFETY_MS = 6 * 3_600_000;
+/** The budget of the final round and of every search of the stage: the counts of the Optimise button, a clock that never decides. */
+export const RULE_BUDGET: RunBudget = { ...OPTIMISE_BUDGET, safetyMs: RULE_SAFETY_MS };
+/** A search of the rule that ended by its clock anyway: the run (or the stage) fails, nothing is kept. */
+export const CLOCK_STOP_SENTENCE =
+  "A search ended by its safety clock, so its result would depend on the speed of this device. Nothing was kept.";
+
 /** The small budget of the pre-selection: no second search and no fallback. */
 export const PRESELECT_BUDGET: RunBudget = {
   evaluations: 300,
@@ -33,7 +44,7 @@ export const PRESELECT_BUDGET: RunBudget = {
   fallbackEvaluations: 0,
   secondEvaluations: 0,
   cleanupEvaluations: 100,
-  safetyMs: OPTIMISE_BUDGET.safetyMs,
+  safetyMs: RULE_SAFETY_MS,
 };
 /** Parts of a skill's description (read at run time) that name a condition. Lower case. */
 export const PREPARATION_MARKS: readonly string[] = [
@@ -65,7 +76,7 @@ export const BEST_CONSTANTS = {
   final: FINAL_COUNT,
   ehpFloor: EHP_FLOOR,
   preselectBudget: PRESELECT_BUDGET,
-  finalBudget: OPTIMISE_BUDGET,
+  finalBudget: RULE_BUDGET,
   marks: PREPARATION_MARKS,
   gateNeeds: GATE_NEEDS,
 } as const;
@@ -297,13 +308,6 @@ export const leader = (rows: readonly FinalRow[]): FinalRow | null => choose(row
 
 /** The figure of a build's stats as the engine defines it: the larger of TotalDPS and CombinedDPS. */
 export const figureOfStats = figureNumber;
-
-/**
- * The budget of every search of the stage: the counts of `OPTIMISE_BUDGET`, and a safety clock so long (six hours) that it never
- * decides on any device. The clock of the final round (ten minutes) ended searches of the stage early on a slow runner and made
- * the version depend on the speed of the machine.
- */
-export const UNIQUES_BUDGET: RunBudget = { ...OPTIMISE_BUDGET, safetyMs: 6 * 3_600_000 };
 
 /** The second version of the best build wears at most this many unique items. */
 export const UNIQUES_MAX = 3;

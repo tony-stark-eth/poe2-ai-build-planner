@@ -3,7 +3,7 @@ import { createMemoryStore } from "../data/kv";
 import type { SkillInfo } from "../engine/protocol";
 import type { RankRow } from "../engine/rank-session";
 import { OPTIMISE_BUDGET, type RunBudget } from "../optimizer/budget";
-import { NO_UNIQUE_BETTER, PRESELECT_BUDGET, UNIQUES_BUDGET } from "./rule";
+import { CLOCK_STOP_SENTENCE, NO_UNIQUE_BETTER, PRESELECT_BUDGET, RULE_BUDGET, RULE_SAFETY_MS } from "./rule";
 import {
   type BestDeps,
   type BestProgress,
@@ -57,6 +57,8 @@ interface Script {
   failMake?: Set<string>;
   /** Abort the run when this many builds were made. */
   abortAfterMakes?: number;
+  /** The search of this kind ends by its safety clock (`stoppedEarly`). */
+  clock?: "pre" | "full";
 }
 
 const n = (figure: number, ehp: number): BuildNumbers => ({
@@ -100,10 +102,12 @@ function fakeDeps(script: Script, controller: AbortController) {
     optimise: async (budget, options) => {
       log.budgets.push(budget);
       log.rounds.push(options?.rounds ?? true);
-      mode = budget === OPTIMISE_BUDGET ? "full" : "pre";
+      mode = budget === RULE_BUDGET ? "full" : "pre";
       const skill = current.split("|")[0] as string;
       const value = mode === "pre" ? script.pre[skill] : script.full[current];
-      return value ? { ok: true, value } : { ok: false, error: "no numbers" };
+      return value
+        ? { ok: true, value: { ...value, ...(script.clock === mode && { stoppedEarly: true }) } }
+        : { ok: false, error: "no numbers" };
     },
     apply: async () => {
       const value = script.full[current];
@@ -208,7 +212,7 @@ describe("runBest", () => {
       "S1|AscB",
     ]);
     expect(log.budgets.slice(0, 5).every((b) => b === PRESELECT_BUDGET)).toBe(true);
-    expect(log.budgets.slice(5).every((b) => b === OPTIMISE_BUDGET)).toBe(true);
+    expect(log.budgets.slice(5).every((b) => b === RULE_BUDGET)).toBe(true);
     // only the final round of the rule searches in rounds
     expect(log.rounds.slice(0, 5).every((r) => !r)).toBe(true);
     expect(log.rounds.slice(5).every((r) => r)).toBe(true);
@@ -321,6 +325,30 @@ describe("runBest", () => {
   });
 });
 
+describe("the clock of the rule", () => {
+  it("never decides: every search of the rule has the counts of Optimise and a clock of hours", () => {
+    expect(RULE_BUDGET).toEqual({ ...OPTIMISE_BUDGET, safetyMs: RULE_SAFETY_MS });
+    expect(RULE_SAFETY_MS).toBeGreaterThanOrEqual(3_600_000);
+    expect(PRESELECT_BUDGET.safetyMs).toBe(RULE_SAFETY_MS);
+  });
+
+  it("fails the run with its own sentence when a search of the pre-selection or the final round ends by it", async () => {
+    for (const clock of ["pre", "full"] as const) {
+      const { end, log } = await runOnce({ ...baseScript(), clock });
+      expect(end).toEqual({ kind: "failed", message: CLOCK_STOP_SENTENCE });
+      // the open build is put back, and no result is stored
+      expect(log.ends).toEqual([null]);
+    }
+    const store = kvBestStore(createMemoryStore());
+    await runOnce({ ...baseScript(), clock: "full" }, store);
+    expect(await store.result(bestKey("c1", "r1", "Tester", "typical"))).toBeNull();
+    // the finished steps stay: the next run, on a device that does not stop, goes on from them
+    const next = await runOnce(baseScript(), store);
+    expect(next.end.kind).toBe("done");
+    expect(next.log.makes.length).toBeLessThan(11);
+  });
+});
+
 describe("names", () => {
   it("makes the build name from class, skill and ascendancy within 60 characters", () => {
     expect(buildNameOf("Witch", "Hexblast", "Infernalist")).toBe("Best Witch: Hexblast (Infernalist)");
@@ -381,7 +409,7 @@ function withUniquesDeps(script: Script, u: UniquesScript, controller: AbortCont
   const snapshotted = deps.snapshot;
   deps.optimise = async (budget, options) => {
     if (!inStage) return searched(budget, options);
-    expect(budget).toBe(UNIQUES_BUDGET);
+    expect(budget).toBe(RULE_BUDGET);
     stage.searches++;
     stage.rounds.push(options?.rounds ?? true);
     if (u.searchError) return { ok: false, error: u.searchError };
@@ -604,11 +632,6 @@ describe("runBest with unique items", () => {
     expect((none as { result: BestResult }).result.withUniques).toMatchObject({
       none: "The unique items could not be measured: gone",
     });
-  });
-
-  it("keeps the budget of the final round without a clock that can decide", () => {
-    expect({ ...UNIQUES_BUDGET, safetyMs: 0 }).toEqual({ ...OPTIMISE_BUDGET, safetyMs: 0 });
-    expect(UNIQUES_BUDGET.safetyMs).toBeGreaterThanOrEqual(3_600_000);
   });
 
   it("leaves a trail of what was measured and tried, in the version and in none", async () => {

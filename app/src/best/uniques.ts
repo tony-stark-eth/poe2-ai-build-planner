@@ -4,10 +4,11 @@
 // version is valid) are in `rule.ts`. Nothing here reads the clock for a decision (`deps.now` only times the stage) and every
 // search has a fixed budget, so two runs give the same version.
 import {
+  CLOCK_STOP_SENTENCE,
   NO_UNIQUE_BETTER,
   nextUnique,
+  RULE_BUDGET,
   UNIQUES_ATTEMPTS,
-  UNIQUES_BUDGET,
   UNIQUES_MAX,
   type UniqueChoice,
   uniqueId,
@@ -147,10 +148,6 @@ const MEASURE_RETRIES = 2;
 
 const message = (e: string): string => e.split("\n")[0] ?? "";
 
-/** A search of the stage ended by its safety clock: the result would depend on the speed of the device, so the stage fails. */
-export const CLOCK_STOP_SENTENCE =
-  "A search of the stage ended by its safety clock, so its result would depend on the speed of this device. Nothing was kept.";
-
 /** A state of the working build that passes every check: what the version falls back to when a later step does not hold. */
 interface ValidState {
   numbers: BuildNumbers;
@@ -166,7 +163,7 @@ interface ValidState {
  * else an `attributes` row), measure again; at most `UNIQUES_MAX` items. An `attributes` row is kept only when Optimise
  * leaves nothing missing, else the build before it is put back and the item is never tried again. At the end Optimise once and
  * the check of the version; when that does not hold, the version is the last state that did (the items worn before it). No
- * search of the stage has a clock that matters (`UNIQUES_BUDGET`); one that still ends by it fails the stage. A failure leaves the
+ * search of the stage has a clock that matters (`RULE_BUDGET`); one that still ends by it fails the stage. A failure leaves the
  * plain result as it is and says why in `none`; the trail says what was tried.
  */
 export async function wearUniques(input: UniquesInput): Promise<UniquesEnd> {
@@ -186,7 +183,7 @@ export async function wearUniques(input: UniquesInput): Promise<UniquesEnd> {
     { ok: true; numbers: BuildNumbers; clock: false } | { ok: false; error: string; clock: boolean }
   > => {
     const tSearch = deps.now();
-    const found = await deps.optimise(UNIQUES_BUDGET, { rounds: true });
+    const found = await deps.optimise(RULE_BUDGET, { rounds: true });
     trail.searchSeconds.push(Math.round((deps.now() - tSearch) / 100) / 10);
     if (!found.ok) return { ok: false, error: found.error, clock: false };
     if (found.value.stoppedEarly === true) {
