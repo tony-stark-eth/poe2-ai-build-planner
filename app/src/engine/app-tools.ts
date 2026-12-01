@@ -54,6 +54,9 @@ const ENGINE_OFF_FOR_RULES =
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
+/** How long a tool waits for a build in the making: below the wait of a tool, which clients cut after about a minute. */
+const BUILD_SETTLED_MS = 40_000;
+
 /** Polls until `done` holds; false when `ms` ran out. */
 async function until(done: () => boolean, ms: number): Promise<boolean> {
   const end = Date.now() + ms;
@@ -274,6 +277,11 @@ export const tools = createTools({
     return async (candidate) => (await evaluate.evaluate([candidate]))[0] ?? null;
   },
   optimiseAvailable: () => optimiseAvailable.peek(),
+  buildSettled: () =>
+    until(
+      () => !session.making.peek() && !session.fitting.peek() && session.engine.peek().kind !== "calculating",
+      BUILD_SETTLED_MS,
+    ),
   optimise,
   assistant,
   guide: {

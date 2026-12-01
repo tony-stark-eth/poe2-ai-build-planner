@@ -79,6 +79,7 @@ export interface FakeSetup {
   rank?: RankHandle;
   best?: BestHandle;
   optimiseAvailable?: boolean;
+  buildSettled?: ToolDeps["buildSettled"];
   searchWaitMs?: number;
   sleep?: ToolDeps["sleep"];
   rules?: ToolDeps["rules"];
@@ -158,6 +159,7 @@ export function fakeDeps(setup: FakeSetup = {}): ToolDeps {
               ) ?? null
           : null),
     optimiseAvailable: () => setup.optimiseAvailable ?? true,
+    ...(setup.buildSettled && { buildSettled: setup.buildSettled }),
     optimise: setup.optimise ?? fakeOptimise().handle,
     guide: setup.guide ?? fakeGuide().handle,
     rank: setup.rank ?? fakeRank().handle,

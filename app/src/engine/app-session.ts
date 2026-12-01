@@ -483,13 +483,15 @@ export const optimise = createOptimise({
     });
   },
   blocked: () =>
-    guideSession.guide.peek().kind === "running"
-      ? "The leveling guide is being made. Optimise is free again when it has finished."
-      : rankSession.running.peek() && !bestDriving.value
-        ? "Skills are being ranked for an assistant. Optimise is free again when that has finished."
-        : bestRunning.peek() && !bestDriving.value
-          ? "The best-build rule is running. Optimise is free again when it has finished or was cancelled."
-          : null,
+    (session.making.peek() || session.fitting.peek()) && !bestDriving.value
+      ? "Gear and gems are being chosen. Optimise is free again in a moment."
+      : guideSession.guide.peek().kind === "running"
+        ? "The leveling guide is being made. Optimise is free again when it has finished."
+        : rankSession.running.peek() && !bestDriving.value
+          ? "Skills are being ranked for an assistant. Optimise is free again when that has finished."
+          : bestRunning.peek() && !bestDriving.value
+            ? "The best-build rule is running. Optimise is free again when it has finished or was cancelled."
+            : null,
 });
 
 /** The proposal (or the selected step of its order) shows on the tree like a path to allocate and a removal. */
