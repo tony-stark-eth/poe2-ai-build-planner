@@ -282,11 +282,11 @@ export function TreeView() {
             const at = v.now.flatMap((id) => g.indexById.get(id) ?? []);
             if (at.length === 0) return;
             const narrow = window.matchMedia("(max-width: 640px)").matches;
+            // the strip covers the top; the same room is left at the bottom (the camera counts `top` as an offset only)
+            const room = narrow ? 88 : 56;
             // the page lays itself out again when the dialog closes (and Optimise's set-up panel with it): fit afterwards
             let frame = requestAnimationFrame(() => {
-              frame = requestAnimationFrame(() =>
-                created.fitNodes(at, { left: 0, top: narrow ? 88 : 56, bottom: 0 }),
-              );
+              frame = requestAnimationFrame(() => created.fitNodes(at, { left: 0, top: room, bottom: room }));
             });
             return () => cancelAnimationFrame(frame);
           }),
