@@ -121,6 +121,69 @@ async function fakeEngine(page: Page): Promise<void> {
       async powerGroups() {
         return { status: "ok", value: [] };
       },
+      // the unique-item job, only when the test switches it on (else the job fails at once, which the dialog does not show):
+      // one item in one place, held until the test releases it
+      rankUniques(options: { onProgress?: (done: number, total: number) => void }) {
+        const w = window as unknown as Record<string, unknown>;
+        if (!w.__uniquesOn) return null;
+        return (async () => {
+          options.onProgress?.(3, 7);
+          if (w.__uniquesHold)
+            await new Promise<void>((release) => {
+              w.__uniquesRelease = release;
+            });
+          const item = (name: string, slot: string, damageChange: number) => ({
+            name: `${name}, Invented Base`,
+            base: "Invented Base",
+            slot,
+            levelRequirement: 10,
+            damageChange,
+            survivalChange: 0,
+            unmetAttributes: [],
+            notCalculated: [],
+            grantsSkill: null,
+            costsSurvival: false,
+            league: null,
+            variant: null,
+          });
+          return {
+            status: "ok",
+            value: {
+              total: 50,
+              skipped: { unreleased: 0, race: 0, classRestricted: 0 },
+              slots: [
+                { slot: "Helmet", candidates: [item("Item A", "Helmet", 0.2)] },
+                { slot: "Gloves", candidates: [item("Item B", "Gloves", 0.3)] },
+              ],
+            },
+          };
+        })();
+      },
+      async fitOnHelper(request: { uniques?: Array<{ slot: string; name: string }> }) {
+        const wear = request.uniques?.at(-1);
+        const better = wear?.slot === "Helmet";
+        const fitted = { ...stats(better ? 1200 : 1500), TotalEHP: better ? 129629 : 98764.8 };
+        return {
+          status: "ok",
+          value: {
+            skillDisabled: null,
+            stats: fitted,
+            gearCheck: [],
+            uniques: [
+              {
+                slot: wear?.slot,
+                name: wear?.name,
+                base: "Invented Base",
+                levelRequirement: 10,
+                worn: true,
+                notCalculated: ["An invented line the numbers leave out."],
+                grantsSkill: null,
+                unmetAttributes: [],
+              },
+            ],
+          },
+        };
+      },
     };
     (window as unknown as Record<string, unknown>).__plannerEngine = async (
       onProgress: (p: unknown) => void,
@@ -301,6 +364,14 @@ async function shot(target: Page | Locator, name: string) {
 
 const dialog = (page: Page) => page.getByTestId("guide-dialog");
 
+async function uniquesJob(page: Page, hold: boolean) {
+  await page.evaluate((hold) => {
+    const w = window as unknown as Record<string, unknown>;
+    w.__uniquesOn = true;
+    w.__uniquesHold = hold;
+  }, hold);
+}
+
 test.describe("leveling guide, desktop", () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -365,6 +436,50 @@ test.describe("leveling guide, desktop", () => {
       el.scrollTop = 0;
     });
     await shot(dialog(page), "guide-ready-desktop.png");
+  });
+
+  test("measures the unique items once the guide is ready: a status line, then the block, also in the copied text", async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await openPage(page);
+    await uniquesJob(page, true);
+    await showGuide(page);
+    await page.getByTestId("guide-make").click();
+    await expect(page.getByTestId("guide-section").first()).toBeVisible();
+    // the job started by itself; the line stands where the block will be, and the guide is not stale and was made once
+    await expect(page.getByTestId("guide-uniques-progress")).toHaveText("Measuring unique items: 3 of 7");
+    await expect(page.getByTestId("guide-stale")).toHaveCount(0);
+    await expect(page.getByTestId("guide-section")).toHaveCount(5);
+    expect(await page.evaluate(() => (window as unknown as { __guideRuns: number }).__guideRuns)).toBe(1);
+    await page.evaluate(() => (window as unknown as { __uniquesRelease?: () => void }).__uniquesRelease?.());
+    await expect(page.getByTestId("guide-uniques-progress")).toHaveCount(0);
+    const block = page.getByTestId("guide-section").filter({ hasText: "Unique items worth looking for" });
+    await expect(block).toHaveCount(1);
+    await expect(block.locator("summary")).toHaveText("Unique items worth looking for");
+    await block.locator("summary").click();
+    await expect(block).toContainText("This build does not need any of them.");
+    await expect(block).toContainText("Better than the assumed piece");
+    await expect(block).toContainText(
+      "Helmet: Item A, Invented Base (from level 10): +20 % damage, +5 % survival",
+    );
+    await expect(block).toContainText("Not in the numbers: An invented line the numbers leave out.");
+    await expect(block).toContainText("More damage, less survival");
+    await expect(block).toContainText(
+      "Gloves: Item B, Invented Base (from level 10): +50 % damage, -20 % survival",
+    );
+    // it comes before "How to play", and neither the guide nor the build was made again
+    const headings = await page.getByTestId("guide-section").locator("summary").allTextContents();
+    expect(headings.indexOf("Unique items worth looking for")).toBe(headings.indexOf("How to play") - 1);
+    await expect(page.getByTestId("guide-stale")).toHaveCount(0);
+    expect(await page.evaluate(() => (window as unknown as { __guideRuns: number }).__guideRuns)).toBe(1);
+    await shot(dialog(page), "guide-uniques-desktop.png");
+    await page.getByTestId("guide-copy").click();
+    await expect(page.getByTestId("guide-copy")).toHaveText("Copied");
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    expect(copied).toContain("## Unique items worth looking for");
+    expect(copied).toContain("Helmet: Item A, Invented Base (from level 10): +20 % damage, +5 % survival");
   });
 
   test("marks the step of the player's level, collapses the earlier ones and keeps the level over a reload", async ({

@@ -6,6 +6,7 @@ import {
   GEAR_HEADING,
   guideBlocks,
   HERE_MARK,
+  HOW_TO_PLAY_HEADING,
   isMarkingLevel,
   MAX_PLAYER_LEVEL,
   WHERE_HEADING,
@@ -64,6 +65,15 @@ function Ready(props: { state: Extract<GuideState, { kind: "ready" }>; stale: bo
   const options = { playerLevel: level, ...(findings && { uniques: findings }) };
   const layout = layoutGuide(guideBlocks(guide, options));
   const measuring = measured.kind === "running" ? measured : null;
+  // the status line stands where the block will be: after "Gear", else before "How to play", else after the last step
+  const gearAt = layout.sections.findIndex((x) => x.heading === GEAR_HEADING);
+  const howAt = layout.sections.findIndex((x) => x.heading === HOW_TO_PLAY_HEADING);
+  const progressAt = gearAt >= 0 ? gearAt + 1 : howAt >= 0 ? howAt : layout.sections.length;
+  const progressLine = measuring !== null && (
+    <p class="guide-note" role="status" data-testid="guide-uniques-progress">
+      {uniquesProgressText(measuring.done, measuring.total)}
+    </p>
+  );
   // a ready guide that is not stale starts the job; "busy" or a refusal does nothing, and a failed run is not started again
   const needsStart =
     !props.stale &&
@@ -173,6 +183,7 @@ function Ready(props: { state: Extract<GuideState, { kind: "ready" }>; stale: bo
         </h3>
         {layout.sections.map((section, i) => (
           <Fragment key={section.heading}>
+            {i === progressAt && progressLine}
             <details
               class="guide-section"
               data-testid="guide-section"
@@ -186,13 +197,9 @@ function Ready(props: { state: Extract<GuideState, { kind: "ready" }>; stale: bo
               <summary>{section.heading}</summary>
               <Parts parts={section.parts} />
             </details>
-            {measuring !== null && section.heading === GEAR_HEADING && (
-              <p class="guide-note" role="status" data-testid="guide-uniques-progress">
-                {uniquesProgressText(measuring.done, measuring.total)}
-              </p>
-            )}
           </Fragment>
         ))}
+        {progressAt === layout.sections.length && progressLine}
         {layout.about.length > 0 && (
           <details class="guide-section guide-about" data-testid="guide-about">
             <summary>About this guide</summary>
