@@ -4,6 +4,7 @@ import { rechosenOf } from "../optimizer/requirements";
 import { points } from "../tree/build";
 import { type Proposal, plainMessage } from "../ui/optimise";
 import { gainText, stepGain } from "../ui/order-rows";
+import { rechooseText } from "../ui/progress-text";
 import { requirementsChosenText, requirementsRechosenText, requirementsShortText } from "../ui/requirements";
 import { barNumbers, damageFields, describeNodes, KIND_SENTENCE, sourceLine } from "./common";
 import type { JsonValue } from "./schema";
@@ -59,7 +60,13 @@ export function optimiseTool(deps: ToolDeps): Tool {
       const run = optimise.run?.peek();
       const round = optimise.round?.peek();
       const where =
-        run?.kind === "searching" ? "searching" : run?.kind === "done" ? "checking the result" : "preparing";
+        run?.kind === "searching"
+          ? run.rechoose
+            ? rechooseText(run.rechoose.calculations)
+            : "searching"
+          : run?.kind === "done"
+            ? "checking the result"
+            : "preparing";
       return {
         status: "running",
         goal: goal === "balanced" ? "both" : goal,

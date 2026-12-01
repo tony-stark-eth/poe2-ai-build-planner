@@ -1,5 +1,5 @@
 // What one run of Optimise may spend, counted in things the run does and not in seconds, so that the same build gets the
-// same proposal on a fast desktop and on a slow phone. The clock is only a safety net (`safetyMs`).
+// same proposal on a fast desktop and on a slow phone. The clock is only a safety net (`safetyMs`, which counts silence, not the length of the run).
 
 /** Limits of one run. Every count is exact: a run asks for these many nodes and tries these many trees, no more. */
 export interface RunBudget {
@@ -15,7 +15,11 @@ export interface RunBudget {
   cleanupEvaluations?: number;
   /** Trees the filling of free points after the clean-up may try (see `SearchOptions.fillEvaluations`). */
   fillEvaluations?: number;
-  /** After this many milliseconds the run ends like a tap on "Finish" and says so. */
+  /**
+   * After this many milliseconds without a sign of progress (an engine call of the run that came back, a whole-tree
+   * calculation, a change of part; time while the page is hidden does not count) the run ends like a tap on "Finish" and
+   * says so. A run that is still working is never ended by it, however long it takes in all.
+   */
   safetyMs: number;
 }
 

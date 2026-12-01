@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { makeTree } from "../../tests/helpers/make-tree";
 import type { NodePowerResult, Outcome } from "../engine/pool";
 import type { NodeChange, PowerStat, Stats } from "../engine/protocol";
@@ -832,6 +832,91 @@ describe("several proposals from one search", () => {
       const r = finished(seen);
       expect(r.stoppedEarly).toBe(true);
     });
+
+    describe("the safety net counts silence", () => {
+      afterEach(() => vi.useRealTimers());
+
+      /** Every engine call takes 30 ms of timer time, so a whole run lasts far longer than the safety net. */
+      class SlowPool extends FakePool {
+        override async evaluateMany(candidates: readonly NodeChange[]) {
+          await new Promise((resolve) => setTimeout(resolve, 30));
+          return super.evaluateMany(candidates);
+        }
+      }
+      const runSlow = async (safetyMs: number) => {
+        vi.useFakeTimers();
+        const { run, seen } = setup(new SlowPool());
+        const started = Date.now();
+        const ended = run.start(free, { goal: "damage", candidates: true, budget: { ...budget, safetyMs } });
+        await vi.runAllTimersAsync();
+        await ended;
+        return { result: finished(seen), took: Date.now() - started };
+      };
+
+      it("does not stop a run that lasts longer than safetyMs but keeps working, and gives the result of a huge one", async () => {
+        const huge = await runSlow(10_000_000);
+        expect(huge.took).toBeGreaterThan(200);
+        const short = await runSlow(100);
+        expect(short.took).toBe(huge.took);
+        expect(short.result.stoppedEarly).toBeUndefined();
+        expect(shape(short.result)).toEqual(shape(huge.result));
+      });
+
+      it("stops a run whose engine answers nothing for safetyMs", async () => {
+        vi.useFakeTimers();
+        const pool = new FakePool();
+        let open: () => void = () => {};
+        pool.gate = new Promise<void>((resolve) => {
+          open = resolve;
+        });
+        const { run, seen } = setup(pool);
+        const ended = run.start(free, { goal: "damage", budget: { ...budget, safetyMs: 1000 } });
+        await vi.advanceTimersByTimeAsync(900);
+        expect(seen[seen.length - 1]?.kind).toBe("preparing");
+        await vi.advanceTimersByTimeAsync(200);
+        open();
+        await vi.runAllTimersAsync();
+        await ended;
+        expect(finished(seen).stoppedEarly).toBe(true);
+      });
+
+      it("does not count the time the page is hidden", async () => {
+        vi.useFakeTimers();
+        let visible = true;
+        const listeners = new Set<() => void>();
+        const visibility = {
+          visible: () => visible,
+          subscribe(l: () => void) {
+            listeners.add(l);
+            return () => listeners.delete(l);
+          },
+        };
+        const set = (v: boolean) => {
+          visible = v;
+          for (const l of listeners) l();
+        };
+        const pool = new FakePool();
+        let open: () => void = () => {};
+        pool.gate = new Promise<void>((resolve) => {
+          open = resolve;
+        });
+        const run = createOptimiserRun({ pool, graph: useGraph, clock: () => 0, visibility });
+        const seen: RunState[] = [];
+        run.state.subscribe((s) => seen.push(s));
+        const ended = run.start(free, { goal: "damage", budget: { ...budget, safetyMs: 1000 } });
+        await vi.advanceTimersByTimeAsync(600);
+        set(false);
+        await vi.advanceTimersByTimeAsync(3_600_000);
+        set(true);
+        await vi.advanceTimersByTimeAsync(300);
+        expect(seen[seen.length - 1]?.kind).toBe("preparing");
+        await vi.advanceTimersByTimeAsync(200);
+        open();
+        await vi.runAllTimersAsync();
+        await ended;
+        expect(finished(seen).stoppedEarly).toBe(true);
+      });
+    });
   });
 });
 
@@ -926,6 +1011,23 @@ describe("whole-tree table of one run", () => {
       expect(c.stats).toEqual(calculate(c.state));
     }
     expect(end.result.stats).toEqual(calculate(end.result.state));
+  });
+
+  it("names the pass and counts the calculations really asked of the engine", async () => {
+    const { run, asked } = runner();
+    const seen: number[] = [];
+    run.state.subscribe((s) => {
+      if (s.kind === "searching" && s.rechoose) seen.push(s.rechoose.calculations);
+    });
+    await run.start(held, call);
+    expect(asked.length).toBe(3);
+    // the first pass counts 0 (its start), 1, 2, 3; the passes over the proposals answer from the table and stay at 3
+    expect(seen.slice(0, 4)).toEqual([0, 1, 2, 3]);
+    expect(Math.max(...seen)).toBe(3);
+    expect(seen.length).toBeGreaterThan(4);
+    // the field is gone once the passes have ended
+    expect(done(run).kind).toBe("done");
+    for (const s of [run.state.value]) expect("rechoose" in s).toBe(false);
   });
 
   it("counts every request in `wholeTree` and the repeats in `trees` of the part", async () => {

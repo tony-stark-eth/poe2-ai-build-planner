@@ -108,6 +108,15 @@ export function checkingText(checking: { at: number; of: number } | null): strin
   return checking ? `Checking the result (${checking.at} of ${checking.of})` : "Checking the result";
 }
 
+/**
+ * The line while Optimise re-chooses the attribute nodes the build already has (only for a build that wears a unique item):
+ * `done` calculations of the whole build have come back, so the one under way is the next. No total and no time estimate:
+ * the number of steps is not known beforehand.
+ */
+export function rechooseText(done: number): string {
+  return `Re-choosing attribute nodes for the unique item: calculation ${done + 1}`;
+}
+
 /** The round a run is in (`at` of up to `of`); a run that cannot go in rounds has none. */
 export interface RoundInfo {
   at: number;
