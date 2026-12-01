@@ -1,4 +1,6 @@
+import { isMarkingLevel, MAX_PLAYER_LEVEL } from "../guide/blocks";
 import { checkpointData, guidePages, guideSummary } from "../guide/summary";
+import { guideText } from "../guide/text";
 import { KIND_SENTENCE } from "./common";
 import type { JsonValue } from "./schema";
 import { type Tool, type ToolDeps, ToolError } from "./types";
@@ -34,7 +36,10 @@ export function getGuideTool(deps: ToolDeps): Tool {
       " A guide that was made for another build (the tree, main skill or gear changed since) is made again. Other answers: " +
       '{ status: "busy" } while Optimise or a skill ranking runs (try again after it ends), { status: "failed", message } and ' +
       '{ status: "superseded" } (the build changed during the run; the next call starts again). `restart: true` makes a new ' +
-      "guide even when a fresh one exists. Does not change the build.",
+      'guide even when a fresh one exists. When the player names their level ("I am level 23", "I am at level 40"), pass it as ' +
+      "`playerLevel`: the summary then answers `youAreHere` (the step the player is in and what the character should have by now) " +
+      'and `page` gives the text with the steps marked "(behind you)" and "(you are here)". Without `playerLevel` the level ' +
+      "stored with the open build is used, if there is one. The level only marks the guide; it never changes it. Does not change the build.",
     inputSchema: {
       type: "object",
       properties: {
@@ -50,6 +55,13 @@ export function getGuideTool(deps: ToolDeps): Tool {
           type: "integer",
           minimum: 1,
           description: "One checkpoint in full, counted from 1. Not together with `page`.",
+        },
+        playerLevel: {
+          type: "integer",
+          minimum: 1,
+          maximum: MAX_PLAYER_LEVEL,
+          description:
+            "The level of the player's character, 1 to 100. Pass it whenever the player names their level.",
         },
         page: {
           type: "integer",
@@ -70,6 +82,17 @@ export function getGuideTool(deps: ToolDeps): Tool {
         );
       const checkpoint = input.checkpoint as number | undefined;
       const page = input.page as number | undefined;
+      const given = input.playerLevel;
+      if (
+        given !== undefined &&
+        !(Number.isInteger(given) && (given as number) >= 1 && (given as number) <= MAX_PLAYER_LEVEL)
+      )
+        throw new ToolError(
+          `\`playerLevel\` is the level of the character, a whole number from 1 to ${MAX_PLAYER_LEVEL}.`,
+        );
+      const stored = deps.playerLevel?.get() ?? null;
+      const level = given !== undefined ? (given as number) : stored;
+      const marking = isMarkingLevel(level) ? level : null;
       if (checkpoint !== undefined && page !== undefined)
         throw new ToolError(
           "Ask for either `checkpoint` or `page`, not both: data and text never come together.",
@@ -85,7 +108,7 @@ export function getGuideTool(deps: ToolDeps): Tool {
       const readyAnswer = (): JsonValue => {
         const s = guide.state.peek();
         if (s.kind !== "ready") return { status: "busy" };
-        const pages = guidePages(s.text);
+        const pages = guidePages(marking === null ? s.text : guideText(s.guide, { playerLevel: marking }));
         const count = s.guide.sections.length;
         if (checkpoint !== undefined) {
           if (checkpoint > count)
@@ -101,7 +124,7 @@ export function getGuideTool(deps: ToolDeps): Tool {
         }
         return {
           status: "ready",
-          summary: guideSummary(s.guide) as JsonValue,
+          summary: guideSummary(s.guide, marking) as JsonValue,
           parts: { checkpoints: count, pages: pages.length },
         };
       };

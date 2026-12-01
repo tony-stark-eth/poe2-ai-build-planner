@@ -10,6 +10,7 @@ import { searchNodes } from "../tree/search";
 import { showAssistantNotice } from "../ui/assistant-notice";
 import { openBuild, renameBuild } from "../ui/builds";
 import { newBuildClasses } from "../ui/newbuild-skills";
+import { playerLevelOfOpen, storePlayerLevel } from "../ui/player-level";
 import { skillGroupName } from "../ui/skill-name";
 import {
   build,
@@ -250,6 +251,10 @@ export const tools = createTools({
               ...(a.companionsExcluded ?? []).map((x) => ({ id: x.id, name: x.name, leftOut: true })),
             ],
     };
+  },
+  playerLevel: {
+    get: () => playerLevelOfOpen.peek(),
+    set: (entryId, level) => storePlayerLevel(entryId, level),
   },
   treeVersion: () => source.peek().version,
   pobCommit: POB_MANIFEST.commit,

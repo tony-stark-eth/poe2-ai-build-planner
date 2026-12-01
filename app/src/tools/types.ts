@@ -196,6 +196,14 @@ export interface ToolDeps {
   engineId?(): string | null;
   /** The warning about the pinned data that ships with the app; absent when there is none. */
   dataNote?: string;
+  /**
+   * The level the player's character has, kept per build of the library. `get` is the open build's (null: none); `set` stores
+   * one for the build with that id (null removes it). Absent: no level is kept.
+   */
+  playerLevel?: {
+    get(): number | null;
+    set(entryId: string, level: number | null): Promise<void>;
+  };
   /** Matching nodes (graph indices) in the order the search box steps through them. */
   search(query: string): readonly number[];
   /** What the interface knows of a node: its stat lines, whether it is in the build and what connecting it costs. */
