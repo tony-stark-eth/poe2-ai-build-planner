@@ -92,8 +92,9 @@ jobs:
           path: app/test-results
           if-no-files-found: ignore
 
-  # The live specs (real export, depend on GitHub) in four groups on their own runners, so no job takes much longer than
-  # 20 minutes (measured: figure 17-20, mcp 16, onebuild 14, phoneflow 6, guidefall 5, rounds 2, the rest under 1).
+  # The live specs (real export, depend on GitHub) in five groups on their own runners, so no job takes much longer than
+  # 15 minutes (measured: figure 13-20, mcp 10-16, onebuild 8-14, uniques 10, phoneflow 6, guidefall 5, rounds 2, the rest
+  # under 1). The unique-item specs had made the group of onebuild a job of 20 to 28 minutes.
   live:
     needs: changes
     if: needs.changes.outputs.app == 'true' && !inputs.release
@@ -107,7 +108,9 @@ jobs:
           - group: mcp
             files: e2e/mcp.spec.ts
           - group: onebuild-rounds
-            files: e2e/onebuild.spec.ts e2e/rounds.spec.ts e2e/uniques.spec.ts
+            files: e2e/onebuild.spec.ts e2e/rounds.spec.ts
+          - group: uniques
+            files: e2e/uniques.spec.ts
           - group: rest
             files: e2e/phoneflow.spec.ts e2e/guidefall.spec.ts e2e/engine.spec.ts e2e/live.spec.ts e2e/stats.spec.ts
     steps:
