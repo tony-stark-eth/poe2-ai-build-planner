@@ -25,6 +25,8 @@ declare global {
 
 /** The build on screen when the view started: another one ends it. */
 let enteredWith: unknown = null;
+/** The phase of Optimise when the view started: another phase means the panel took over. */
+let enteredPhase: string = "closed";
 
 function readyGuide() {
   const state = guideSession.guide.value;
@@ -35,7 +37,10 @@ function readyGuide() {
 export function enterStepView(step: number): boolean {
   const guide = readyGuide();
   if (!guide?.sections[step]) return false;
+  // a new build leaves the Optimise panel open on its set-up: it has nothing to say in this view
+  if (optimise.phase.peek() === "setup" || optimise.phase.peek() === "notice") optimise.close();
   enteredWith = build.peek();
+  enteredPhase = optimise.phase.peek();
   hovered.value = -1;
   selected.value = -1;
   closeGuide();
@@ -75,7 +80,7 @@ effect(() => {
     uncountedOpen.value ||
     session.importOpen.value ||
     session.newBuildOpen.value ||
-    optimise.phase.value !== "closed";
+    optimise.phase.value !== enteredPhase;
   if (over) endStepView();
 });
 

@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { N, nodePoint, openMore, ready, serveFixture } from "./support";
+import { allocatedIds, N, nodePoint, openMore, ready, serveFixture } from "./support";
 
 // The leveling guide dialog, with a scripted engine and a scripted guide: the fake engine cannot calculate a real guide, so
 // the page's test hook `__plannerGuide` stands in for `makeGuide` (its progress, its wait and its answer are the test's).
@@ -372,6 +372,95 @@ async function uniquesJob(page: Page, hold: boolean) {
   }, hold);
 }
 
+interface StepFacts {
+  step: number;
+  now: number[];
+  before: number;
+  dimmed: number;
+}
+
+const stepFacts = (page: Page) =>
+  page.evaluate(
+    () => (window as unknown as { __plannerStepView?: () => StepFacts | null }).__plannerStepView?.() ?? null,
+  );
+
+/** The step view of the guide on the tree: the same course on a wide and on a narrow screen. */
+async function stepViewCourse(page: Page, width: number) {
+  const touch = width <= 640;
+  await openPage(page);
+  await showGuide(page);
+  await page.getByTestId("guide-make").click();
+  const sections = page.getByTestId("guide-section");
+  await expect(sections).toHaveCount(6);
+  // the steps with nodes have the button, the other blocks have none
+  await expect(page.getByTestId("guide-step-show")).toHaveCount(3);
+  await expect(sections.nth(0).getByTestId("guide-step-show")).toHaveCount(0);
+  expect(await stepFacts(page)).toBeNull();
+  await sections.nth(1).locator("summary").click();
+  await sections.nth(1).getByTestId("guide-step-show").click();
+  await expect(dialog(page)).toBeHidden();
+  const strip = page.getByTestId("guide-step-strip");
+  await expect(strip).toBeVisible();
+  await expect(strip).toHaveAttribute("data-step", "0");
+  await expect(strip).toHaveAttribute("data-count", "2");
+  await expect(page.getByTestId("guide-step-heading")).toHaveText("End of Act 1 (level 12)");
+  await expect(page.getByTestId("guide-step-points")).toHaveText("2 points");
+  const first = await stepFacts(page);
+  expect(first).toMatchObject({ step: 0, now: [N.A1, N.A2], before: 0 });
+  expect(first?.dimmed).toBeGreaterThan(0);
+  // nothing runs outside the screen
+  const box = await strip.boundingBox();
+  expect(box?.x).toBeGreaterThanOrEqual(0);
+  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+  ).toBeLessThanOrEqual(0);
+  await shot(page, `guide-step-view-${touch ? "phone" : "desktop"}.png`);
+
+  // the way on and back, and the ends
+  const prev = page.getByTestId("guide-step-prev");
+  const next = page.getByTestId("guide-step-next");
+  await expect(prev).toBeDisabled();
+  await next.click();
+  await expect(strip).toHaveAttribute("data-step", "1");
+  expect(await stepFacts(page)).toMatchObject({ step: 1, now: [N.B1, N.B2], before: 2 });
+  await next.click();
+  await expect(strip).toHaveAttribute("data-step", "2");
+  await expect(strip).toHaveAttribute("data-count", "1");
+  await expect(page.getByTestId("guide-step-points")).toHaveText("1 point");
+  expect(await stepFacts(page)).toMatchObject({ step: 2, now: [N.T], before: 4 });
+  await expect(next).toBeDisabled();
+  await prev.click();
+  await expect(strip).toHaveAttribute("data-step", "1");
+  await next.click();
+
+  // a tap on a node shows it and changes nothing in the build
+  const before = await allocatedIds(page);
+  const at = await nodePoint(page, N.T);
+  if (touch) await page.touchscreen.tap(at.x, at.y);
+  else await page.mouse.click(at.x, at.y);
+  expect(await allocatedIds(page)).toEqual(before);
+  expect(await stepFacts(page)).toMatchObject({ step: 2 });
+
+  // back to the guide: the dialog opens with this step open
+  await page.getByTestId("guide-step-back").click();
+  await expect(dialog(page)).toBeVisible();
+  await expect(strip).toHaveCount(0);
+  expect(await stepFacts(page)).toBeNull();
+  await expect(sections.nth(3)).toHaveAttribute("open", "");
+  await expect(sections.nth(1)).not.toHaveAttribute("open", "");
+  await expect(sections.nth(3).locator("summary")).toHaveText("End of Act 3 (level 40)");
+
+  // close gives the plain tree back
+  await sections.nth(3).getByTestId("guide-step-show").click();
+  await expect(strip).toHaveAttribute("data-step", "2");
+  await page.getByTestId("guide-step-close").click();
+  await expect(strip).toHaveCount(0);
+  expect(await stepFacts(page)).toBeNull();
+  expect(await page.evaluate(() => window.__planner?.dimmedNodes())).toBe(0);
+  expect(await allocatedIds(page)).toEqual(before);
+}
+
 test.describe("leveling guide, desktop", () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -557,6 +646,19 @@ test.describe("leveling guide, desktop", () => {
     await expect(page.getByTestId("guide-pdf-note")).toHaveText("Saved");
   });
 
+  test("shows a step on the tree, with a strip, and ends when the build changes", async ({ page }) => {
+    await stepViewCourse(page, 1280);
+    // another level is another build: the view ends and the plain tree is back
+    await showGuide(page);
+    await page.getByTestId("guide-section").nth(1).locator("summary").click();
+    await page.getByTestId("guide-section").nth(1).getByTestId("guide-step-show").click();
+    await expect(page.getByTestId("guide-step-strip")).toBeVisible();
+    await page.getByTestId("level-input").fill("41");
+    await page.getByTestId("level-input").press("Tab");
+    await expect(page.getByTestId("guide-step-strip")).toHaveCount(0);
+    expect(await page.evaluate(() => window.__planner?.dimmedNodes())).toBe(0);
+  });
+
   test("Cancel stops a run and goes back to the start", async ({ page }) => {
     await openPage(page);
     await showGuide(page);
@@ -642,5 +744,13 @@ test.describe("leveling guide, phone", () => {
     await shot(page, "guide-ready-phone.png");
     await page.getByTestId("guide-close").click();
     await expect(dialog(page)).toBeHidden();
+  });
+});
+
+test.describe("leveling guide step view, narrow", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("shows a step on the tree at 390 pixels", async ({ page }) => {
+    await stepViewCourse(page, 390);
   });
 });
