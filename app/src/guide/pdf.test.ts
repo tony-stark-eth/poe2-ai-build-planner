@@ -86,7 +86,7 @@ describe("guidePdf", () => {
     );
     expect(file).not.toMatch(/CreationDate|ModDate/);
     const id = "0123456789abcdefaaaabbbbccccdddd";
-    expect(file).toContain(`/ID [<${id}> <${id}16>]`);
+    expect(file).toContain(`/ID [<${id}> <${id}17>]`);
     const none = text(guidePdf(assembleGuide(input({ inputId: "short" }))).bytes);
     expect(none).not.toContain("/ID");
   });
