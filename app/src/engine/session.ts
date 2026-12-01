@@ -1050,6 +1050,11 @@ export function createSession(deps: SessionDeps) {
     return reading;
   }
 
+  /** The skill facts of the game version the rules name; null when there is no file for it or the rules cannot be read. */
+  async function skillFacts(): Promise<SkillFactsFile | null> {
+    return (await readNeedsSources())?.facts ?? null;
+  }
+
   /** What the main skill needs (the `needs` of its fact), by the skill's name; null when nothing, or when the facts cannot be read. */
   async function needsOfSkillName(name: string | null): Promise<HeldNeeds | null> {
     if (name === null) return null;
@@ -1665,6 +1670,7 @@ export function createSession(deps: SessionDeps) {
     importCode,
     skills,
     usableSkills,
+    skillFacts,
     rulesText,
     skillRulesText,
     createBuild,

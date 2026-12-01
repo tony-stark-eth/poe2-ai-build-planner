@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { SkillInfo } from "../engine/protocol";
+import type { SkillFactsFile } from "../rules/skill-facts";
 import type { TreeGraph } from "../tree/model";
 import {
   capRows,
+  factLine,
   filterSkills,
   fits,
   mainAttributes,
@@ -214,5 +216,20 @@ describe("which skills can be picked", () => {
     expect(offeredSkills(all, ids).map((s) => s.name)).toEqual(["Hit", "Raise"]);
     // the one that gives no figure sorts after the usable ones
     expect(visibleSkills(all, "", 10, new Set(), ids).shown.map((s) => s.name)).toEqual(["Raise", "Hit"]);
+  });
+});
+
+describe("the fact line of a skill", () => {
+  const file: SkillFactsFile = {
+    gameVersion: "9.9.9",
+    treeVersion: "9_9",
+    checked: "2026-01-01",
+    facts: [{ skill: "Invented Spell", statement: "Only works on a full moon.", source: "invented" }],
+  };
+
+  it("gives the sentence for the skill's name, and null for any other skill or without a file", () => {
+    expect(factLine("Invented Spell", file)).toBe("Only works on a full moon.");
+    expect(factLine("Other Spell", file)).toBeNull();
+    expect(factLine("Invented Spell", null)).toBeNull();
   });
 });
