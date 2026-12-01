@@ -518,7 +518,10 @@ test("stop and try unique items on the real engine @live", async ({ playwright, 
     const row = page.getByTestId("best-uniques").or(page.getByTestId("best-uniques-none"));
     await expect(row).toBeVisible({ timeout: 25 * 60_000 });
     record.stageSeconds = seconds(tRow);
-    await expect(page.getByTestId("best-uniques")).toBeVisible();
+    record.rowText = ((await row.first().textContent()) ?? "").trim();
+    await screen("stage-row.png");
+    write();
+    await expect(page.getByTestId("best-uniques"), String(record.rowText)).toBeVisible();
     const items = await page
       .getByTestId("best-uniques-items")
       .locator("li")
