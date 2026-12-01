@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { session } from "../engine/app-session";
 import { damageFigure, damageLabel, shownStat } from "../engine/figure";
-import type { GearTier, Stats } from "../engine/protocol";
+import type { GearTier, Stats, WearSlot, WornUnique } from "../engine/protocol";
 import type { AssumedGearPlan } from "../engine/session";
 import { extraPointsNote } from "../tree/rules";
 import { GearDialog } from "./GearDialog";
@@ -76,12 +76,27 @@ function NewBuildButton(props: { secondary?: boolean }) {
 }
 
 /** The gear the numbers of a made build assume, with the switch to another tier; the numbers follow the answer. */
-function GearTierRow(props: { tier: GearTier; level: number; plan?: AssumedGearPlan }) {
+function GearTierRow(props: {
+  tier: GearTier;
+  level: number;
+  plan?: AssumedGearPlan;
+  worn?: readonly WornUnique[];
+}) {
   const [viewOpen, setViewOpen] = useState(false);
   const [error, setError] = useState("");
   const [asked, setAsked] = useState<GearTier | null>(null);
   const ready = session.engine.value.kind === "ready";
+  const [wearing, setWearing] = useState(false);
+  const [wearError, setWearError] = useState("");
   const busy = asked !== null || session.fitting.value;
+  const wear = async (slot: WearSlot, name: string | null) => {
+    if (busy || wearing) return;
+    setWearError("");
+    setWearing(true);
+    const result = await session.setUnique(slot, name);
+    setWearing(false);
+    if (result.error) setWearError(result.error);
+  };
   const chooseAgain = async () => {
     if (busy) return;
     setError("");
@@ -142,8 +157,11 @@ function GearTierRow(props: { tier: GearTier; level: number; plan?: AssumedGearP
           <GearDialog
             tier={props.tier}
             plan={props.plan}
-            open={viewOpen && !busy}
+            worn={props.worn}
+            open={viewOpen && (!busy || wearing)}
             onClose={() => setViewOpen(false)}
+            onWear={(slot, name) => void wear(slot, name)}
+            wearError={wearError}
           />
         </>
       )}
@@ -406,7 +424,14 @@ function StatsBarWithNumbers() {
         </p>
       )}
       <GameFileNotices />
-      {assumed && <GearTierRow tier={assumed.tier} level={assumed.level} plan={assumed.gear} />}
+      {assumed && (
+        <GearTierRow
+          tier={assumed.tier}
+          level={assumed.level}
+          plan={assumed.gear}
+          worn={assumed.wornUniques}
+        />
+      )}
       {extraNote && (
         <p class="stats-notice" role="status" data-testid="extra-points-note">
           {extraNote}
