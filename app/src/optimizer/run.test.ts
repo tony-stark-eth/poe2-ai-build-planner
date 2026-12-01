@@ -2,11 +2,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { makeTree } from "../../tests/helpers/make-tree";
 import type { NodePowerResult, Outcome } from "../engine/pool";
 import type { NodeChange, PowerStat, Stats } from "../engine/protocol";
-import { allocateNodes, createBuild, points } from "../tree/build";
+import { allocateNodes, type BuildState, createBuild, points, setAttribute } from "../tree/build";
 import { buildGraph } from "../tree/model";
 import { indexOf, statsOf } from "./fake";
 import type { EvaluationPool } from "./pool-evaluator";
-import { createOptimiserRun, type RunOptions, type RunState } from "./run";
+import { createOptimiserRun, type RunOptions, type RunState, wholeTreeKey } from "./run";
 
 // Class start 1. Arm 1: attribute node 101, notable 102. Arm 2: attribute node 201, notable 202. A long chain 301..315
 // ends in the notable 316, 16 points away: beyond what the prior is asked for.
@@ -832,5 +832,131 @@ describe("several proposals from one search", () => {
       const r = finished(seen);
       expect(r.stoppedEarly).toBe(true);
     });
+  });
+});
+
+describe("whole-tree table of one run", () => {
+  /** The build holds the attribute nodes 101 and 201 as Intelligence; the skill needs 20 Strength, so the pass has work. */
+  const held = (() => {
+    let s = allocateNodes(graph, base, [index(101), index(201)]);
+    for (const id of [101, 201]) s = setAttribute(graph, s, index(id), "intelligence");
+    return s;
+  })();
+
+  /** More nodes pay more damage and cost defence (as in "several proposals"), and the figures show the attribute gap. */
+  function pool(): FakePool {
+    const p = new FakePool();
+    p.needStr = 20;
+    p.evaluateMany = async (candidates) => {
+      p.batches.push(candidates.map((c) => ({ ...c })));
+      return {
+        status: "ok",
+        value: candidates.map((c) => {
+          const gain = c.add.reduce((a, b) => a + b, 0) / 10 - c.remove.reduce((a, b) => a + b, 0) / 10;
+          return statsOf({
+            CombinedDPS: 100 + gain,
+            TotalDPS: 100 + gain,
+            TotalEHP: 100 - 4 * (c.add.length - c.remove.length),
+            Str: 10,
+            ReqStr: 20,
+          });
+        }),
+      };
+    };
+    return p;
+  }
+
+  /** The whole-tree calculation: 10 of each attribute plus 5 per attribute node of its choice; the skill needs 20 Strength. */
+  const calculate = (state: BuildState): Stats => {
+    const have = { strength: 10, dexterity: 10, intelligence: 10 };
+    for (const [i, choice] of state.attributes) if (state.allocated.has(i)) have[choice] += 5;
+    return statsOf({
+      CombinedDPS: 100 + [...state.allocated].length,
+      TotalDPS: 100 + [...state.allocated].length,
+      TotalEHP: 100,
+      Str: have.strength,
+      Dex: have.dexterity,
+      Int: have.intelligence,
+      ReqStr: 20,
+      ReqDex: 0,
+      ReqInt: 0,
+    });
+  };
+
+  const clock = () => {
+    let t = 0;
+    return () => (t += 1);
+  };
+  const call = { goal: "damage" as const, maxEvaluations: 400, candidates: true, meetRequirements: true };
+
+  /** A runner whose whole-tree calculation records the key of every tree it is asked for. */
+  function runner(answer: (state: BuildState) => Stats | null = calculate) {
+    const asked: string[] = [];
+    const run = createOptimiserRun({
+      pool: pool(),
+      graph,
+      clock: clock(),
+      verify: async (s) => {
+        asked.push(wholeTreeKey(s));
+        return answer(s);
+      },
+    });
+    return { run, asked };
+  }
+  const done = (run: { state: { value: RunState } }) => {
+    const end = run.state.value;
+    if (end.kind !== "done") throw new Error(`ended as ${end.kind}`);
+    return end;
+  };
+
+  it("calculates each distinct tree once, though the passes over the proposals ask for it again", async () => {
+    const { run, asked } = runner();
+    await run.start(held, call);
+    const end = done(run);
+    // the pass over the first result takes three trees; the passes over the two proposals meet the same ones again
+    expect(asked.length).toBe(3);
+    expect(new Set(asked).size).toBe(asked.length);
+    // the answers are the whole-tree calculation of each tree, as without a table: every proposal holds the re-chosen
+    // choices and the numbers that calculation gives for its tree
+    const list = end.result.candidates ?? [];
+    expect(list.length).toBeGreaterThan(1);
+    for (const c of list) {
+      expect(c.state.attributes.get(index(101))).toBe("strength");
+      expect(c.state.attributes.get(index(201))).toBe("strength");
+      expect(c.stats).toEqual(calculate(c.state));
+    }
+    expect(end.result.stats).toEqual(calculate(end.result.state));
+  });
+
+  it("counts every request in `wholeTree` and the repeats in `trees` of the part", async () => {
+    const { run } = runner();
+    await run.start(held, call);
+    const parts = done(run).profile?.parts;
+    expect(parts?.firstRechoose).toMatchObject({ wholeTree: 3, trees: 0 });
+    expect(parts?.treatRechoose).toMatchObject({ wholeTree: 6, trees: 6 });
+  });
+
+  it("keeps the table for one run only", async () => {
+    const { run, asked } = runner();
+    await run.start(held, call);
+    expect(asked.length).toBe(3);
+    await run.start(held, call);
+    // the second run asks for the trees of the first again
+    expect(asked.length).toBe(6);
+    expect(asked.slice(3)).toEqual(asked.slice(0, 3));
+  });
+
+  it("does not remember a missing answer", async () => {
+    const { run, asked } = runner(() => null);
+    await run.start(held, call);
+    // each pass asks for its first tree again and gets nothing; with a remembered answer the later passes would not ask
+    expect(asked.length).toBeGreaterThan(1);
+    expect(new Set(asked).size).toBeLessThan(asked.length);
+    const parts = Object.entries(done(run).profile?.parts ?? {}).filter(([name]) =>
+      name.endsWith("Rechoose"),
+    );
+    expect(parts.length).toBeGreaterThan(0);
+    // none of the requests was served from the table
+    expect(parts.every(([, part]) => part.trees === 0)).toBe(true);
   });
 });
