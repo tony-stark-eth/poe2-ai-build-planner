@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CampaignFact } from "../rules/campaign";
-import { AT_A_GLANCE_HEADING, FREE_ASCENDANCY_HEADING, guideBlocks } from "./blocks";
+import { AT_A_GLANCE_HEADING, FREE_ASCENDANCY_HEADING, guideBlocks, treeText } from "./blocks";
 import { answer, campaign, exactAnswers, gearCheck, gearFacts, gearPlan, input, pack } from "./fixtures";
 import { assembleGuide, type GuideInput } from "./guide";
 import { guideText } from "./text";
@@ -208,5 +208,18 @@ describe("free ascendancy points", () => {
     const text = textOf({ ...freeInput(), ascendancyLeft: undefined });
     expect(text).toContain("and 3 of the 5 ascendancy points");
     expect(text).not.toContain("Free ascendancy points");
+  });
+});
+
+describe("the text of a tree node", () => {
+  it("shows keywords by their words and names without the tags", () => {
+    expect(treeText("Gain [Tailwind] on Skill use; Lose all [Tailwind] when [Hit]")).toBe(
+      "Gain Tailwind on Skill use; Lose all Tailwind when Hit",
+    );
+    expect(treeText("Benefits from [Charges|Frenzy Charges] for your Skills")).toBe(
+      "Benefits from Frenzy Charges for your Skills",
+    );
+    expect(treeText("Grants Skill: <underline>{Invented Name}")).toBe("Grants Skill: Invented Name");
+    expect(treeText("one\n  two")).toBe("one two");
   });
 });
