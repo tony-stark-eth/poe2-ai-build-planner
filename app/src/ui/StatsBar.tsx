@@ -15,6 +15,7 @@ import { SupportGems } from "./SupportGems";
 import { skillGroupName } from "./skill-name";
 import { formatNumber, PAIRS } from "./stat-pairs";
 import { build, chooseVersion, dataNoteText, engineOn, extraPoints, graph, numbersSource } from "./state";
+import { TriggerSkill } from "./TriggerSkill";
 import { exportTreeForGame, treeBuildHasNodes } from "./tree-game-export";
 import { treeModeSentence } from "./tree-mode-text";
 import { uncountedOpen } from "./UncountedSheet";
@@ -148,6 +149,7 @@ function GearTierRow(props: { tier: GearTier; level: number; plan?: AssumedGearP
       )}
       <SupportGems />
       <HelperSkills />
+      <TriggerSkill />
       {error !== "" && (
         <span class="gear-tier-error" role="alert" data-testid="gear-tier-error">
           {error}
