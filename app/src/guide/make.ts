@@ -25,7 +25,16 @@ import {
   type OrderNode,
   type SkillText,
 } from "./guide";
-import { chooseStandIn, measureCount, type StandInSpan, standInPool, usableLevel } from "./stand-in";
+import {
+  chooseStandIn,
+  measureCount,
+  type SpanSupport,
+  type StandInSpan,
+  spansToCalculate,
+  standInPool,
+  supportSocketsAt,
+  usableLevel,
+} from "./stand-in";
 
 /** Everything `makeGuide` calls, so that it runs with the pool in the app, with a bare engine in a measurement and with fakes. */
 export interface GuideDeps {
@@ -70,6 +79,12 @@ export interface StandInDeps {
   ): Promise<RankRow[]>;
   /** The skill facts of the game version (skills that need preparation), or null. */
   facts(): Promise<SkillFactsFile | null>;
+  /**
+   * The Support Gems the engine chooses for one skill made from nothing at the level (gear of the build's tier, the sockets the
+   * engine assumes at that level), name and tier only; null when the engine cannot make the build. The pool's `rankSkills`
+   * with `supports: true`. Left out: spans carry no Support Gems.
+   */
+  supports?(level: number, skillId: string, options: { signal?: AbortSignal }): Promise<SpanSupport[] | null>;
 }
 
 export interface GuideOptions {
@@ -128,19 +143,24 @@ function gameVersionOf(campaignVersion: string | null, rules: unknown): string |
  * progress and abort. None when the guide has no numbers, the engine's answer is missing or the main skill is usable from level 1.
  * The spans can lie before the first checkpoint: no step is calculated with a stand-in then, but the list still names what to play.
  */
-async function standInOf(deps: GuideDeps, build: GuideBuild, options: GuideOptions): Promise<StandInSpan[]> {
-  if (!deps.standIn || build.gearTier === null || build.skill === null) return [];
+async function standInOf(
+  deps: GuideDeps,
+  build: GuideBuild,
+  options: GuideOptions,
+): Promise<{ spans: StandInSpan[]; measured: number }> {
+  const none = { spans: [], measured: 0 };
+  if (!deps.standIn || build.gearTier === null || build.skill === null) return none;
   const all = await deps.standIn.skills();
   const skillId = build.skill.id;
   const main = all.find((s) => s.id === skillId || s.name === skillId);
-  if (!main || usableLevel(main) <= 1) return [];
+  if (!main || usableLevel(main) <= 1) return none;
   const total = measureCount(standInPool(main, all));
-  if (total === 0) return [];
+  if (total === 0) return none;
   const { signal, onProgress } = options;
   let done = 0;
   onProgress?.({ phase: "stand-in", done, total });
   const source = deps.standIn;
-  return chooseStandIn(
+  const spans = await chooseStandIn(
     main,
     all,
     async (level, ids) => {
@@ -156,6 +176,49 @@ async function standInOf(deps: GuideDeps, build: GuideBuild, options: GuideOptio
     },
     await source.facts(),
   );
+  return { spans, measured: total };
+}
+
+/**
+ * The Support Gems of the spans before the main skill that hold no guide step: one calculation each, of the span's skill at its
+ * last level (`deps.standIn.supports`), and none for a span the engine gives no socket (it answers an empty list without asking).
+ * The calculations run together; the answer does not depend on their order. A span the engine cannot make a build for has no
+ * entry and the guide names no Support Gems for it. Undefined when the deps cannot calculate them or there are no spans.
+ */
+async function spanSupportsOf(
+  deps: GuideDeps,
+  rules: unknown,
+  spans: readonly StandInSpan[],
+  checkpoints: readonly { level: number }[],
+  options: GuideOptions,
+  /** How many builds the choice of the spans measured: the progress goes on from there. */
+  before: number,
+): Promise<Record<number, SpanSupport[]> | undefined> {
+  const source = deps.standIn;
+  if (!source?.supports || spans.length === 0) return undefined;
+  const ask = source.supports.bind(source);
+  const levels = checkpoints.map((c) => c.level);
+  const sockets = (level: number) => supportSocketsAt(rules, level);
+  const wanted = spansToCalculate(spans, levels, sockets);
+  const out: Record<number, SpanSupport[]> = {};
+  spans.forEach((s, i) => {
+    if (sockets(s.to) === 0) out[i] = [];
+  });
+  const { signal, onProgress } = options;
+  let done = 0;
+  const total = before + wanted.length;
+  if (wanted.length > 0) onProgress?.({ phase: "stand-in", done: before, total });
+  await Promise.all(
+    wanted.map(async (i) => {
+      const span = spans[i] as StandInSpan;
+      if (signal?.aborted) throw new Error("aborted");
+      const found = await ask(span.to, span.id, signal ? { signal } : {});
+      done++;
+      onProgress?.({ phase: "stand-in", done: before + done, total, level: span.to });
+      if (found !== null) out[i] = found;
+    }),
+  );
+  return out;
 }
 
 /** The bigger nodes (not small, not the start, not an option of a choice) of the named ascendancy that the build does not have. */
@@ -252,7 +315,9 @@ export async function makeGuide(deps: GuideDeps, options: GuideOptions = {}): Pr
     };
 
     const skillUsableFrom = build.skill === null ? null : usableFromOf(await deps.skillRules(build.skill.id));
-    const standIn = await standInOf(deps, build, options);
+    const { spans: standIn, measured } = await standInOf(deps, build, options);
+    if (signal?.aborted) return { status: "aborted" };
+    const standInSupports = await spanSupportsOf(deps, rules, standIn, checkpoints, options, measured);
     if (signal?.aborted) return { status: "aborted" };
 
     let answers: CheckpointInfo[] | null = null;
@@ -304,6 +369,7 @@ export async function makeGuide(deps: GuideDeps, options: GuideOptions = {}): Pr
       answers,
       skillUsableFrom,
       standIn,
+      ...(standInSupports && { standInSupports }),
       ...(skillTexts && { skillTexts }),
       ...(build.gearTier !== null && {
         ascendancyLeft: ascendancyLeftOf(graph, state, build.ascendancyName),

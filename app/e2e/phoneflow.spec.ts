@@ -267,6 +267,22 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
     writeFileSync(join(out, "phoneflow-guide.txt"), shown);
   }
 
+  // the block "Skills while leveling" as shown: every stretch of levels names the Support Gems the engine chose for it
+  known.firstLevels = await page.getByTestId("guide-dialog").evaluate((d) => {
+    // biome-ignore lint/performance/useDomNodeTextContent: the block is read as the lines of the rendered text
+    const lines = (d as HTMLElement).innerText.split("\n").map((l) => l.trim());
+    const from = lines.indexOf("Skills while leveling");
+    const to = lines.findIndex((l, i) => i > from && l.startsWith("From level"));
+    return lines.slice(from, to + 2).filter((l) => l !== "" && l !== "\u2022");
+  });
+  dump();
+  expect(
+    (known.firstLevels as string[]).filter((l) => /^Level \d+ to \d+: /.test(l)),
+    JSON.stringify(known.firstLevels),
+  ).not.toEqual([]);
+  for (const l of (known.firstLevels as string[]).filter((x) => /^Level \d+ to \d+: /.test(x)))
+    expect(l, "a stretch of levels names its Support Gems").toMatch(/Support Gems: .+|No Support Gem yet\./);
+
   // Raging Spirits appear only when a Fire Spell is cast: the guide names the spell to cast, at a step and under "How to play"
   const triggerLines = await page
     .getByTestId("guide-dialog")
@@ -384,6 +400,7 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
           guideLastStep: last.heading,
           guideRows: rows,
           triggerLines: known.triggerLines,
+          firstLevels: known.firstLevels,
           triggerOnScreen: known.triggerOnScreen,
           compared,
           problems,

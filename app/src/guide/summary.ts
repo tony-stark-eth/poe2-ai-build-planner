@@ -123,6 +123,7 @@ export function guideSummary(
           from: x.from,
           to: x.to,
           skill: x.name,
+          ...(x.supports && { supportGems: x.supports.map((g) => g.name) }),
         })),
       }),
     ...(guide.needs && {

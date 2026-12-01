@@ -118,4 +118,17 @@ describe("guideSummary with a stand-in skill", () => {
     expect(cps[2]?.standInSkill).toBeUndefined();
     expect(guideSummary(assembleGuide(input())).skillsWhileLeveling).toBeUndefined();
   });
+
+  it("names the Support Gems of a span, and nothing when the guide has none", () => {
+    const guide = assembleGuide(
+      input({
+        standIn: [{ from: 1, to: 4, id: "stand.in", name: "Stand In" }],
+        standInSupports: { 0: [{ name: "Gem A", tier: 1 }] },
+      }),
+    );
+    expect(guideSummary(guide).skillsWhileLeveling).toEqual([
+      { from: 1, to: 4, skill: "Stand In", supportGems: ["Gem A"] },
+      { from: 5, to: 20, skill: "Skill Z" },
+    ]);
+  });
 });

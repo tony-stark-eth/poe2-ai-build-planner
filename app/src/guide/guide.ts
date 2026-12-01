@@ -23,7 +23,7 @@ import { fitRequest } from "./fit";
 import { type GuideGear, gearOf, type StepGear, stepGear } from "./gear";
 import { nodesForPoints, pointsOfNodes } from "./order-points";
 import { MINION_SENTENCE, playRank, roleSentence, triggerSentence } from "./roles";
-import { type StandInSpan, standInAt } from "./stand-in";
+import { lastStepIn, type SpanSupport, type StandInSpan, standInAt, supportSocketsAt } from "./stand-in";
 
 /** The format of the guide's text and data; one constant, shown in the technical list. */
 export const GUIDE_FORMAT = 22;
@@ -148,6 +148,11 @@ export type GuideInput = {
    * reads them from the tree graph). Present only for a build the planner made; absent: the guide says nothing of free points.
    */
   ascendancyLeft?: readonly AscendancyLeftNode[];
+  /**
+   * The Support Gems of the spans in `standIn` that hold no guide step, by the span's index in `standIn`: one calculation each
+   * (`spansToCalculate`). A span that holds a step takes that step's Support Gems. Absent: spans carry no Support Gems.
+   */
+  standInSupports?: Readonly<Record<number, readonly SpanSupport[]>>;
 };
 
 /** A bigger ascendancy node the finished build does not have: its name, its kind and the text the tree shows. */
@@ -283,7 +288,19 @@ export type GuideSection = {
 };
 
 /** One stretch of levels and the skill played in it; the main skill is the last one and runs to the build's level. */
-export type GuideSkillSpan = { from: number; to: number; id: string; name: string };
+export type GuideSkillSpan = {
+  from: number;
+  to: number;
+  id: string;
+  name: string;
+  /**
+   * The Support Gems the engine chose for this span's skill at the span's last level (a span that holds a guide step: that step's
+   * Support Gems). Only on the spans before the main skill, and only when the engine answered.
+   */
+  supports?: SpanSupport[];
+  /** How many support sockets the engine assumes at that level; null when the rules do not say. Present with `supports`. */
+  supportSockets?: number | null;
+};
 
 export type Guide = {
   header: GuideHeader;
@@ -590,15 +607,39 @@ function countNotes(answer: CheckpointInfo, expectedPassive: number, expectedAsc
   return notes;
 }
 
-/** The skills played while leveling: the stand-in spans, then the main skill from the level after the last span to the build's level. */
+/**
+ * The skills played while leveling: the stand-in spans, then the main skill from the level after the last span to the build's level.
+ * With `standInSupports` each span before the main skill carries its Support Gems: the calculated ones, or those of the last step
+ * inside it (`sections` are the steps so far, `rules` the engine's assumptions for the sockets).
+ */
 function skillSpans(
   spans: readonly StandInSpan[],
   build: Pick<GuideBuild, "skill" | "level">,
+  gems?: {
+    calculated: Readonly<Record<number, readonly SpanSupport[]>>;
+    sections: readonly Pick<GuideSection, "level" | "answer">[];
+    rules: unknown;
+  },
 ): GuideSkillSpan[] {
   const last = spans[spans.length - 1] as StandInSpan;
   const main = build.skill as { id: string; name: string };
   return [
-    ...spans.map((x) => ({ from: x.from, to: x.to, id: x.id, name: x.name })),
+    ...spans.map((x, i) => {
+      const base = { from: x.from, to: x.to, id: x.id, name: x.name };
+      if (!gems) return base;
+      const step = lastStepIn(
+        x,
+        gems.sections.map((c) => c.level),
+      );
+      const held = step === null ? undefined : gems.sections.find((c) => c.level === step)?.answer?.supports;
+      const supports = step === null ? gems.calculated[i] : held;
+      if (supports === undefined) return base;
+      return {
+        ...base,
+        supports: supports.map((g) => ({ name: g.name, tier: g.tier })),
+        supportSockets: supportSocketsAt(gems.rules, step ?? x.to),
+      };
+    }),
     { from: last.to + 1, to: Math.max(last.to + 1, build.level), id: main.id, name: main.name },
   ];
 }
@@ -883,6 +924,14 @@ export function assembleGuide(input: GuideInput): Guide {
   const gear = gearOf(answers?.at(-1) ?? null);
   const firstFact = pack.campaign?.facts.find((f) => f.id === "ascendancy.first")?.statement;
   const entranceFact = pack.campaign?.facts.find((f) => f.id === "ascendancy.sekhemasentrance")?.statement;
+  const skillsWhileLeveling =
+    standIns.length > 0 && build.skill !== null
+      ? skillSpans(
+          standIns,
+          build,
+          input.standInSupports && { calculated: input.standInSupports, sections, rules: pack.rules },
+        )
+      : null;
   return {
     header: {
       format: GUIDE_FORMAT,
@@ -920,7 +969,7 @@ export function assembleGuide(input: GuideInput): Guide {
     ...(gear !== null && { gear }),
     ...(firstFact !== undefined && { ascendancyFacts: { first: firstFact, entrance: entranceFact ?? null } }),
     ...(freeAscendancy && { freeAscendancy }),
-    ...(standIns.length > 0 && build.skill !== null && { skillsWhileLeveling: skillSpans(standIns, build) }),
+    ...(skillsWhileLeveling && { skillsWhileLeveling }),
     ...(input.pointsByLevel && {
       pointsByLevel: input.pointsByLevel.map((p) => ({ passive: p.passive, ascendancy: p.ascendancy })),
     }),
