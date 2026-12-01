@@ -55,7 +55,7 @@ export const triggerChosenSentence = (
   const left = leftOut ? ", and a Support Gem the planner holds a note about is left out" : "";
   return `Chosen as the usable ${types.join(" ")} skill with the highest damage of its own.${
     withSupports
-      ? ` Its Support Gems are chosen for its own damage, among those the main skill does not use${left}.`
+      ? ` Its Support Gems are chosen for its own damage, among those the main skill does not use and never one that leaves an attribute missing${left}.`
       : ""
   }`;
 };
