@@ -23,6 +23,7 @@ import type {
   HowToPlayStep,
   OrderNode,
 } from "./guide";
+import { nodesForPoints, pointsOfNodes } from "./order-points";
 import { ROTATION_SENTENCE, triggerChosenSentence, triggerLine, triggerNoneSentence } from "./roles";
 
 /** One block of the guide: what `guideText` and `guidePdf` both lay out. All wording, number formats and orders live here. */
@@ -714,7 +715,7 @@ function progressOf(
   step: readonly OrderNode[],
   later: readonly OrderNode[],
 ): NodeProgress {
-  const taken = Math.min(step.length, Math.max(0, points - before));
+  const taken = nodesForPoints(step, Math.max(0, points - before));
   const reached = step.slice(0, taken).filter((n) => n.kind !== "small");
   const ahead = [...step.slice(taken), ...later];
   const at = ahead.findIndex((n) => n.kind !== "small");
@@ -744,8 +745,8 @@ export function whereYouAre(guide: Guide, playerLevel: unknown): WhereYouAre | n
   const byLevel = guide.pointsByLevel;
   const given = byLevel?.[Math.min(playerLevel, byLevel.length) - 1];
   const spentBefore = {
-    passive: earlier.reduce((n, x) => n + x.passiveNodes.length, 0),
-    ascendancy: earlier.reduce((n, x) => n + x.ascendancyNodes.length, 0),
+    passive: earlier.reduce((n, x) => n + pointsOfNodes(x.passiveNodes, x.passiveNodes.length), 0),
+    ascendancy: earlier.reduce((n, x) => n + pointsOfNodes(x.ascendancyNodes, x.ascendancyNodes.length), 0),
   };
   return {
     level: playerLevel,

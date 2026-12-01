@@ -21,6 +21,7 @@ import { formatWholeNumber } from "./blocks";
 import type { Checkpoint, MapsStart, PointsAtLevel } from "./checkpoints";
 import { fitRequest } from "./fit";
 import { type GuideGear, gearOf, type StepGear, stepGear } from "./gear";
+import { nodesForPoints, pointsOfNodes } from "./order-points";
 import { MINION_SENTENCE, playRank, roleSentence, triggerSentence } from "./roles";
 import { type StandInSpan, standInAt } from "./stand-in";
 
@@ -28,7 +29,14 @@ import { type StandInSpan, standInAt } from "./stand-in";
 export const GUIDE_FORMAT = 21;
 
 /** A node of the order: PoB2's node id, the name and kind from the tree, and the attribute choice if the node has one. */
-export type OrderNode = { id: number; name: string; kind: NodeKind; attribute?: Attribute };
+export type OrderNode = {
+  id: number;
+  name: string;
+  kind: NodeKind;
+  attribute?: Attribute;
+  /** True for a node that costs no point (the option of a multiple-choice node): Path of Building does not count it. Absent: it costs one. */
+  free?: true;
+};
 
 /** The order of the points as three lists of nodes in click order (all steps of the order laid one after another). */
 export type GuideOrder = {
@@ -280,8 +288,12 @@ export type Guide = {
 
 /** The part of a tree at a level: the node ids (ascending) and the attribute choices of exactly those nodes. */
 export type TreeAtLevel = {
+  /** How many nodes of each list the tree holds. */
   passiveCount: number;
   ascendancyCount: number;
+  /** The points those nodes cost (fewer than the count where a node costs nothing). */
+  passivePoints: number;
+  ascendancyPoints: number;
   nodes: number[];
   attributeChoices: Record<string, Attribute>;
 };
@@ -294,17 +306,24 @@ export function treeAtLevel(order: GuideOrder, points: PointsAtLevel, isLast: bo
   // The last checkpoint is the build's full tree, whatever the rules give at its level.
   const passiveCount = isLast
     ? order.passive.length
-    : Math.min(Math.max(0, points.passive), order.passive.length);
+    : nodesForPoints(order.passive, Math.max(0, points.passive));
   const ascendancyCount = isLast
     ? order.ascendancy.length
-    : Math.min(Math.max(0, points.ascendancy), order.ascendancy.length);
+    : nodesForPoints(order.ascendancy, Math.max(0, points.ascendancy));
   const taken = [...order.passive.slice(0, passiveCount), ...order.ascendancy.slice(0, ascendancyCount)];
   if (isLast) taken.push(...order.notOrdered);
   const byId = [...taken].sort((a, b) => a.id - b.id);
   const attributeChoices: Record<string, Attribute> = {};
   for (const node of byId)
     if (node.attribute !== undefined) attributeChoices[String(node.id)] = node.attribute;
-  return { passiveCount, ascendancyCount, nodes: byId.map((n) => n.id), attributeChoices };
+  return {
+    passiveCount,
+    ascendancyCount,
+    passivePoints: pointsOfNodes(order.passive, passiveCount),
+    ascendancyPoints: pointsOfNodes(order.ascendancy, ascendancyCount),
+    nodes: byId.map((n) => n.id),
+    attributeChoices,
+  };
 }
 
 /** What `guideRequests` needs: the input without the engine's answers and without the id they feed. */
@@ -623,8 +642,8 @@ export function assembleGuide(input: GuideInput): Guide {
     const answer = answers?.[i] ?? null;
     const notes: string[] = [];
     const spent = {
-      passive: tree.passiveCount + (isLast ? order.notOrdered.length : 0),
-      ascendancy: tree.ascendancyCount,
+      passive: tree.passivePoints + (isLast ? order.notOrdered.length : 0),
+      ascendancy: tree.ascendancyPoints,
     };
     if (isLast) {
       const fewer: string[] = [];
@@ -633,8 +652,8 @@ export function assembleGuide(input: GuideInput): Guide {
         fewer.push(`${spent.ascendancy} of the ${pts.ascendancy} ascendancy points`);
       if (fewer.length > 0)
         notes.push(`The build spends ${fewer.join(" and ")} the rules give at level ${cp.level}.`);
-      const morePassive = tree.passiveCount - pts.passive;
-      const moreAscendancy = tree.ascendancyCount - pts.ascendancy;
+      const morePassive = tree.passivePoints - pts.passive;
+      const moreAscendancy = tree.ascendancyPoints - pts.ascendancy;
       if (morePassive > 0)
         notes.push(
           `The build has ${morePassive} passive points more than the rules give at level ${cp.level}.`,
@@ -650,8 +669,8 @@ export function assembleGuide(input: GuideInput): Guide {
       notes.push(
         ...countNotes(
           answer,
-          tree.passiveCount + (isLast ? order.notOrdered.length : 0),
-          tree.ascendancyCount,
+          tree.passivePoints + (isLast ? order.notOrdered.length : 0),
+          tree.ascendancyPoints,
         ),
       );
       const damage = damageFigure(answer.stats).value;
