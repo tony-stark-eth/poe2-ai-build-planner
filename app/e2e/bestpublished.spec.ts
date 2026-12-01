@@ -54,7 +54,7 @@ async function scripted(page: Page): Promise<void> {
   });
 }
 
-function publishedFile(key: string) {
+function publishedFile(key: string, second?: Record<string, unknown>) {
   const [, , , className, tier, version] = key.split(":");
   return {
     format: 1,
@@ -109,7 +109,11 @@ function publishedFile(key: string) {
       buildName: `Best ${className}: Invented Bolt`,
       entryId: null,
       seconds: { ranking: 1, preselect: 1, final: 1, total: 3 },
+      ...(second && { withUniques: second }),
     },
+    ...(second && !("none" in second)
+      ? { uniquesSnapshot: { tree: { version: 1, nodes: [] }, engine: { xml: "<x/>", code: "abc" } } }
+      : {}),
   };
 }
 
@@ -161,4 +165,98 @@ test("a 404 from the Pages address starts the run as always", async ({ page }) =
   await expect(page.getByTestId("best-failed")).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId("best-published")).toHaveCount(0);
   await expect(page.getByTestId("best-header")).toHaveCount(0);
+});
+
+const INVENTED_ITEMS = {
+  buildName: "Best Tester: Invented Bolt with unique items",
+  items: [
+    { slot: "Helmet", name: "Invented Crown of Unbroken Long-Winded Names" },
+    { slot: "Body Armour", name: "Invented Wrap" },
+    { slot: "Ring 2", name: "Invented Band of the Extremely Long and Winding Road" },
+  ],
+  figure: 148147,
+  damageKind: "hit",
+  ehp: 7100,
+  compare: 148147,
+  totalDps: 148147,
+  code: null,
+  seconds: 42,
+};
+
+async function openFile(page: Page, second: Record<string, unknown>): Promise<void> {
+  await scripted(page);
+  await serveFixture(page);
+  await page.route(PUBLISHED_URL, async (route) => {
+    const name = new URL(route.request().url()).pathname.split("/").pop() ?? "";
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      headers: { "access-control-allow-origin": "*" },
+      body: JSON.stringify(publishedFile(keyOf(name), second)),
+    });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openBest(page);
+  await expect(page.getByTestId("best-header")).toBeVisible({ timeout: 10_000 });
+}
+
+test("the best build shows a second row with the unique items, the gain and a button to take it over", async ({
+  page,
+}) => {
+  await openFile(page, INVENTED_ITEMS);
+  // the plain version stays what the rule gave
+  await expect(page.getByTestId("best-header")).toContainText("Best Tester: Invented Bolt");
+  await expect(page.getByTestId("best-header")).toContainText("123,456");
+  const row = page.getByTestId("best-uniques");
+  await expect(row).toBeVisible();
+  await expect(row).toContainText("With unique items");
+  await expect(page.getByTestId("best-uniques-items").locator("li")).toHaveText([
+    "Helmet: Invented Crown of Unbroken Long-Winded Names",
+    "Body Armour: Invented Wrap",
+    "Ring 2: Invented Band of the Extremely Long and Winding Road",
+  ]);
+  // 148,147 against 123,456 is +20 per cent; 7,100 against 7,890 is -10 per cent
+  await expect(page.getByTestId("best-uniques-gain")).toHaveText(
+    "148,147 damage (+20%), 7,100 effective hit points (\u221210%)",
+  );
+  await expect(page.getByTestId("best-uniques-take")).toBeVisible();
+  await expect(page.getByTestId("best-uniques-take")).toHaveText("Take over this version");
+  await expect(page.getByTestId("best-uniques-none")).toHaveCount(0);
+  const sideways = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(sideways).toBe(0);
+  // the row and the button stay inside the panel at 390 px
+  const box = await page.getByTestId("best-uniques-take").boundingBox();
+  expect(box && box.x >= 0 && box.x + box.width <= 390).toBe(true);
+});
+
+test("without a version with unique items the screen says so in one plain sentence", async ({ page }) => {
+  await openFile(page, {
+    none: "No unique item beats the assumed gear for this build.",
+    seconds: 61,
+  });
+  await expect(page.getByTestId("best-uniques-none")).toHaveText(
+    "No unique item beats the assumed gear for this build.",
+  );
+  await expect(page.getByTestId("best-uniques-take")).toHaveCount(0);
+  await expect(page.getByTestId("best-header")).toContainText("123,456");
+});
+
+test("a published result of an older version has no row for unique items", async ({ page }) => {
+  await scripted(page);
+  await serveFixture(page);
+  await page.route(PUBLISHED_URL, async (route) => {
+    const name = new URL(route.request().url()).pathname.split("/").pop() ?? "";
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      headers: { "access-control-allow-origin": "*" },
+      body: JSON.stringify(publishedFile(keyOf(name))),
+    });
+  });
+  await openBest(page);
+  await expect(page.getByTestId("best-header")).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByTestId("best-uniques")).toHaveCount(0);
+  await expect(page.getByTestId("best-uniques-none")).toHaveCount(0);
 });
