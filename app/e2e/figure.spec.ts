@@ -79,7 +79,8 @@ test.describe("one damage figure", () => {
   test("a damage-over-time build shows the combined figure everywhere", { tag: "@live" }, async ({
     page,
   }) => {
-    test.setTimeout(20 * 60_000);
+    // a ranking of every skill, up to ten builds and a guide with its stand-in measurements: 17 to 20 minutes on CI
+    test.setTimeout(35 * 60_000);
     await openWithShell(page);
     const known: Record<string, unknown> = {};
     // the damage-over-time skills of a class and level, measured by the engine
