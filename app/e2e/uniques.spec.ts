@@ -328,6 +328,14 @@ for (const c of CASES) {
     await settled(page);
     const filled = await optimiseAndApply(page);
     log.fillSeconds = filled.seconds;
+    log.fillProposal = {
+      gain: filled.answer.gain,
+      added: filled.answer.added,
+      removed: filled.answer.removed,
+      before: filled.answer.before,
+      after: filled.answer.after,
+      requirements: filled.answer.requirements,
+    };
     const before = await callTool(page, "get_build", {});
     log.before = { numbers: before.numbers, attributes: before.attributes };
 
@@ -358,6 +366,7 @@ for (const c of CASES) {
       added: optimised.answer.added,
       removed: optimised.answer.removed,
       points: optimised.answer.points,
+      requirements: optimised.answer.requirements,
       proposals: optimised.answer.proposals,
     };
     const after = await callTool(page, "get_build", {});
@@ -380,5 +389,13 @@ for (const c of CASES) {
       0.75 * worn.numbers.TotalEHP,
     );
     expect(after.numbers.damage).toBeGreaterThan(0);
+    // the case that had a missing attribute: Optimise changes the choice of attribute nodes the build holds until it is met
+    if (c.label === "witch60") {
+      expect(lacking.length, "the worn item lacks an attribute").toBeGreaterThan(0);
+      expect(log.met, "every attribute is met after Optimise").toBe(true);
+      expect(after.numbers.damage, "damage after Optimise").toBeGreaterThanOrEqual(
+        0.97 * worn.numbers.damage,
+      );
+    }
   });
 }

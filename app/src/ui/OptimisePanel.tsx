@@ -1,7 +1,7 @@
 import { useState } from "preact/hooks";
 import { freePassivePoints, optimise } from "../engine/app-session";
 import { damageKeyOf } from "../engine/figure";
-import { attributeGaps, type RunGoal, type RunState } from "../optimizer";
+import { attributeGaps, type RunGoal, type RunState, rechosenOf } from "../optimizer";
 import { GOAL_NOTE, type KeptOrder, MOVABLE_CHOICES, type Proposal, stepsOf } from "./optimise";
 import {
   branchFigureText,
@@ -488,7 +488,10 @@ function ProposalView(props: { proposal: Proposal }) {
   const requirements = proposal.result.requirements;
   // the attribute points the search chose belong to the proposal as made; with switches the engine's answer counts
   const spentText = requirements && !changed ? requirementsChosenText(requirements.chosen) : null;
-  const rechosenText = requirements && !changed ? requirementsRechosenText(requirements.rechosen) : null;
+  // what the proposal changes in the nodes the build holds, read from the trees: a later round's own report knows only its round
+  const rechosenText = requirementsRechosenText(
+    rechosenOf(proposal.base, optimise.composed.value ?? proposal.result.state),
+  );
   const shortText = changed
     ? requirementsShortText(attributeGaps(totals))
     : requirements

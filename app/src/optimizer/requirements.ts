@@ -207,6 +207,18 @@ export function changedChoices(base: BuildState, state: BuildState): number[] {
   return out.sort((a, b) => a - b);
 }
 
+/** What `changedChoices(base, state)` amounts to, per pair of attributes, in a fixed order; empty when no choice changes. */
+export function rechosenOf(base: BuildState, state: BuildState): Rechosen[] {
+  const counts = new Map<string, Rechosen>();
+  for (const i of changedChoices(base, state)) {
+    const from = base.attributes.get(i) as Attribute;
+    const to = state.attributes.get(i) as Attribute;
+    const key = `${from}>${to}`;
+    counts.set(key, { from, to, count: (counts.get(key)?.count ?? 0) + 1 });
+  }
+  return [...counts.values()].sort((a, b) => `${a.from}>${a.to}`.localeCompare(`${b.from}>${b.to}`));
+}
+
 /** The most re-choices one pass calculates (each one is a whole-tree calculation, about a second). */
 export const MAX_RECHOICE_STEPS = 8;
 
