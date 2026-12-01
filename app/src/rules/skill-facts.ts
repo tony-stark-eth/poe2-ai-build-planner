@@ -8,12 +8,23 @@ import facts055 from "./skill-facts/0.5.5.json?raw";
  */
 const FILES: readonly string[] = [facts055];
 
+/**
+ * What a skill needs of another skill the player uses on their own: the PoB2 skill type names the triggering skill must all
+ * carry ("Fire", "Spell") and the verb the guide uses for it. The engine chooses the skill by measurement.
+ */
+export type SkillNeeds = {
+  types: string[];
+  verb: "cast" | "use";
+};
+
 export type SkillFact = {
   /** The skill's name as Path of Building 2 has it. */
   skill: string;
   /** What the figure assumes, one sentence. */
   statement: string;
   source: string;
+  /** Optional: the skill needs another skill; the planner chooses it and puts it into the build and the guide. */
+  needs?: SkillNeeds;
 };
 
 export type SkillFactsFile = {

@@ -1,11 +1,13 @@
 import type { NodeKind } from "../data/tree-format";
 import { damageFigure } from "../engine/figure";
 import { sha256Hex } from "../engine/files";
+import type { HeldNeeds } from "../engine/needs";
 import type {
   Attribute,
   CheckpointInfo,
   CheckpointRequest,
   ChosenSupport,
+  ChosenTrigger,
   GearItem,
   GearTier,
   QuestChoice,
@@ -18,11 +20,11 @@ import { formatWholeNumber } from "./blocks";
 import type { Checkpoint, MapsStart, PointsAtLevel } from "./checkpoints";
 import { fitRequest } from "./fit";
 import { type GuideGear, gearOf, type StepGear, stepGear } from "./gear";
-import { MINION_SENTENCE, playRank, roleSentence } from "./roles";
+import { MINION_SENTENCE, playRank, roleSentence, triggerSentence } from "./roles";
 import { type StandInSpan, standInAt } from "./stand-in";
 
 /** The format of the guide's text and data; one constant, shown in the technical list. */
-export const GUIDE_FORMAT = 18;
+export const GUIDE_FORMAT = 19;
 
 /** A node of the order: PoB2's node id, the name and kind from the tree, and the attribute choice if the node has one. */
 export type OrderNode = { id: number; name: string; kind: NodeKind; attribute?: Attribute };
@@ -87,6 +89,11 @@ export type GuideBuild = {
    * order. Each step takes from `use` what it can carry; without `use` every step chooses its own.
    */
   companions?: { exclude: string[]; use?: string[] } | null;
+  /**
+   * What the main skill needs of another skill the player uses (its fact's `needs`): every step that is calculated with the
+   * main skill asks the engine to choose that skill, and the guide names it. Absent or null: the main skill needs none.
+   */
+  needs?: HeldNeeds | null;
   /**
    * The quest rewards with a choice that the finished build took (the choice of the fit of the build on screen). Every step but
    * the last applies them (those within its level); the last chooses on its own and so equals the build on screen. Absent:
@@ -157,6 +164,20 @@ export type GuideQuestReward = {
   choice?: { option: string | null; why: "damage" | "survival" | null };
 };
 
+/** The skill that triggers the main skill at a step, as the engine chose it. */
+export type GuideTrigger = Pick<ChosenTrigger, "id" | "name" | "gemLevel">;
+
+/** What the guide says about the skill the main skill needs; present when the main skill's fact has `needs`. */
+export type GuideNeeds = {
+  /** The main skill's name. */
+  skill: string;
+  verb: "cast" | "use";
+  /** PoB2 skill type names the trigger skill carries. */
+  types: string[];
+  /** The fact's sentence. */
+  statement: string;
+};
+
 export type GuideHelper = { id: string; name: string; role: string; gemLevel: number; spirit: number };
 
 /** One step of "How to play". `role` is a helper's role, or "main". */
@@ -186,6 +207,13 @@ export type SectionAnswer = {
   helpersGone: GuideHelper[];
   /** The helper skills of the finished build the engine could not place at this step, with its reason (see `RefusedCompanion`). */
   helpersRefused: RefusedCompanion[];
+  /**
+   * The skill that triggers the main skill at this step: absent when the main skill needs none (or the step was calculated
+   * with a stand-in); null when it needs one and none is usable at this level.
+   */
+  trigger?: GuideTrigger | null;
+  /** True when the trigger skill is another one than at the step before (not at the first step with numbers). */
+  triggerNew?: boolean;
   stats: Stats;
   gear: GearItem[];
   /** What to look for on gear at this step, from the step's own measured plan; absent when the step has no plan. */
@@ -222,8 +250,10 @@ export type Guide = {
   assumptions: string[];
   sections: GuideSection[];
   notOrdered: OrderNode[];
-  /** For the build on the highest level; null when the guide has no helper skills. */
+  /** For the build on the highest level; null when the guide has neither helper skills nor a trigger skill. */
   howToPlay: HowToPlayStep[] | null;
+  /** Present when the main skill needs another skill: the words the steps use for it. */
+  needs?: GuideNeeds;
   /** The assumed gear of the last step with its measured plan; absent when the build has none (own items, no plan). */
   gear?: GuideGear;
   /** Which skill is played at which levels while leveling, the main skill last; absent or empty when the main skill is used from the start. */
@@ -263,7 +293,7 @@ export function treeAtLevel(order: GuideOrder, points: PointsAtLevel, isLast: bo
 export type GuideRequestInput = Pick<GuideInput, "order" | "checkpoints" | "points"> & {
   build: Pick<
     GuideBuild,
-    "className" | "ascendancyName" | "gearTier" | "exclude" | "companions" | "questChoices"
+    "className" | "ascendancyName" | "gearTier" | "exclude" | "companions" | "questChoices" | "needs"
   >;
   pack: { rules: Pick<GuideRules, "resistancePenalty"> };
   /** The stand-in skills by level; a checkpoint inside a span is asked with that skill as its main skill. */
@@ -284,6 +314,7 @@ export function guideRequests(input: GuideRequestInput): CheckpointRequest[] {
   return checkpoints.map((cp, i) => {
     const tree = treeAtLevel(order, points[i] as PointsAtLevel, i === checkpoints.length - 1);
     const penalty = penaltyOf(pack.rules, cp);
+    const standIn = standInAt(input.standIn ?? [], cp.level);
     return fitRequest({
       className: build.className,
       ascendancyName: build.ascendancyName,
@@ -296,7 +327,12 @@ export function guideRequests(input: GuideRequestInput): CheckpointRequest[] {
       resistancePenalty: penalty?.penalty,
       // the last step chooses the quest rewards itself, as the build on screen does; the others take the finished build's
       questChoices: i === checkpoints.length - 1 ? undefined : build.questChoices,
-      skill: standInAt(input.standIn ?? [], cp.level)?.id,
+      skill: standIn?.id,
+      // a step calculated with a stand-in skill is not played with the main skill: it needs nothing
+      needs:
+        standIn || !build.needs
+          ? undefined
+          : { request: build.needs.request, excluded: build.needs.excluded },
     });
   });
 }
@@ -502,6 +538,7 @@ export function assembleGuide(input: GuideInput): Guide {
     /** The damage figure and the weapon base of the step before; null where it had none. */
     damage: number | null;
     weapon: string | null;
+    trigger: string | null;
   } = {
     passive: 0,
     ascendancy: 0,
@@ -510,7 +547,10 @@ export function assembleGuide(input: GuideInput): Guide {
     helpers: [],
     damage: null,
     weapon: null,
+    trigger: null,
   };
+  let lastTrigger = null as GuideTrigger | null;
+  let anyAnswer = false;
   let lastHelpers: GuideHelper[] = [];
   const standIns = input.standIn ?? [];
   let previousSkill: string | null = null;
@@ -608,6 +648,16 @@ export function assembleGuide(input: GuideInput): Guide {
         );
       }
       const look = stepGear(gearOf(answer));
+      // a step calculated with a stand-in skill asked for no trigger skill: the engine answers null, which says nothing here
+      const asksTrigger = build.needs !== undefined && build.needs !== null && !standIn;
+      const trigger: GuideTrigger | null | undefined = asksTrigger
+        ? answer.trigger
+          ? { id: answer.trigger.id, name: answer.trigger.name, gemLevel: answer.trigger.gemLevel }
+          : null
+        : undefined;
+      if (trigger) lastTrigger = trigger;
+      const triggerNew = anyAnswer && trigger != null && trigger.id !== previous.trigger;
+      anyAnswer = true;
       sectionAnswer = {
         gemLevel: answer.gemLevel,
         skillUsable: usable,
@@ -618,6 +668,7 @@ export function assembleGuide(input: GuideInput): Guide {
         helpersNew: (helpers ?? []).filter((h) => !had.has(h.id)),
         helpersGone: previous.helpers.filter((h) => !has.has(h.id)),
         helpersRefused: answer.companionsRefused ?? [],
+        ...(trigger !== undefined && { trigger, ...(triggerNew && { triggerNew: true }) }),
         stats: answer.stats,
         gear: answer.gear,
         ...(look !== null && { gearLook: look }),
@@ -669,11 +720,13 @@ export function assembleGuide(input: GuideInput): Guide {
       helpers: sectionAnswer?.helpers ?? [],
       damage: answer !== null && sectionAnswer?.skillUsable ? damageFigure(answer.stats).value : null,
       weapon: answer?.gear.find((g) => g.slot === "Weapon 1")?.base ?? null,
+      trigger: sectionAnswer?.trigger !== undefined ? (sectionAnswer.trigger?.id ?? null) : previous.trigger,
     };
   });
 
   let howToPlay: HowToPlayStep[] | null = null;
-  if (withHelpers && !imported) {
+  const needs = build.needs && !imported ? build.needs : null;
+  if ((withHelpers || needs !== null) && !imported) {
     const texts = input.skillTexts ?? {};
     const steps: HowToPlayStep[] = lastHelpers
       .map((h, i) => ({ h, i }))
@@ -686,6 +739,20 @@ export function assembleGuide(input: GuideInput): Guide {
         sentence: roleSentence(h.role),
         description: texts[h.id]?.description ?? null,
       }));
+    // the skill that triggers the main skill is used just before it
+    if (needs !== null && lastTrigger !== null) {
+      steps.push({
+        id: lastTrigger.id,
+        name: lastTrigger.name,
+        role: "trigger",
+        spirit: 0,
+        sentence: triggerSentence(
+          { verb: needs.request.verb, statement: needs.statement },
+          build.skill?.name ?? needs.skill,
+        ),
+        description: texts[lastTrigger.id]?.description ?? null,
+      });
+    }
     if (build.skill !== null) {
       const text = texts[build.skill.id];
       steps.push({
@@ -731,6 +798,14 @@ export function assembleGuide(input: GuideInput): Guide {
     sections,
     notOrdered: order.notOrdered,
     howToPlay,
+    ...(needs !== null && {
+      needs: {
+        skill: needs.skill,
+        verb: needs.request.verb,
+        types: [...needs.request.types],
+        statement: needs.statement,
+      },
+    }),
     ...(gear !== null && { gear }),
     ...(standIns.length > 0 && build.skill !== null && { skillsWhileLeveling: skillSpans(standIns, build) }),
   };

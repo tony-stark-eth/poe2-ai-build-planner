@@ -1455,6 +1455,47 @@ describe("helper skills of a made build", () => {
     });
   });
 
+  it("asks for the trigger skill of a main skill whose fact has needs, in the make and in the fit", async () => {
+    const t = setup();
+    t.pool.rulesAnswer = JSON.stringify({
+      gameVersion: { latestTreeVersion: "0_5" },
+      resistancePenalty: { entries: [{ penalty: -10 }, { penalty: -60 }] },
+    });
+    t.pool.skillList = [
+      ...t.pool.skillList,
+      {
+        id: "rs",
+        name: "Raging Spirits",
+        gemType: "Spell",
+        tags: [],
+        weaponTypes: [],
+        minLevel: 1,
+        attribute: "int",
+      },
+      {
+        id: "lb",
+        name: "Living Bomb",
+        gemType: "Spell",
+        tags: [],
+        weaponTypes: [],
+        minLevel: 1,
+        attribute: "int",
+      },
+    ];
+    t.pool.build = info({
+      skillGroups: [{ index: 1, label: "Raging Spirits", enabled: true, skills: ["Raging Spirits"] }],
+    });
+    await (await t.session.createBuild({ ...request, skill: "rs" })).done;
+    const asked = { types: ["Fire", "Spell"], verb: "cast" };
+    expect(t.pool.created[0]).toMatchObject({ skill: "rs", needs: asked, needsExcluded: ["lb", "rs"] });
+    expect(t.pool.fitRequests.at(-1)).toMatchObject({ needs: asked, needsExcluded: ["lb", "rs"] });
+    // another skill gets none, in either request
+    const u = setup();
+    await (await u.session.createBuild(request)).done;
+    expect(u.pool.created[0]).not.toHaveProperty("needs");
+    expect(u.pool.fitRequests.at(-1)).not.toHaveProperty("needs");
+  });
+
   it("makes the full build when the fit of the frame failed", async () => {
     const t = setup();
     t.pool.gearTierError = "boom";

@@ -62,3 +62,25 @@ describe("the skill facts", () => {
     expect(await skillFactsPack(null)).toBeNull();
   });
 });
+
+describe("the needs of a skill fact", () => {
+  const facts = skillFactsFileTexts().flatMap((t) => (JSON.parse(t) as SkillFactsFile).facts);
+
+  it("are optional: PoB2 skill type names and a verb, on a fact whose sentence says what is needed", () => {
+    const withNeeds = facts.filter((f) => f.needs !== undefined);
+    expect(withNeeds.length).toBeGreaterThan(0);
+    for (const f of withNeeds) {
+      expect(f.needs?.types.length).toBeGreaterThan(0);
+      for (const type of f.needs?.types ?? []) expect(type).toMatch(/^[A-Z][A-Za-z]+$/);
+      expect(["cast", "use"]).toContain(f.needs?.verb);
+    }
+  });
+
+  it("name a Fire Spell for Raging Spirits, in the planner's own words", () => {
+    const fact = facts.find((f) => f.skill === "Raging Spirits");
+    expect(fact?.needs).toEqual({ types: ["Fire", "Spell"], verb: "cast" });
+    expect(fact?.statement).toBe(
+      "The spirits appear only when you cast a Fire Spell yourself; how many are out depends on how often you cast.",
+    );
+  });
+});

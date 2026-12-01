@@ -78,6 +78,8 @@ export async function buildGuideDeps(
   if (assumed && !pool.checkpoints) return { error: "This engine cannot calculate the checkpoints." };
   if (!pool.verifyTree) return { error: "This engine cannot check a whole tree." };
   const skill = await mainSkillOf(session);
+  // a main skill that needs another skill: every step that is calculated with it asks the engine for that skill
+  const needs = assumed ? await session.needsForMain() : null;
   const sets = session.weaponSetNodes.peek();
   const weaponIds = Object.values(sets).flat();
   // as in the measurements: the weapon-set nodes are not part of the state; the engine holds them and the order passes them through
@@ -100,6 +102,7 @@ export async function buildGuideDeps(
     gearTier: assumed?.tier ?? null,
     exclude: (assumed?.excluded ?? []).map((x) => x.id),
     goal: "Damage",
+    ...(needs !== null && { needs }),
     // the finished build's choices of the quest rewards, taken by every step but the last
     ...(assumed?.questChoices !== undefined && { questChoices: assumed.questChoices }),
     // a build with helper skills is calculated with them at every checkpoint, minus the ones the player left out

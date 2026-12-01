@@ -8,7 +8,8 @@ export function getSkillRulesTool(deps: ToolDeps): Tool {
       "needs and the strength, dexterity and intelligence the character needs for it, and the support gems that can support " +
       "the skill (id, name, tier, the character level each needs), sorted by id. It also names the skill's role (buff, curse, " +
       "mark, offering, minion, damage, movement, trigger or other) and gives PoB2's description text of the skill, or null " +
-      "when there is none. Use it to say from which level a skill and " +
+      "when there is none; for a skill that works only while the player uses another skill (Raging Spirits needs a Fire Spell) it " +
+      "also gives `needs` (the skill types of that other skill, the verb and a sentence). Use it to say from which level a skill and " +
       "its supports can be used; never guess these numbers. Takes the skill as its gem id or its exact name (for example " +
       '"Arc"). Fails with a sentence for a skill that does not exist. Starts the engine when it is not running.',
     inputSchema: {

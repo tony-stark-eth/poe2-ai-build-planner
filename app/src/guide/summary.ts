@@ -81,6 +81,8 @@ function checkpointSummary(sections: readonly GuideSection[], index: number): Js
       ...(a.supportsRemoved.length > 0 && { supportGemsGone: a.supportsRemoved.map((g) => g.name) }),
       ...(a.helpersNew.length > 0 && { helperSkillsNew: a.helpersNew.map((h) => h.name) }),
       ...(a.helpersGone.length > 0 && { helperSkillsGone: a.helpersGone.map((h) => h.name) }),
+      ...(a.trigger !== undefined && { triggerSkill: a.trigger?.name ?? null }),
+      ...(a.triggerNew && { triggerSkillNew: true }),
       damageKind: a.stats.DamageKind ?? null,
       numbers: numbersOf(s),
     }),
@@ -114,6 +116,14 @@ export function guideSummary(guide: Guide): { [key: string]: Json } {
           skill: x.name,
         })),
       }),
+    ...(guide.needs && {
+      mainSkillNeeds: {
+        verb: guide.needs.verb,
+        types: guide.needs.types,
+        statement: guide.needs.statement,
+        chosen: "the usable skill with all these types and the highest damage of its own",
+      },
+    }),
     supportGemsAtEnd: last?.supports.map((g) => g.name) ?? [],
     checkpoints: guide.sections.map((_, i) => checkpointSummary(guide.sections, i)),
     ...(guide.gear && {

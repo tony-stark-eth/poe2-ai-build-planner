@@ -13,6 +13,7 @@ import type {
   CheckpointRequest,
   ChosenCompanion,
   ChosenSupport,
+  ChosenTrigger,
   CreateBuildRequest,
   GameFile,
   GearCheckElement,
@@ -56,8 +57,13 @@ export type NodePowerResult = Pick<ResultMap["nodePower"], "base" | "power" | "a
 /** The helper-skill fields of an engine answer, only those it sent. */
 function companionsOf(
   build: NewBuildInfo,
-): Pick<NewBuildCode, "companions" | "companionsRejected" | "companionsExcluded"> {
+): Pick<
+  NewBuildCode,
+  "companions" | "companionsRejected" | "companionsExcluded" | "trigger" | "triggerTried"
+> {
   return {
+    ...(build.trigger !== undefined && { trigger: build.trigger }),
+    ...(build.triggerTried !== undefined && { triggerTried: build.triggerTried }),
     ...(build.companions !== undefined && { companions: build.companions }),
     ...(build.companionsRejected !== undefined && { companionsRejected: build.companionsRejected }),
     ...(build.companionsExcluded !== undefined && { companionsExcluded: build.companionsExcluded }),
@@ -97,6 +103,9 @@ export interface NewBuildCode {
   companionsRejected?: RejectedCompanion[];
   /** The skills the request left out. */
   companionsExcluded?: { id: string; name: string }[];
+  /** The skill that triggers the main skill, or null (request `needs`); absent when the engine did not say. */
+  trigger?: ChosenTrigger | null;
+  triggerTried?: number;
   skillDisabled: string | null;
   /** The quest rewards with a choice that a fit took (checkpoint); absent when the engine did not say. */
   questChoices?: QuestChoice[];

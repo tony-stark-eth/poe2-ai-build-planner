@@ -13,13 +13,14 @@ import {
 import type {
   Guide,
   GuideHelper,
+  GuideNeeds,
   GuideQuestReward,
   GuideSection,
   GuideSkillSpan,
   HowToPlayStep,
   OrderNode,
 } from "./guide";
-import { ROTATION_SENTENCE } from "./roles";
+import { ROTATION_SENTENCE, triggerChosenSentence, triggerLine, triggerNoneSentence } from "./roles";
 
 /** One block of the guide: what `guideText` and `guidePdf` both lay out. All wording, number formats and orders live here. */
 export type GuideBlock =
@@ -206,6 +207,25 @@ function helperBlocks(a: NonNullable<GuideSection["answer"]>, first: boolean, le
   return out;
 }
 
+/**
+ * The lines about the skill that triggers the main skill at one step (only when the guide's main skill needs one): "Cast X to
+ * trigger Y: why", how it was chosen (once per guide, at the first step that names one), or that none is usable yet; and at
+ * a step where it changed, "New here: X (trigger skill)".
+ */
+function triggerBlocks(
+  a: NonNullable<GuideSection["answer"]>,
+  needs: GuideNeeds | undefined,
+  main: string | null,
+  saysHow: boolean,
+): GuideBlock[] {
+  if (needs === undefined || a.trigger === undefined) return [];
+  if (a.trigger === null) return [paragraph(triggerNoneSentence(needs.types))];
+  const out: GuideBlock[] = [paragraph(triggerLine(needs, a.trigger.name, main ?? needs.skill))];
+  if (saysHow) out.push(paragraph(triggerChosenSentence(needs.types)));
+  if (a.triggerNew) out.push(paragraph(`New here: ${a.trigger.name} (trigger skill)`));
+  return out;
+}
+
 function stepText(step: HowToPlayStep): string {
   const head = `${step.name} (${step.role}${step.spirit > 0 ? `, Spirit ${formatGuideNumber(step.spirit)}` : ""})`;
   return `${head}: ${step.sentence}${step.description === null ? "" : ` Path of Building says: ${step.description}`}`;
@@ -280,6 +300,8 @@ function sectionBlocks(
   first: boolean,
   main: string | null,
   gearBelow: boolean,
+  needs?: GuideNeeds,
+  saysHow = false,
 ): GuideBlock[] {
   // "Level 60" already names its level; an act's end gets it in brackets
   const out: GuideBlock[] = [h2(s.label === `Level ${s.level}` ? s.label : `${s.label} (level ${s.level})`)];
@@ -307,6 +329,7 @@ function sectionBlocks(
     if (a.supportsRemoved.length > 0)
       out.push(paragraph(`Leaves: ${a.supportsRemoved.map((g) => g.name).join(", ")}`));
     out.push(...helperBlocks(a, first, s.level));
+    out.push(...triggerBlocks(a, needs, main, saysHow));
     out.push(...stepGearBlocks(a, gearBelow));
     out.push(h3("Numbers"));
     const rows: string[] = [];
@@ -358,6 +381,8 @@ export function guideBlocks(guide: Guide): GuideBlock[] {
   ];
   if (h.dataNote) out.push(paragraph(h.dataNote));
   out.push(...skillsWhileLevelingBlocks(guide.skillsWhileLeveling));
+  // how the trigger skill is chosen is said once, at the first step that names one
+  const firstTrigger = guide.sections.findIndex((x) => x.answer?.trigger);
   for (const [i, s] of guide.sections.entries())
     out.push(
       ...sectionBlocks(
@@ -365,6 +390,8 @@ export function guideBlocks(guide: Guide): GuideBlock[] {
         i === 0,
         h.skill?.name ?? null,
         guide.gear !== undefined && i === guide.sections.length - 1,
+        guide.needs,
+        i === firstTrigger,
       ),
     );
   if (guide.notOrdered.length > 0) {

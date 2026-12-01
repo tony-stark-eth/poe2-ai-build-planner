@@ -102,7 +102,8 @@ export async function chooseStandIn(
       rows.filter((r) => r.id !== held?.id),
       byId,
       new Set(),
-      facts,
+      // a step with a stand-in asks for no trigger skill, so a skill that needs one is no stand-in
+      facts && { ...facts, facts: facts.facts.map(({ needs: _needs, ...fact }) => fact) },
     );
     const best = picked.candidates[0];
     if (!best) continue;

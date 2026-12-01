@@ -4,6 +4,7 @@
 // Every number comes from the engine (Path of Building 2); nothing is computed here.
 import { batch, computed, effect, type ReadonlySignal, type Signal, signal } from "@preact/signals";
 import { endgamePenaltyOf, fitRequest } from "../guide/fit";
+import { type SkillFactsFile, skillFactsPack } from "../rules/skill-facts";
 import {
   finishApply,
   recordImport,
@@ -28,6 +29,7 @@ import { type ExtraPoints, extraPointsOf, NO_EXTRA_POINTS } from "../tree/rules"
 import { type SaveWays, saveGameFile } from "../ui/game-file";
 import { skillGroupName } from "../ui/skill-name";
 import type { StepInfo } from "./client";
+import { type HeldNeeds, needsOf } from "./needs";
 import { decodePobCode, encodePobCode } from "./pob-code";
 import type { NewBuildCode, Outcome, RankMeasure, RankMeasureRequest } from "./pool";
 import type {
@@ -35,6 +37,7 @@ import type {
   CheckpointRequest,
   ChosenCompanion,
   ChosenSupport,
+  ChosenTrigger,
   CreateBuildRequest,
   GameFile,
   GearCheckElement,
@@ -52,6 +55,7 @@ import type {
   TreeSpec,
   UncountedLine,
 } from "./protocol";
+import { treeVersionOf } from "./rules-pack";
 
 /** The part of EnginePool the session uses (a fake in tests). */
 export interface PoolLike {
@@ -374,6 +378,11 @@ export interface AssumedGear {
   companionsRejected?: RejectedCompanion[];
   /** The helper skills the player left out; the planner chose without them. */
   companionsExcluded?: ExcludedSupport[];
+  /**
+   * The skill the planner chose to trigger the main skill (its fact has `needs`), or null when none was usable. Absent for a
+   * main skill without `needs` and for a build saved before it existed.
+   */
+  trigger?: ChosenTrigger | null;
   /** True after the planner chose the helper skills again for an optimised tree and the list changed; gone with the next change. */
   companionsRepicked?: boolean;
   /**
@@ -429,6 +438,20 @@ function storedCompanions(
     isRecord(c) && isText(c.id) && c.id !== "" && isText(c.name) ? [{ id: c.id, name: c.name }] : [],
   );
   return { companions: chosen, companionsRejected: rejected, companionsExcluded: excluded };
+}
+
+/** The stored trigger skill, checked; anything else gives nothing. */
+function storedTrigger(value: unknown): Pick<AssumedGear, "trigger"> {
+  if (value === null) return { trigger: null };
+  if (!isRecord(value) || !isText(value.id) || value.id === "" || !isText(value.name)) return {};
+  return {
+    trigger: {
+      id: value.id,
+      name: value.name,
+      gemLevel: typeof value.gemLevel === "number" ? value.gemLevel : 0,
+      figure: typeof value.figure === "number" ? value.figure : 0,
+    },
+  };
 }
 
 /** The stored quest choices, checked; anything else gives nothing. */
@@ -770,6 +793,7 @@ export function createSession(deps: SessionDeps) {
   async function fitProposal(state: BuildState): Promise<FitAnswer | null> {
     const g = deps.graph.peek();
     if (!pool || !g || !assumedGear.peek() || !pool.fitOnHelper) return null;
+    await needsForMain();
     const request = fitRequestFor(state, await endgamePenalty());
     if (!request) return null;
     const outcome = await pool.fitOnHelper(request);
@@ -982,6 +1006,7 @@ export function createSession(deps: SessionDeps) {
         companionsRejected: made.companionsRejected ?? [],
         companionsExcluded: made.companionsExcluded ?? [],
       }),
+    ...(made.trigger !== undefined && { trigger: made.trigger }),
   });
 
   /** The full build for a request whose frame could not be fitted: made and imported like a build made without a frame. */
@@ -997,9 +1022,62 @@ export function createSession(deps: SessionDeps) {
     );
   }
 
+  /** The skills the engine lists and the skill facts of the game version, read once (both are fixed for the pinned data). */
+  let needsSources: Promise<{
+    facts: SkillFactsFile | null;
+    skills: readonly SkillInfo[];
+  } | null> | null = null;
+  function readNeedsSources(): Promise<{
+    facts: SkillFactsFile | null;
+    skills: readonly SkillInfo[];
+  } | null> {
+    needsSources ??= (async () => {
+      const rules = await rulesText();
+      const list = await skills();
+      if ("error" in rules || "error" in list) return null;
+      try {
+        const pack = await skillFactsPack(treeVersionOf(JSON.parse(rules.text)));
+        return { facts: pack?.file ?? null, skills: list.skills };
+      } catch {
+        return null;
+      }
+    })();
+    const reading = needsSources;
+    // an answer that could not be read is read again next time
+    void reading.then((x) => {
+      if (x === null && needsSources === reading) needsSources = null;
+    });
+    return reading;
+  }
+
+  /** What the main skill needs (the `needs` of its fact), by the skill's name; null when nothing, or when the facts cannot be read. */
+  async function needsOfSkillName(name: string | null): Promise<HeldNeeds | null> {
+    if (name === null) return null;
+    const sources = await readNeedsSources();
+    return sources === null ? null : needsOf(sources.facts, name, sources.skills);
+  }
+
+  /** The `needs` of the build on screen's main skill, as last read by `needsForMain`; `fitRequestFor` takes it from here. */
+  let needsHeld: HeldNeeds | null = null;
+
+  /** Reads what the main skill of the build on screen needs and keeps it for `fitRequestFor`. */
+  async function needsForMain(): Promise<HeldNeeds | null> {
+    const main = skillGroups.peek().find((x) => x.index === mainSkill.peek());
+    needsHeld = await needsOfSkillName(main ? skillGroupName(main) : null);
+    return needsHeld;
+  }
+
+  /** The request with the `needs` of its skill, when the skill's fact has them. */
+  async function withNeeds(request: CreateBuildRequest): Promise<CreateBuildRequest> {
+    const sources = await readNeedsSources();
+    const name = sources?.skills.find((s) => s.id === request.skill)?.name ?? null;
+    const held = await needsOfSkillName(name);
+    return held ? { ...request, needs: held.request, needsExcluded: held.excluded } : request;
+  }
+
   /** Makes a build from nothing in the engine and imports it like a pasted one. */
   async function createBuild(
-    request: CreateBuildRequest,
+    given: CreateBuildRequest,
     /** `scratch`: a working build of the best-build rule (one entry reused for every build of the run). */
     options: { scratch?: boolean } = {},
   ): Promise<{ error: string | null; done: Promise<void> }> {
@@ -1010,6 +1088,11 @@ export function createSession(deps: SessionDeps) {
     const made = () => {
       makingCount.value--;
     };
+    // a main skill that needs another skill gets it chosen: the request names what it needs
+    const request = await withNeeds(given).catch((e) => {
+      made();
+      throw e;
+    });
     // the fit right after chooses gear, Support Gems and helper skills from the request alone, so the engine makes the frame
     // only; what the frame says about them is left out here, the fit's answer replaces it
     const code = await makeCode(request, true).catch((e) => {
@@ -1085,7 +1168,7 @@ export function createSession(deps: SessionDeps) {
     }
     const level = change.level ?? assumed.level;
     const ascendancyName = g.ascendancies[state.ascendancyIndex]?.name;
-    const request: CreateBuildRequest = {
+    const request: CreateBuildRequest = await withNeeds({
       className: g.classes[state.classIndex]?.name ?? "",
       ...(ascendancyName ? { ascendancyName } : {}),
       level,
@@ -1094,7 +1177,7 @@ export function createSession(deps: SessionDeps) {
       ...(assumed.companions !== undefined && {
         companions: { exclude: (assumed.companionsExcluded ?? []).map((x) => x.id) },
       }),
-    };
+    });
     // a tree change waiting for its turn goes to the engine first
     if (timer !== undefined) {
       clearTimeout(timer);
@@ -1229,6 +1312,7 @@ export function createSession(deps: SessionDeps) {
       attributeChoices: spec.attributeChoices,
       tier: change.tier ?? a.tier,
       exclude: change.exclude ?? a.excluded.map((x) => x.id),
+      needs: needsHeld ? { request: needsHeld.request, excluded: needsHeld.excluded } : undefined,
       companions:
         a.companions === undefined
           ? null
@@ -1253,6 +1337,7 @@ export function createSession(deps: SessionDeps) {
       fitted: true,
       ...planOfMade(made),
       ...(made.questChoices !== undefined && { questChoices: made.questChoices }),
+      ...(made.trigger !== undefined && { trigger: made.trigger }),
     };
     return base.companions === undefined
       ? next
@@ -1272,6 +1357,7 @@ export function createSession(deps: SessionDeps) {
   async function fitBuild(change: FitChange = {}, use?: NewBuildCode): Promise<{ error: string | null }> {
     if (!assumedGear.peek() || !imported) return { error: "This build has no assumed gear to change." };
     const endgame = await endgamePenalty();
+    await needsForMain();
     let key = "";
     let chose: string | null = null;
     fitting.value = true;
@@ -1314,6 +1400,7 @@ export function createSession(deps: SessionDeps) {
   async function applyFit(): Promise<{ error: string | null }> {
     if (!assumedGear.peek()) return { error: null };
     const h = deps.history.peek();
+    await needsForMain();
     const request = h && fitRequestFor(h.present, await endgamePenalty());
     const found = request ? fits.get(JSON.stringify(request)) : undefined;
     fits.clear();
@@ -1411,6 +1498,7 @@ export function createSession(deps: SessionDeps) {
             companionsRejected?: unknown;
             companionsExcluded?: unknown;
             questChoices?: unknown;
+            trigger?: unknown;
             fitted?: unknown;
             gear?: unknown;
           };
@@ -1441,6 +1529,7 @@ export function createSession(deps: SessionDeps) {
             excluded,
             ...storedCompanions(v.assumed),
             ...storedQuestChoices(v.assumed?.questChoices),
+            ...storedTrigger(v.assumed?.trigger),
             ...storedPlan(v.assumed?.gear),
             ...(v.assumed?.fitted === true && { fitted: true }),
           },
@@ -1592,6 +1681,8 @@ export function createSession(deps: SessionDeps) {
     step,
     applyFit,
     fitRequestFor,
+    needsForMain,
+    needsOfSkillName,
     endgamePenalty,
     notFitted,
     repickError,

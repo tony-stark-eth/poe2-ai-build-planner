@@ -42,6 +42,12 @@
       "skill": "Thunderstorm",
       "statement": "The figure counts every lightning strike of the storm as a hit on the same enemy, while the strikes are spread over the area.",
       "source": "The planner's own reading of how the skill works in game version 0.5.5; the engine's figure does not include that condition."
+    },
+    {
+      "skill": "Raging Spirits",
+      "statement": "The spirits appear only when you cast a Fire Spell yourself; how many are out depends on how often you cast.",
+      "source": "The planner's own reading of how the skill works in game version 0.5.5; the engine's figure counts the spirits as present.",
+      "needs": { "types": ["Fire", "Spell"], "verb": "cast" }
     }
   ]
 }

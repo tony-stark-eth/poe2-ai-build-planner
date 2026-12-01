@@ -29,6 +29,31 @@ export function roleSentence(role: string): string {
   return (SENTENCES as Record<string, string>)[role] ?? FALLBACK;
 }
 
+/** "Cast" or "use", capitalised. */
+const verbOf = (verb: "cast" | "use"): string => (verb === "cast" ? "Cast" : "Use");
+
+/** What to do with the skill that triggers a main skill that needs one (`needs` of the main skill's fact); the fact's own sentence says why. */
+export function triggerSentence(needs: { verb: "cast" | "use"; statement: string }, main: string): string {
+  return `${verbOf(needs.verb)} it to trigger ${main}. ${needs.statement}`;
+}
+
+/** The step line "Cast Fireball to trigger Raging Spirits: ..." with the fact's sentence. */
+export function triggerLine(
+  needs: { verb: "cast" | "use"; statement: string },
+  trigger: string,
+  main: string,
+): string {
+  return `${verbOf(needs.verb)} ${trigger} to trigger ${main}: ${needs.statement}`;
+}
+
+/** Said once, at the first step that names a trigger skill: how it was chosen. */
+export const triggerChosenSentence = (types: readonly string[]): string =>
+  `Chosen as the usable ${types.join(" ")} skill with the highest damage of its own.`;
+
+/** Said at a step where no skill with the types is usable yet. */
+export const triggerNoneSentence = (types: readonly string[]): string =>
+  `No ${types.join(" ")} skill is usable at this level yet.`;
+
 /** Said among the assumptions when the main skill is a minion skill. */
 export const MINION_SENTENCE = "The damage figure is for one minion.";
 

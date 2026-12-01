@@ -38,6 +38,11 @@ export type RulesPack = {
 export type SkillRulesPack = {
   pob: PobNames;
   skillRules: JsonValue;
+  /**
+   * Only for a skill whose fact says it needs another skill the player uses: what it needs (the types the triggering skill
+   * carries, the verb) and the fact's sentence. The planner chooses that skill by measurement and puts it into the build.
+   */
+  needs?: { types: string[]; verb: "cast" | "use"; statement: string };
 };
 
 const pobNames = (pin: PobPin): PobNames => ({ commit: pin.commit, baseCommit: pin.upstream.commit });
