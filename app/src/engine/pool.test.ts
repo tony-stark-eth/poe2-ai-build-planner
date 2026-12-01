@@ -321,6 +321,23 @@ class FakeWorker implements WorkerLike {
         });
         break;
       }
+      case "measureWorn":
+        reply({
+          id: m.id,
+          ok: true,
+          type: "measureWorn",
+          result: {
+            ...measure,
+            candidates: m.candidates.map((c) => ({
+              slot: c.slot,
+              name: c.name,
+              damageChange: 0.5,
+              survivalChange: -0.25,
+              resistances: [],
+            })),
+          },
+        });
+        break;
       case "createBuild": {
         // the worker now holds a build of one node
         this.nodes = 1;
@@ -1671,6 +1688,42 @@ describe("EnginePool", () => {
       expect(asked()).toBe(once);
       ok(await pool.rankUniques());
       expect(asked()).toBe(2 * once);
+      pool.dispose();
+    });
+
+    it("measures the pre-selection worn after the chunks, in chunks of its own, and puts the numbers on those rows only", async () => {
+      const { workers, start } = setup({ size: 2 }, some);
+      const pool = await start();
+      await pool.loadBuild("<x/>");
+      const progress: Array<[number, number]> = [];
+      const ranking = ok(
+        await pool.rankUniques({
+          worn: { level: 90, tier: "strong" },
+          onProgress: (d, t) => progress.push([d, t]),
+        }),
+      );
+      // a worker may be replaced between two requests (the chunks count as many calculations), so every worker is looked at
+      const asked = workers
+        .flatMap((w) => w.received)
+        .filter((r) => r.type === "measureWorn") as unknown as Array<{
+        candidates: Array<{ slot: string; name: string }>;
+        tier: string;
+      }>;
+      // three best damage changes per place with at least two percent: Helmet and Body Armour, three each, in chunks of four
+      expect(asked.map((r) => r.candidates.length)).toEqual([4, 2]);
+      expect(asked.every((r) => r.tier === "strong")).toBe(true);
+      const order = workers.flatMap((w) => w.types());
+      expect(order.lastIndexOf("rankUniques")).toBeLessThan(order.indexOf("measureWorn"));
+      const withWorn = ranking.slots.flatMap((s) => s.candidates).filter((c) => c.worn);
+      expect(withWorn).toHaveLength(6);
+      expect(withWorn.every((c) => c.worn?.damageChange === 0.5 && c.worn.survivalChange === -0.25)).toBe(
+        true,
+      );
+      expect(withWorn.every((c) => c.damageChange >= 0.02)).toBe(true);
+      expect(progress.at(-1)).toEqual([256, 256]);
+      // a build whose level is below every requirement measures nothing worn
+      const none = ok(await pool.rankUniques({ worn: { level: 0, tier: "typical" } }));
+      expect(none.slots.flatMap((s) => s.candidates).some((c) => c.worn)).toBe(false);
       pool.dispose();
     });
 

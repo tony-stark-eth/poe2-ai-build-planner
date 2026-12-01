@@ -18,7 +18,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const app = join(here, "..", "..");
 const clone = process.env.POB2_CLONE;
 const baselineApi =
-  process.env.UNIQUES_BASELINE_API ?? (existsSync(join(here, "baseline-api.lua")) ? join(here, "baseline-api.lua") : undefined);
+  process.env.UNIQUES_BASELINE_API ??
+  (existsSync(join(here, "baseline-api.lua")) ? join(here, "baseline-api.lua") : undefined);
 const LEVEL = 90;
 const UTILITY = [
   "buff",
@@ -193,7 +194,13 @@ describe("a unique item as an input of the fit", { skip: !clone && "POB2_CLONE i
   const hold = (entry, level = LEVEL) => {
     call("createBuild", gear(entry, level));
   };
-  const treeOf = (entry, level) => ({ className: entry.cls.name, ascendancyName: "", level, nodes: [], attributeChoices: {} });
+  const treeOf = (entry, level) => ({
+    className: entry.cls.name,
+    ascendancyName: "",
+    level,
+    nodes: [],
+    attributeChoices: {},
+  });
   const fitRequest = (entry, level, uniques) => ({
     level,
     tree: treeOf(entry, level),
@@ -205,7 +212,10 @@ describe("a unique item as an input of the fit", { skip: !clone && "POB2_CLONE i
   // the first candidate of a place, by the engine's own order, that the level can wear and grants no skill
   const pick = (candidates, slot, level = LEVEL, { grants = false } = {}) =>
     candidates.find(
-      (c) => c.slot === slot && c.levelRequirement <= level && (grants ? c.grantsSkill !== null : c.grantsSkill === null),
+      (c) =>
+        c.slot === slot &&
+        c.levelRequirement <= level &&
+        (grants ? c.grantsSkill !== null : c.grantsSkill === null),
     );
   const atCaps = (build) => build.gearCheck.map((r) => r.atCap);
 
@@ -224,42 +234,48 @@ describe("a unique item as an input of the fit", { skip: !clone && "POB2_CLONE i
       }
     });
 
-    it(
-      "gives byte for byte the answers of the engine before the change (createBuild and checkpoint, two classes, four levels)",
-      { skip: !baselineApi && "UNIQUES_BASELINE_API is not set" },
-      async () => {
-        const manifest = JSON.parse(readFileSync(join(app, "src", "engine", "pob-manifest.json"), "utf8"));
-        const old = await createLuaEngine(await loadFactory());
-        writeShims(old, { ...readShims(), api: readFileSync(baselineApi, "utf8") });
-        writePobFiles(
-          old,
-          manifest.files.map((f) => {
-            const data = new Uint8Array(readFileSync(join(clone, f.path)));
-            assert.equal(sha256(data), f.sha256);
-            return [f.path, data];
-          }),
-        );
-        const before = startPob(old);
-        let compared = 0;
-        for (const entry of builds) {
-          for (const level of [20, 45, 65, 90]) {
-            const request = { className: entry.cls.name, level, skill: entry.skill.id, gear: true };
-            assert.equal(callText("createBuild", request), before.engine.call("createBuild", JSON.stringify(request)), `createBuild ${entry.label} ${level}`);
-            const cp = fitRequest(entry, level);
-            assert.equal(callText("checkpoint", cp), before.engine.call("checkpoint", JSON.stringify(cp)), `checkpoint ${entry.label} ${level}`);
-            compared += 2;
-          }
+    it("gives byte for byte the answers of the engine before the change (createBuild and checkpoint, two classes, four levels)", {
+      skip: !baselineApi && "UNIQUES_BASELINE_API is not set",
+    }, async () => {
+      const manifest = JSON.parse(readFileSync(join(app, "src", "engine", "pob-manifest.json"), "utf8"));
+      const old = await createLuaEngine(await loadFactory());
+      writeShims(old, { ...readShims(), api: readFileSync(baselineApi, "utf8") });
+      writePobFiles(
+        old,
+        manifest.files.map((f) => {
+          const data = new Uint8Array(readFileSync(join(clone, f.path)));
+          assert.equal(sha256(data), f.sha256);
+          return [f.path, data];
+        }),
+      );
+      const before = startPob(old);
+      let compared = 0;
+      for (const entry of builds) {
+        for (const level of [20, 45, 65, 90]) {
+          const request = { className: entry.cls.name, level, skill: entry.skill.id, gear: true };
+          assert.equal(
+            callText("createBuild", request),
+            before.engine.call("createBuild", JSON.stringify(request)),
+            `createBuild ${entry.label} ${level}`,
+          );
+          const cp = fitRequest(entry, level);
+          assert.equal(
+            callText("checkpoint", cp),
+            before.engine.call("checkpoint", JSON.stringify(cp)),
+            `checkpoint ${entry.label} ${level}`,
+          );
+          compared += 2;
         }
-        // the count of the unique commands is the engine's before the change (the ranking itself changes: a candidate that grants a
-        // skill is measured by a full calculation now)
-        for (const entry of builds) {
-          hold(entry);
-          before.engine.call("createBuild", JSON.stringify(gear(entry)));
-          assert.equal(callText("listUniques", {}), before.engine.call("listUniques", "{}"));
-        }
-        console.log(`${compared} whole answers equal those of the engine before the change`);
-      },
-    );
+      }
+      // the count of the unique commands is the engine's before the change (the ranking itself changes: a candidate that grants a
+      // skill is measured by a full calculation now)
+      for (const entry of builds) {
+        hold(entry);
+        before.engine.call("createBuild", JSON.stringify(gear(entry)));
+        assert.equal(callText("listUniques", {}), before.engine.call("listUniques", "{}"));
+      }
+      console.log(`${compared} whole answers equal those of the engine before the change`);
+    });
   });
 
   // (b) wearing ---------------------------------------------------------------------------------------------------------
@@ -281,8 +297,22 @@ describe("a unique item as an input of the fit", { skip: !clone && "POB2_CLONE i
         assert.equal(made.uniques.length, 1);
         const u = made.uniques[0];
         assert.deepEqual(
-          { slot: u.slot, name: u.name, base: u.base, levelRequirement: u.levelRequirement, worn: u.worn, grantsSkill: u.grantsSkill },
-          { slot: c.slot, name: c.name, base: c.base, levelRequirement: c.levelRequirement, worn: true, grantsSkill: null },
+          {
+            slot: u.slot,
+            name: u.name,
+            base: u.base,
+            levelRequirement: u.levelRequirement,
+            worn: u.worn,
+            grantsSkill: u.grantsSkill,
+          },
+          {
+            slot: c.slot,
+            name: c.name,
+            base: c.base,
+            levelRequirement: c.levelRequirement,
+            worn: true,
+            grantsSkill: null,
+          },
         );
         assert.deepEqual(u.notCalculated, c.notCalculated);
         // the slot holds the item, marked as the planner's, with the lines of the list; every other piece is the planner's rare
@@ -291,7 +321,10 @@ describe("a unique item as an input of the fit", { skip: !clone && "POB2_CLONE i
         assert.equal(base, c.base);
         assert.equal(mark, "planner-unique");
         assert.ok(c.name.startsWith(title), `${title} is the name of ${c.name}`);
-        assert.equal(run(`return heldLines(${JSON.stringify(c.slot)})`), run(`return listedLines(${JSON.stringify(c.name)})`));
+        assert.equal(
+          run(`return heldLines(${JSON.stringify(c.slot)})`),
+          run(`return listedLines(${JSON.stringify(c.name)})`),
+        );
         const piece = made.gearPlan.find((p) => p.slot === c.slot);
         assert.equal(piece.unique, true);
         assert.deepEqual(piece.mods, []);
@@ -306,19 +339,31 @@ describe("a unique item as an input of the fit", { skip: !clone && "POB2_CLONE i
         // other pieces took over the resistances
         const before = atCaps(plain);
         const after = atCaps(made);
-        found.push({ slot: c.slot, name: c.name, before, after, resists: made.gearCheck.map((r) => `${r.resist}/${r.cap}`) });
+        found.push({
+          slot: c.slot,
+          name: c.name,
+          before,
+          after,
+          resists: made.gearCheck.map((r) => `${r.resist}/${r.cap}`),
+        });
         for (let i = 0; i < 3; i++) {
-          if (before[i]) assert.ok(after[i], `${c.slot}: ${made.gearCheck[i].element} was at its cap and is not`);
+          if (before[i])
+            assert.ok(after[i], `${c.slot}: ${made.gearCheck[i].element} was at its cap and is not`);
         }
       }
-      for (const f of found) console.log(`${f.slot} | ${f.name} | at cap before ${f.before} | after ${f.after} | ${f.resists.join(" ")}`);
+      for (const f of found)
+        console.log(
+          `${f.slot} | ${f.name} | at cap before ${f.before} | after ${f.after} | ${f.resists.join(" ")}`,
+        );
     });
 
     it("wears a weapon and the off hand, and both rings, in the places the planner makes them", () => {
       const entry = builds[0];
       hold(entry);
       const candidates = rank();
-      const weapon = pick(candidates, "Weapon 1", LEVEL, { grants: true }) ?? candidates.find((c) => c.slot === "Weapon 1" && c.levelRequirement <= LEVEL);
+      const weapon =
+        pick(candidates, "Weapon 1", LEVEL, { grants: true }) ??
+        candidates.find((c) => c.slot === "Weapon 1" && c.levelRequirement <= LEVEL);
       const off = candidates.find((c) => c.slot === "Weapon 2" && c.levelRequirement <= LEVEL);
       const rings = candidates.filter((c) => c.slot === "Ring 1" && c.levelRequirement <= LEVEL).slice(0, 2);
       assert.ok(weapon && off && rings.length === 2);
@@ -333,15 +378,25 @@ describe("a unique item as an input of the fit", { skip: !clone && "POB2_CLONE i
           ],
         }),
       );
-      assert.deepEqual(made.uniques.map((u) => u.slot), ["Ring 2", "Weapon 2", "Weapon 1", "Ring 1"], "the order of the request");
+      assert.deepEqual(
+        made.uniques.map((u) => u.slot),
+        ["Ring 2", "Weapon 2", "Weapon 1", "Ring 1"],
+        "the order of the request",
+      );
       assert.ok(made.uniques.every((u) => u.worn));
-      for (const [slot, c] of [["Ring 1", rings[0]], ["Ring 2", rings[1]], ["Weapon 1", weapon], ["Weapon 2", off]]) {
+      for (const [slot, c] of [
+        ["Ring 1", rings[0]],
+        ["Ring 2", rings[1]],
+        ["Weapon 1", weapon],
+        ["Weapon 2", off],
+      ]) {
         assert.equal(run(`return heldItem(${JSON.stringify(slot)})`).split("|")[0], "UNIQUE", slot);
         assert.equal(run(`return heldItem(${JSON.stringify(slot)})`).split("|")[2], c.base, slot);
         assert.equal(made.gearPlan.find((p) => p.slot === slot).unique, true);
       }
       // the item that grants a skill brings its socket group as PoB2 makes it
-      if (weapon.grantsSkill) assert.ok(made.skillGroups.some((g) => g.skills.some((s) => s.includes(weapon.grantsSkill))));
+      if (weapon.grantsSkill)
+        assert.ok(made.skillGroups.some((g) => g.skills.some((s) => s.includes(weapon.grantsSkill))));
       assert.equal(made.mainSkillGroup, 1);
     });
 
@@ -380,13 +435,27 @@ describe("a unique item as an input of the fit", { skip: !clone && "POB2_CLONE i
       refused([{ slot: "Helmet", name: "no such item" }], /unknown unique item/);
       refused([{ slot: "Boots", name: helmet.name }], /does not fit Boots/);
       refused([{ slot: "Not a place", name: helmet.name }], /unknown place/);
-      refused([{ slot: "Helmet", name: helmet.name }, { slot: "Helmet", name: helmet.name }], /more than one unique/);
+      refused(
+        [
+          { slot: "Helmet", name: helmet.name },
+          { slot: "Helmet", name: helmet.name },
+        ],
+        /more than one unique/,
+      );
       refused([{ slot: "Weapon 1", name: outside }], /does not fit Weapon 1/);
       refused([{ slot: "Ring 2", name: helmet.name }], /does not fit Ring 2/);
       refused([{ slot: "Weapon 2", name: helmet.name }], /does not fit Weapon 2/);
       refused("a text", /uniques must be a list/);
       refused([{ slot: "Helmet" }], /needs a slot and a name/);
-      assert.throws(() => callText("createBuild", { ...gear(entry), gear: false, uniques: [{ slot: "Helmet", name: helmet.name }] }), /need gear/);
+      assert.throws(
+        () =>
+          callText("createBuild", {
+            ...gear(entry),
+            gear: false,
+            uniques: [{ slot: "Helmet", name: helmet.name }],
+          }),
+        /need gear/,
+      );
       assert.equal(state(), before);
     });
   });
@@ -399,23 +468,38 @@ describe("a unique item as an input of the fit", { skip: !clone && "POB2_CLONE i
       const candidates = rank();
       // the item with the lowest requirement above 10 in the helmets (by position in the engine's list)
       const c = candidates
-        .filter((x) => x.slot === "Helmet" && x.levelRequirement > 10 && x.levelRequirement <= 60 && x.grantsSkill === null)
+        .filter(
+          (x) =>
+            x.slot === "Helmet" &&
+            x.levelRequirement > 10 &&
+            x.levelRequirement <= 60 &&
+            x.grantsSkill === null,
+        )
         .sort((a, b) => a.levelRequirement - b.levelRequirement || (a.name < b.name ? -1 : 1))[0];
       const level = c.levelRequirement - 1;
       const plain = JSON.parse(callText("createBuild", gear(entry, level)));
-      const asked = JSON.parse(callText("createBuild", { ...gear(entry, level), uniques: [{ slot: c.slot, name: c.name }] }));
+      const asked = JSON.parse(
+        callText("createBuild", { ...gear(entry, level), uniques: [{ slot: c.slot, name: c.name }] }),
+      );
       assert.equal(asked.uniques[0].worn, false);
       assert.equal(asked.uniques[0].levelRequirement, c.levelRequirement);
       assert.equal(run(`return heldItem("Helmet")`).split("|")[0], "RARE");
       const { uniques, ...rest } = asked;
       assert.deepEqual(rest, plain, "everything but the `uniques` key is the build without the item");
       // and at the level it is worn
-      const worn = JSON.parse(callText("createBuild", { ...gear(entry, c.levelRequirement), uniques: [{ slot: c.slot, name: c.name }] }));
+      const worn = JSON.parse(
+        callText("createBuild", {
+          ...gear(entry, c.levelRequirement),
+          uniques: [{ slot: c.slot, name: c.name }],
+        }),
+      );
       assert.equal(worn.uniques[0].worn, true);
       assert.equal(run(`return heldItem("Helmet")`).split("|")[0], "UNIQUE");
       // the same through checkpoint
       callText("createBuild", gear(entry, level));
-      const cp = JSON.parse(callText("checkpoint", fitRequest(entry, level, [{ slot: c.slot, name: c.name }])));
+      const cp = JSON.parse(
+        callText("checkpoint", fitRequest(entry, level, [{ slot: c.slot, name: c.name }])),
+      );
       assert.equal(cp.uniques[0].worn, false);
       assert.equal(cp.gear.find((g) => g.slot === "Helmet").name, "Gear Helmet");
     });
@@ -432,22 +516,41 @@ describe("a unique item as an input of the fit", { skip: !clone && "POB2_CLONE i
           .filter(Boolean);
         const before = state();
         const t0 = performance.now();
-        const answer = call("measureWorn", { candidates: asked.map((c) => ({ slot: c.slot, name: c.name })) });
+        const answer = call("measureWorn", {
+          candidates: asked.map((c) => ({ slot: c.slot, name: c.name })),
+        });
         const ms = performance.now() - t0;
         assert.equal(state(), before, `${entry.label}: the build changed`);
-        assert.deepEqual(answer.candidates.map((c) => [c.slot, c.name]), asked.map((c) => [c.slot, c.name]));
+        assert.deepEqual(
+          answer.candidates.map((c) => [c.slot, c.name]),
+          asked.map((c) => [c.slot, c.name]),
+        );
         for (const c of answer.candidates) {
           assert.equal(c.resistances.length, 3);
           assert.ok(Number.isFinite(c.damageChange) && Number.isFinite(c.survivalChange));
         }
         // the same twice
-        assert.deepEqual(call("measureWorn", { candidates: asked.map((c) => ({ slot: c.slot, name: c.name })) }), answer);
-        console.log(`${entry.label}: measureWorn of ${asked.length} candidates took ${ms.toFixed(0)} ms (${(ms / asked.length).toFixed(0)} ms each)`);
+        assert.deepEqual(
+          call("measureWorn", { candidates: asked.map((c) => ({ slot: c.slot, name: c.name })) }),
+          answer,
+        );
+        console.log(
+          `${entry.label}: measureWorn of ${asked.length} candidates took ${ms.toFixed(0)} ms (${(ms / asked.length).toFixed(0)} ms each)`,
+        );
         // Ring 2 takes the rings, a name that is no candidate for the place is refused, and so is a tier that does not exist
         const ring = candidates.find((c) => c.slot === "Ring 1");
-        assert.equal(call("measureWorn", { candidates: [{ slot: "Ring 2", name: ring.name }] }).candidates[0].slot, "Ring 2");
-        assert.throws(() => callText("measureWorn", { candidates: [{ slot: "Boots", name: ring.name }] }), /no candidate/);
-        assert.throws(() => callText("measureWorn", { candidates: [{ slot: "Ring 1", name: ring.name }], tier: "best" }), /tier must be/);
+        assert.equal(
+          call("measureWorn", { candidates: [{ slot: "Ring 2", name: ring.name }] }).candidates[0].slot,
+          "Ring 2",
+        );
+        assert.throws(
+          () => callText("measureWorn", { candidates: [{ slot: "Boots", name: ring.name }] }),
+          /no candidate/,
+        );
+        assert.throws(
+          () => callText("measureWorn", { candidates: [{ slot: "Ring 1", name: ring.name }], tier: "best" }),
+          /tier must be/,
+        );
         assert.deepEqual(call("measureWorn", { candidates: [] }), { candidates: [] });
         assert.equal(state(), before);
       }
@@ -457,13 +560,22 @@ describe("a unique item as an input of the fit", { skip: !clone && "POB2_CLONE i
       for (const entry of builds) {
         hold(entry);
         const base = run("return fullNow()").split("|").map(Number);
-        const weapons = rank({ slots: ["Weapon 1", "Weapon 2"] }).filter((c) => c.levelRequirement <= LEVEL).slice(0, 6);
+        const weapons = rank({ slots: ["Weapon 1", "Weapon 2"] })
+          .filter((c) => c.levelRequirement <= LEVEL)
+          .slice(0, 6);
         assert.ok(weapons.length > 0);
-        const answer = call("measureWorn", { candidates: weapons.map((c) => ({ slot: c.slot, name: c.name })) });
+        const answer = call("measureWorn", {
+          candidates: weapons.map((c) => ({ slot: c.slot, name: c.name })),
+        });
         weapons.forEach((c, i) => {
-          const [figure, ehp] = run(`return wearUnique(${JSON.stringify(c.name)}, ${JSON.stringify(c.slot)})`).split("|").map(Number);
+          const [figure, ehp] = run(`return wearUnique(${JSON.stringify(c.name)}, ${JSON.stringify(c.slot)})`)
+            .split("|")
+            .map(Number);
           const worn = answer.candidates[i];
-          assert.ok(Math.abs(worn.damageChange - (base[0] > 0 ? figure / base[0] - 1 : 0)) < 1e-9, `${c.name} damage`);
+          assert.ok(
+            Math.abs(worn.damageChange - (base[0] > 0 ? figure / base[0] - 1 : 0)) < 1e-9,
+            `${c.name} damage`,
+          );
           assert.ok(Math.abs(worn.survivalChange - (ehp / base[1] - 1)) < 1e-9, `${c.name} survival`);
         });
       }
@@ -479,23 +591,40 @@ describe("a unique item as an input of the fit", { skip: !clone && "POB2_CLONE i
         const e0 = base.stats.TotalEHP;
         const candidates = rank();
         const chosen = [];
-        for (const slot of ["Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Belt", "Weapon 1"]) {
-          const found = pick(candidates, slot, LEVEL, { grants: slot === "Weapon 1" }) ?? candidates.find((c) => c.slot === slot && c.levelRequirement <= LEVEL);
+        for (const slot of [
+          "Helmet",
+          "Body Armour",
+          "Gloves",
+          "Boots",
+          "Amulet",
+          "Ring 1",
+          "Belt",
+          "Weapon 1",
+        ]) {
+          const found =
+            pick(candidates, slot, LEVEL, { grants: slot === "Weapon 1" }) ??
+            candidates.find((c) => c.slot === slot && c.levelRequirement <= LEVEL);
           if (found) chosen.push(found);
         }
         // a second item for the places with the most candidates, so that there are ten or more per build
         for (const slot of ["Helmet", "Body Armour"]) {
-          const second = candidates.filter((c) => c.slot === slot && c.levelRequirement <= LEVEL && c.grantsSkill === null)[1];
+          const second = candidates.filter(
+            (c) => c.slot === slot && c.levelRequirement <= LEVEL && c.grantsSkill === null,
+          )[1];
           if (second) chosen.push(second);
         }
         const before = state();
         const t0 = performance.now();
-        const worn = call("measureWorn", { candidates: chosen.map((c) => ({ slot: c.slot, name: c.name })) }).candidates;
+        const worn = call("measureWorn", {
+          candidates: chosen.map((c) => ({ slot: c.slot, name: c.name })),
+        }).candidates;
         const wornMs = performance.now() - t0;
         assert.equal(state(), before);
         chosen.forEach((c, i) => {
           const t1 = performance.now();
-          const fit = JSON.parse(callText("checkpoint", { ...request, uniques: [{ slot: c.slot, name: c.name }] }));
+          const fit = JSON.parse(
+            callText("checkpoint", { ...request, uniques: [{ slot: c.slot, name: c.name }] }),
+          );
           const fitMs = performance.now() - t1;
           const row = {
             build: entry.label,
@@ -513,7 +642,9 @@ describe("a unique item as an input of the fit", { skip: !clone && "POB2_CLONE i
         console.log(`${entry.label}: measureWorn of ${chosen.length} candidates ${wornMs.toFixed(0)} ms`);
       }
       const pct = (x) => (x * 100).toFixed(1).padStart(6);
-      console.log("build | place | item | single (damage, survival) | worn | fit | worn at caps | fit at caps | fit ms");
+      console.log(
+        "build | place | item | single (damage, survival) | worn | fit | worn at caps | fit at caps | fit ms",
+      );
       for (const r of rows)
         console.log(
           `${r.build} | ${r.slot} | ${r.name} | ${pct(r.single[0])} ${pct(r.single[1])} | ${pct(r.worn[0])} ${pct(r.worn[1])} | ${pct(r.fit[0])} ${pct(r.fit[1])} | ${r.wornCaps} | ${r.fitCaps} | ${r.fitMs.toFixed(0)}`,
@@ -526,7 +657,9 @@ describe("a unique item as an input of the fit", { skip: !clone && "POB2_CLONE i
         worstSurvival = Math.max(worstSurvival, Math.abs(r.worn[1] - r.fit[1]));
         assert.ok(r.fitCaps.every(Boolean), `${r.name}: the fit left a resistance below its cap`);
       }
-      console.log(`largest difference worn against fit: damage ${worstDamage.toFixed(3)}, survival ${worstSurvival.toFixed(3)}`);
+      console.log(
+        `largest difference worn against fit: damage ${worstDamage.toFixed(3)}, survival ${worstSurvival.toFixed(3)}`,
+      );
       assert.ok(worstDamage <= WORN_DAMAGE_TOLERANCE, `damage differs by ${worstDamage}`);
       assert.ok(worstSurvival <= WORN_SURVIVAL_TOLERANCE, `survival differs by ${worstSurvival}`);
     });
@@ -545,18 +678,34 @@ describe("a unique item as an input of the fit", { skip: !clone && "POB2_CLONE i
         assert.ok(granting.length >= 3, `${entry.label}: candidates that grant a skill`);
         // one of each place that has them, up to six
         const seen = new Set();
-        const some = granting.filter((c) => (seen.has(c.slot) ? false : (seen.add(c.slot), true))).slice(0, 6);
+        const some = [];
+        for (const c of granting) {
+          if (seen.has(c.slot)) continue;
+          seen.add(c.slot);
+          some.push(c);
+        }
+        some.splice(6);
         let worst = 0;
         for (const c of some) {
-          const [figure, ehp] = run(`return wearUnique(${JSON.stringify(c.name)}, ${JSON.stringify(c.slot)})`).split("|").map(Number);
+          const [figure, ehp] = run(`return wearUnique(${JSON.stringify(c.name)}, ${JSON.stringify(c.slot)})`)
+            .split("|")
+            .map(Number);
           const damage = base[0] > 0 ? figure / base[0] - 1 : figure > 0 ? 1 : 0;
-          worst = Math.max(worst, Math.abs(c.damageChange - damage), Math.abs(c.survivalChange - (ehp / base[1] - 1)));
+          worst = Math.max(
+            worst,
+            Math.abs(c.damageChange - damage),
+            Math.abs(c.survivalChange - (ehp / base[1] - 1)),
+          );
         }
-        console.log(`${entry.label}: ${some.length} candidates that grant a skill (${some.map((c) => c.slot).join(", ")}), largest difference ${worst}`);
+        console.log(
+          `${entry.label}: ${some.length} candidates that grant a skill (${some.map((c) => c.slot).join(", ")}), largest difference ${worst}`,
+        );
         assert.ok(worst < 1e-9, `${entry.label}: ranking and wearing differ by ${worst}`);
         // every candidate that grants a skill, not only the first of each place
         for (const c of granting.slice(0, 12)) {
-          const [figure] = run(`return wearUnique(${JSON.stringify(c.name)}, ${JSON.stringify(c.slot)})`).split("|").map(Number);
+          const [figure] = run(`return wearUnique(${JSON.stringify(c.name)}, ${JSON.stringify(c.slot)})`)
+            .split("|")
+            .map(Number);
           assert.ok(Math.abs(c.damageChange - (base[0] > 0 ? figure / base[0] - 1 : 0)) < 1e-9, c.name);
         }
         assert.equal(state(), before);
@@ -597,7 +746,8 @@ describe("a unique item as an input of the fit", { skip: !clone && "POB2_CLONE i
       pob.engine.call("loadBuild", xml);
       const stronger = JSON.parse(callText("setGearTier", { tier: "strong" }));
       assert.equal(stronger.gearTier, "strong");
-      for (const u of uniques) assert.equal(stronger.gearPlan.find((p) => p.slot === u.slot).unique, true, u.slot);
+      for (const u of uniques)
+        assert.equal(stronger.gearPlan.find((p) => p.slot === u.slot).unique, true, u.slot);
       assert.equal(run(`return heldItem("Helmet")`).split("|")[3], "planner-unique");
       // setSupports and setCompanions are not refused either
       pob.engine.call("loadBuild", xml);
