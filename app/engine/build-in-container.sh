@@ -12,6 +12,12 @@ fetch https://www.lua.org/ftp/lua-5.2.4.tar.gz b9e2e4aad6789b3b63a056d442f7b39f0
 fetch https://github.com/LuaDist/luabitop/archive/81bb23b0e737805442033535de8e6d204d0e5381.tar.gz d483d0241f907d26eb596ddb7ad5860686eb01974b32bcc8b566b4ec25811ce2 bitop
 fetch https://github.com/starwing/luautf8/archive/a845c5b7f89995b7e1f10e34608fd2fa37ea9d87.tar.gz 16f2ccc142c44d569d8bef6f2b22f745e9cbc3f3cd3a4d6a0460e459530462ff utf8
 
+# Lua seeds its string hash from the clock and from addresses (makeseed in lstate.c), so the order of `pairs` over string keys
+# changed from one start to the next. A fixed seed makes the same input give the same bytes.
+grep -q 'return luaS_hash(buff, p, h);' "$W/lua/src/lstate.c"
+sed -i 's|return luaS_hash(buff, p, h);|return 0x504f4532u; /* fixed seed */|' "$W/lua/src/lstate.c"
+grep -q 'fixed seed' "$W/lua/src/lstate.c"
+
 SRCS=$(ls "$W"/lua/src/*.c | grep -v -E '/(lua|luac)\.c$' | sort)
 emcc -O3 -DLUA_COMPAT_ALL -DLUA_USE_POSIX -I"$W/lua/src" -I"$W/bitop" -I"$W/utf8" \
   $SRCS "$W/bitop/bit.c" "$W/utf8/lutf8lib.c" /engine/main.c \

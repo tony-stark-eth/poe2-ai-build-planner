@@ -10,8 +10,8 @@ Sources (downloaded and checked against these SHA-256 sums at build time):
 Toolchain: emcc (Emscripten gcc/clang-like replacement + linker emulating GNU ld) 7.0.1 (ac0578743420bcbe9a4f77d0b6599c25f8d43702)
   image emscripten/emsdk:7.0.1@sha256:73aece2e0ab748487945ad117b79fc4d277e9f656e54fc800a9b1a0a6562715b
 Own code: app/engine/main.c  fd8ad8b932660732053e59465b01471243afff9ac70e8cab1303f7233365e52b
-Build:    app/engine/build-in-container.sh  8ce32d664127573753b03382c32b92bba660b4fccff8fed08649aa6130694ebf (this file, as built)
+Build:    app/engine/build-in-container.sh  f932364d06a55dc72ddfb05fc28fa0d43f9dda43ab3bc551880ccfcc0987e146 (this file, as built)
 
 Output SHA-256:
   lua.js    b5d4c0ea539b937ac805a94c420a24fbb1d9624e5d51b7d6dfb9259a22ceb408
-  lua.wasm  ee9540ca4803c9a22c722c290f2415b08452b555b64861c4f97fa1ff2632b5ec
+  lua.wasm  f121fe16041329f7728f647290d97ca0f8d1c71af49ad4682bc086439df16477
