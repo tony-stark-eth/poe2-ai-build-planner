@@ -51,6 +51,17 @@ Neuer Befehl `rankUniques` in `api.lua`, auf dem Build, den der Worker hält, oh
 - Das ist der Teil, der „Meta auf den Kopf" abbildet: ein Unique, das einen anderen Skill stark macht, zeigt sich erst, wenn die Regel Skill und Unique zusammen misst. Erste Fassung: nur am Sieger. Ob auch die nächsten Kandidaten mit Uniques gemessen werden, entscheidet die gemessene Rechenzeit.
 - `BEST_RULE_VERSION` steigt.
 
+## Stand U1 (1. Dezember) und was daraus folgt
+
+Gebaut: `listUniques` und `rankUniques` (`api.lua`), in Stücken über den Pool. 443 Uniques in PoB2s Liste, rund 290 je Build als Kandidaten. Die ganze Messung kostet 2 Sekunden in WebAssembly (0,5 mit LuaJIT). Messung und echtes Anziehen stimmen bis auf die letzte Stelle, außer wenn der Tausch einen Skill bringt (Zepter mit Aura). 124 von 299 Kandidaten haben Zeilen, die PoB2 nicht rechnet.
+
+Befund: fast jedes Unique kostet in der Einzelmessung 15 bis 40 % Überleben. Der Grund ist nicht das Unique, sondern das seltene Stück, das es ersetzt: es trägt Resistenzen und Leben. Wer ein Unique anzieht, holt die Resistenzen auf den anderen Stücken nach. Die Einzelmessung ist also zu streng. Entscheidungen:
+
+1. **Ein Unique ist ein Eingang der einen Rechnung** (`docs/plan/M6-ein-build.md`): die Anfrage von `createBuild` und `checkpoint` bekommt `uniques` (Platz und Name). Die Engine zieht es an, bevor sie die übrigen Stücke wählt; die Resistenz-Stufe verteilt neu; Support Gems, Begleit-Skills und Quest-Belohnungen folgen wie immer. Unter der Level-Anforderung des Uniques bleibt das seltene Stück (so sagt der Leitfaden von selbst „ab Level N").
+2. **Zwei Zahlen je Unique**: die schnelle Einzelmessung ordnet vor; für die besten Kandidaten misst die Engine „getragen": Unique an, Resistenz-Stufe neu, volle Rechnung, zurück. Leitfaden und Bildschirm zeigen die getragene Zahl.
+3. Ein Kandidat, der einen Skill gewährt, wird voll gerechnet statt auf dem Zweitrechner.
+4. Nebenhand: nur die Art, die der Build hält. Liga-Uniques bleiben in der Liste.
+
 ## Reihenfolge und Termine
 
 - U1 am 1. und 2. Dezember, U2 und U3 bis 4. Dezember, alles vor dem Einfrieren am 6. Dezember abends.
