@@ -13,7 +13,9 @@ import {
   buildNameOf,
   kvBestStore,
   runBest,
+  runUniquesStage,
 } from "./run";
+import { createBestSession } from "./session";
 import type { UniqueItem, UniqueRowInfo } from "./uniques";
 
 // Invented skills, numbers and ascendancies; nothing here is game data.
@@ -344,15 +346,30 @@ interface UniquesScript {
   stage: BuildNumbers;
   /** Fails `open` on its first call. */
   failOpen?: boolean;
-  /** Aborts the run when the job has measured this many times. */
+  /** Aborts the signal when the job has measured this many times. */
   abortAfterMeasures?: number;
+  /** The job's measurement never ends until the work is aborted (a stage that does not finish). */
+  hang?: boolean;
 }
 
 function withUniquesDeps(script: Script, u: UniquesScript, controller: AbortController) {
   const { deps, log } = fakeDeps(script, controller);
   const worn: UniqueItem[] = [];
   let inStage = false;
-  const stage = { opens: 0, measures: 0, wears: [] as string[], searches: 0, rounds: [] as boolean[] };
+  const stage = {
+    opens: 0,
+    measures: 0,
+    closes: 0,
+    wears: [] as string[],
+    searches: 0,
+    rounds: [] as boolean[],
+  };
+  let release: () => void = () => {};
+  const aborted = deps.abortWork;
+  deps.abortWork = () => {
+    aborted();
+    release();
+  };
   const searched = deps.optimise;
   const applied = deps.apply;
   const snapshotted = deps.snapshot;
@@ -379,6 +396,12 @@ function withUniquesDeps(script: Script, u: UniquesScript, controller: AbortCont
     },
     measure: async () => {
       stage.measures++;
+      if (u.hang) {
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        return { ok: false, error: "The measurement was stopped." };
+      }
       if (u.abortAfterMeasures && stage.measures >= u.abortAfterMeasures) controller.abort();
       return { ok: true, value: u.rowsFor(worn) };
     },
@@ -387,35 +410,42 @@ function withUniquesDeps(script: Script, u: UniquesScript, controller: AbortCont
       worn.push({ slot, name });
       return { ok: true, value: u.stage };
     },
+    close: async () => {
+      stage.closes++;
+    },
     state: () => ({ worn: [...worn], missing: u.missingFor?.(worn) ?? 0 }),
   };
   return { deps, log, stage };
 }
 
+/** The plain run, then the stage on its result: the two parts of one best-build run, as the session drives them. */
 async function runWithUniques(script: Script, u: UniquesScript) {
   const controller = new AbortController();
   const { deps, log, stage } = withUniquesDeps(script, u, controller);
   const progress: BestProgress[] = [];
   const store = kvBestStore(createMemoryStore());
-  const end = await runBest(deps, request, store, controller.signal, (p) => progress.push(p));
-  return { end, log, stage, progress, store };
+  const plain = await runBest(deps, request, store, controller.signal, (p) => progress.push(p));
+  const plainResult = (plain as { result: BestResult }).result;
+  const second = await runUniquesStage(deps, plainResult, store, controller.signal, (p) => progress.push(p));
+  const end = second.kind === "done" ? { kind: "done" as const, result: second.result } : second;
+  return { end, plain, plainResult, log, stage, progress, store, deps };
 }
 
 const has = (worn: UniqueItem[], name: string): boolean => worn.some((i) => i.name === name);
 
-describe("runBest with unique items", () => {
-  // the winner of baseScript is S2 as AscA: 10000 damage, 5000 hit points
-  const better: UniquesScript = {
-    rowsFor: (worn) => [
-      urow("Helmet", "Helm Invented", "better", has(worn, "Helm Invented") ? null : 0.1),
-      urow("Gloves", "Gloves Invented", "better", has(worn, "Gloves Invented") ? null : 0.3),
-      urow("Boots", "Boots Invented", "better", has(worn, "Boots Invented") ? null : 0.2),
-      urow("Belt", "Belt Invented", "better", has(worn, "Belt Invented") ? null : 0.05),
-      urow("Amulet", "Amulet Invented", "trade", 0.9),
-    ],
-    stage: n(14000, 4800),
-  };
+// the winner of baseScript is S2 as AscA: 10000 damage, 5000 hit points
+const better: UniquesScript = {
+  rowsFor: (worn) => [
+    urow("Helmet", "Helm Invented", "better", has(worn, "Helm Invented") ? null : 0.1),
+    urow("Gloves", "Gloves Invented", "better", has(worn, "Gloves Invented") ? null : 0.3),
+    urow("Boots", "Boots Invented", "better", has(worn, "Boots Invented") ? null : 0.2),
+    urow("Belt", "Belt Invented", "better", has(worn, "Belt Invented") ? null : 0.05),
+    urow("Amulet", "Amulet Invented", "trade", 0.9),
+  ],
+  stage: n(14000, 4800),
+};
 
+describe("runBest with unique items", () => {
   it("wears the largest gain first, at most three items, and searches once at the end", async () => {
     const { end, stage, log, store } = await runWithUniques(baseScript(), better);
     const result = (end as { result: BestResult }).result;
@@ -456,6 +486,9 @@ describe("runBest with unique items", () => {
     const { withUniques, ...rest } = (withStage.end as { result: BestResult }).result;
     expect(withUniques).toBeDefined();
     expect(JSON.stringify(rest)).toBe(JSON.stringify((plain.end as { result: BestResult }).result));
+    expect(JSON.stringify(withStage.plainResult)).toBe(
+      JSON.stringify((plain.end as { result: BestResult }).result),
+    );
   });
 
   it("scales the figure of a per-minion winner by its ratio", async () => {
@@ -554,20 +587,51 @@ describe("runBest with unique items", () => {
     expect(result.winner).toMatchObject({ name: "S2", ascendancy: "AscA", figure: 10000 });
   });
 
-  it("can be cancelled inside the stage, and a second start makes the stage again", async () => {
+  it("stores and places the plain result before the stage, and a stopped stage stores nothing about itself", async () => {
     const script = baseScript();
     const controller = new AbortController();
     const first = withUniquesDeps(script, { ...better, abortAfterMeasures: 2 }, controller);
     const store = kvBestStore(createMemoryStore());
-    const cancelled = await runBest(first.deps, request, store, controller.signal, () => {});
-    expect(cancelled.kind).toBe("cancelled");
-    expect(first.log.ends).toEqual([null]);
-    // nothing was kept as a result: the next start goes through the stage again and gives the whole result
+    const plain = await runBest(first.deps, request, store, controller.signal, () => {});
+    // the stage has not started: the plain result stands, stored without the field, the winner placed
+    expect(plain.kind).toBe("done");
+    expect(first.stage.measures).toBe(0);
+    const plainResult = (plain as { result: BestResult }).result;
+    expect(plainResult.withUniques).toBeUndefined();
+    expect(plainResult.entryId).toBe("b7");
+    expect((await store.result(plainResult.key))?.withUniques).toBeUndefined();
+    // the stage is stopped after its second measurement: no field, no build of the version, the working build put away
+    const stopped = await runUniquesStage(first.deps, plainResult, store, controller.signal, () => {});
+    expect(stopped.kind).toBe("cancelled");
+    expect(first.stage.closes).toBe(1);
+    expect(first.log.aborts).toBeGreaterThan(0);
+    expect((await store.result(plainResult.key))?.withUniques).toBeUndefined();
+    expect(await store.snapshot(plainResult.key, "S2|AscA|uniques")).toBeNull();
+    // the winner's own entry is never written by the stage: only the rule's `end` placed it, once
+    expect(first.log.ends).toEqual([{ name: "Best Tester: S2 (AscA)", skill: "S2" }]);
+    // asking for the stage again (the button) runs only the stage on the stored result
     const again = withUniquesDeps(script, better, new AbortController());
-    const done = await runBest(again.deps, request, store, new AbortController().signal, () => {});
+    const done = await runUniquesStage(
+      again.deps,
+      plainResult,
+      store,
+      new AbortController().signal,
+      () => {},
+    );
     expect(done.kind).toBe("done");
     expect((done as { result: BestResult }).result.withUniques).toMatchObject({ figure: 14000 });
+    expect((await store.result(plainResult.key))?.withUniques).toMatchObject({ figure: 14000 });
     expect(again.log.makes).toEqual([]);
+    expect(again.log.ranks).toBe(0);
+    expect(again.stage.closes).toBe(1);
+  });
+
+  it("gives the same result when the stage is made twice", async () => {
+    const a = await runWithUniques(baseScript(), better);
+    const b = await runWithUniques(baseScript(), better);
+    expect(JSON.stringify((a.end as { result: BestResult }).result)).toBe(
+      JSON.stringify((b.end as { result: BestResult }).result),
+    );
   });
 
   it("reports the stage like the others, without time estimates", async () => {
@@ -579,5 +643,114 @@ describe("runBest with unique items", () => {
     expect(texts.join(" ")).not.toMatch(/minute|second|\d+ ?s\b/);
     const last = progress[progress.length - 1] as BestProgress;
     expect(last.done).toBeLessThanOrEqual(last.total);
+  });
+});
+
+describe("the session: the plain result first, the stage after it", () => {
+  const KEY = bestKey("c1", "r1", "Tester", "typical");
+  const until = async (done: () => boolean): Promise<void> => {
+    for (let i = 0; i < 2000 && !done(); i++) await new Promise((r) => setTimeout(r, 0));
+    expect(done()).toBe(true);
+  };
+  const sessionFor = (u: UniquesScript, store = kvBestStore(createMemoryStore())) => {
+    const made = withUniquesDeps(baseScript(), u, new AbortController());
+    const session = createBestSession({ deps: () => made.deps, store: () => store, blocked: () => null });
+    return { session, store, ...made };
+  };
+  const stageRuns = (s: ReturnType<typeof createBestSession>): boolean => {
+    const st = s.state.peek();
+    return st.kind === "ready" && st.uniques !== undefined;
+  };
+  const resultOf = (s: ReturnType<typeof createBestSession>): BestResult => {
+    const st = s.state.peek();
+    if (st.kind !== "ready") throw new Error("not ready");
+    return st.result;
+  };
+
+  it("shows and stores the plain winner while the stage runs, and stopping keeps it", async () => {
+    const { session, store, stage, log } = sessionFor({ ...better, hang: true });
+    expect(session.start(request)).toBe("started");
+    await until(() => stageRuns(session) && stage.measures > 0);
+    // the plain result: shown, stored without the field, the winner placed, and the session still holds the engine
+    expect(resultOf(session)).toMatchObject({ winner: { name: "S2", ascendancy: "AscA" }, entryId: "b7" });
+    expect(resultOf(session).withUniques).toBeUndefined();
+    expect((await store.result(KEY))?.withUniques).toBeUndefined();
+    expect(session.running.peek()).toBe(true);
+    expect(session.start(request)).toBe("started");
+    expect(session.start({ className: "Other", gearTier: "typical" })).toBe("busy");
+    expect(session.tryUniques()).toBe("busy");
+    // stop: the plain result stays, nothing about the stage is stored, the engine is free
+    await session.stopUniques();
+    expect(session.state.peek()).toMatchObject({ kind: "ready" });
+    expect(stageRuns(session)).toBe(false);
+    expect(session.running.peek()).toBe(false);
+    expect(resultOf(session).winner?.name).toBe("S2");
+    expect((await store.result(KEY))?.withUniques).toBeUndefined();
+    expect(await store.snapshot(KEY, "S2|AscA|uniques")).toBeNull();
+    expect(stage.closes).toBe(1);
+    expect(log.ends).toHaveLength(1);
+  });
+
+  it("does not start the stage for a stored result without the field, and the button runs only the stage", async () => {
+    const first = sessionFor({ ...better, hang: true });
+    first.session.start(request);
+    await until(() => stageRuns(first.session) && first.stage.measures > 0);
+    await first.session.stopUniques();
+    // a restart of the app: a new session on the same store
+    const { session, stage, log } = sessionFor(better, first.store);
+    session.start(request);
+    await until(() => session.state.peek().kind === "ready");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(stageRuns(session)).toBe(false);
+    expect(resultOf(session).withUniques).toBeUndefined();
+    expect(stage.measures).toBe(0);
+    expect(log.ranks).toBe(0);
+    expect(session.tryUniques()).toBe("started");
+    await until(() => !session.running.peek());
+    expect(resultOf(session).withUniques).toMatchObject({ figure: 14000 });
+    expect((await first.store.result(KEY))?.withUniques).toMatchObject({ figure: 14000 });
+    expect(log.makes).toEqual([]);
+    expect(log.ranks).toBe(0);
+    // a result with the field never runs the stage again
+    expect(session.tryUniques()).toBe("busy");
+    const later = sessionFor(better, first.store);
+    later.session.start(request);
+    await until(() => later.session.state.peek().kind === "ready");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(later.stage.measures).toBe(0);
+    expect(stageRuns(later.session)).toBe(false);
+    expect(later.session.tryUniques()).toBe("busy");
+  });
+
+  it("runs the stage by itself after a fresh run and gives the same result every time", async () => {
+    const results: string[] = [];
+    for (let i = 0; i < 2; i++) {
+      const { session } = sessionFor(better);
+      session.start(request);
+      await until(() => session.state.peek().kind === "ready" && resultOf(session).withUniques !== undefined);
+      await until(() => !session.running.peek());
+      results.push(JSON.stringify(resultOf(session)));
+    }
+    expect(results[0]).toBe(results[1]);
+    expect(JSON.parse(results[0] as string).withUniques.figure).toBe(14000);
+  });
+
+  it("says why when the stage failed and offers it again", async () => {
+    const { session, deps } = sessionFor(better);
+    session.start(request);
+    await until(() => !session.running.peek() && session.state.peek().kind === "ready");
+    expect(resultOf(session).withUniques).toBeDefined();
+    // a result of the same key whose build is gone from the store: the button answers with a sentence
+    const lonely = sessionFor(better);
+    lonely.session.state.value = {
+      kind: "ready",
+      request,
+      result: { ...resultOf(session), withUniques: undefined, key: "k-none" },
+    };
+    expect(lonely.session.tryUniques()).toBe("started");
+    await until(() => !lonely.session.running.peek());
+    const st = lonely.session.state.peek();
+    expect(st.kind === "ready" && st.uniquesError).toMatch(/not kept/);
+    expect(deps).toBeDefined();
   });
 });

@@ -28,6 +28,8 @@ export interface UniqueDeps {
   measure(onProgress: (done: number, total: number) => void): Promise<BestOutcome<UniqueRowInfo[]>>;
   /** Wears an item in a place (a fit follows) and waits until the build has its numbers. */
   wear(slot: string, name: string): Promise<BestOutcome<BuildNumbers>>;
+  /** Puts the working build away and shows the build that was open before the stage again, fitted (a stage that never opened one: nothing). */
+  close(): Promise<void>;
   /** The items the working build wears and how much Strength, Dexterity and Intelligence it lacks (the sum). */
   state(): { worn: UniqueItem[]; missing: number };
 }
