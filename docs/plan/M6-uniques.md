@@ -51,6 +51,17 @@ Neuer Befehl `rankUniques` in `api.lua`, auf dem Build, den der Worker hält, oh
 - Das ist der Teil, der „Meta auf den Kopf" abbildet: ein Unique, das einen anderen Skill stark macht, zeigt sich erst, wenn die Regel Skill und Unique zusammen misst. Erste Fassung: nur am Sieger. Ob auch die nächsten Kandidaten mit Uniques gemessen werden, entscheidet die gemessene Rechenzeit.
 - `BEST_RULE_VERSION` steigt.
 
+#### U4 im Detail (Plan vom 1. Dezember)
+
+- Voraussetzung: Optimise wählt vorhandene Attribut-Knoten um, wenn eine Anforderung offen ist (eigener Schritt, siehe „Fehlende Attribute"). Ohne das bleiben die meisten nützlichen Uniques „attributes"-Zeilen und die Fassung mit Uniques wäre fast immer leer.
+- Ablauf je Klasse, nur am Sieger der Regel und erst nach der Fassung ohne Uniques: Uniques messen; die Zeile mit dem größten Schadensgewinn anziehen, deren Urteil `better` ist oder deren Urteil `attributes` ist und deren Anforderung Optimise danach erfüllt; neu messen; höchstens drei Stücke; am Ende einmal Optimise. Bei Gleichstand entscheidet die Reihenfolge der Engine (Platz, dann Name).
+- Gültig ist die Fassung nur, wenn alle Anforderungen erfüllt sind, die Überlebensschwelle der Regel (0,75 × Median der letzten Runde) hält und der Schaden über der Fassung ohne Uniques liegt. Sonst wird keine zweite Fassung veröffentlicht.
+- Veröffentlichte Datei: zweiter Eintrag `withUniques` (getragene Stücke mit Platz und Name, Schaden, Überleben, Build-Code). Der Eintrag ohne Uniques bleibt Byte für Byte, wie ihn die Regel heute schreibt.
+- Bildschirm: unter dem besten Build eine Zeile „With unique items: …" mit den Stücken, dem Gewinn in Prozent und „Take over this version". Assistent: `best_build` nennt beide Fassungen.
+- Rechenzeit: je Runde etwa 60 Sekunden Messen plus Anziehen (10 Sekunden), also höchstens rund fünf Minuten je Klasse zusätzlich.
+- `BEST_RULE_VERSION` 12.
+- Nicht in dieser Fassung: andere Skills als der Sieger mit Uniques messen; Uniques je Stufe des Leitfadens.
+
 ## Stand U1 (1. Dezember) und was daraus folgt
 
 Gebaut: `listUniques` und `rankUniques` (`api.lua`), in Stücken über den Pool. 443 Uniques in PoB2s Liste, rund 290 je Build als Kandidaten. Die ganze Messung kostet 2 Sekunden in WebAssembly (0,5 mit LuaJIT). Messung und echtes Anziehen stimmen bis auf die letzte Stelle, außer wenn der Tausch einen Skill bringt (Zepter mit Aura). 124 von 299 Kandidaten haben Zeilen, die PoB2 nicht rechnet.
@@ -89,7 +100,7 @@ Gemessen an 20 Fällen: die Schätzung `measureWorn` (Unique an, nur die Resiste
 
 ## Offen
 
-- Fehlende Attribute für ein Unique: Die eine Rechnung könnte Attribute auf den seltenen Stücken oder im Baum wählen, wenn ein gewähltes Unique sie braucht. Bisher sagt die App nur, wie viel fehlt.
+- Fehlende Attribute für ein Unique: gebaut am 1. Dezember. Optimise wählt vorhandene Attribut-Knoten vom Attribut mit Überschuss auf das fehlende um (kein Punkt, höchstens acht Schritte, je eine ganze Rechnung von rund zehn Sekunden; nur für einen Build, der ein Unique trägt). Die Zeile der Liste sagt: anziehen, dann Optimise. Offen bleibt, das beim Anziehen selbst zu tun.
 - Uniques je Stufe des Leitfadens (Level-Uniques, die früh viel bringen und später abfallen): U2 misst am fertigen Build. Je Stufe messen kostet etwa das Achtfache; Entscheidung nach den Zeiten aus U1.
 - Wechsel der Handform (Zweihänder statt Stab und Fokus), Juwelen, Fläschchen, Talismane.
 - Ein Unique, das einen Skill gewährt: der Skill wird in U1 nur genannt, nicht als Hauptskill gemessen.
