@@ -30,6 +30,20 @@ describe("get_build", () => {
     if (none.ok) expect((none.result as { skillUse: unknown }).skillUse).toBeNull();
   });
 
+  it("says per attribute what the build has, what is required and how much is missing", async () => {
+    const stats = statsOf({ Str: 50, ReqStr: 55.2, Dex: 80, ReqDex: 40, Int: 10, ReqInt: null });
+    const answer = await call(fakeDeps({ stats }));
+    expect(answer.ok).toBe(true);
+    if (!answer.ok) return;
+    expect((answer.result as { attributes: unknown }).attributes).toEqual({
+      strength: { have: 50, required: 55.2, missing: 6 },
+      dexterity: { have: 80, required: 40, missing: 0 },
+      intelligence: { have: 10, required: null, missing: 0 },
+    });
+    const none = await call(fakeDeps({ stats: null }));
+    if (none.ok) expect(none.result).not.toHaveProperty("attributes");
+  });
+
   it("describes the build and gives the numbers of the stats bar", async () => {
     const answer = await call();
     expect(answer.ok).toBe(true);

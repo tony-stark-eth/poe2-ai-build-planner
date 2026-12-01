@@ -1,3 +1,5 @@
+import type { Stats } from "../engine/protocol";
+import { attributeGaps } from "../optimizer/requirements";
 import { barNumbers, damageFields, describeNodes, KIND_SENTENCE, skillUseOf, sourceLine } from "./common";
 import type { JsonValue } from "./schema";
 import { type Tool, type ToolDeps, ToolError } from "./types";
@@ -52,6 +54,24 @@ function wearsOf(deps: ToolDeps): { [key: string]: JsonValue } {
   };
 }
 
+/** Strength, Dexterity and Intelligence the build has and the skill and the gear require, as the engine said it; `unmet` names the ones short. */
+function attributesOf(stats: Stats | null): { [key: string]: JsonValue } {
+  if (!stats) return {};
+  const gaps = attributeGaps(stats);
+  const one = (have: number | null, required: number | null, gap: number): JsonValue => ({
+    have,
+    required,
+    missing: gap,
+  });
+  return {
+    attributes: {
+      strength: one(stats.Str, stats.ReqStr, gaps.str),
+      dexterity: one(stats.Dex, stats.ReqDex, gaps.dex),
+      intelligence: one(stats.Int, stats.ReqInt, gaps.int),
+    },
+  };
+}
+
 /** What `get_build` answers for the build on screen; the writing tools answer the same after a change. */
 export function buildSummary(deps: ToolDeps): JsonValue {
   const graph = deps.graph();
@@ -99,6 +119,7 @@ export function buildSummary(deps: ToolDeps): JsonValue {
     ...wearsOf(deps),
     numbers: stats ? barNumbers(stats) : null,
     ...damageFields(stats),
+    ...attributesOf(stats),
     numbersMissing: stats ? null : whyNoNumbers(deps),
     keystones: held.keystones,
     notables: held.notables,
@@ -120,6 +141,7 @@ export function getBuildTool(deps: ToolDeps): Tool {
       "the game version of the tree and the pinned Path of Building 2 commit. For a build made by New build it also says the gear " +
       "tier, the main skill's gem level and support gems, the helper skills the planner chose (name, role, gem level, Spirit, gain " +
       "as a fraction of the damage figure) and the ones it rejected with the reason, and the quest rewards with a choice (`questRewardChoices`: the quest's key, the option taken or null, why: damage or survival); these are null or empty for any other build. A build that wears unique items (`set_unique`) also answers `wears`, as `get_uniques` names them. When the main skill needs another skill (Raging Spirits needs a Fire Spell), `triggerSkill` names the one the planner chose. " +
+      "`attributes` says per attribute (strength, dexterity, intelligence) what the build has, what the skill and the worn gear require and how much is missing. " +
       "The numbers are null, with a sentence saying why, " +
       "when the engine is off or no build with numbers is loaded. Takes no input. Read this first; never estimate numbers yourself. " +
       "For what a level gives (points, quest rewards, gem and support requirements) ask get_rules, not your memory. " +
