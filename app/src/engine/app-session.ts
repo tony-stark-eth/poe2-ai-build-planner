@@ -60,7 +60,8 @@ import { type RulesData, rulesPack } from "./rules-pack";
 import { createSession, type NewEntry, type PoolLike, type StartProgress } from "./session";
 import { spawnEngineWorker } from "./spawn";
 import { StandInCache } from "./stand-in-cache";
-import { createUniqueSession, type UniqueContext } from "./unique-session";
+import type { UniqueFindings } from "./unique-find";
+import { createUniqueSession, type UniqueContext, type UniqueSession } from "./unique-session";
 import { screenWake } from "./wake-lock";
 
 declare global {
@@ -69,6 +70,11 @@ declare global {
     __plannerEngine?: (onProgress: (p: StartProgress) => void) => Promise<PoolLike>;
     /** Test hook: makes the leveling guide instead of `makeGuide` (the fake engine of Playwright cannot calculate one). */
     __plannerGuide?: (options: GuideOptions) => Promise<GuideOutcome>;
+    /** Test hook: the unique-item job's answer instead of the pool's (the fake engine of Playwright cannot measure items). */
+    __plannerUniques?: (options: {
+      signal: AbortSignal;
+      onProgress: (phase: "measuring" | "fitting", done: number, total: number) => void;
+    }) => Promise<UniqueFindings | { refused: string } | { failed: string }>;
   }
 }
 
@@ -656,7 +662,7 @@ async function uniqueContext(): Promise<{ context: UniqueContext } | { refused: 
 }
 
 /** The unique items of the build on screen: a first measurement of every item, then a fit with the item worn for the best few. */
-export const uniqueSession = createUniqueSession({
+const realUniqueSession = createUniqueSession({
   fingerprint: guideFingerprint,
   context: uniqueContext,
   rank: (context, options) =>
@@ -690,6 +696,53 @@ export const uniqueSession = createUniqueSession({
   rankRunning: () => rankSession.running.peek(),
   otherRunning: () => bestRunning.peek(),
 });
+
+/**
+ * The session of the unique items; with the test hook `__plannerUniques` the job's answer is the hook's (its progress, its wait and its
+ * findings are the test's), the state, `stale`, cancel and the blocking stay the session's.
+ */
+export const uniqueSession: UniqueSession = {
+  ...realUniqueSession,
+  async start() {
+    const hook = window.__plannerUniques;
+    if (!hook) return realUniqueSession.start();
+    const state = realUniqueSession.state;
+    const fingerprint = guideFingerprint.peek();
+    if (state.peek().kind === "running") return "started";
+    if (fingerprint === null) return { refused: "There is no build with numbers." };
+    const now = state.peek();
+    if (now.kind === "ready" && now.findings.fingerprint === fingerprint) return "started";
+    state.value = { kind: "running", fingerprint, phase: "measuring", done: 0, total: 0 };
+    const mine = state.peek();
+    const controller = new AbortController();
+    uniqueHookRun = controller;
+    const answer = await hook({
+      signal: controller.signal,
+      onProgress: (phase, done, total) => {
+        if (state.peek() === mine || state.peek().kind === "running")
+          state.value = { kind: "running", fingerprint, phase, done, total };
+      },
+    });
+    if (controller.signal.aborted) return "started";
+    uniqueHookRun = null;
+    if ("refused" in answer) {
+      state.value = { kind: "idle" };
+      return { refused: answer.refused };
+    }
+    state.value =
+      "failed" in answer
+        ? { kind: "failed", fingerprint, message: answer.failed }
+        : { kind: "ready", fingerprint, findings: { ...answer, fingerprint } };
+    return "started";
+  },
+  cancel() {
+    uniqueHookRun?.abort();
+    uniqueHookRun = null;
+    realUniqueSession.cancel();
+    if (realUniqueSession.state.peek().kind === "running") realUniqueSession.state.value = { kind: "idle" };
+  },
+};
+let uniqueHookRun: AbortController | null = null;
 
 /**
  * The screen stays awake while a long run is busy (the fit, Optimise, the guide, the ranking, the best-build rule, the engine start): a phone

@@ -73,4 +73,53 @@ describe("the view of the assumed gear", () => {
     expect(view.slots.every((s) => s.requires === "" && s.stats.every((x) => x.tier === ""))).toBe(true);
     expect(view.intro).toContain("Tier 1 is the best");
   });
+
+  it("shows a worn unique item in its place: no rare stats, the item's own facts, and a way to take it off", () => {
+    const pieces = gearPlan().map((p, i) =>
+      i === 0 ? { ...p, mods: [], unique: true, sockets: 0, runes: [] } : p,
+    );
+    const worn = [
+      {
+        slot: "Slot One" as never,
+        name: "Item A, Base One",
+        base: "Base One",
+        levelRequirement: 40,
+        worn: true,
+        notCalculated: ["Invented line"],
+        grantsSkill: null,
+        unmetAttributes: [],
+      },
+    ];
+    const view = gearViewOf("typical", { pieces, check: gearCheck(), facts: gearFacts() }, worn);
+    const [first, second] = view.slots;
+    expect(first?.stats).toEqual([]);
+    expect(first?.requires).toBe("");
+    expect(first?.runes).toBe("");
+    expect(first?.unique).toMatchObject({
+      name: "Item A",
+      label: "Unique item",
+      level: "Can be worn from level 40",
+    });
+    expect(second?.unique).toBeNull();
+    expect(second?.stats.length).toBeGreaterThan(0);
+  });
+
+  it("keeps the rare piece of a place whose unique item the level does not allow yet and says so", () => {
+    const worn = [
+      {
+        slot: "Slot Two" as never,
+        name: "Item B",
+        base: "Base Two",
+        levelRequirement: 80,
+        worn: false,
+        notCalculated: [],
+        grantsSkill: null,
+        unmetAttributes: [],
+      },
+    ];
+    const view = gearViewOf("typical", plan(), worn);
+    expect(view.slots[1]?.unique).toBeNull();
+    expect(view.slots[1]?.pending?.name).toBe("Item B");
+    expect(view.slots[1]?.stats.length).toBeGreaterThan(0);
+  });
 });

@@ -2117,3 +2117,72 @@ button.gear-view-open {
     border: 0;
   }
 }
+
+/* ---- unique items in the gear dialog ---- */
+.unique-items {
+  margin-top: 1rem;
+  border-top: 1px solid var(--line);
+  padding-top: 0.2rem;
+}
+.unique-items h3,
+.unique-group h4 {
+  margin: 0.8rem 0 0.3rem;
+  font-size: 0.95rem;
+}
+.unique-items button,
+button.unique-off {
+  min-height: 44px;
+  padding: 0.4rem 0.9rem;
+}
+.unique-progress {
+  width: 100%;
+  height: 0.8rem;
+}
+.unique-group-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.unique-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--line);
+}
+.unique-row-main {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+.unique-row-main > *,
+.unique-worn > * {
+  margin: 0 0 0.15rem;
+}
+.unique-row-base,
+.unique-row-meta {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.unique-row-note {
+  font-size: 0.85rem;
+}
+.unique-effects {
+  font-size: 0.85rem;
+}
+.unique-effects-summary {
+  min-height: 1.6rem;
+  cursor: pointer;
+}
+.unique-effects-list {
+  margin: 0.2rem 0;
+  padding-left: 1.2rem;
+}
+.unique-summary {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.gear-view-busy {
+  margin: 0.4rem 0;
+}
