@@ -301,14 +301,15 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
 
   // under the step's "Cast X to trigger Y" line stands one line with the Support Gems chosen for X; the screen names the gems of the last step
   const triggerName = String(onScreen);
-  const gemLines = await page.getByTestId("guide-dialog").evaluate(
-    (d, name) =>
-      (d as HTMLElement).textContent
-        .split("\n")
-        .map((l) => l.trim())
-        .filter((l) => l.startsWith(`Support Gems for ${name}:`)),
-    triggerName,
-  );
+  const gemLines = await page.getByTestId("guide-dialog").evaluate((d, name) => {
+    // a closed section shows only its heading: open them all, then read the rendered lines
+    for (const el of d.querySelectorAll("details")) el.setAttribute("open", "");
+    // biome-ignore lint/performance/useDomNodeTextContent: the lines are read as rendered
+    return (d as HTMLElement).innerText
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => l.startsWith(`Support Gems for ${name}:`));
+  }, triggerName);
   known.triggerGemLines = gemLines;
   dump();
   expect(gemLines, `the guide's steps name no "Support Gems for ${triggerName}" line`).not.toEqual([]);
@@ -317,8 +318,10 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
       ? []
       : text
           .replace(/^[^:]*:\s*/, "")
-          .split(/\),\s*/)
-          .map((g) => g.replace(/\s*\(tier \d+\)?\.?$/, "").trim())
+          .replace(/\s*\(tier \d+\)/g, "")
+          .replace(/\.$/, "")
+          .split(",")
+          .map((g) => g.trim())
           .filter((g) => g !== "");
   const lastGems = namesIn(String(gemLines.at(-1)));
   const screenGems = namesIn(String(known.triggerOnScreen).split(" · Support Gems: ")[1] ?? "none yet");
