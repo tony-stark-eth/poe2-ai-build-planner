@@ -2202,3 +2202,44 @@ button.unique-off {
 .gear-view-busy {
   margin: 0.4rem 0;
 }
+
+/* The step view of the leveling guide: a strip over the tree, the same look as the target bar. */
+.step-strip {
+  position: absolute;
+  top: 0.5rem;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem 0.6rem;
+  width: max-content;
+  max-width: calc(100% - 1rem);
+  padding: 0.4rem 0.7rem;
+  background: rgba(16, 18, 23, 0.95);
+  border: 1px solid #ff9d3c;
+  border-radius: 6px;
+  z-index: 2;
+}
+.tree-area:has(.heat-control) .step-strip {
+  top: 3.9rem;
+}
+.step-strip-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 1 8rem;
+  text-align: center;
+}
+.step-strip-count {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.step-strip button {
+  min-height: 40px;
+  min-width: 40px;
+}
+.guide-show {
+  margin: 0.4rem 0;
+}

@@ -6,7 +6,17 @@ import { ABOUT_HEADING, ASSUMPTIONS_HEADING, formatGuideNumber, type GuideBlock 
 /** Whether the dialog of the leveling guide is open. */
 export const guideOpen = signal(false);
 
+/** The step the dialog opens at (its section open and scrolled to), or null for the usual first view. */
+export const guideFocusStep = signal<number | null>(null);
+
 export function openGuide(): void {
+  guideFocusStep.value = null;
+  guideOpen.value = true;
+}
+
+/** Opens the dialog with this step open and scrolled to (from the step view's "Back to the guide"). */
+export function openGuideAtStep(step: number): void {
+  guideFocusStep.value = step;
   guideOpen.value = true;
 }
 
@@ -97,4 +107,27 @@ export function guideFileName(className: string, skillName: string | null): stri
 /** The one status line in the place of the block of unique items while the job runs. */
 export function uniquesProgressText(done: number, total: number): string {
   return `Measuring unique items: ${formatGuideNumber(done)} of ${formatGuideNumber(total)}`;
+}
+
+/**
+ * Where each step of the guide stands among the sections of the layout, found by the step's own label (the wording stays in
+ * `guideBlocks`): the steps come one after the other. Null when they cannot be found, then no button is offered.
+ */
+export function stepSectionIndexes(
+  steps: readonly { label: string }[],
+  layout: GuideLayout,
+): number[] | null {
+  const first = steps[0];
+  if (!first) return null;
+  const named = (heading: string, label: string) =>
+    heading === label || heading.startsWith(`${label} (`) || heading.startsWith(`${label},`);
+  const at = layout.sections.findIndex((x) => named(x.heading, first.label));
+  if (at < 0) return null;
+  const out: number[] = [];
+  for (const [k, step] of steps.entries()) {
+    if (!layout.sections[at + k] || !named((layout.sections[at + k] as GuideSectionView).heading, step.label))
+      return null;
+    out.push(at + k);
+  }
+  return out;
 }
