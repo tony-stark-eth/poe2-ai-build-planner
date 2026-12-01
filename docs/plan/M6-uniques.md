@@ -62,6 +62,17 @@ Befund: fast jedes Unique kostet in der Einzelmessung 15 bis 40 % Überleben. De
 3. Ein Kandidat, der einen Skill gewährt, wird voll gerechnet statt auf dem Zweitrechner.
 4. Nebenhand: nur die Art, die der Build hält. Liga-Uniques bleiben in der Liste.
 
+## Stand U3-Engine (1. Dezember) und die Zahl, die gezeigt wird
+
+Gebaut: `uniques` als Eingang von `createBuild` und `checkpoint`, `session.setUnique`, `measureWorn`. Ein getragenes Unique trägt PoB2s eigenes Feld `Unique ID: planner-unique`; so erkennt die Engine den Build nach Sichern und Laden als ihren.
+
+Gemessen an 20 Fällen: die Schätzung `measureWorn` (Unique an, nur die Resistenz-Stufe neu) trifft das Überleben auf etwa 0,1 genau, den Schaden aber nicht: bis 35 Punkte daneben, in beide Richtungen. Der Grund ist gut: die eine Rechnung wählt die Werte der übrigen Stücke und die Support Gems um das Unique herum neu und findet dabei Zusammenspiel (Handschuhe mit Krit: Schätzung +1 %, wirklich +26 %). Entscheidung:
+
+- **Gezeigt wird nur die Zahl der einen Rechnung.** Je Kandidat ein `checkpoint` mit dem Unique als Eingang. Dieselbe Anfrage stellt „Wear it"; die angekündigte Zahl ist also die, die danach im Kopf steht.
+- Das kostet 6 bis 7 Sekunden je Kandidat. Darum drei Stufen: Einzelmessung aller (ordnet nach Schaden), Schätzung für das Überleben, dann die echte Rechnung für höchstens 12 Kandidaten: je Platz die zwei besten nach Schaden der Einzelmessung (ab 2 %) und der beste nach Überleben der Schätzung (ab 5 %), geordnet nach der größeren Zahl, Gleichstand nach Name.
+- **Eigener Lauf „Unique items"** mit Fortschritt und Abbruch, gemerkt je Build (Fingerabdruck), wie die Rangliste der Skills. Er blockiert sich mit Optimise, Leitfaden, Rangliste und Regel gegenseitig. Der Leitfaden wartet nicht auf ihn: der Block „Uniques worth looking for" ist eine Angabe zur Darstellung wie das Level des Spielers und erscheint, sobald das Ergebnis zum Build da ist; der Lauf startet von selbst, wenn ein Leitfaden fertig ist.
+- Urteil je Kandidat aus der echten Rechnung: „besser" (Schaden ab +2 % und Überleben nicht unter −5 %, oder Überleben ab +2 % und Schaden nicht unter −2 %), „Tausch" (Schaden ab +10 %, kostet mehr als 5 % Überleben), sonst nicht gezeigt.
+
 ## Reihenfolge und Termine
 
 - U1 am 1. und 2. Dezember, U2 und U3 bis 4. Dezember, alles vor dem Einfrieren am 6. Dezember abends.
