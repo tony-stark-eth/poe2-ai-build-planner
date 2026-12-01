@@ -273,7 +273,7 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
     const lines = (d as HTMLElement).innerText.split("\n").map((l) => l.trim());
     const from = lines.indexOf("Skills while leveling");
     const to = lines.findIndex((l, i) => i > from && l.startsWith("From level"));
-    return lines.slice(from, to + 2).filter((l) => l !== "" && l !== "\u2022");
+    return lines.slice(from, to + 3).filter((l) => l !== "" && l !== "\u2022");
   });
   dump();
   expect(
