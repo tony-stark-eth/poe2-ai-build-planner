@@ -324,9 +324,12 @@ for (const size of [
       await page.getByTestId("assistant-undo").click();
       await expect(page.getByTestId("assistant-notice")).toBeHidden();
       await expect.poll(async () => allocatedIds(page)).toEqual([]);
+      // Undo loads the build before again: the tool is asked once the engine has answered for it
+      await statsReady(page);
 
       // what the engine or the rules refuse is not written, and nothing is announced
       const refused = await callTool(page, "update_build", { removeNodes: [N.B1] });
+      expect(refused.isError, JSON.stringify(refused.content)).toBeUndefined();
       expect(refused.structuredContent.refused[0].reason).toContain("does not hold");
       await expect(page.getByTestId("assistant-notice")).toHaveCount(0);
 
