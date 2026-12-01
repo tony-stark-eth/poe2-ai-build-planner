@@ -75,7 +75,14 @@ test("the best build for the Witch, cancelled and continued, then asked again @l
   const cancelMark = out ? join(out, "cancel-done") : null;
   const consoleErrors: string[] = [];
   page.on("console", (m) => {
-    if (m.type() === "error" && !m.location().url.includes("api.github.com")) consoleErrors.push(m.text());
+    // GitHub Pages answers 404 for a result not published yet (a new rule version): the app then calculates, as it should
+    const url = m.location().url;
+    if (
+      m.type() === "error" &&
+      !url.includes("api.github.com") &&
+      !url.includes("github.io/poe2-ai-build-planner/best/")
+    )
+      consoleErrors.push(m.text());
   });
   page.on("pageerror", (e) => consoleErrors.push(`pageerror: ${e.message}`));
   const logs: string[] = [];
