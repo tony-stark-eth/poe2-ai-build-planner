@@ -49,7 +49,7 @@ Every number comes from the calculation engine of [Path of Building 2](https://g
 - **Keep or avoid nodes.** Mark a node you want to keep, or one you do not want, and Optimise respects it.
 - **Up to three proposals.** For more damage or more defence, Optimise offers a safe, a balanced and a bold tree to choose from.
 - **Levelling order.** A proposal tells you which points to take first.
-- **Leveling guide.** A step-by-step plan from level 1 to your build's level, opened by a short overview and marked at the level you are on, with the skills to play until your main skill can be used and their Support Gems, the helper skills and the gear stats to look for at each step, where the ascendancy comes from, the point where maps start, and a short "How to play"; read it in the app, copy it as text or save it as a PDF.
+- **Leveling guide.** A step-by-step plan from level 1 to your build's level, opened by a short overview and marked at the level you are on, with the skills to play until your main skill can be used and their Support Gems, the helper skills and the gear stats to look for at each step, where the ascendancy comes from, the point where maps start, and a short "How to play"; read it in the app, see each step on the passive tree, copy it as text or save it as a PDF.
 - **Node value.** Every node you do not have yet glows by how much it would add to your build.
 - **Several builds.** The planner keeps a list of your builds: open, rename, copy and delete them; a new build or an import never replaces another.
 - **Import and export.** Paste a Path of Building 2 code, see damage, life and defences, change the tree, copy the build back out.
@@ -66,9 +66,9 @@ Every number comes from the calculation engine of [Path of Building 2](https://g
 
 The details of each feature are under [Recent changes](#recent-changes).
 
-| Search: 272 nodes match "energy shield", the rest is dimmed | Three targets, connected for 44 points |
+| Search: 272 nodes match "energy shield", the rest is dimmed | A step of the leveling guide on the tree (phone) |
 |---|---|
-| <img src="docs/screenshots/search.png" alt="Search for energy shield with matching nodes highlighted on the whole tree"> | <img src="docs/screenshots/targets.png" alt="Three target nodes on the tree and the cheapest connection between them"> |
+| <img src="docs/screenshots/search.png" alt="Search for energy shield with matching nodes highlighted on the whole tree"> | <img src="docs/screenshots/guide-step.png" alt="The passive tree on a phone showing the 20 points of one step of the leveling guide: the step's connections are bright, earlier steps muted, the rest dimmed" width="260"> |
 
 ### What comes next
 
@@ -92,7 +92,7 @@ The Windows installer is not signed yet, so Windows may show a blue "Windows pro
 ## Progress
 
 <!-- status:start -->
-**First release (M0 to M5): 65 of 86 tasks done** `███████░░░`
+**First release (M0 to M5): 66 of 87 tasks done** `███████░░░`
 
 | | Milestone | Target (2026) | Tasks | State |
 |---|---|---|---|---|
@@ -101,7 +101,7 @@ The Windows installer is not signed yet, so Windows may show a blue "Windows pro
 | M2 | Calculation engine | 5 Dec | `██████████` 11/11 | ✅ done |
 | M3 | Optimizer: best build for a class from a given level | 8 Dec | `██████████` 12/12 | ✅ done |
 | M4 | 1.0 data and packaging | 10 Dec | `██████░░░░` 5/8 | 🚧 in progress |
-| M4b | Leveling guide and AI assistant | 10 Dec | `██████░░░░` 25/36 | 🚧 in progress |
+| M4b | Leveling guide and AI assistant | 10 Dec | `███████░░░` 26/37 | 🚧 in progress |
 | M5 | Launch day, version 0.1 | 11 Dec | `░░░░░░░░░░` 0/6 | ⏳ planned |
 | M6 | After launch: plan backwards from a skill, chat in the app, faster engine | about 24 Dec | `░░░░░░░░░░` 0/6 | ⏳ planned |
 | M7 | Android polish | open | `░░░░░░░░░░` 0/3 | ⏳ planned |
@@ -111,6 +111,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
+- **1 Dec** · The guide shows each step on the passive tree. Every step of the leveling guide has a button "Show on the tree": the guide closes and the tree shows that step, with the points to take now bright, the points of earlier steps muted and everything else dimmed, framed so that the step fits the screen. A strip names the step and its number of points and goes to the step before or after, back to the guide at that step, or closes. On a phone the gear rows make room for the tree meanwhile. The view only shows: a tap on a node describes it and changes nothing. With your level typed in, the block "Where you are" has the button for the step you are in.
 - **1 Dec** · The best build of a class comes in a second version with unique items. After the fixed rule has found the winner, it measures every unique item on it, wears the one that adds most damage, measures again, and stops at three items; an item the build lacks attributes for is kept only when Optimise can make it wearable. The version must hold the rule's survival floor and beat the plain build. It is shown under the best build with its gain in per cent and its own "Take over this version"; the plain build stays, because you have to find the items first. First result: the Witch gains 43 % damage and 47 % survival with two items.
 - **1 Dec** · The guide starts with an overview and covers the first levels. "At a glance" at the top says in a few lines what you play and from which level, which weapon, the three gear stats to look for first, how strong the build gets and when maps start. The skills you play before your main skill now come with the Support Gems the planner calculates for them, so a character at level 3 knows what to socket. The step with the first ascendancy points says which trial gives them, where its entrance is, and which ascendancy to choose there. And a build that leaves ascendancy points unspent no longer looks broken: the last step lists the free nodes with their text, so you can pick what suits your play.
 - **1 Dec** · The leveling guide reads clearer, and a unique item you lack attributes for can become wearable. A path of small nodes now says where it leads, each step says which skill you play from which level, a quest whose options change nothing is marked as a free choice, and a step whose numbers fall says so. Ascendancy points are counted as the game counts them (the option under a multiple-choice node is free). When a unique item needs more Strength, Dexterity or Intelligence than your build has, wear it and tap Optimise: it now switches attribute nodes you already have to the missing attribute and says so in the proposal.
@@ -118,7 +119,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **1 Dec** · Five more skills are set aside as needing preparation. Incinerate burns fuel that only builds from mana spent on other skills, Hexblast needs a curse that has run half its time, Walking Calamity a full Rage meter, and Bloodhound's Mark and Magnetic Salvo need other skills to set them up. Path of Building's figure for them counts all of that as given, so "Best build for my class" no longer lets them compete and says why.
 - **1 Dec** · The guide marks where you stand. Type your level into "Your level" in the guide and it shows the step you are in, how many passive points a character has at that level, how far that reaches into the step's list, the next big node and how many points away it is, the quest rewards you should have taken, and what the step works towards. The steps before are marked as behind you and folded. An assistant can pass the level too, so "best build for my class, I am level 34" ends in a guide that starts where you are. The level changes no number.
 - **1 Dec** · A skill that needs another skill gets that skill named. Raging Spirits only appear while you cast a fire spell yourself, and a build or guide for them used to name no such spell. Now the planner tries every fire spell you can use at that level, takes the one with the most damage of its own, puts it into the build and says so: the guide has the line "Cast Ember Fusillade to trigger Raging Spirits" at every step and under "How to play", and the build screen names it under the helper skills. The skill list of "New build" now shows such a note in the skill's row, before you choose. A spell that cannot be cast at will (one that needs a corpse, for example) is never chosen. Measured on the Witch: Ember Fusillade at every step of the guide. Reported by the project owner.
-- **1 Dec** · A second guide is quick, and the app no longer asks to choose the gear again after a restart. To find the skill to play before the main skill can be used, a guide measures up to 52 skills, which took most of its time. The planner now keeps these measurements on the device, per class, gear tier and level, so the next guide of that class only measures what is missing, also after the app was closed. Measured for a Witch with Comet on a phone-size screen: 108 seconds for the first guide, 22 seconds after a restart, the same text to the letter. Fixed with it: after closing and opening the app, a build could show "Gear and gems were chosen for an earlier tree" although nothing had changed; the test that plays the owner's flow now ends with a restart. And an assistant that starts a search right after a new build was made now waits until its gear and gems are chosen, instead of getting "The build changed, so the search stopped".
 
 ## For developers
 
