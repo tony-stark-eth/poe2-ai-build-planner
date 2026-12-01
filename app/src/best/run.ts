@@ -5,13 +5,14 @@
 import type { KeyValueStore } from "../data/kv";
 import type { GearTier, SkillInfo } from "../engine/protocol";
 import type { RankRequest, RankRow } from "../engine/rank-session";
-import { OPTIMISE_BUDGET, type RunBudget } from "../optimizer/budget";
+import type { RunBudget } from "../optimizer/budget";
 import type { SkillFactsFile } from "../rules/skill-facts";
 import {
   BEST_BUILD_LEVEL,
   BEST_CONSTANTS,
   BEST_RULE_VERSION,
   type Candidates,
+  CLOCK_STOP_SENTENCE,
   choose,
   ehpThreshold,
   type FinalRow,
@@ -21,6 +22,7 @@ import {
   PRESELECT_COUNT,
   type PreRow,
   pickCandidates,
+  RULE_BUDGET,
   type SetAside,
   UNIQUES_MAX,
 } from "./rule";
@@ -328,6 +330,7 @@ export async function runBest(
         stop,
       );
       if (stop()) return await cancelled(deps);
+      if ("clock" in built) return await clockStopped(deps);
       kept.seconds.preselect += seconds(deps.now() - tStep);
       const base = { id: c.id, name: c.name, order: i, gains: c.gains };
       kept.pre[c.id] =
@@ -364,17 +367,9 @@ export async function runBest(
           total: total(chosenSkills.length),
         });
         const tStep = deps.now();
-        const built = await buildOne(
-          deps,
-          className,
-          ascendancy,
-          pre.id,
-          gearTier,
-          OPTIMISE_BUDGET,
-          true,
-          stop,
-        );
+        const built = await buildOne(deps, className, ascendancy, pre.id, gearTier, RULE_BUDGET, true, stop);
         if (stop()) return await cancelled(deps);
+        if ("clock" in built) return await clockStopped(deps);
         kept.seconds.final += seconds(deps.now() - tStep);
         const base = {
           id: pre.id,
@@ -448,6 +443,14 @@ export async function runBest(
     };
   }
 
+  /** A search ended by its safety clock: the run fails with its own sentence; what finished before is kept. */
+  async function clockStopped(d: BestDeps): Promise<BestRunEnd> {
+    d.abortWork();
+    await d.end(null);
+    begun = false;
+    return { kind: "failed", message: CLOCK_STOP_SENTENCE };
+  }
+
   async function cancelled(d: BestDeps): Promise<BestRunEnd> {
     d.abortWork();
     await d.end(null);
@@ -469,7 +472,11 @@ async function buildOne(
   budget: RunBudget,
   apply: boolean,
   stopped: () => boolean,
-): Promise<{ error: string } | { numbers: BuildNumbers; code: string | null; snapshot: Snapshot | null }> {
+): Promise<
+  | { error: string }
+  | { clock: true }
+  | { numbers: BuildNumbers; code: string | null; snapshot: Snapshot | null }
+> {
   const made = await deps.make({ className, ascendancy, skillId, level: BEST_BUILD_LEVEL, gearTier });
   if (!made.ok) return { error: made.error };
   // a cancel during the making stops here: the search is not started for a run that has ended
@@ -477,6 +484,8 @@ async function buildOne(
   // only the final round of the rule (the one that applies) searches in rounds; the pre-selection compares builds, one round is enough
   const filled = await deps.optimise(budget, { rounds: apply });
   if (!filled.ok) return { error: filled.error };
+  // a search that ended by its clock is no result: the run fails (the clock is six hours, so this is a device that cannot go on)
+  if (filled.value.stoppedEarly === true) return { clock: true };
   if (!apply) return { numbers: filled.value, code: null, snapshot: null };
   if (stopped()) return { error: "The run was cancelled." };
   const applied = await deps.apply();
