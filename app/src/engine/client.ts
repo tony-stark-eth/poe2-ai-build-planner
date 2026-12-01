@@ -10,6 +10,7 @@ import type {
   ResultMap,
   StepKey,
   TreeSpec,
+  UniqueSlot,
   WorkerMessage,
 } from "./protocol";
 
@@ -101,6 +102,14 @@ export class EngineClient {
 
   usableSkills(ids?: string[]) {
     return this.request("usableSkills", ids ? { ids } : {});
+  }
+
+  listUniques(slots?: UniqueSlot[]) {
+    return this.request("listUniques", slots ? { slots } : {});
+  }
+
+  rankUniques(request: { slots?: UniqueSlot[]; offset?: number; limit?: number } = {}) {
+    return this.request("rankUniques", request);
   }
 
   rules() {

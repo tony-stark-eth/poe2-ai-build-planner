@@ -473,6 +473,60 @@ export interface EvaluationError {
 /** The value of a stat key for nodePower; "FullDPS" is the roll-up over all skills. */
 export type PowerStat = StatKey | "FullDPS";
 
+/** The places a unique item is measured in, in the order the answers keep (api.lua `UNIQUE_SLOTS`; a ring is measured in Ring 1). */
+export const UNIQUE_SLOTS = [
+  "Helmet",
+  "Body Armour",
+  "Gloves",
+  "Boots",
+  "Amulet",
+  "Ring 1",
+  "Belt",
+  "Weapon 1",
+  "Weapon 2",
+] as const;
+export type UniqueSlot = (typeof UNIQUE_SLOTS)[number];
+
+/** How many unique items fit each place of the build the worker holds (api.lua `listUniques`); nothing is calculated. */
+export interface UniqueCounts {
+  total: number;
+  slots: Array<{ slot: UniqueSlot; count: number }>;
+  /** Items left out: not released, from the race list, or restricted to another class. */
+  skipped: { unreleased: number; race: number; classRestricted: number };
+}
+
+/** One unique item put in its place in the build as it stands, as the engine calculated it (api.lua `rankUniques`). */
+export interface UniqueCandidate {
+  name: string;
+  base: string;
+  slot: UniqueSlot;
+  levelRequirement: number;
+  /** Damage figure with the item against the build as it is, as a ratio minus one. */
+  damageChange: number;
+  /** Total effective hit points likewise. */
+  survivalChange: number;
+  /** Attributes the build would lack for the item, with the item worn. */
+  unmetAttributes: Array<{ attribute: "str" | "dex" | "int"; required: number; have: number }>;
+  /** The text of each line PoB2 does not calculate (at the middle of its range). */
+  notCalculated: string[];
+  /** The first skill the item grants that the item held in the place does not; the numbers leave out what it does. */
+  grantsSkill: string | null;
+  /** The swap lowers the total effective hit points. */
+  costsSurvival: boolean;
+  /** The league the item is tied to in PoB2's data, or null. */
+  league: string | null;
+  /** The variant PoB2 chose, or null when the item has none. */
+  variant: string | null;
+}
+
+/** A part of the ranking: `limit` items from `offset` in the order `listUniques` counts them, by place, damage descending, name. */
+export interface UniqueChunk {
+  total: number;
+  offset: number;
+  limit: number;
+  candidates: UniqueCandidate[];
+}
+
 export interface RequestMap {
   /** Starts PoB2. `files` are the manifest's files, path relative to the PoB2 root, loaded by files.ts. */
   init: { files: Array<[string, Uint8Array]> };
@@ -482,6 +536,10 @@ export interface RequestMap {
   listSkills: Record<string, never>;
   /** The ids (default: all of listSkills) of the skills that give a damage figure. Leaves the worker without the build it held. */
   usableSkills: { ids?: string[] };
+  /** No calculation: how many unique items fit each place (api.lua `listUniques`). `slots` limits it to some places. */
+  listUniques: { slots?: UniqueSlot[] };
+  /** A part of the unique items measured in the build as it stands (api.lua `rankUniques`); the build is not changed. */
+  rankUniques: { slots?: UniqueSlot[]; offset?: number; limit?: number };
   /** The rules PoB2 holds, as JSON text (api.lua `rules`); the same text every time. No change to the build. */
   rules: Record<string, never>;
   /** The ids of the passive nodes with stat lines of one PoB2 tree (api.lua `treeNodeIds`; `version` is a folder name like "0_5", default the newest). No change to the build. */
@@ -549,6 +607,8 @@ export interface ResultMap {
   loadBuild: Measure & { build: BuildInfo };
   listSkills: Measure & { skills: SkillInfo[] };
   usableSkills: Measure & { ids: string[] };
+  listUniques: Measure & UniqueCounts;
+  rankUniques: Measure & UniqueChunk;
   rules: Measure & { text: string };
   /** JSON text: version, ids (sorted numerically). */
   treeNodeIds: Measure & { text: string };
