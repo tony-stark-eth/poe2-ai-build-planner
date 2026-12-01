@@ -136,6 +136,10 @@ export interface CreateBuildRequest {
    * an object chooses without the skills in `exclude` (gem ids; unknown ids are refused).
    */
   companions?: boolean | CompanionOptions;
+  /** The main skill needs another skill the player uses: the engine chooses it (`trigger` in the answer). Absent: no step. */
+  needs?: NeedsRequest;
+  /** Gem ids that are never the trigger skill (the skills that have a fact of their own). */
+  needsExcluded?: string[];
   /**
    * Ask for `allMinions` in the answer: for a per-minion main skill with a limit, PoB2's own Full DPS with the group's count
    * set to the limit (the engine sets the count, reads the figure and puts the count back); null for any other skill.
@@ -164,6 +168,25 @@ export interface RefusedCompanion {
   id: string;
   name: string;
   reason: string;
+}
+
+/**
+ * What a main skill needs of another skill the player uses (a fact of the skill, see `SkillNeeds`): the engine chooses the
+ * trigger skill among the active skills that carry every type, by measurement.
+ */
+export interface NeedsRequest {
+  /** PoB2 skill type names the trigger skill must all carry. */
+  types: string[];
+  verb: "cast" | "use";
+}
+
+/** The skill the engine chose to trigger a main skill that has `needs`: put into the build as its own group. */
+export interface ChosenTrigger {
+  id: string;
+  name: string;
+  gemLevel: number;
+  /** The damage figure of the skill alone (as the main skill, without Support Gems). */
+  figure: number;
 }
 
 /** A helper skill createBuild chose: its own socket group without support gems. `gain` is a fraction of the damage figure. */
@@ -333,6 +356,10 @@ export interface NewBuildInfo extends BuildInfo {
   companionsRefused?: RefusedCompanion[];
   /** The skills the request left out, in the order of the request. */
   companionsExcluded?: { id: string; name: string }[];
+  /** The skill chosen to trigger the main skill (request `needs`), or null when none was asked for or none was usable; optional: an engine of an earlier version says nothing. */
+  trigger?: ChosenTrigger | null;
+  /** How many skills were measured for the choice of the trigger skill. */
+  triggerTried?: number;
   /** PoB2's reason when the main skill cannot be used (for example no fitting weapon), else null. */
   skillDisabled: string | null;
   /** Only in the answer of setSupports with onlyIfBetter: whether the support gems changed. */
@@ -397,6 +424,9 @@ export interface CheckpointRequest {
   questChoices?: QuestChoice[];
   /** Choose helper skills on this tree and level (as createBuild does); absent or false: none. */
   companions?: boolean | CompanionOptions;
+  /** As in `CreateBuildRequest`. */
+  needs?: NeedsRequest;
+  needsExcluded?: string[];
   /** Gem id of an active skill to calculate with instead of the build's own main skill (a stand-in); left out: the build's own. */
   skill?: string;
 }

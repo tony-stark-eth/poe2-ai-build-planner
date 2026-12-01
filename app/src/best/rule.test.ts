@@ -129,6 +129,30 @@ describe("pickCandidates", () => {
     expect(out.setAside[0]?.reason).toMatch(/preparation/);
   });
 
+  it("does not set aside a skill whose fact says it needs another skill; the planner chooses that skill", () => {
+    const rows = [
+      row("Carrier", { description: "It requires a thing." }),
+      row("Gated", { needs: ["corpse"] }),
+      row("Fact Bomb"),
+    ];
+    const withNeeds: SkillFactsFile = {
+      ...facts,
+      facts: [
+        ...facts.facts,
+        {
+          skill: "Carrier",
+          statement: "It works only while you cast a Fire Spell yourself.",
+          source: "test",
+          needs: { types: ["Fire", "Spell"], verb: "cast" },
+        },
+      ],
+    };
+    const { skills } = setup(rows);
+    const out = pickCandidates(rows, skills, new Set(["int"]), withNeeds);
+    expect(out.candidates.map((c) => c.name)).toEqual(["Carrier"]);
+    expect(out.setAside.map((s) => s.name).sort()).toEqual(["Fact Bomb", "Gated"]);
+  });
+
   it("sets aside only the gate codes of needs; every other code is a candidate that carries it as gains", () => {
     const gates = ["corpse", "usage condition", "requires charges", "combo", "consumes rage"];
     const gains = [

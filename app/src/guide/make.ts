@@ -249,10 +249,15 @@ export async function makeGuide(deps: GuideDeps, options: GuideOptions = {}): Pr
 
     // role and description of the main skill and of the last checkpoint's helper skills, for "How to play"
     let skillTexts: Record<string, SkillText> | undefined;
-    if (build.companions && answers !== null) {
+    if ((build.companions || build.needs) && answers !== null) {
       skillTexts = {};
+      const triggerId = [...answers].reverse().find((a) => a.trigger)?.trigger?.id ?? "";
       const ids = [
-        ...new Set([...(answers.at(-1)?.companions ?? []).map((c) => c.id), build.skill?.id ?? ""]),
+        ...new Set([
+          ...(answers.at(-1)?.companions ?? []).map((c) => c.id),
+          build.skill?.id ?? "",
+          triggerId,
+        ]),
       ]
         .filter((id) => id !== "")
         .sort();

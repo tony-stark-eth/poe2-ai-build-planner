@@ -234,6 +234,7 @@ export const tools = createTools({
       gemLevel: main?.gemLevel ?? null,
       supports: main?.supports?.map((s) => ({ name: s.name, tier: s.tier })) ?? null,
       companions: a.companions ?? null,
+      trigger: a.trigger ?? null,
       companionsRejected: a.companionsRejected ?? [],
       companionsExcluded: a.companionsExcluded ?? [],
       questChoices: a.questChoices ?? null,
@@ -312,6 +313,17 @@ export const tools = createTools({
   skillRules: async (skill) => {
     if (!engineOn.peek()) return { error: ENGINE_OFF_FOR_RULES };
     const answer = await session.skillRulesText(skill);
-    return "error" in answer ? answer : { pack: skillRulesPack(answer.text, POB_MANIFEST) };
+    if ("error" in answer) return answer;
+    const pack = skillRulesPack(answer.text, POB_MANIFEST);
+    const name = (pack.skillRules as { name?: unknown } | null)?.name;
+    const held = typeof name === "string" ? await session.needsOfSkillName(name) : null;
+    return {
+      pack: held
+        ? {
+            ...pack,
+            needs: { types: held.request.types, verb: held.request.verb, statement: held.statement },
+          }
+        : pack,
+    };
   },
 });

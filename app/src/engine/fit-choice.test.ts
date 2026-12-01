@@ -16,3 +16,14 @@ describe("choiceKey", () => {
     expect(one).not.toBe(choiceKey(base));
   });
 });
+
+describe("choiceKey with a trigger skill", () => {
+  it("is the same text as before without one, and differs with one", () => {
+    const base = { supports: [], companions: [], gear: [] };
+    const without = choiceKey(base);
+    expect(choiceKey({ ...base, trigger: null })).toBe(without);
+    const with1 = choiceKey({ ...base, trigger: { id: "t.a", name: "A" } });
+    expect(with1).not.toBe(without);
+    expect(choiceKey({ ...base, trigger: { id: "t.b", name: "B" } })).not.toBe(with1);
+  });
+});

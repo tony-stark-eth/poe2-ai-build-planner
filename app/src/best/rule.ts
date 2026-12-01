@@ -10,7 +10,8 @@ import type { SkillFactsFile } from "../rules/skill-facts";
 
 /** Counts every answer of the rule names, so that a change of the rule is visible in the key results are kept under. */
 // 8: the assumed gear now carries resistance runes in its armour sockets, so every figure of a made build changed.
-export const BEST_RULE_VERSION = 9;
+// 10: a skill whose fact says it needs another skill (Raging Spirits needs a Fire Spell) is no longer set aside: the planner chooses that skill.
+export const BEST_RULE_VERSION = 10;
 /** The character level the build is made for. */
 export const BEST_BUILD_LEVEL = 90;
 /** How many candidates are tried with a small budget. */
@@ -156,7 +157,9 @@ export function pickCandidates(
   mains: ReadonlySet<string>,
   facts: SkillFactsFile | null,
 ): Candidates {
-  const factNames = new Set((facts?.facts ?? []).map((f) => f.skill));
+  const factNames = new Set((facts?.facts ?? []).filter((f) => !f.needs).map((f) => f.skill));
+  // a skill whose fact says it needs another skill is not set aside: the planner chooses that skill and puts it into the build
+  const carried = new Set((facts?.facts ?? []).filter((f) => f.needs).map((f) => f.skill));
   const candidates: Candidate[] = [];
   const setAside: SetAside[] = [];
   let skipped = 0;
@@ -179,10 +182,11 @@ export function pickCandidates(
     const text = (r.description ?? "").toLowerCase();
     const warcry = r.needs.includes("warcry") || (skill?.tags ?? []).includes("warcry");
     if (
-      r.needs.some((n) => GATE_NEEDS.includes(n)) ||
-      warcry ||
-      PREPARATION_MARKS.some((m) => text.includes(m)) ||
-      factNames.has(r.name)
+      !carried.has(r.name) &&
+      (r.needs.some((n) => GATE_NEEDS.includes(n)) ||
+        warcry ||
+        PREPARATION_MARKS.some((m) => text.includes(m)) ||
+        factNames.has(r.name))
     ) {
       aside("preparation");
       continue;

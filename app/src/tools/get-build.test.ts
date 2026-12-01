@@ -149,6 +149,26 @@ describe("get_build", () => {
     });
   });
 
+  it("names the skill that triggers the main skill, only when there is one", async () => {
+    const base = {
+      gearTier: "typical",
+      gemLevel: 12,
+      supports: null,
+      companions: [],
+      companionsRejected: [],
+      companionsExcluded: [],
+    };
+    const trigger = { name: "Fire Bolt", gemLevel: 4, figure: 123 };
+    const named = await call(fakeDeps({ made: { ...base, trigger } }));
+    expect(named.ok && named.result).toMatchObject({
+      triggerSkill: { name: "Fire Bolt", gemLevel: 4, damageOfItsOwn: 123 },
+    });
+    for (const made of [{ ...base, trigger: null }, base]) {
+      const none = await call(fakeDeps({ made }));
+      expect(none.ok && none.result).not.toHaveProperty("triggerSkill");
+    }
+  });
+
   it("answers an empty list for a build made with helper skills where none was chosen", async () => {
     const made = {
       gearTier: "strong",

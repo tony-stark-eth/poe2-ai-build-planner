@@ -60,6 +60,14 @@ export function buildSummary(deps: ToolDeps): JsonValue {
     mainSkillGemLevel: made?.gemLevel ?? null,
     mainSkillSupports: made?.supports ?? null,
     helperSkills: made?.companions ?? null,
+    ...(made?.trigger !== undefined &&
+      made.trigger !== null && {
+        triggerSkill: {
+          name: made.trigger.name,
+          gemLevel: made.trigger.gemLevel,
+          damageOfItsOwn: made.trigger.figure,
+        },
+      }),
     helperSkillsRejected: made?.companionsRejected ?? [],
     questRewardChoices: made?.questChoices ?? null,
     helperSkillsLeftOut: made?.companionsExcluded.map((x) => x.name) ?? [],
@@ -85,7 +93,7 @@ export function getBuildTool(deps: ToolDeps): Tool {
       "as Path of Building 2 calculated them, what the main skill needs and how it reaches enemies (`skillUse`: cast time, reach, needs such as a corpse or charges, its description), the keystones and notables the build holds by name (small passives only as a count), " +
       "the game version of the tree and the pinned Path of Building 2 commit. For a build made by New build it also says the gear " +
       "tier, the main skill's gem level and support gems, the helper skills the planner chose (name, role, gem level, Spirit, gain " +
-      "as a fraction of the damage figure) and the ones it rejected with the reason, and the quest rewards with a choice (`questRewardChoices`: the quest's key, the option taken or null, why: damage or survival); these are null or empty for any other build. " +
+      "as a fraction of the damage figure) and the ones it rejected with the reason, and the quest rewards with a choice (`questRewardChoices`: the quest's key, the option taken or null, why: damage or survival); these are null or empty for any other build. When the main skill needs another skill (Raging Spirits needs a Fire Spell), `triggerSkill` names the one the planner chose. " +
       "The numbers are null, with a sentence saying why, " +
       "when the engine is off or no build with numbers is loaded. Takes no input. Read this first; never estimate numbers yourself. " +
       "For what a level gives (points, quest rewards, gem and support requirements) ask get_rules, not your memory. " +

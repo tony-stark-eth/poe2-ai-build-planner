@@ -1,9 +1,18 @@
-import type { ChosenCompanion, ChosenSupport, GearItem, GearPlanPiece, QuestChoice } from "./protocol";
+import type {
+  ChosenCompanion,
+  ChosenSupport,
+  ChosenTrigger,
+  GearItem,
+  GearPlanPiece,
+  QuestChoice,
+} from "./protocol";
 
 /** What a fit chose, as far as it can change a build's numbers: the parts of the build that are not its tree. */
 export interface FitChoice {
   supports?: readonly Pick<ChosenSupport, "id" | "name">[];
   companions?: readonly Pick<ChosenCompanion, "id" | "name">[];
+  /** The skill that triggers the main skill; only a build that has one adds it to the text. */
+  trigger?: Pick<ChosenTrigger, "id" | "name"> | null;
   gearPlan?: readonly Pick<GearPlanPiece, "slot" | "base" | "mods">[];
   gear?: readonly GearItem[];
   questChoices?: readonly Pick<QuestChoice, "key" | "option">[];
@@ -25,6 +34,8 @@ export function choiceKey(build: FitChoice): string {
     supports: sortedText((build.supports ?? []).map((x) => x.id || x.name)),
     companions: sortedText((build.companions ?? []).map((x) => x.id || x.name)),
     gear: sortedText(gear),
+    // only a build with a trigger skill adds it, so a text made without one stays as it was
+    ...(build.trigger && { trigger: build.trigger.id || build.trigger.name }),
     // only a fit that answers quest choices adds them, so a text made without them stays as it was
     ...(build.questChoices && {
       quests: build.questChoices.map((c) => `${c.key}=${c.option ?? ""}`),
