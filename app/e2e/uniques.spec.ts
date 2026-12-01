@@ -156,6 +156,12 @@ test("the unique items of a made build are measured, wearing one gives the annou
   // the screen shows it too
   await expect(page.getByTestId("stat-TotalDPS-value")).not.toHaveText("");
 
+  // the measurement gives way: started for the build with the item on, it is ended by the writing tool that follows
+  // (the take-off below), which is not refused as busy
+  const second = await callTool(page, "get_uniques", { wait: false });
+  log.secondStart = second.status;
+  expect(second.status, JSON.stringify(second).slice(0, 300)).toBe("running");
+
   // taking it off brings the numbers back
   const off = await callTool(page, "set_unique", { slot: row.slot, name: null });
   await settled(page);
