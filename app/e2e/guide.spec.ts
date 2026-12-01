@@ -581,7 +581,7 @@ test.describe("leveling guide, desktop", () => {
     await expect(page.getByTestId("guide-stale")).toContainText(
       "The build changed since this guide was made.",
     );
-    await expect(page.getByTestId("guide-section").first()).toContainText("Left One");
+    await expect(page.getByTestId("guide-section").nth(1)).toContainText("Left One");
     await page.getByTestId("guide-again").click();
     await expect(page.getByTestId("guide-stale")).toHaveCount(0);
     await expect(page.getByTestId("guide-section").first()).toBeVisible();
