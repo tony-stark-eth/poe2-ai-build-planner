@@ -298,6 +298,13 @@ export const leader = (rows: readonly FinalRow[]): FinalRow | null => choose(row
 /** The figure of a build's stats as the engine defines it: the larger of TotalDPS and CombinedDPS. */
 export const figureOfStats = figureNumber;
 
+/**
+ * The budget of every search of the stage: the counts of `OPTIMISE_BUDGET`, and a safety clock so long (six hours) that it never
+ * decides on any device. The clock of the final round (ten minutes) ended searches of the stage early on a slow runner and made
+ * the version depend on the speed of the machine.
+ */
+export const UNIQUES_BUDGET: RunBudget = { ...OPTIMISE_BUDGET, safetyMs: 6 * 3_600_000 };
+
 /** The second version of the best build wears at most this many unique items. */
 export const UNIQUES_MAX = 3;
 /** How many items are tried in all (one that does not hold is taken off again and never tried twice); ends the stage for sure. */

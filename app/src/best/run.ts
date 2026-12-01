@@ -39,6 +39,8 @@ export interface BuildNumbers {
   ehp: number | null;
   /** The damage figure the header shows (the same as `figure`). */
   totalDps: number | null;
+  /** True when the search that gave these numbers ended by its safety clock (only set then). */
+  stoppedEarly?: boolean;
 }
 
 export type BestOutcome<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -545,6 +547,11 @@ export async function runUniquesStage(
           }),
       });
       if (worn.kind === "stopped") return await stoppedStage();
+      if (worn.kind === "failed") {
+        begun = false;
+        await uniques.close();
+        return { kind: "failed", message: worn.message };
+      }
       withUniques = worn.withUniques;
       versionSnapshot = worn.snapshot;
     } catch (e) {

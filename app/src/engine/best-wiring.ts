@@ -327,7 +327,12 @@ const deps: BestDeps = {
     const proposal = optimise.proposal.peek();
     if (phase !== "proposal" || !proposal) return { ok: false, error: "The search was stopped." };
     const numbers = numbersOf(proposal.result.stats);
-    return numbers ? { ok: true, value: numbers } : { ok: false, error: "The search gave no numbers." };
+    return numbers
+      ? {
+          ok: true,
+          value: { ...numbers, ...(proposal.result.stoppedEarly === true && { stoppedEarly: true }) },
+        }
+      : { ok: false, error: "The search gave no numbers." };
   },
   async apply() {
     const proposal = optimise.proposal.peek();
