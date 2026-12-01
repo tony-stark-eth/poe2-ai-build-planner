@@ -351,7 +351,9 @@ test("the version with unique items is taken over by a fresh profile @live", asy
       `${published} in ${JSON.stringify(shown)}`,
     ).toBe(true);
     expect(worn).toBe(second.items.length);
-    for (const item of second.items) expect(gearText, item.name).toContain(item.name);
+    // the dialog shows the item's own name; the list's name carries its base after a comma
+    for (const item of second.items)
+      expect(gearText, item.name).toContain(item.name.split(",")[0] ?? item.name);
   } finally {
     await context.close();
   }
