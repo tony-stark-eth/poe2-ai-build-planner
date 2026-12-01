@@ -374,6 +374,196 @@ test("the version with unique items is taken over by a fresh profile @live", asy
   }
 });
 
+// Stop and "Try unique items" on the real engine. `BEST_STAGE_FILE` names a file the run mode wrote (read from there, never part of
+// the repository); the test serves it without its second version to a fresh profile, so the best build stands and offers the stage.
+test("stop and try unique items on the real engine @live", async ({ playwright, baseURL }) => {
+  const className = process.env.BEST_CLASS ?? "Witch";
+  const filePath = process.env.BEST_STAGE_FILE ?? "";
+  test.skip(
+    mode !== "stage" || filePath === "" || !(process.env.E2E_ONLY ?? "").includes("bestexport"),
+    "BEST_EXPORT=stage BEST_STAGE_FILE=<file>",
+  );
+  test.setTimeout(75 * 60_000);
+  const dir = out ? outDir() : null;
+  const raw = JSON.parse(readFileSync(filePath, "utf8")) as PublishedFile;
+  const second = raw.result.withUniques;
+  if (!isUniquesVersion(second)) throw new Error("the file has no version with unique items to compare with");
+  const { uniquesSnapshot: _snapshot, ...others } = raw;
+  const { withUniques: _version, ...plainResult } = raw.result;
+  const file = { ...others, result: plainResult } as PublishedFile;
+  const record: Record<string, unknown> = { className, expected: second.items };
+  const write = () => {
+    if (dir) writeFileSync(join(dir, "stage.json"), `${JSON.stringify(record, null, 2)}\n`);
+  };
+  const seconds = (t0: number) => Math.round((Date.now() - t0) / 100) / 10;
+  const digits = (v: string) => v.replace(/[^\d.,kKmM]/g, "");
+  const context = await appContext(playwright, baseURL, mkdtempSync(join(tmpdir(), "best-stage-")), file);
+  try {
+    const page = context.pages()[0] ?? (await context.newPage());
+    const screen = (name: string) => (dir ? page.screenshot({ path: join(dir, name) }) : Promise.resolve());
+    const state = () =>
+      page.evaluate(() => ({
+        header: [...document.querySelectorAll('[data-testid^="stat-"][data-testid$="-value"]')].map((e) =>
+          (e.textContent ?? "").trim(),
+        ),
+        passive: document.querySelector('[data-testid="points-passive"]')?.textContent?.trim() ?? null,
+        ascendancy: document.querySelector('[data-testid="points-ascendancy"]')?.textContent?.trim() ?? null,
+      }));
+    const bestOpen = async () => {
+      await page.getByTestId("newbuild-class").selectOption({ label: className });
+      await page.getByTestId("newbuild-best").tap();
+    };
+    /** The build list as the player sees it: names, and which one is open. */
+    const buildList = async () => {
+      if ((page.viewportSize()?.width ?? 1280) > 640) await page.getByTestId("builds-open").click();
+      else {
+        await openMore(page);
+        await page.getByTestId("builds-more").click();
+      }
+      await expect(page.getByTestId("builds-dialog")).toBeVisible();
+      const rows = await page.getByTestId("build-row").evaluateAll((els) =>
+        els.map((e) => ({
+          name: (e.querySelector('[data-testid="build-name"]')?.textContent ?? "").trim(),
+          meta: (e.querySelector('[data-testid="build-meta"]')?.textContent ?? "").trim(),
+          open: e.getAttribute("data-open") === "true",
+        })),
+      );
+      await page.keyboard.press("Escape");
+      await expect(page.getByTestId("builds-dialog")).toBeHidden();
+      return rows;
+    };
+
+    // a. the best build stands and offers the stage
+    await openDialog(page);
+    await bestOpen();
+    await expect(page.getByTestId("best-table")).toBeVisible({ timeout: 120_000 });
+    await expect(page.getByTestId("best-uniques-try")).toBeVisible();
+    await expect(page.getByTestId("best-uniques")).toHaveCount(0);
+    await expect(page.getByTestId("best-header")).toContainText(file.result.buildName ?? "");
+    await screen("stage-offer.png");
+    await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready", { timeout: 300_000 });
+    const first = await state();
+    record.a = first;
+    write();
+
+    // b. Try, then Stop after a step beyond the first
+    const tTry = Date.now();
+    await page.getByTestId("best-uniques-try").tap();
+    await expect(page.getByTestId("best-uniques-stop")).toBeVisible({ timeout: 30_000 });
+    const step = page.getByTestId("best-uniques-step");
+    const firstText = ((await step.textContent()) ?? "").trim();
+    const steps: string[] = [firstText];
+    while (seconds(tTry) < 90) {
+      const text = ((await step.textContent()) ?? "").trim();
+      if (steps[steps.length - 1] !== text) steps.push(text);
+      if (text !== firstText && !/starting|opening the winner/i.test(text)) break;
+      await page.waitForTimeout(1000);
+    }
+    record.stepsBeforeStop = steps;
+    record.secondsToStop = seconds(tTry);
+    await screen("stage-running.png");
+    const sideways = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(sideways, "nothing scrolls sideways at 390 px").toBe(0);
+    const tStop = Date.now();
+    await page.getByTestId("best-uniques-stop").tap();
+    await expect(page.getByTestId("best-uniques-try")).toBeVisible({ timeout: 300_000 });
+    record.stopToOfferSeconds = seconds(tStop);
+    await expect(page.getByTestId("best-uniques")).toHaveCount(0);
+    await expect(page.getByTestId("best-uniques-running")).toHaveCount(0);
+    await expect(page.getByTestId("best-table")).toBeVisible();
+    await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready", { timeout: 300_000 });
+    let again = await state();
+    const tBack = Date.now();
+    while (JSON.stringify(again) !== JSON.stringify(first) && seconds(tBack) < 120) {
+      await page.waitForTimeout(1000);
+      again = await state();
+    }
+    record.b = again;
+    record.stopToWinnerBackSeconds = seconds(tStop);
+    write();
+    expect(again, "the winner is back with the same figure and points").toEqual(first);
+    // the panel closed: the list holds the winner only, open, and no working entry; Optimise is free
+    await page.getByTestId("best-close").tap();
+    await expect(page.getByTestId("best-panel")).toHaveCount(0);
+    const list = await buildList();
+    record.buildList = list;
+    write();
+    expect(list.filter((r) => r.open).map((r) => r.name)).toEqual([file.result.buildName]);
+    expect(list.filter((r) => /working/i.test(r.name))).toEqual([]);
+    expect(list).toHaveLength(1);
+    if ((await page.getByTestId("optimise-open").count()) === 0) await openMore(page);
+    await page.getByTestId("optimise-open").click();
+    await page.getByTestId("optimise-start").click();
+    await expect(page.getByTestId("optimise-notice")).toHaveCount(0);
+    await expect(page.getByTestId("optimise-cancel")).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByTestId("optimise-notice")).toHaveCount(0);
+    await page.getByTestId("optimise-cancel").click();
+    await expect(page.getByTestId("optimise-cancel")).toHaveCount(0, { timeout: 120_000 });
+    if ((await page.getByTestId("optimise-close").count()) > 0)
+      await page.getByTestId("optimise-close").click();
+    await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready", { timeout: 300_000 });
+    record.optimiseFree = true;
+    write();
+
+    // c. Try again and wait for the row
+    await page.getByTestId("newbuild-open").tap();
+    await expect(page.getByTestId("newbuild-skill-list")).toBeVisible({ timeout: 120_000 });
+    await bestOpen();
+    await expect(page.getByTestId("best-uniques-try")).toBeVisible({ timeout: 120_000 });
+    const tRow = Date.now();
+    await page.getByTestId("best-uniques-try").tap();
+    const row = page.getByTestId("best-uniques").or(page.getByTestId("best-uniques-none"));
+    await expect(row).toBeVisible({ timeout: 25 * 60_000 });
+    record.stageSeconds = seconds(tRow);
+    await expect(page.getByTestId("best-uniques")).toBeVisible();
+    const items = await page
+      .getByTestId("best-uniques-items")
+      .locator("li")
+      .evaluateAll((els) => els.map((e) => (e.textContent ?? "").trim()));
+    const gain = ((await page.getByTestId("best-uniques-gain").textContent()) ?? "").trim();
+    record.c = { items, gain };
+    write();
+    expect(items).toEqual(second.items.map((i) => `${i.slot}: ${i.name}`));
+    expect(gain).toContain(formatNumber(second.figure));
+    expect(gain).toContain(formatNumber(second.ehp ?? 0));
+    await page.getByTestId("best-uniques-take").tap();
+    await expect(page.getByTestId("best-panel")).toHaveCount(0, { timeout: 300_000 });
+    await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready", { timeout: 300_000 });
+    await page.waitForTimeout(1500);
+    const taken = await state();
+    record.taken = taken;
+    write();
+    const published = formatNumber(second.totalDps ?? second.figure);
+    expect(
+      taken.header.some((v) => digits(v) === digits(published)),
+      `${published} in ${JSON.stringify(taken.header)}`,
+    ).toBe(true);
+
+    // d. a reload: the row is still there and the stage does not start again
+    await page.reload();
+    await ready(page);
+    await page.getByTestId("newbuild-open").click();
+    await expect(page.getByTestId("newbuild-skill-list")).toBeVisible({ timeout: 300_000 });
+    await bestOpen();
+    await expect(page.getByTestId("best-uniques")).toBeVisible({ timeout: 120_000 });
+    await page.waitForTimeout(15_000);
+    await expect(page.getByTestId("best-uniques-running")).toHaveCount(0);
+    await expect(page.getByTestId("best-uniques-try")).toHaveCount(0);
+    const itemsAfter = await page
+      .getByTestId("best-uniques-items")
+      .locator("li")
+      .evaluateAll((els) => els.map((e) => (e.textContent ?? "").trim()));
+    record.d = { items: itemsAfter };
+    write();
+    expect(itemsAfter).toEqual(items);
+  } finally {
+    write();
+    await context.close();
+  }
+});
+
 // The check after a publish: a fresh profile asks the real Pages address and must get the result of every class without a
 // run. A file the app refuses (`readPublished`) would otherwise go unnoticed: every player would calculate for 20 minutes.
 test("the files on GitHub Pages are taken over by a fresh profile @live", async ({ playwright, baseURL }) => {
