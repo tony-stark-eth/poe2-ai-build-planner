@@ -265,6 +265,20 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
     writeFileSync(join(out, "phoneflow-guide.txt"), shown);
   }
 
+  // Raging Spirits appear only when a Fire Spell is cast: the guide names the spell to cast, at a step and under "How to play"
+  const triggerLines = await page
+    .getByTestId("guide-dialog")
+    .evaluate((d) => (d.textContent ?? "").match(/Cast [A-Z][A-Za-z' ]+ to trigger Raging Spirits/g));
+  known.triggerLines = [...new Set(triggerLines ?? [])];
+  // the build screen names the same skill as the guide's last step
+  known.triggerOnScreen = await page.getByTestId("trigger-skill").textContent();
+  dump();
+  expect(known.triggerLines, "the guide names no skill that triggers Raging Spirits").not.toEqual([]);
+  const onScreen = /^Trigger skill: (.+?) · /.exec(String(known.triggerOnScreen))?.[1];
+  expect(known.triggerLines, String(known.triggerOnScreen)).toContain(
+    `Cast ${onScreen} to trigger Raging Spirits`,
+  );
+
   // the last step that has numbers: its heading, its rows and its notes, read as shown
   const last = await page.evaluate(() => {
     const sections = [...document.querySelectorAll('[data-testid="guide-section"]')];
@@ -347,6 +361,8 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
           back,
           guideLastStep: last.heading,
           guideRows: rows,
+          triggerLines: known.triggerLines,
+          triggerOnScreen: known.triggerOnScreen,
           compared,
           problems,
           consoleErrors,
