@@ -34,7 +34,11 @@ export const BETTER_DAMAGE_LOSS = 0.02;
 /** "trade": damage at least this much and survival below `BETTER_LOSS`. */
 export const TRADE_GAIN = 0.1;
 
-export type UniqueVerdict = "better" | "trade" | "no";
+/**
+ * "attributes": the item would be "better" or "trade", but the build lacks Strength, Dexterity or Intelligence for it, so the
+ * character cannot wear it until the tree gives them.
+ */
+export type UniqueVerdict = "better" | "trade" | "attributes" | "no";
 
 /**
  * The verdict on a fitted item from its two changes against the build on screen (ratios minus one). `better`: the damage rises
@@ -163,11 +167,15 @@ export interface UniqueFindings {
   candidates: number;
   /** How many fits were made (one per pre-selected item). */
   measured: number;
-  /** Better first, then trade, then no; inside by damage change descending, then name. */
+  /** Better first, then trade, then attributes, then no; inside by damage change descending, then name. */
   rows: UniqueRow[];
 }
 
 const sentence = (text: string): string => (/[.!?]$/.test(text) ? text : `${text}.`);
+
+/** A row that would be shown but asks for attributes the build does not have is "attributes"; every other verdict stays. */
+export const verdictWithAttributes = (verdict: UniqueVerdict, unmet: number): UniqueVerdict =>
+  verdict !== "no" && unmet > 0 ? "attributes" : verdict;
 
 /** The row of a failed fit: the verdict is "no" and the sentence says why. */
 export function failedRow(pick: UniquePick, reason: string): UniqueRow {
@@ -209,7 +217,7 @@ export function rowOf(pick: UniquePick, fit: NewBuildCode, header: UniqueHeader)
     name: said.name,
     base: said.base,
     levelRequirement: said.levelRequirement,
-    verdict: uniqueVerdict(damageChange, survivalChange),
+    verdict: verdictWithAttributes(uniqueVerdict(damageChange, survivalChange), said.unmetAttributes.length),
     damageChange,
     survivalChange,
     numbers: { damage, life: stats.Life ?? null, totalEhp: stats.TotalEHP },
@@ -220,9 +228,9 @@ export function rowOf(pick: UniquePick, fit: NewBuildCode, header: UniqueHeader)
   };
 }
 
-const VERDICT_ORDER: Record<UniqueVerdict, number> = { better: 0, trade: 1, no: 2 };
+const VERDICT_ORDER: Record<UniqueVerdict, number> = { better: 0, trade: 1, attributes: 2, no: 3 };
 
-/** Better first, then trade, then no; inside a verdict by damage change descending (a failed row last), then name. */
+/** Better first, then trade, then attributes, then no; inside a verdict by damage change descending (a failed row last), then name. */
 export function orderRows(rows: readonly UniqueRow[]): UniqueRow[] {
   return [...rows].sort(
     (a, b) =>

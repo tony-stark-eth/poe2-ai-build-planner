@@ -80,7 +80,7 @@ export function getUniquesTool(deps: ToolDeps): Tool {
       "First every unique item that fits a place is calculated alone, then the most promising few per place are fitted: the build is " +
       "calculated again with the item worn (gear, Support Gems and helper skills chosen again around it) and compared with the numbers the build shows now. " +
       "Each row has the slot, name, base, the character level it needs, a verdict (`better`: more damage and about as much survival, or more survival and about as much damage; " +
-      "`trade`: much more damage for clearly less survival; `no`), the change in damage and in survival in percent, the numbers " +
+      "`trade`: much more damage for clearly less survival; `attributes`: it would help, but the build lacks Strength, Dexterity or Intelligence for it (`unmetAttributes`), so the character cannot wear it until the tree gives them; `no`), the change in damage and in survival in percent, the numbers " +
       "after wearing it (`numbers`: damage, life, total effective hit points) and the three resistances against their caps. " +
       "A row's numbers are exactly what the build shows after `set_unique` with that slot and name; the model never calculates them. " +
       "`notCalculated` lists the lines of the item Path of Building does not calculate: those effects are NOT in the numbers, so when you " +

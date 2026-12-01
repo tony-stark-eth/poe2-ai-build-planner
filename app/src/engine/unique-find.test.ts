@@ -9,6 +9,7 @@ import {
   rowOf,
   type UniqueRow,
   uniqueVerdict,
+  verdictWithAttributes,
   wearWith,
 } from "./unique-find";
 
@@ -155,6 +156,13 @@ describe("the pre-selection", () => {
 });
 
 describe("the verdict", () => {
+  it("turns a row that would be shown into attributes when the build lacks them, and leaves no alone", () => {
+    expect(verdictWithAttributes("better", 1)).toBe("attributes");
+    expect(verdictWithAttributes("trade", 2)).toBe("attributes");
+    expect(verdictWithAttributes("no", 2)).toBe("no");
+    expect(verdictWithAttributes("better", 0)).toBe("better");
+  });
+
   it.each([
     [0.02, -0.05, "better"],
     [0.02, -0.0501, "no"],
@@ -207,7 +215,8 @@ describe("a row", () => {
       name: "n",
       base: "Said Base",
       levelRequirement: 12,
-      verdict: "better",
+      // it would be better, but the build lacks Strength for it
+      verdict: "attributes",
       notCalculated: ["a line"],
       grantsSkill: "Some Skill",
       unmetAttributes: [{ attribute: "str", required: 50, have: 40 }],
@@ -226,7 +235,16 @@ describe("a row", () => {
     );
     expect(row.numbers?.damage).toBe(1300);
     expect(row.damageChange).toBeCloseTo(0.3, 12);
-    expect(row.verdict).toBe("better");
+    expect(row.verdict).toBe("attributes");
+    const fits = rowOf(
+      pick,
+      fitOf({
+        stats: { TotalDPS: 100, CombinedDPS: 1300, TotalEHP: 2000, Life: 1 } as unknown as Stats,
+        uniques: [said({ unmetAttributes: [] })],
+      }),
+      header,
+    );
+    expect(fits.verdict).toBe("better");
   });
 
   it("is a failed row with its sentence when the fit gave no numbers or does not say the item was worn", () => {
