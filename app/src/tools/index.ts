@@ -74,10 +74,11 @@ export function createTools(deps: ToolDeps, make: (deps: ToolDeps) => Tool[] = a
         if (problem) return { ok: false, error: problem };
         const result: JsonValue = await tool.run(fields as Record<string, unknown>);
         const size = JSON.stringify(result).length;
-        if (size > MAX_ANSWER_CHARS)
+        const limit = tool.maxAnswerChars ?? MAX_ANSWER_CHARS;
+        if (size > limit)
           return {
             ok: false,
-            error: `The answer of ${name} would be ${size} characters, more than the limit of ${MAX_ANSWER_CHARS}. Ask for less: a smaller request such as fewer nodes, one checkpoint or one page.`,
+            error: `The answer of ${name} would be ${size} characters, more than the limit of ${limit}. Ask for less: a smaller request such as fewer nodes, one checkpoint or one page.`,
           };
         return { ok: true, result };
       } catch (e) {
