@@ -76,4 +76,24 @@ describe("the size of answers", () => {
     expect(!answer.ok && answer.error).toMatch(/Ask for less/);
     expect(await tools.callTool("small", {})).toMatchObject({ ok: true });
   });
+
+  it("lets a tool without a smaller request name its own limit", async () => {
+    const own: Tool = {
+      name: "own",
+      description: "x".repeat(100),
+      inputSchema: { type: "object", properties: {}, additionalProperties: false },
+      maxAnswerChars: MAX_ANSWER_CHARS + 100,
+      run: async () => ({ text: "x".repeat(MAX_ANSWER_CHARS + 50) }),
+    };
+    const over: Tool = {
+      ...own,
+      name: "over",
+      run: async () => ({ text: "x".repeat(MAX_ANSWER_CHARS + 100) }),
+    };
+    const tools = createTools(fakeDeps(), () => [own, over]);
+    expect(await tools.callTool("own", {})).toMatchObject({ ok: true });
+    const answer = await tools.callTool("over", {});
+    expect(!answer.ok && answer.error).toMatch(/limit of 20100/);
+    expect(tools.listTools()[0]).not.toHaveProperty("maxAnswerChars");
+  });
 });

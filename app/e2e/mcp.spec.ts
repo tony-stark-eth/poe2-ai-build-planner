@@ -143,7 +143,9 @@ test.describe("tools on the real engine", () => {
     await expect(page.getByTestId("stat-TotalDPS-value")).toHaveText(dps);
 
     // 4. the rules: the pinned commit, the campaign facts of its tree version, the same ids on a second call
-    const rules = (await callTool(page, "get_rules", {})).structuredContent as Json;
+    const rulesAnswer = await callTool(page, "get_rules", {});
+    expect(rulesAnswer.isError, rulesAnswer.content[0]?.text).toBeFalsy();
+    const rules = rulesAnswer.structuredContent as Json;
     expect(rules.pob.commit).toBe(build.pobCommit);
     expect(rules.rulesId).toMatch(/^[0-9a-f]{16}$/);
     expect(rules.campaignId).toMatch(/^[0-9a-f]{16}$/);

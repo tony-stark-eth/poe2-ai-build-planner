@@ -219,6 +219,11 @@ export interface ToolDeps {
 /** One tool: what a model is told, and what it does. `input` has passed the schema check when `run` gets it. */
 export interface Tool extends ToolInfo {
   run(input: Record<string, unknown>): Promise<JsonValue>;
+  /**
+   * Its own limit of characters per answer instead of `MAX_ANSWER_CHARS`: for a tool without input, whose caller
+   * cannot ask for less.
+   */
+  maxAnswerChars?: number;
 }
 
 /** A tool that cannot give its answer says why in one sentence; `callTool` turns this into `ok: false`. */

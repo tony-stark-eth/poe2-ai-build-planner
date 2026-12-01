@@ -1,6 +1,12 @@
 import { engineFields } from "./get-build";
 import { type Tool, type ToolDeps, ToolError } from "./types";
 
+/**
+ * The rules have no smaller request: the tool takes no input, so its answer may be longer than the others'. The real
+ * rules and campaign facts were 20,203 characters when this was set (1 December); the live spec of the tools reads them.
+ */
+export const RULES_ANSWER_CHARS = 30000;
+
 export function getRulesTool(deps: ToolDeps): Tool {
   return {
     name: "get_rules",
@@ -18,6 +24,7 @@ export function getRulesTool(deps: ToolDeps): Tool {
       "game version and the PoB2 commit when you write a guide. Takes no input. Starts the engine when it is not " +
       "running, which can take a while the first time.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    maxAnswerChars: RULES_ANSWER_CHARS,
     async run() {
       const answer = await deps.rules();
       if ("error" in answer) throw new ToolError(answer.error);
