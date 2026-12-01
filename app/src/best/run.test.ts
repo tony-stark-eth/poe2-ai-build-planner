@@ -3,7 +3,7 @@ import { createMemoryStore } from "../data/kv";
 import type { SkillInfo } from "../engine/protocol";
 import type { RankRow } from "../engine/rank-session";
 import { OPTIMISE_BUDGET, type RunBudget } from "../optimizer/budget";
-import { NO_UNIQUE_BETTER, PRESELECT_BUDGET } from "./rule";
+import { NO_UNIQUE_BETTER, PRESELECT_BUDGET, UNIQUES_BUDGET } from "./rule";
 import {
   type BestDeps,
   type BestProgress,
@@ -348,6 +348,12 @@ interface UniquesScript {
   failOpen?: boolean;
   /** Aborts the signal when the job has measured this many times. */
   abortAfterMeasures?: number;
+  /** The numbers every search of the stage gives (default: `stage`, the numbers after wearing). */
+  search?: BuildNumbers;
+  /** Every search of the stage fails with this message. */
+  searchError?: string;
+  /** Every search of the stage ends by its safety clock. */
+  clock?: boolean;
   /** The job's measurement never ends until the work is aborted (a stage that does not finish). */
   hang?: boolean;
 }
@@ -375,12 +381,13 @@ function withUniquesDeps(script: Script, u: UniquesScript, controller: AbortCont
   const snapshotted = deps.snapshot;
   deps.optimise = async (budget, options) => {
     if (!inStage) return searched(budget, options);
-    expect(budget).toBe(OPTIMISE_BUDGET);
+    expect(budget).toBe(UNIQUES_BUDGET);
     stage.searches++;
     stage.rounds.push(options?.rounds ?? true);
-    return { ok: true, value: u.stage };
+    if (u.searchError) return { ok: false, error: u.searchError };
+    return { ok: true, value: { ...(u.search ?? u.stage), ...(u.clock && { stoppedEarly: true }) } };
   };
-  deps.apply = async () => (inStage ? { ok: true, value: u.stage } : applied());
+  deps.apply = async () => (inStage ? { ok: true, value: u.search ?? u.stage } : applied());
   deps.snapshot = async () =>
     inStage
       ? { snapshot: { tree: { inStage: true }, engine: { worn: [...worn] } }, code: "code-uniques" }
@@ -551,7 +558,7 @@ describe("runBest with unique items", () => {
       stage: n(1, 1),
     });
     const result = (end as { result: BestResult }).result;
-    expect(result.withUniques).toEqual({ none: NO_UNIQUE_BETTER, seconds: 0 });
+    expect(result.withUniques).toMatchObject({ none: NO_UNIQUE_BETTER, seconds: 0 });
     expect(stage.wears).toEqual([]);
     expect(result.winner).toMatchObject({ name: "S2", ascendancy: "AscA" });
     expect(log.ends).toEqual([{ name: "Best Tester: S2 (AscA)", skill: "S2" }]);
@@ -597,6 +604,113 @@ describe("runBest with unique items", () => {
     expect((none as { result: BestResult }).result.withUniques).toMatchObject({
       none: "The unique items could not be measured: gone",
     });
+  });
+
+  it("keeps the budget of the final round without a clock that can decide", () => {
+    expect({ ...UNIQUES_BUDGET, safetyMs: 0 }).toEqual({ ...OPTIMISE_BUDGET, safetyMs: 0 });
+    expect(UNIQUES_BUDGET.safetyMs).toBeGreaterThanOrEqual(3_600_000);
+  });
+
+  it("leaves a trail of what was measured and tried, in the version and in none", async () => {
+    const withTrail = await runWithUniques(baseScript(), better);
+    const version = (withTrail.end as { result: BestResult }).result.withUniques;
+    expect(version).toMatchObject({
+      trail: {
+        clockStops: 0,
+        final: expect.stringMatching(/held: 3 items/),
+        attempts: [
+          { slot: "Gloves", name: "Gloves Invented", verdict: "better", outcome: "worn" },
+          { slot: "Boots", name: "Boots Invented", verdict: "better", outcome: "worn" },
+          { slot: "Helmet", name: "Helm Invented", verdict: "better", outcome: "worn" },
+        ],
+      },
+    });
+    const trail = (version as { trail: { measurements: { rows: number; better: number; tries: number }[] } })
+      .trail;
+    expect(trail.measurements).toHaveLength(3);
+    expect(trail.measurements[0]).toMatchObject({ worn: 0, tries: 1, ok: true, rows: 5, better: 4 });
+    // an attributes row that does not hold: the attempt says how many were missing
+    const lacking = await runWithUniques(baseScript(), {
+      rowsFor: (w) => [urow("Helmet", "Helm Invented", "attributes", has(w, "Helm Invented") ? null : 0.4)],
+      missingFor: (w) => (has(w, "Helm Invented") ? 4 : 0),
+      stage: n(12000, 4900),
+    });
+    expect((lacking.end as { result: BestResult }).result.withUniques).toMatchObject({
+      none: NO_UNIQUE_BETTER,
+      trail: {
+        attempts: [
+          {
+            slot: "Helmet",
+            verdict: "attributes",
+            outcome: "attributes missing",
+            detail: "4 missing after the search",
+          },
+        ],
+        final: "No item was worn.",
+      },
+    });
+    // a search that fails with a message: the message is in the attempt
+    const broken = await runWithUniques(baseScript(), {
+      rowsFor: (w) => [urow("Helmet", "Helm Invented", "attributes", has(w, "Helm Invented") ? null : 0.4)],
+      stage: n(12000, 4900),
+      searchError: "the engine gave up",
+    });
+    expect((broken.end as { result: BestResult }).result.withUniques).toMatchObject({
+      trail: { attempts: [{ outcome: "search failed", detail: "the engine gave up" }] },
+    });
+  });
+
+  it("records how many rows failed to fit and the first error", async () => {
+    const { end } = await runWithUniques(baseScript(), {
+      rowsFor: () => [
+        { ...urow("Helmet", "Helm Invented", "no", null), error: "The engine did not answer." },
+        { ...urow("Boots", "Boots Invented", "no", null), error: "Other." },
+      ],
+      stage: n(1, 1),
+    });
+    expect((end as { result: BestResult }).result.withUniques).toMatchObject({
+      none: NO_UNIQUE_BETTER,
+      trail: { measurements: [{ rows: 2, failedRows: 2, firstError: "The engine did not answer." }] },
+    });
+  });
+
+  it("falls back to the last valid state when the final search does not hold", async () => {
+    // the items wear well (14,000 damage) and the final search comes back worse than the plain build
+    const worse = await runWithUniques(baseScript(), { ...better, search: n(9000, 4800) });
+    const v = (worse.end as { result: BestResult }).result.withUniques;
+    expect(v).toMatchObject({
+      figure: 14000,
+      items: [{ slot: "Gloves" }, { slot: "Boots" }, { slot: "Helmet" }],
+      trail: { final: expect.stringMatching(/did not hold.*3 items before it/) },
+    });
+    expect(
+      await worse.store.snapshot((worse.end as { result: BestResult }).result.key, "S2|AscA|uniques"),
+    ).not.toBeNull();
+    // the final search fails with a message: the same
+    const failed = await runWithUniques(baseScript(), { ...better, searchError: "boom" });
+    expect((failed.end as { result: BestResult }).result.withUniques).toMatchObject({ figure: 14000 });
+    // a final search that leaves attributes missing, items worn without a search before: the state before it
+    const missing = await runWithUniques(baseScript(), {
+      ...better,
+      missingFor: () => 0,
+    });
+    expect((missing.end as { result: BestResult }).result.withUniques).toMatchObject({ figure: 14000 });
+  });
+
+  it("is a failed stage, nothing stored, when a search ends by its safety clock", async () => {
+    const clock = await runWithUniques(baseScript(), { ...better, clock: true });
+    expect(clock.end.kind).toBe("failed");
+    expect((clock.end as { message: string }).message).toMatch(/safety clock/);
+    expect((await clock.store.result(clock.plainResult.key))?.withUniques).toBeUndefined();
+    expect(await clock.store.snapshot(clock.plainResult.key, "S2|AscA|uniques")).toBeNull();
+    expect(clock.stage.closes).toBe(1);
+    // also for a search in the middle (an attributes row)
+    const middle = await runWithUniques(baseScript(), {
+      rowsFor: (w) => [urow("Helmet", "Helm Invented", "attributes", has(w, "Helm Invented") ? null : 0.4)],
+      stage: n(12000, 4900),
+      clock: true,
+    });
+    expect(middle.end.kind).toBe("failed");
   });
 
   it("is not valid when the figure is not above the plain version, a requirement is open or survival is too low", async () => {
