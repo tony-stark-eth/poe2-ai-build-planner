@@ -353,6 +353,18 @@ function ascendancyLinesOf(guide: Guide, i: number): string[] {
   ];
 }
 
+/**
+ * A stat line of the tree as a player reads it: the tree marks keywords as "[Tailwind]" or "[Charges|Frenzy Charges]" (the
+ * words after the bar are shown) and names as "<underline>{Name}"; line breaks become spaces.
+ */
+export function treeText(line: string): string {
+  return line
+    .replace(/<[A-Za-z]+>\{([^}]*)\}/g, "$1")
+    .replace(/\[(?:[^\]|]*\|)?([^\]]*)\]/g, "$1")
+    .replace(/\s*\n\s*/g, " ")
+    .trim();
+}
+
 /** The part about free ascendancy points: how many, why the search left them, and the bigger nodes left to choose from. */
 function freeAscendancyBlocks(f: FreeAscendancy): GuideBlock[] {
   const out: GuideBlock[] = [
@@ -372,7 +384,7 @@ function freeAscendancyBlocks(f: FreeAscendancy): GuideBlock[] {
     ...f.nodes.map(
       (n): GuideBlock => ({
         kind: "item",
-        text: `${n.name}: ${n.stats.map((x) => x.replace(/\s*\n\s*/g, " ").trim()).join("; ")}`,
+        text: `${n.name}: ${n.stats.map(treeText).join("; ")}`,
         marker: "-",
         depth: 0,
       }),
