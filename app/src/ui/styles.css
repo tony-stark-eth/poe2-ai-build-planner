@@ -1102,7 +1102,16 @@ button[data-testid="export-game"] {
   font-size: 0.72rem;
   color: var(--muted);
 }
-.newbuild-skill[aria-selected="true"] .newbuild-skill-meta {
+.newbuild-skill-fact {
+  max-width: 100%;
+  font-size: 0.72rem;
+  line-height: 1.3;
+  color: var(--muted);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.newbuild-skill[aria-selected="true"] .newbuild-skill-meta,
+.newbuild-skill[aria-selected="true"] .newbuild-skill-fact {
   color: #3a3520;
 }
 .newbuild-message {

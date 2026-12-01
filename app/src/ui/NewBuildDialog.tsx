@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { session } from "../engine/app-session";
 import { bestSession } from "../engine/best-wiring";
 import type { GearTier, SkillInfo } from "../engine/protocol";
+import type { SkillFactsFile } from "../rules/skill-facts";
 import { BestBuildPanel } from "./BestBuildPanel";
 import { GearTierChoice } from "./GearTierChoice";
 import {
+  factLine,
   mainAttributes,
   needsText,
   newBuildClasses,
@@ -43,6 +45,8 @@ export function NewBuildDialog() {
   // Which skills give a figure: unknown (null) until the engine has said; an error leaves it unknown.
   const [usableIds, setUsableIds] = useState<UsableIds>(null);
   const [checking, setChecking] = useState(false);
+  // The sentences of the skill facts; none until read, and none when the game version has no file.
+  const [facts, setFacts] = useState<SkillFactsFile | null>(null);
 
   const load = () => {
     setSkills({ kind: "loading" });
@@ -71,6 +75,8 @@ export function NewBuildDialog() {
       setError("");
       el.showModal();
       load();
+      setFacts(null);
+      void session.skillFacts().then(setFacts);
       setUsableIds(null);
       setChecking(true);
       void session.usableSkills().then((r) => {
@@ -276,6 +282,7 @@ export function NewBuildDialog() {
                   const levelOk = usable(s, level);
                   const tags = rowTags(s);
                   const needs = needsText(s, mains);
+                  const fact = factLine(s.name, facts);
                   return (
                     <button
                       key={s.id}
@@ -297,6 +304,11 @@ export function NewBuildDialog() {
                           ...(needs ? [needs] : []),
                         ].join(" · ")}
                       </span>
+                      {fact && (
+                        <span class="newbuild-skill-fact" data-testid="newbuild-skill-fact">
+                          {fact}
+                        </span>
+                      )}
                     </button>
                   );
                 })}

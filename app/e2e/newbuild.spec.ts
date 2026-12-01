@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import { expect, type Page, test } from "@playwright/test";
@@ -38,6 +38,10 @@ interface FakeHook {
   companionExcludes: string[][];
   /** Milliseconds between the step reports of a create or a fit; 0: the fake reports none. */
   stepDelay: number;
+  /** The tree version the fake rules name; null: the engine cannot say the rules. */
+  rulesTree: string | null;
+  /** Names of skills added to the list. */
+  extraSkills: string[];
 }
 
 /** A fake engine with invented skills; `createBuild` answers with a code whose XML says it was created. */
@@ -58,6 +62,8 @@ async function fakeEngine(page: Page): Promise<void> {
       rejected: { id: string; name: string; role: string; gain: number; reason: string }[];
       companionExcludes: string[][];
       stepDelay: number;
+      rulesTree: string | null;
+      extraSkills: string[];
     } = {
       newBuildError: null,
       requests: [],
@@ -71,6 +77,8 @@ async function fakeEngine(page: Page): Promise<void> {
       rejected: [],
       companionExcludes: [],
       stepDelay: 0,
+      rulesTree: null,
+      extraSkills: [],
     };
     // the gear plan the fake engine answers with: invented stats, tiers and requirements
     const gearPlan = () => [
@@ -253,7 +261,11 @@ async function fakeEngine(page: Page): Promise<void> {
       },
       async listSkills() {
         await new Promise((r) => setTimeout(r, 30));
-        return skills;
+        return [...skills, ...fake.extraSkills.map((n) => skill(n, "Attack", ["Melee"]))];
+      },
+      async rules() {
+        if (fake.rulesTree === null) throw new Error("not available");
+        return JSON.stringify({ gameVersion: { latestTreeVersion: fake.rulesTree } });
       },
       async usableSkills() {
         await new Promise((r) => setTimeout(r, 2500));
@@ -1164,6 +1176,8 @@ const setFake = (
     supports?: { id: string; name: string; tier: number }[];
     companions?: FakeHook["companions"];
     rejected?: FakeHook["rejected"];
+    rulesTree?: string | null;
+    extraSkills?: string[];
   },
 ) =>
   page.evaluate((p) => {
@@ -1410,6 +1424,53 @@ for (const size of [
       await expect(page.getByTestId("helpers-error")).toHaveText("The helper skills are missing");
       await expect(page.getByTestId("helper-CurseVuln")).toBeVisible();
       await expect(page.getByTestId("helpers-left-out")).toHaveCount(0);
+    });
+  });
+}
+
+// The sentence of a skill fact shows in the row of the skill, before it is chosen. The sentence is read from the stored fact file.
+const FACTS = JSON.parse(
+  readFileSync(new URL("../src/rules/skill-facts/0.5.5.json", import.meta.url), "utf8"),
+) as {
+  treeVersion: string;
+  facts: { skill: string; statement: string }[];
+};
+const FACT = FACTS.facts[0] ?? { skill: "", statement: "" };
+
+for (const size of [
+  { name: "desktop", width: 1280, height: 800, touch: false },
+  { name: "phone", width: 448, height: 900, touch: true },
+  { name: "small phone 360", width: 360, height: 700, touch: true },
+]) {
+  test.describe(`skill fact line, ${size.name}`, () => {
+    test.use({
+      viewport: { width: size.width, height: size.height },
+      ...(size.touch ? { hasTouch: true, isMobile: true } : {}),
+    });
+
+    test("a skill with a fact shows its sentence, a skill without one shows none", async ({ page }) => {
+      await open(page);
+      await setFake(page, { rulesTree: FACTS.treeVersion, extraSkills: [FACT.skill] });
+      await openDialog(page);
+      const row = skill(page, FACT.skill);
+      await expect(row.getByTestId("newbuild-skill-fact")).toHaveText(FACT.statement);
+      await expect(skill(page, "Alpha Slash").getByTestId("newbuild-skill-fact")).toHaveCount(0);
+      // the sentence wraps inside the row: nothing sticks out sideways
+      const box = await row.boundingBox();
+      const fact = await row.getByTestId("newbuild-skill-fact").boundingBox();
+      expect(box && fact && fact.x + fact.width <= box.x + box.width + 1).toBe(true);
+      const wide = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      );
+      expect(wide).toBe(false);
+    });
+
+    test("another game version's facts, or none, show no sentence", async ({ page }) => {
+      await open(page);
+      await setFake(page, { rulesTree: "0_0", extraSkills: [FACT.skill] });
+      await openDialog(page);
+      await expect(skill(page, FACT.skill)).toBeVisible();
+      await expect(page.getByTestId("newbuild-skill-fact")).toHaveCount(0);
     });
   });
 }

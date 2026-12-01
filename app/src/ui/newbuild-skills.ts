@@ -1,4 +1,5 @@
 import type { SkillInfo } from "../engine/protocol";
+import type { SkillFactsFile } from "../rules/skill-facts";
 import type { GraphClass, TreeGraph } from "../tree/model";
 
 /** Rows shown in the skill list; the rest is reached by typing in the filter. */
@@ -86,6 +87,11 @@ const ATTRIBUTE_NAME: Record<SkillAttribute, string> = {
 /** `needs Strength` for a skill that does not fit; null for one that does. */
 export function needsText(skill: SkillInfo, mains: ReadonlySet<SkillAttribute>): string | null {
   return skill.attribute !== null && !fits(skill, mains) ? `needs ${ATTRIBUTE_NAME[skill.attribute]}` : null;
+}
+
+/** The fact's sentence for a skill by its name (as PoB2 names it), from the facts of the game version; null when none. */
+export function factLine(name: string, facts: SkillFactsFile | null): string | null {
+  return facts?.facts.find((f) => f.skill === name)?.statement ?? null;
 }
 
 /** Usable skills that fit the class first, then the other usable ones, then those that need a higher level; each by name. */
