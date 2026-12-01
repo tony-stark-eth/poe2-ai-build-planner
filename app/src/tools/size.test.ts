@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { bigInput } from "../guide/big-fixture";
 import { assembleGuide } from "../guide/guide";
 import { guideText } from "../guide/text";
-import { fakeAssistant, fakeDeps, fakeGuide } from "./fakes";
+import { fakeAssistant, fakeDeps, fakeFindings, fakeGuide, fakeUniques } from "./fakes";
 import { createTools, MAX_ANSWER_CHARS } from "./index";
 import type { Tool } from "./types";
 
@@ -21,6 +21,8 @@ const INPUTS: Record<string, unknown> = {
   copy_build: { id: "b1" },
   apply_proposal: {},
   update_build: { id: "b1", name: "Renamed" },
+  get_uniques: { all: true },
+  set_unique: { slot: "Helmet", name: "Item A" },
   best_build: { className: "Tester", wait: false },
 };
 
@@ -29,8 +31,32 @@ describe("the size of answers", () => {
     const guide = assembleGuide(bigInput());
     const text = guideText(guide);
     const fake = fakeGuide({ kind: "ready", guide, text, madeFor: "x" });
+    // twelve rows, each with the most lines the answer keeps, every line at its longest, and every row listed
+    const big = fakeFindings();
+    const heavy = Array.from({ length: 12 }, (_, i) => ({
+      ...(big.rows[i % 2] as (typeof big.rows)[number]),
+      name: `Item ${i}`,
+      notCalculated: Array.from({ length: 30 }, () => "x".repeat(500)),
+      unmetAttributes: [{ attribute: "str" as const, required: 100, have: 10 }],
+    }));
+    const uniques = fakeUniques({
+      kind: "ready",
+      fingerprint: "fp",
+      findings: fakeFindings({ rows: heavy }),
+    });
+    for (let i = 0; i < 10; i++)
+      uniques.worn.push({
+        slot: "Belt",
+        name: `Worn ${i}`,
+        base: "B",
+        levelRequirement: 1,
+        worn: true,
+        notCalculated: Array.from({ length: 30 }, () => "y".repeat(500)),
+        grantsSkill: null,
+      });
     const deps = fakeDeps({
       guide: fake.handle,
+      uniques: uniques.handle,
       searchWaitMs: 10,
       assistant: fakeAssistant(),
       evaluate: async () => ({ ...fakeDeps().stats() }) as never,
@@ -51,6 +77,8 @@ describe("the size of answers", () => {
       const answer = await tools.callTool(name, input);
       const size = JSON.stringify(answer.ok ? answer.result : answer.error).length;
       expect(size, `${name} ${JSON.stringify(input)}`).toBeLessThanOrEqual(MAX_ANSWER_CHARS);
+      // an answer over the limit is an error sentence, which is short: the two new tools must really answer
+      if (name === "get_uniques") expect(answer.ok, JSON.stringify(answer)).toBe(true);
     }
     const whole = await tools.callTool("get_guide", {});
     expect(whole.ok).toBe(true);

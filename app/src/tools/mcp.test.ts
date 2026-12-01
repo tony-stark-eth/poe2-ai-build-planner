@@ -49,7 +49,7 @@ describe("the small methods", () => {
   it("a response from the client gets no answer", async () => {
     expect(await call({ jsonrpc: "2.0", id: 4, result: {} })).toBeNull();
   });
-  it("tools/list gives the fifteen tools", async () => {
+  it("tools/list gives the seventeen tools", async () => {
     const r = (await call(req("tools/list"))) as Rpc;
     expect(r.result.tools.map((t) => t.name)).toEqual([
       "get_build",
@@ -66,6 +66,8 @@ describe("the small methods", () => {
       "copy_build",
       "apply_proposal",
       "update_build",
+      "get_uniques",
+      "set_unique",
       "best_build",
     ]);
   });
@@ -81,6 +83,7 @@ describe("tool annotations", () => {
       "copy_build",
       "apply_proposal",
       "update_build",
+      "set_unique",
       "best_build",
     ];
     for (const t of tools) {

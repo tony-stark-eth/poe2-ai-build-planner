@@ -40,7 +40,9 @@ import {
   weaponSetIndices,
 } from "../ui/state";
 import { bestDriving, bestRunning } from "./best-state";
-import { createEngineFileStore, loadPobFiles, type PobFilesProgress } from "./files";
+import { loadEngineId } from "./engine-id";
+import { figureNumber } from "./figure";
+import { createEngineFileStore, loadPobFiles, type PobFilesProgress, sha256Hex } from "./files";
 import { buildGuideDeps } from "./guide-deps";
 import { createGuideSession } from "./guide-session";
 import { POB_MANIFEST } from "./manifest";
@@ -58,6 +60,7 @@ import { type RulesData, rulesPack } from "./rules-pack";
 import { createSession, type NewEntry, type PoolLike, type StartProgress } from "./session";
 import { spawnEngineWorker } from "./spawn";
 import { StandInCache } from "./stand-in-cache";
+import { createUniqueSession, type UniqueContext } from "./unique-session";
 import { screenWake } from "./wake-lock";
 
 declare global {
@@ -491,7 +494,9 @@ export const optimise = createOptimise({
           ? "Skills are being ranked for an assistant. Optimise is free again when that has finished."
           : bestRunning.peek() && !bestDriving.value
             ? "The best-build rule is running. Optimise is free again when it has finished or was cancelled."
-            : null,
+            : uniqueSession.running.peek()
+              ? "Unique items are being measured. Optimise is free again when that has finished."
+              : null,
 });
 
 /** The proposal (or the selected step of its order) shows on the tree like a path to allocate and a removal. */
@@ -565,7 +570,10 @@ export const guideSession = createGuideSession({
     window.__plannerGuide ? window.__plannerGuide(options ?? {}) : makeGuide(deps, options),
   fingerprint: guideFingerprint,
   optimiseRunning: () =>
-    optimise.phase.peek() === "running" || rankSession.running.peek() || bestRunning.peek(),
+    optimise.phase.peek() === "running" ||
+    rankSession.running.peek() ||
+    bestRunning.peek() ||
+    uniqueSession.running.peek(),
 });
 
 /** The skill ranking an assistant asks for: one build per skill on the pool's helpers, kept per commit, rules, class, level and tier. */
@@ -588,6 +596,89 @@ export const rankSession = createRankSession({
   commit: POB_MANIFEST.commit,
   optimiseRunning: () => optimise.phase.peek() === "running",
   guideRunning: () => guideSession.guide.peek().kind === "running",
+  otherRunning: () => bestRunning.peek() || uniqueSession.running.peek(),
+});
+
+/** The held request parts the fits of the unique-item job need (read when a run starts, see `uniqueContext`). */
+let uniqueEndgame: number | undefined;
+
+const hashOf = async (text: string): Promise<string> =>
+  (await sha256Hex(new TextEncoder().encode(text))).slice(0, 16);
+
+/** The inputs of a run of the unique-item job for the build on screen, or the sentence why it has none. */
+async function uniqueContext(): Promise<{ context: UniqueContext } | { refused: string }> {
+  const fingerprint = guideFingerprint.peek();
+  const state = build.peek();
+  const stats = session.stats.peek();
+  if (fingerprint === null || !state || stats === null)
+    return { refused: "There is no build with numbers yet; the player has to make or open one first." };
+  const assumed = session.assumedGear.peek();
+  if (!assumed)
+    return {
+      refused:
+        "This build has its own items (it was imported, not made by the planner), so unique items cannot be fitted to it. Only a build the planner made, with assumed gear, can wear them.",
+    };
+  if (session.making.peek() || session.fitting.peek())
+    return { refused: "Gear and gems are being chosen. Ask again in a moment." };
+  if (session.notFitted.peek())
+    return {
+      refused:
+        "The tree was changed by hand after the gear and gems were chosen, so the numbers on screen are not the fit's. Choose gear and gems again first.",
+    };
+  const damage = figureNumber(stats);
+  const totalEhp = stats.TotalEHP;
+  if (!(damage > 0) || typeof totalEhp !== "number" || !(totalEhp > 0))
+    return {
+      refused: "The build has no damage figure or no hit points, so there is nothing to compare with.",
+    };
+  await session.needsForMain();
+  uniqueEndgame = await session.endgamePenalty();
+  const key = `${POB_MANIFEST.commit}:${await loadEngineId()}:${await hashOf(fingerprint)}`;
+  return {
+    context: {
+      fingerprint,
+      key,
+      level: state.level,
+      tier: assumed.tier,
+      worn: [...(assumed.uniques ?? [])],
+      header: { damage, totalEhp },
+    },
+  };
+}
+
+/** The unique items of the build on screen: a first measurement of every item, then a fit with the item worn for the best few. */
+export const uniqueSession = createUniqueSession({
+  fingerprint: guideFingerprint,
+  context: uniqueContext,
+  rank: (context, options) =>
+    session.evaluationPool()?.rankUniques?.({
+      key: `${context.key}:worn:${context.level}:${context.tier}`,
+      signal: options.signal,
+      onProgress: options.onProgress,
+      worn: { level: context.level, tier: context.tier },
+    }) ?? null,
+  fit: (_context, wear) => {
+    const pool = session.evaluationPool();
+    const state = build.peek();
+    if (!pool?.fitOnHelper || !state) return null;
+    const request = session.fitRequestFor(state, uniqueEndgame, { uniques: wear });
+    return request ? pool.fitOnHelper(request) : null;
+  },
+  parallel: () => {
+    const size = (session.evaluationPool() as { size?: number } | null)?.size ?? 1;
+    return Math.max(1, size - 1);
+  },
+  store: () => {
+    try {
+      rankStore ??= createEngineFileStore();
+    } catch {
+      rankStore = null;
+    }
+    return rankStore;
+  },
+  optimiseRunning: () => optimise.phase.peek() === "running",
+  guideRunning: () => guideSession.guide.peek().kind === "running",
+  rankRunning: () => rankSession.running.peek(),
   otherRunning: () => bestRunning.peek(),
 });
 
@@ -602,6 +693,7 @@ effect(() => {
     optimise.phase.value === "running" ||
     guideSession.guide.value.kind === "running" ||
     rankSession.running.value ||
+    uniqueSession.running.value ||
     bestRunning.value;
   if (!busy) return;
   return screenWake.hold();

@@ -4,8 +4,11 @@
 
 export type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
 
+export type SchemaType = "object" | "string" | "integer" | "number" | "array" | "boolean" | "null";
+
 export interface JsonSchema {
-  type?: "object" | "string" | "integer" | "number" | "array" | "boolean";
+  /** One type, or a list of types for a field that may also be `null` (`["string", "null"]`). */
+  type?: SchemaType | SchemaType[];
   description?: string;
   properties?: Record<string, JsonSchema>;
   required?: string[];
@@ -72,7 +75,21 @@ const kindOf = (value: unknown): string =>
  * the field's name ("the input" for the whole).
  */
 export function checkInput(schema: JsonSchema, value: unknown, where = "The input"): string | null {
+  if (Array.isArray(schema.type)) {
+    // a list of types: `null` where the list names it, otherwise the first other type that fits
+    if (value === null && schema.type.includes("null")) return null;
+    const others = schema.type.filter((t) => t !== "null");
+    let first: string | null = null;
+    for (const t of others) {
+      const problem = checkInput({ ...schema, type: t }, value, where);
+      if (problem === null) return null;
+      first ??= problem;
+    }
+    return first;
+  }
   switch (schema.type) {
+    case "null":
+      return value === null ? null : `${where} must be null, not ${kindOf(value)}.`;
     case "object": {
       if (typeof value !== "object" || value === null || Array.isArray(value))
         return `${where} must be an object, not ${kindOf(value)}.`;

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { tools } from "../engine/app-tools";
 
 describe("the tools wired to the app", () => {
-  it("list the fifteen tools", () => {
+  it("list the seventeen tools", () => {
     expect(tools.listTools().map((t) => t.name)).toEqual([
       "get_build",
       "search_nodes",
@@ -18,6 +18,8 @@ describe("the tools wired to the app", () => {
       "copy_build",
       "apply_proposal",
       "update_build",
+      "get_uniques",
+      "set_unique",
       "best_build",
     ]);
   });

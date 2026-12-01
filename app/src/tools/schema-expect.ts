@@ -8,7 +8,8 @@ export function expectValidSchema(schema: JsonSchema): void {
   for (const name of schema.required ?? []) expect(Object.keys(properties)).toContain(name);
   expect(schema.additionalProperties).toBe(false);
   for (const rule of Object.values(properties)) {
-    expect(["string", "integer", "number", "array", "boolean", "object"]).toContain(rule.type);
+    for (const t of [rule.type].flat())
+      expect(["string", "integer", "number", "array", "boolean", "object", "null"]).toContain(t);
     expect(rule.description ?? "").not.toBe("");
     if (rule.type === "array") expect(rule.items?.type).toBeDefined();
   }

@@ -1,8 +1,8 @@
-// The tools that change the library: list_builds, open_build, create_build, copy_build, apply_proposal, update_build.
+// The tools that change the library: list_builds, open_build, create_build, copy_build, apply_proposal, update_build, set_unique.
 // They change only what the interface can change (the same session functions), save a version before every change so
 // that the player can take it back, show a notice in the app, and delete nothing. Every number they answer with comes from
 // the engine, through the same summary `get_build` gives.
-import type { GearTier } from "../engine/protocol";
+import { type GearTier, WEAR_SLOTS, type WearSlot } from "../engine/protocol";
 import {
   type Attribute,
   allocate,
@@ -358,6 +358,97 @@ export function applyProposalTool(deps: ToolDeps): Tool {
         });
       }
       return withSummary(deps, { applied: true, proposal: shownId, changed: parts });
+    },
+  };
+}
+
+/** The unique items the build wears, as the writing tools and `get_uniques` answer them. */
+function wearsJson(deps: ToolDeps): JsonValue {
+  return deps.uniques.wears().map((w) => ({
+    slot: w.slot,
+    name: w.name,
+    base: w.base,
+    levelRequirement: w.levelRequirement,
+    worn: w.worn,
+    notCalculated: w.notCalculated.slice(0, 5).map((l) => (l.length > 240 ? `${l.slice(0, 237)}...` : l)),
+    ...(w.notCalculated.length > 5 && { notCalculatedMore: w.notCalculated.length - 5 }),
+    grantsSkill: w.grantsSkill,
+  }));
+}
+
+export function setUniqueTool(deps: ToolDeps): Tool {
+  return {
+    name: "set_unique",
+    description:
+      "Wears a unique item in a place of the open build, or takes the one there off (`name`: null), with the same function the " +
+      "interface uses; the previous state is saved first and the player sees a notice with an Undo. Take `slot` and `name` from a " +
+      "row of get_uniques. Only for a build the planner made. The build is calculated again with the item worn: gear, Support Gems " +
+      "and helper skills are chosen again around it, which takes several seconds, and the call waits for it. The numbers the build " +
+      "shows afterwards are exactly the numbers of that row of get_uniques. An item whose level requirement is above the build's level " +
+      "is kept in the list but not worn yet (`worn: false` in `wears`; the planner's own piece stays until then). Taking an item off " +
+      "puts the planner's assumed piece back. Answers what changed (`wears`) and the engine's new numbers. " +
+      KIND_SENTENCE,
+    annotations: WRITES,
+    inputSchema: {
+      type: "object",
+      properties: {
+        slot: {
+          type: "string",
+          enum: [...WEAR_SLOTS],
+          description: "The place, as the row of get_uniques names it (a ring is Ring 1 or Ring 2).",
+        },
+        name: {
+          type: ["string", "null"],
+          description:
+            "The item's name, as the row of get_uniques names it; null takes the item in that place off.",
+        },
+      },
+      required: ["slot", "name"],
+      additionalProperties: false,
+    },
+    async run(input) {
+      const a = writer(deps);
+      const id = openBuildId(a);
+      if (!deps.made())
+        throw new ToolError(
+          "This build has its own items; only a build the planner made, with assumed gear, can wear unique items.",
+        );
+      const slot = input.slot as WearSlot;
+      const before = deps.uniques.wears();
+      const wearing = before.find((w) => w.slot === slot)?.name ?? null;
+      let name: string | null = null;
+      if (typeof input.name === "string") {
+        const typed = input.name.trim();
+        if (typed === "")
+          throw new ToolError("Name the item, or give null to take the one in that place off.");
+        // the engine takes the name as the ranking spells it: use that spelling when the findings know the item
+        const state = deps.uniques.state.peek();
+        const rows = state.kind === "ready" ? state.findings.rows : [];
+        name = rows.find((r) => norm(r.name) === norm(typed))?.name ?? typed;
+      } else if (wearing === null)
+        return withSummary(deps, {
+          changed: [],
+          wears: wearsJson(deps),
+          note: `Nothing is worn in ${slot}, so nothing was changed.`,
+        });
+      if (name === wearing)
+        return withSummary(deps, {
+          changed: [],
+          wears: wearsJson(deps),
+          note: "The build wears that item there already; nothing was changed.",
+        });
+      const rev = await a.saveVersion(id);
+      if (rev === null)
+        throw new ToolError("The build could not be saved as a version first, so nothing was changed.");
+      const result = await a.setUnique(slot, name);
+      if (result.error) throw new ToolError(result.error);
+      await a.settle();
+      const part = name === null ? `${wearing} taken off in ${slot}` : `${name} worn in ${slot}`;
+      if (a.openId() === id) {
+        const entry = a.entries().find((e) => e.id === id)?.name ?? "";
+        await a.announce({ kind: "changed", id, name: entry, rev, parts: [part] });
+      }
+      return withSummary(deps, { changed: [part], wears: wearsJson(deps) });
     },
   };
 }
