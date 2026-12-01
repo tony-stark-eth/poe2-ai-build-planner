@@ -1,4 +1,6 @@
+import { signal } from "@preact/signals";
 import { gainsSentence } from "../best/rule";
+import type { UniquesVersion } from "../best/uniques";
 import { guideSession } from "../engine/app-session";
 import { bestSession } from "../engine/best-wiring";
 import { openGuide } from "./guide-view";
@@ -9,6 +11,71 @@ const CANNOT_KNOW =
 
 const PUBLISHED_SENTENCE =
   "Calculated in advance for this game data. Your device would get the same result; it would take about 20 minutes.";
+
+/** True while the second version is being made a build of the list; the sentence when that failed. */
+const taking = signal(false);
+const takeError = signal("");
+
+const percent = (now: number | null, was: number | null): string => {
+  if (now === null || was === null || !(was > 0)) return "";
+  const p = Math.round((now / was - 1) * 100);
+  return `${p >= 0 ? "+" : "\u2212"}${Math.abs(p)}%`;
+};
+
+/** The row under the best build: the unique items of the second version with the gain against the plain one, or why there is none. */
+function WithUniques(props: {
+  version: UniquesVersion | { none: string };
+  plain: { figure: number; ehp: number | null };
+  onTaken: () => void;
+}) {
+  const v = props.version;
+  if ("none" in v)
+    return (
+      <p class="newbuild-hint" data-testid="best-uniques-none">
+        {v.none}
+      </p>
+    );
+  const damage = percent(v.figure, props.plain.figure);
+  const survival = percent(v.ehp, props.plain.ehp);
+  return (
+    <div class="best-uniques" data-testid="best-uniques">
+      <strong>With unique items</strong>
+      <ul data-testid="best-uniques-items">
+        {v.items.map((i) => (
+          <li key={`${i.slot}|${i.name}`}>
+            {i.slot}: {i.name}
+          </li>
+        ))}
+      </ul>
+      <p class="best-uniques-gain" data-testid="best-uniques-gain">
+        {formatNumber(v.figure)} damage{damage !== "" && ` (${damage})`}
+        {v.ehp !== null && `, ${formatNumber(v.ehp)} effective hit points`}
+        {survival !== "" && ` (${survival})`}
+      </p>
+      <button
+        type="button"
+        class="secondary"
+        data-testid="best-uniques-take"
+        disabled={taking.value}
+        onClick={async () => {
+          taking.value = true;
+          takeError.value = "";
+          const done = await bestSession.takeUniques();
+          taking.value = false;
+          if (done.error === null) props.onTaken();
+          else takeError.value = done.error;
+        }}
+      >
+        Take over this version
+      </button>
+      {takeError.value !== "" && (
+        <p class="import-error" role="alert" data-testid="best-uniques-error">
+          {takeError.value}
+        </p>
+      )}
+    </div>
+  );
+}
 
 const kindText = (kind: string | null): string => (kind === null ? "" : ` (${kind})`);
 
@@ -130,6 +197,9 @@ export function BestBuildPanel(props: { onClose: () => void }) {
         <p class="import-error" data-testid="best-none">
           No build could be compared.
         </p>
+      )}
+      {w && r.withUniques && (
+        <WithUniques version={r.withUniques} plain={{ figure: w.figure, ehp: w.ehp }} onTaken={close} />
       )}
       <div class="best-table-area">
         <table class="best-table" data-testid="best-table">
