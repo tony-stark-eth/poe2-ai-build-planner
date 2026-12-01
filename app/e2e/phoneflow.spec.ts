@@ -375,6 +375,46 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
   if (out) writeFileSync(join(out, "phoneflow-where.txt"), whereText);
   expect(whereText).toContain("You are level 34.");
   expect(whereText).toMatch(/At level 34 a character has \d+ passive points/);
+  // "Show on the tree": the step the player is in is drawn on the tree, named in a strip, and the guide comes back at that step
+  // (a closed section hides its content: the button of "Where you are" stands in a section that is open at a level)
+  const hereHeading = ((await hereSection.locator("summary").textContent()) ?? "").trim();
+  const showHere = whereSection.getByTestId("guide-step-show");
+  await expect(showHere).toHaveCount(1);
+  await whereSection.evaluate((el) => el.setAttribute("open", ""));
+  await showHere.click();
+  await expect(page.getByTestId("guide-dialog")).toBeHidden();
+  const stepStrip = page.getByTestId("guide-step-strip");
+  await expect(stepStrip).toBeVisible();
+  const stripHeading = ((await page.getByTestId("guide-step-heading").textContent()) ?? "").trim();
+  const stripCount = Number(await stepStrip.getAttribute("data-count"));
+  const stripStep = Number(await stepStrip.getAttribute("data-step"));
+  const shownNow = await page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          __plannerStepView?: () => { step: number; now: number[]; before: number; dimmed: number } | null;
+        }
+      ).__plannerStepView?.() ?? null,
+  );
+  known.stepView = {
+    heading: stripHeading,
+    count: stripCount,
+    step: stripStep,
+    hook: shownNow && { ...shownNow, now: shownNow.now.length },
+  };
+  dump();
+  if (out) await page.screenshot({ path: join(out, "phoneflow-stepview.png") });
+  expect(stripHeading).toBe(hereHeading);
+  expect(stripCount).toBeGreaterThan(0);
+  expect(shownNow?.now.length).toBe(stripCount);
+  expect(shownNow?.step).toBe(stripStep);
+  expect(shownNow?.dimmed).toBeGreaterThan(0);
+  await page.getByTestId("guide-step-back").click();
+  await expect(page.getByTestId("guide-dialog")).toBeVisible();
+  await expect(stepStrip).toHaveCount(0);
+  await expect(page.locator('[data-testid="guide-section"][data-focus="true"] summary')).toHaveText(
+    hereHeading,
+  );
   // without a level the marks are gone
   await levelField.fill("");
   await expect(hereSection).toHaveCount(0);
