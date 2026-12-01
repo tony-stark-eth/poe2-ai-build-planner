@@ -342,6 +342,26 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
   expect(slotLines.length, gearText).toBeGreaterThanOrEqual(5);
   expect(checkLines, gearText).toHaveLength(3);
 
+  // "Your level": the guide marks the step the player is in and says what the character should have by now
+  const levelField = page.getByTestId("guide-player-level");
+  await levelField.fill("34");
+  const hereSection = page.locator('[data-testid="guide-section"][data-here="true"]');
+  await expect(hereSection).toHaveCount(1);
+  await expect(hereSection.locator("summary")).toContainText(", you are here");
+  const whereSection = page
+    .getByTestId("guide-section")
+    .filter({ has: page.locator("summary", { hasText: /^Where you are$/ }) });
+  await expect(whereSection).toHaveCount(1);
+  // biome-ignore lint/performance/useDomNodeTextContent: the block is read as the lines of the rendered text
+  const whereText = await whereSection.evaluate((el) => (el as HTMLElement).innerText);
+  if (out) writeFileSync(join(out, "phoneflow-where.txt"), whereText);
+  expect(whereText).toContain("You are level 34.");
+  expect(whereText).toMatch(/At level 34 a character has \d+ passive points/);
+  // without a level the marks are gone
+  await levelField.fill("");
+  await expect(hereSection).toHaveCount(0);
+  await expect(whereSection).toHaveCount(0);
+
   // the header against the guide's last step, row by row, as shown
   const compared: Record<string, { header: string; guide: string | undefined }> = {};
   for (const [label, value] of Object.entries(first)) {

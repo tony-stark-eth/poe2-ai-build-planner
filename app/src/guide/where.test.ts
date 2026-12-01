@@ -156,6 +156,10 @@ describe("the player's level in the guide", () => {
     expect(j).toBeGreaterThan(i);
     expect(text).not.toContain("By now your character should have");
     expect(text).toContain("- Next big passive node: Node 3, 1 point away");
+    expect(text).toContain("- None of this step's 2 passive nodes yet");
+    expect(text).toContain(
+      "- The first 1 of this step's 2 ascendancy nodes, in the order the step lists them",
+    );
     expect(guideText(guide(), { playerLevel: 3 })).not.toContain("Behind you");
   });
 

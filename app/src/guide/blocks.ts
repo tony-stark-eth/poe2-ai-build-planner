@@ -571,7 +571,15 @@ export function whereYouAre(guide: Guide, playerLevel: unknown): WhereYouAre | n
 /** The lines about one list of nodes: how far the level's points reach in the step, the last big node reached and the next one. */
 function progressLines(word: string, p: NodeProgress): string[] {
   if (p.of === 0) return [];
-  const out = [`${word} nodes of this step: the first ${p.taken} of ${p.of}`];
+  const kind = word.toLowerCase();
+  const nodes = plural(p.of, `${kind} node`, `${kind} nodes`);
+  const out = [
+    p.taken === 0
+      ? `None of this step's ${nodes} yet`
+      : p.taken >= p.of
+        ? `All of this step's ${nodes}`
+        : `The first ${p.taken} of this step's ${nodes}, in the order the step lists them`,
+  ];
   if (p.lastBigNode !== null) out.push(`Last big ${word.toLowerCase()} node reached: ${p.lastBigNode}`);
   if (p.next !== null)
     out.push(
