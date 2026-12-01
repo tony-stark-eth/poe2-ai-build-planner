@@ -286,3 +286,99 @@ test("the guide names the unique items worth looking for and the one the build w
   expect(last.answer.stats.TotalEHP).toBe(now.TotalEHP);
   expect(Math.max(last.answer.stats.TotalDPS ?? 0, last.answer.stats.CombinedDPS ?? 0)).toBe(now.damage);
 });
+
+/** Optimise as the New build dialog starts it (the goal "damage"), until its proposal is there, then Apply. */
+async function optimiseAndApply(page: Page): Promise<{ answer: Json; seconds: number }> {
+  const t0 = Date.now();
+  let answer: Json = null;
+  for (let call = 0; call < 200; call++) {
+    answer = await callTool(page, "optimise", { goal: "damage" });
+    if (answer.status !== "running") break;
+  }
+  const seconds = Math.round((Date.now() - t0) / 100) / 10;
+  expect(answer.status === "running", "the search ended").toBe(false);
+  await callTool(page, "apply_proposal", {});
+  await settled(page);
+  return { answer, seconds };
+}
+
+const CASES = [
+  { label: "witch90", level: 90, skill: "Fireball" },
+  { label: "witch60", level: 60, skill: "Raging Spirits" },
+] as const;
+
+for (const c of CASES) {
+  test(`a unique item the build lacks attributes for: Optimise ${c.label} reports whether it makes the item wearable @live`, async ({
+    page,
+  }) => {
+    test.setTimeout(60 * 60_000);
+    const log: Record<string, unknown> = { case: c };
+    const dump = () => {
+      const out = process.env.E2E_OUT;
+      if (out) writeFileSync(join(out, `uniques-attrs-${c.label}.json`), JSON.stringify(log, null, 2));
+    };
+    await openWithShell(page);
+    await callTool(page, "create_build", {
+      className: "Witch",
+      ascendancy: "Infernalist",
+      level: c.level,
+      skill: c.skill,
+      gearTier: "typical",
+    });
+    await settled(page);
+    const filled = await optimiseAndApply(page);
+    log.fillSeconds = filled.seconds;
+    const before = await callTool(page, "get_build", {});
+    log.before = { numbers: before.numbers, attributes: before.attributes };
+
+    const found = await until(page, "get_uniques", { all: true });
+    const rows = (found.rows as Json[]).filter((r) => r.verdict === "attributes");
+    log.attributeRows = rows.length;
+    const row = rows[0];
+    if (!row) {
+      log.note = "No row with the verdict attributes for this build: nothing to prove.";
+      dump();
+      return;
+    }
+    log.row = row;
+    dump();
+
+    await callTool(page, "set_unique", { slot: row.slot, name: row.name });
+    await settled(page);
+    const worn = await callTool(page, "get_build", {});
+    log.worn = { numbers: worn.numbers, attributes: worn.attributes };
+    const lacking = ["strength", "dexterity", "intelligence"].filter((a) => worn.attributes[a].missing > 0);
+    log.lackingAfterWearing = lacking;
+    dump();
+
+    const optimised = await optimiseAndApply(page);
+    log.optimiseSeconds = optimised.seconds;
+    log.proposal = {
+      gain: optimised.answer.gain,
+      added: optimised.answer.added,
+      removed: optimised.answer.removed,
+      points: optimised.answer.points,
+      proposals: optimised.answer.proposals,
+    };
+    const after = await callTool(page, "get_build", {});
+    log.after = { numbers: after.numbers, attributes: after.attributes };
+    log.met = ["strength", "dexterity", "intelligence"].every((a) => after.attributes[a].missing === 0);
+    log.metForTheItem = row.unmetAttributes.every(
+      (u: Json) =>
+        after.attributes[
+          { str: "strength", dex: "dexterity", int: "intelligence" }[u.attribute as string] as string
+        ].missing === 0,
+    );
+    log.announcedChange = {
+      damagePercent: row.damageChangePercent,
+      survivalPercent: row.survivalChangePercent,
+      numbers: row.numbers,
+    };
+    dump();
+    // what must hold in every case: the proposal keeps the loosest floor Optimise promises for a damage goal
+    expect(after.numbers.TotalEHP, "survival after Optimise").toBeGreaterThanOrEqual(
+      0.75 * worn.numbers.TotalEHP,
+    );
+    expect(after.numbers.damage).toBeGreaterThan(0);
+  });
+}
