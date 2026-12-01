@@ -421,7 +421,7 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
   expect(problems).toEqual([]);
   expect(consoleErrors).toEqual([]);
 
-  // 7. the unique items, from the dialog "Assumed gear": find, wear the first one of the first group, check the header against the
+  // 7. the unique items, from the dialog "Assumed gear": find, wear the first item of the first group, check the header against the
   // row's announced change, take it off. What the section showed is kept for whoever reads the run.
   const uniques: Record<string, unknown> = {};
   const writeUniques = () => {
@@ -467,7 +467,7 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
   );
   expect(sideways).toBe(0);
   const firstGroup = page.getByTestId("unique-group").first();
-  if ((await firstGroup.count()) > 0 && (await firstGroup.getAttribute("data-verdict")) === "better") {
+  if ((await firstGroup.count()) > 0) {
     const row = firstGroup.getByTestId("unique-row").first();
     const announced = ((await row.getByTestId("unique-damage").textContent()) ?? "").trim();
     // biome-ignore lint/performance/useDomNodeTextContent: the row is read as the lines of the rendered text
@@ -509,7 +509,7 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
     await expect(page.getByTestId("unique-worn")).toHaveCount(0);
     expect(await header(page)).toEqual(before);
   } else {
-    uniques.note = "no group of better items to wear";
+    uniques.note = "no group with an item to wear";
   }
   writeUniques();
   expect(problems).toEqual([]);
