@@ -634,6 +634,17 @@ describe("runBest with unique items", () => {
     });
   });
 
+  it("names the seconds of each round of a search in the trail", async () => {
+    // the safety clock counts per round, so the rounds are what says how close a device came to it
+    const run = await runWithUniques(baseScript(), {
+      ...better,
+      stage: { ...n(14000, 4800), roundSeconds: [4, 2] },
+    });
+    expect((run.end as { result: BestResult }).result.withUniques).toMatchObject({
+      trail: { roundSeconds: [[4, 2]], clockStops: 0 },
+    });
+  });
+
   it("leaves a trail of what was measured and tried, in the version and in none", async () => {
     const withTrail = await runWithUniques(baseScript(), better);
     const version = (withTrail.end as { result: BestResult }).result.withUniques;

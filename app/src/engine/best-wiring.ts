@@ -18,6 +18,7 @@ import { appLibrary } from "../library/app-library";
 import { publishIndex } from "../library/library-state";
 import { attributeGaps, totalGap } from "../optimizer/requirements";
 import { skillFactsPack } from "../rules/skill-facts";
+import { timings } from "../timings";
 import { openBuild, reloadBuild } from "../ui/builds";
 import { mainAttributes } from "../ui/newbuild-skills";
 import { saveBuild } from "../ui/saved-build";
@@ -327,10 +328,16 @@ const deps: BestDeps = {
     const proposal = optimise.proposal.peek();
     if (phase !== "proposal" || !proposal) return { ok: false, error: "The search was stopped." };
     const numbers = numbersOf(proposal.result.stats);
+    // the search has just recorded its timings: the seconds of each round, for the trail of the stage
+    const roundSeconds = timings.peek().search?.rounds?.map((r) => Math.round(r.seconds * 10) / 10);
     return numbers
       ? {
           ok: true,
-          value: { ...numbers, ...(proposal.result.stoppedEarly === true && { stoppedEarly: true }) },
+          value: {
+            ...numbers,
+            ...(proposal.result.stoppedEarly === true && { stoppedEarly: true }),
+            ...(roundSeconds && { roundSeconds }),
+          },
         }
       : { ok: false, error: "The search gave no numbers." };
   },

@@ -106,6 +106,8 @@ export interface UniquesTrail {
   clockStops: number;
   /** Seconds each search of the stage took (to see how close a slow device comes to a clock); information only. */
   searchSeconds: number[];
+  /** The same per round of each search: the safety clock counts per round, so this is what would have met it. */
+  roundSeconds: number[][];
 }
 
 export type WithUniques = UniquesVersion | UniquesNone;
@@ -171,7 +173,14 @@ export async function wearUniques(input: UniquesInput): Promise<UniquesEnd> {
   const u = deps.uniques;
   const t0 = deps.now();
   const seconds = (): number => Math.round((deps.now() - t0) / 100) / 10;
-  const trail: UniquesTrail = { measurements: [], attempts: [], final: "", clockStops: 0, searchSeconds: [] };
+  const trail: UniquesTrail = {
+    measurements: [],
+    attempts: [],
+    final: "",
+    clockStops: 0,
+    searchSeconds: [],
+    roundSeconds: [],
+  };
   const none = (reason: string): UniquesEnd => ({
     kind: "done",
     withUniques: { none: reason, seconds: seconds(), trail },
@@ -186,6 +195,7 @@ export async function wearUniques(input: UniquesInput): Promise<UniquesEnd> {
     const found = await deps.optimise(RULE_BUDGET, { rounds: true });
     trail.searchSeconds.push(Math.round((deps.now() - tSearch) / 100) / 10);
     if (!found.ok) return { ok: false, error: found.error, clock: false };
+    trail.roundSeconds.push(found.value.roundSeconds ?? []);
     if (found.value.stoppedEarly === true) {
       trail.clockStops++;
       return { ok: false, error: CLOCK_STOP_SENTENCE, clock: true };
