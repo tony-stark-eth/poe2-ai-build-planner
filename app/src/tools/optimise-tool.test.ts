@@ -109,6 +109,37 @@ describe("optimise", () => {
     expect(deps.build()?.allocated.size).toBe(2);
   });
 
+  it("names the attribute nodes the proposal changes in the words the panel uses", async () => {
+    const fake = fakeOptimise();
+    const graph = toolGraph();
+    const base = deps0();
+    function deps0() {
+      const plain = fakeDeps();
+      const held = plain.build();
+      if (!held) throw new Error("no build");
+      return { ...held, attributes: new Map([[idx(graph, 101), "intelligence" as const]]) };
+    }
+    const deps = fakeDeps({ optimise: fake.handle, build: base });
+    fake.hooks.onStart = () => {
+      const p = proposalFor(deps, "damage", true);
+      fake.proposal.value = {
+        ...p,
+        empty: false,
+        result: {
+          ...p.result,
+          state: { ...base, attributes: new Map([[idx(graph, 101), "strength" as const]]) },
+        } as SearchResult,
+      };
+      fake.phase.value = "proposal";
+    };
+    const answer = await optimise({ goal: "damage" }, deps);
+    const result = answer.ok ? (answer.result as Record<string, unknown>) : {};
+    expect(result.requirements).toEqual({
+      rechosenText: "1 attribute node you already have changes from Intelligence to Strength.",
+      rechosen: [{ from: "intelligence", to: "strength", nodes: 1 }],
+    });
+  });
+
   it("maps both to the balanced goal", async () => {
     const fake = fakeOptimise();
     const deps = fakeDeps({ optimise: fake.handle });

@@ -35,6 +35,10 @@ export function percentText(change: number | null): string {
   return `${percent < 0 ? "-" : "+"}${Math.abs(percent).toFixed(1)} %`;
 }
 
+/** The second sentence of the note of an `attributes` row: what Optimise does about it (measured live: it re-chooses attribute nodes the build holds). */
+const WEAR_THEN_OPTIMISE =
+  " Wear it, then tap Optimise: it can change attribute nodes you already have to give that, when another attribute has points to spare.";
+
 /** "needs 29 more Strength" / "needs 29 more Strength and 12 more Dexterity"; empty when nothing is missing. */
 export function attributeSentence(
   unmet: ReadonlyArray<{ attribute: "str" | "dex" | "int"; required: number; have: number }>,
@@ -122,7 +126,7 @@ export function rowView(row: UniqueRow): UniqueRowView {
         ? null
         : { summary: notCalculatedSummary(row.notCalculated), lines: [...row.notCalculated] },
     grants: row.grantsSkill === null ? null : `Grants the skill ${row.grantsSkill}`,
-    lacks: lack === "" ? null : `Your character cannot wear it yet: ${lack}.`,
+    lacks: lack === "" ? null : `Your character cannot wear it yet: ${lack}.${WEAR_THEN_OPTIMISE}`,
     error: row.error ?? null,
   };
 }

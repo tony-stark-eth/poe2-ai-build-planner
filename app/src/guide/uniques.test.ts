@@ -101,7 +101,9 @@ describe("the block of unique items", () => {
     expect(text).toContain(
       "### More damage, less survival\n\n- Helmet: Item B, Invented Base (from level 30): +30 % damage, -12.3 % survival",
     );
-    expect(text).toContain("### Would help, but your build lacks the attributes");
+    expect(text).toContain(
+      "### Would help, but your build lacks the attributes\n\nWear one in the planner and run Optimise: it can change attribute nodes you already have to the missing attribute, when another attribute has points to spare.\n\n- ",
+    );
     expect(text).toContain(
       "Item C, Invented Base (from level 30): +12.3 % damage, +5 % survival; needs 29 more Strength",
     );
