@@ -37,7 +37,7 @@ export function percentText(change: number | null): string {
 
 /** The second sentence of the note of an `attributes` row: what Optimise does about it (measured live: it re-chooses attribute nodes the build holds). */
 const WEAR_THEN_OPTIMISE =
-  " Wear it, then tap Optimise: it can change attribute nodes you already have to give that, when another attribute has points to spare.";
+  " Wear it, then tap Optimise: it can switch attribute nodes you already have to what is missing.";
 
 /** "needs 29 more Strength" / "needs 29 more Strength and 12 more Dexterity"; empty when nothing is missing. */
 export function attributeSentence(

@@ -435,7 +435,7 @@ const UNIQUE_LISTS: ReadonlyArray<{
     heading: "Would help, but your build lacks the attributes",
     verdict: "attributes",
     max: UNIQUES_ATTRIBUTES_MAX,
-    note: "Wear one in the planner and run Optimise: it can change attribute nodes you already have to the missing attribute, when another attribute has points to spare.",
+    note: "Wear one in the planner and run Optimise: it can switch attribute nodes you already have to the missing attribute.",
   },
 ];
 

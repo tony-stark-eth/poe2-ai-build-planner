@@ -107,7 +107,7 @@ describe("the groups", () => {
     });
     const last = view.groups[2]?.rows[0];
     expect(last?.lacks).toBe(
-      "Your character cannot wear it yet: needs 34 more Dexterity. Wear it, then tap Optimise: it can change attribute nodes you already have to give that, when another attribute has points to spare.",
+      "Your character cannot wear it yet: needs 34 more Dexterity. Wear it, then tap Optimise: it can switch attribute nodes you already have to what is missing.",
     );
     expect(last?.notCalculated).toEqual({
       summary: "2 effects are not in the numbers",

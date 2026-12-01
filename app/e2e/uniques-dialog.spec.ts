@@ -357,7 +357,7 @@ test("the three groups, a row's words, and nothing sideways at 390 px", async ({
   await expect(trade.getByText("Invented line two")).toBeVisible();
   const lacking = page.getByTestId("unique-row").nth(2);
   await expect(lacking.getByTestId("unique-lacks")).toHaveText(
-    "Your character cannot wear it yet: needs 29 more Strength. Wear it, then tap Optimise: it can change attribute nodes you already have to give that, when another attribute has points to spare.",
+    "Your character cannot wear it yet: needs 29 more Strength. Wear it, then tap Optimise: it can switch attribute nodes you already have to what is missing.",
   );
   await expect(page.getByTestId("uniques-summary")).toHaveText(
     "10 items calculated in full, 299 looked at; 1 did not help",
