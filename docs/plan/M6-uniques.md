@@ -70,8 +70,16 @@ Gemessen an 20 Fällen: die Schätzung `measureWorn` (Unique an, nur die Resiste
 
 - **Gezeigt wird nur die Zahl der einen Rechnung.** Je Kandidat ein `checkpoint` mit dem Unique als Eingang. Dieselbe Anfrage stellt „Wear it"; die angekündigte Zahl ist also die, die danach im Kopf steht.
 - Das kostet 6 bis 7 Sekunden je Kandidat. Darum drei Stufen: Einzelmessung aller (ordnet nach Schaden), Schätzung für das Überleben, dann die echte Rechnung für höchstens 12 Kandidaten: je Platz die zwei besten nach Schaden der Einzelmessung (ab 2 %) und der beste nach Überleben der Schätzung (ab 5 %), geordnet nach der größeren Zahl, Gleichstand nach Name.
-- **Eigener Lauf „Unique items"** mit Fortschritt und Abbruch, gemerkt je Build (Fingerabdruck), wie die Rangliste der Skills. Er blockiert sich mit Optimise, Leitfaden, Rangliste und Regel gegenseitig. Der Leitfaden wartet nicht auf ihn: der Block „Uniques worth looking for" ist eine Angabe zur Darstellung wie das Level des Spielers und erscheint, sobald das Ergebnis zum Build da ist; der Lauf startet von selbst, wenn ein Leitfaden fertig ist.
+- **Eigener Lauf „Unique items"** mit Fortschritt und Abbruch, gemerkt je Build (Fingerabdruck), wie die Rangliste der Skills. Er weicht Optimise, Leitfaden, Rangliste, Regel und schreibenden Tools (Stand vom 1. Dezember, siehe unten); zuerst war gegenseitiges Blockieren geplant. Der Leitfaden wartet nicht auf ihn: der Block „Uniques worth looking for" ist eine Angabe zur Darstellung wie das Level des Spielers und erscheint, sobald das Ergebnis zum Build da ist; der Lauf startet von selbst, wenn ein Leitfaden fertig ist.
 - Urteil je Kandidat aus der echten Rechnung: „besser" (Schaden ab +2 % und Überleben nicht unter −5 %, oder Überleben ab +2 % und Schaden nicht unter −2 %), „Tausch" (Schaden ab +10 %, kostet mehr als 5 % Überleben), sonst nicht gezeigt.
+
+## Stand U2 und U3 (1. Dezember): gebaut
+
+- Lauf `uniqueSession`, Tools `get_uniques` und `set_unique`, Block im Leitfaden, Abschnitt in „Assumed gear“ (vor den Stücken), getragenes Unique im Gear-Block und in den Schritten ab seinem Level.
+- Viertes Urteil „attributes“: Das Stück wäre „besser“ oder „Tausch“, aber dem Build fehlen Attribute; die Zeile sagt, wie viel fehlt. Ohne dieses Urteil stand im ersten echten Lauf ein Stück als „besser“, das der Charakter nicht tragen kann.
+- Der Lauf weicht: Optimise, Leitfaden, Rangliste, Regel und schreibende Tools beenden ihn, statt abgewiesen zu werden. Grund: Der Leitfaden-Dialog startet ihn ohne Tipp. Die erste Messung bleibt im Pool, ein zweiter Lauf rechnet nur die echten Rechnungen neu.
+- Gemessen: ganzer Lauf 60 s (Stufe 90, volle Geschwindigkeit), 57 to 64 s mit zwei Kernen (Stufe 60); Anziehen 10 s und 12 s; aus dem Speicher sofort, auch nach Neustart.
+- Beobachtet in den echten Läufen: Oft steht kein Stück unter „besser“, aber mehrere unter „fehlende Attribute“ (einmal fehlten nur 5 Stärke). Ein Weg dorthin (Attribut-Knoten oder Werte auf den seltenen Stücken, von der einen Rechnung gewählt) wäre der nächste Hebel; steht unter „Offen“.
 
 ## Reihenfolge und Termine
 
@@ -81,6 +89,7 @@ Gemessen an 20 Fällen: die Schätzung `measureWorn` (Unique an, nur die Resiste
 
 ## Offen
 
+- Fehlende Attribute für ein Unique: Die eine Rechnung könnte Attribute auf den seltenen Stücken oder im Baum wählen, wenn ein gewähltes Unique sie braucht. Bisher sagt die App nur, wie viel fehlt.
 - Uniques je Stufe des Leitfadens (Level-Uniques, die früh viel bringen und später abfallen): U2 misst am fertigen Build. Je Stufe messen kostet etwa das Achtfache; Entscheidung nach den Zeiten aus U1.
 - Wechsel der Handform (Zweihänder statt Stab und Fokus), Juwelen, Fläschchen, Talismane.
 - Ein Unique, das einen Skill gewährt: der Skill wird in U1 nur genannt, nicht als Hauptskill gemessen.
