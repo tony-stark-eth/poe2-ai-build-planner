@@ -46,9 +46,23 @@ export function triggerLine(
   return `${verbOf(needs.verb)} ${trigger} to trigger ${main}: ${needs.statement}`;
 }
 
-/** Said once, at the first step that names a trigger skill: how it was chosen. */
-export const triggerChosenSentence = (types: readonly string[]): string =>
-  `Chosen as the usable ${types.join(" ")} skill with the highest damage of its own.`;
+/** Said once, at the first step that names a trigger skill: how it was chosen, and (when the engine names them) its Support Gems. */
+export const triggerChosenSentence = (types: readonly string[], withSupports = false): string =>
+  `Chosen as the usable ${types.join(" ")} skill with the highest damage of its own.${
+    withSupports
+      ? " Its Support Gems are chosen for its own damage, among those the main skill does not use."
+      : ""
+  }`;
+
+/** The step line under "Cast X to trigger Y": the trigger skill's Support Gems with their tiers, or that it has none yet. */
+export function triggerSupportsLine(
+  trigger: string,
+  supports: ReadonlyArray<{ name: string; tier: number }>,
+): string {
+  return supports.length === 0
+    ? `Support Gems for ${trigger}: none yet.`
+    : `Support Gems for ${trigger}: ${supports.map((g) => `${g.name} (tier ${g.tier})`).join(", ")}`;
+}
 
 /** Said at a step where no skill with the types is usable yet. */
 export const triggerNoneSentence = (types: readonly string[]): string =>

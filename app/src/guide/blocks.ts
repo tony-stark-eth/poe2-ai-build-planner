@@ -25,7 +25,13 @@ import type {
   OrderNode,
 } from "./guide";
 import { nodesForPoints, pointsOfNodes } from "./order-points";
-import { ROTATION_SENTENCE, triggerChosenSentence, triggerLine, triggerNoneSentence } from "./roles";
+import {
+  ROTATION_SENTENCE,
+  triggerChosenSentence,
+  triggerLine,
+  triggerNoneSentence,
+  triggerSupportsLine,
+} from "./roles";
 
 /** One block of the guide: what `guideText` and `guidePdf` both lay out. All wording, number formats and orders live here. */
 export type GuideBlock =
@@ -242,7 +248,9 @@ function triggerBlocks(
   if (needs === undefined || a.trigger === undefined) return [];
   if (a.trigger === null) return [paragraph(triggerNoneSentence(needs.types))];
   const out: GuideBlock[] = [paragraph(triggerLine(needs, a.trigger.name, main ?? needs.skill))];
-  if (saysHow) out.push(paragraph(triggerChosenSentence(needs.types)));
+  if (a.trigger.supports !== undefined)
+    out.push(paragraph(triggerSupportsLine(a.trigger.name, a.trigger.supports)));
+  if (saysHow) out.push(paragraph(triggerChosenSentence(needs.types, a.trigger.supports !== undefined)));
   if (a.triggerNew) out.push(paragraph(`New here: ${a.trigger.name} (trigger skill)`));
   return out;
 }

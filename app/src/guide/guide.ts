@@ -208,7 +208,7 @@ export type GuideQuestReward = {
 };
 
 /** The skill that triggers the main skill at a step, as the engine chose it. */
-export type GuideTrigger = Pick<ChosenTrigger, "id" | "name" | "gemLevel">;
+export type GuideTrigger = Pick<ChosenTrigger, "id" | "name" | "gemLevel" | "supports">;
 
 /** What the guide says about the skill the main skill needs; present when the main skill's fact has `needs`. */
 export type GuideNeeds = {
@@ -800,7 +800,12 @@ export function assembleGuide(input: GuideInput): Guide {
       const asksTrigger = build.needs !== undefined && build.needs !== null && !standIn;
       const trigger: GuideTrigger | null | undefined = asksTrigger
         ? answer.trigger
-          ? { id: answer.trigger.id, name: answer.trigger.name, gemLevel: answer.trigger.gemLevel }
+          ? {
+              id: answer.trigger.id,
+              name: answer.trigger.name,
+              gemLevel: answer.trigger.gemLevel,
+              ...(answer.trigger.supports !== undefined && { supports: answer.trigger.supports }),
+            }
           : null
         : undefined;
       if (trigger) lastTrigger = trigger;

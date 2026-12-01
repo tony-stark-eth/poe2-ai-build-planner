@@ -177,6 +177,21 @@ describe("get_build", () => {
     expect(named.ok && named.result).toMatchObject({
       triggerSkill: { name: "Fire Bolt", gemLevel: 4, damageOfItsOwn: 123 },
     });
+    const gems = [
+      { id: "s.a", name: "Gem A", tier: 1 },
+      { id: "s.b", name: "Gem B", tier: 3 },
+    ];
+    const withGems = await call(fakeDeps({ made: { ...base, trigger: { ...trigger, supports: gems } } }));
+    expect(withGems.ok && withGems.result).toMatchObject({
+      triggerSkill: {
+        name: "Fire Bolt",
+        supportGems: [
+          { name: "Gem A", tier: 1 },
+          { name: "Gem B", tier: 3 },
+        ],
+      },
+    });
+    expect(named.ok && named.result).not.toHaveProperty("triggerSkill.supportGems");
     for (const made of [{ ...base, trigger: null }, base]) {
       const none = await call(fakeDeps({ made }));
       expect(none.ok && none.result).not.toHaveProperty("triggerSkill");

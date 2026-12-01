@@ -55,6 +55,10 @@ export function lineText(
 }
 
 /** The line about the skill the planner chose to trigger the main skill: its name, and that the main skill works only with it. */
-export function triggerText(trigger: Pick<ChosenTrigger, "name">): string {
-  return `Trigger skill: ${trigger.name} · your main skill works only while you use it`;
+export function triggerText(trigger: Pick<ChosenTrigger, "name" | "supports">): string {
+  const gems =
+    trigger.supports === undefined
+      ? ""
+      : ` · Support Gems: ${trigger.supports.length === 0 ? "none yet" : trigger.supports.map((g) => g.name).join(", ")}`;
+  return `Trigger skill: ${trigger.name} · your main skill works only while you use it${gems}`;
 }

@@ -91,4 +91,17 @@ describe("triggerText", () => {
       "Trigger skill: Fireball · your main skill works only while you use it",
     );
   });
+
+  it("names the Support Gems the engine chose for it, or says it has none yet, and nothing for an engine that says nothing", () => {
+    const gems = [
+      { id: "s.a", name: "Gem A", tier: 1 },
+      { id: "s.b", name: "Gem B", tier: 2 },
+    ];
+    expect(triggerText({ name: "Fireball", supports: gems })).toBe(
+      "Trigger skill: Fireball · your main skill works only while you use it · Support Gems: Gem A, Gem B",
+    );
+    expect(triggerText({ name: "Fireball", supports: [] })).toBe(
+      "Trigger skill: Fireball · your main skill works only while you use it · Support Gems: none yet",
+    );
+  });
 });

@@ -184,7 +184,12 @@ export interface MadeBuild {
   /** The helper skills; null for a build made without them. `gain` is a fraction of the damage figure, null after a reload. */
   companions: { name: string; role: string; gemLevel: number; spirit: number; gain: number | null }[] | null;
   /** The skill the planner chose to trigger the main skill (its fact says it needs one); null when none was asked for or none was usable. */
-  trigger?: { name: string; gemLevel: number; figure: number } | null;
+  trigger?: {
+    name: string;
+    gemLevel: number;
+    figure: number;
+    supports?: Array<{ name: string; tier: number }>;
+  } | null;
   companionsRejected: { name: string; role: string; gain: number; reason: string }[];
   companionsExcluded: { name: string }[];
   /** The quest rewards with a choice and what the planner took (the option, null: left open; why: damage or survival); null for a build saved before they were kept. */

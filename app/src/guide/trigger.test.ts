@@ -6,6 +6,7 @@ import type { SkillFactsFile } from "../rules/skill-facts";
 import { guideBlocks } from "./blocks";
 import { exactAnswers, input } from "./fixtures";
 import { assembleGuide, guideRequests, inputIdOf, inputRequestOf } from "./guide";
+import { guideSummary } from "./summary";
 import { guideText } from "./text";
 
 // invented skills; no real names
@@ -98,6 +99,48 @@ describe("the requests of a guide whose main skill needs another skill", () => {
       expect(r).not.toHaveProperty("needs");
       expect(r).not.toHaveProperty("needsExcluded");
     }
+  });
+});
+
+describe("the Support Gems of the trigger skill in the guide", () => {
+  const gems = [
+    { id: "s.a", name: "Gem A", tier: 1 },
+    { id: "s.b", name: "Gem B", tier: 2 },
+  ];
+  const withGems = { ...fire, supports: gems };
+
+  it("carries them into the step, and into the short summary next to the trigger skill", () => {
+    const g = assembleGuide(needsInput([withGems, withGems, { ...flame, supports: [] }]));
+    expect(g.sections[0]?.answer?.trigger?.supports).toEqual(gems);
+    expect(g.sections[2]?.answer?.trigger?.supports).toEqual([]);
+  });
+
+  it("names them in the short summary next to the trigger skill, and not without them", () => {
+    const summary = guideSummary(assembleGuide(needsInput([withGems, withGems, { ...flame, supports: [] }])));
+    const cps = summary.checkpoints as Array<Record<string, unknown>>;
+    expect(cps[0]).toMatchObject({ triggerSkill: "Fire Bolt", triggerSupportGems: ["Gem A", "Gem B"] });
+    expect(cps[2]).toMatchObject({ triggerSkill: "Flame Wave", triggerSupportGems: [] });
+    const plain = guideSummary(assembleGuide(needsInput([fire, fire, flame])));
+    for (const c of plain.checkpoints as Array<Record<string, unknown>>)
+      expect(c).not.toHaveProperty("triggerSupportGems");
+  });
+
+  it("writes one line under the step's trigger line, and says none yet for an empty list", () => {
+    const text = guideText(assembleGuide(needsInput([withGems, withGems, { ...flame, supports: [] }])));
+    expect(text).toContain("Support Gems for Fire Bolt: Gem A (tier 1), Gem B (tier 2)");
+    expect(text).toContain("Support Gems for Flame Wave: none yet.");
+    expect(
+      text.split("Its Support Gems are chosen for its own damage, among those the main skill does not use.")
+        .length - 1,
+      "said once",
+    ).toBe(1);
+    expect(text).not.toMatch(/supports/i);
+  });
+
+  it("writes nothing about them for an engine that names none", () => {
+    const text = guideText(assembleGuide(needsInput([fire, fire, flame])));
+    expect(text).not.toContain("Support Gems for");
+    expect(text).not.toContain("Its Support Gems are chosen");
   });
 });
 

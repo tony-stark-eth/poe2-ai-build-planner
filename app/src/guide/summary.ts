@@ -84,6 +84,7 @@ function checkpointSummary(sections: readonly GuideSection[], index: number): Js
       ...(a.helpersNew.length > 0 && { helperSkillsNew: a.helpersNew.map((h) => h.name) }),
       ...(a.helpersGone.length > 0 && { helperSkillsGone: a.helpersGone.map((h) => h.name) }),
       ...(a.trigger !== undefined && { triggerSkill: a.trigger?.name ?? null }),
+      ...(a.trigger?.supports !== undefined && { triggerSupportGems: a.trigger.supports.map((g) => g.name) }),
       ...(a.triggerNew && { triggerSkillNew: true }),
       damageKind: a.stats.DamageKind ?? null,
       numbers: numbersOf(s),
