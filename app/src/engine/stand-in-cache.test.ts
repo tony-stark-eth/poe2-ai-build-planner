@@ -143,4 +143,58 @@ describe("StandInCache", () => {
     const rows = await new StandInCache(() => broken).measure(key, 5, ["x"], {}, a.ask);
     expect(rows).toHaveLength(1);
   });
+
+  describe("Support Gems of a span", () => {
+    const gems = [
+      { name: "Gem A", tier: 2 },
+      { name: "Gem B", tier: 1 },
+    ];
+
+    it("asks the engine once per skill and level, also after a restart", async () => {
+      const store = createMemoryStore();
+      let asked = 0;
+      const ask = async () => {
+        asked++;
+        return gems;
+      };
+      const first = new StandInCache(() => store);
+      expect(await first.supports(key, 7, "x", {}, ask)).toEqual(gems);
+      expect(await first.supports(key, 7, "x", {}, ask)).toEqual(gems);
+      expect(await new StandInCache(() => store).supports(key, 7, "x", {}, ask)).toEqual(gems);
+      expect(asked).toBe(1);
+      await first.supports(key, 8, "x", {}, ask);
+      await first.supports(key, 7, "y", {}, ask);
+      expect(asked).toBe(3);
+    });
+
+    it("keeps nothing of a refusal or of a stopped run", async () => {
+      const cache = new StandInCache(() => createMemoryStore());
+      let asked = 0;
+      expect(
+        await cache.supports(key, 7, "x", {}, async () => {
+          asked++;
+          return null;
+        }),
+      ).toBeNull();
+      const stopped = new AbortController();
+      const ask = async () => {
+        asked++;
+        stopped.abort();
+        return gems;
+      };
+      await cache.supports(key, 7, "x", { signal: stopped.signal }, ask);
+      await cache.supports(key, 7, "x", {}, async () => {
+        asked++;
+        return gems;
+      });
+      expect(asked).toBe(3);
+    });
+
+    it("deletes what another commit wrote", async () => {
+      const store = createMemoryStore();
+      await new StandInCache(() => store).supports(key, 7, "x", {}, async () => gems);
+      await new StandInCache(() => store).supports({ ...key, commit: "c2" }, 7, "x", {}, async () => gems);
+      expect((await store.keys("standin:")).every((k) => k.includes(":c2:"))).toBe(true);
+    });
+  });
 });

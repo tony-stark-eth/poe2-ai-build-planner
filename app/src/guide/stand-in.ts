@@ -126,3 +126,48 @@ export async function chooseStandIn(
 export function standInAt(spans: readonly StandInSpan[], level: number): StandInSpan | null {
   return spans.find((s) => s.from <= level && level <= s.to) ?? null;
 }
+
+/** A Support Gem as the guide keeps it for a span of levels: the name and the tier, nothing else. */
+export interface SpanSupport {
+  name: string;
+  tier: number;
+}
+
+/**
+ * How many support sockets the engine assumes at a character level (its rules, `assumptions.supportSockets`); null when the
+ * rules do not say. The number comes from the engine's rules text, never from a table here.
+ */
+export function supportSocketsAt(rules: unknown, level: number): number | null {
+  const steps = (rules as { assumptions?: { supportSockets?: unknown } } | null)?.assumptions?.supportSockets;
+  if (!Array.isArray(steps)) return null;
+  for (const step of steps as Array<{ fromLevel?: unknown; toLevel?: unknown; value?: unknown }>) {
+    if (
+      typeof step.fromLevel === "number" &&
+      typeof step.toLevel === "number" &&
+      typeof step.value === "number" &&
+      step.fromLevel <= level &&
+      level <= step.toLevel
+    )
+      return step.value;
+  }
+  return null;
+}
+
+/** The last guide step inside a span (the highest checkpoint level it holds), or null when the span holds none. */
+export function lastStepIn(span: Pick<StandInSpan, "from" | "to">, levels: readonly number[]): number | null {
+  const inside = levels.filter((l) => span.from <= l && l <= span.to);
+  return inside.length === 0 ? null : Math.max(...inside);
+}
+
+/**
+ * The spans that need a calculation of their own for their Support Gems: those that hold no guide step (a step already shows
+ * the Support Gems of its skill). Each is calculated once, at its last level, and only when the engine assumes a socket there
+ * (`sockets` is not 0); the answer says where the Support Gems for the other spans come from.
+ */
+export function spansToCalculate(
+  spans: readonly StandInSpan[],
+  levels: readonly number[],
+  sockets: (level: number) => number | null,
+): number[] {
+  return spans.flatMap((s, i) => (lastStepIn(s, levels) === null && sockets(s.to) !== 0 ? [i] : []));
+}

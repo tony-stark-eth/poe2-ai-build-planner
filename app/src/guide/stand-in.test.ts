@@ -3,11 +3,14 @@ import type { SkillInfo } from "../engine/protocol";
 import type { RankRow } from "../engine/rank-session";
 import {
   chooseStandIn,
+  lastStepIn,
   levelGroups,
   measureCount,
   STAND_IN_GAIN,
+  spansToCalculate,
   standInAt,
   standInPool,
+  supportSocketsAt,
   usableLevel,
 } from "./stand-in";
 
@@ -218,5 +221,50 @@ describe("standInAt", () => {
     expect(standInAt(spans, 19)?.id).toBe("b");
     expect(standInAt(spans, 20)).toBeNull();
     expect(standInAt([], 5)).toBeNull();
+  });
+});
+
+describe("the span rule for Support Gems", () => {
+  const spans = [
+    { from: 1, to: 5, id: "a", name: "A" },
+    { from: 6, to: 13, id: "b", name: "B" },
+    { from: 14, to: 40, id: "c", name: "C" },
+  ];
+
+  it("finds the last step a span holds", () => {
+    expect(lastStepIn(spans[2] as (typeof spans)[number], [15, 30, 45])).toBe(30);
+    expect(lastStepIn(spans[0] as (typeof spans)[number], [15, 30, 45])).toBeNull();
+    // the borders count
+    expect(lastStepIn({ from: 6, to: 13 }, [6, 13])).toBe(13);
+  });
+
+  it("calculates the spans without a step, each once, and none of the others", () => {
+    const sockets = () => 2;
+    expect(spansToCalculate(spans, [15, 30, 45], sockets)).toEqual([0, 1]);
+    expect(spansToCalculate(spans, [3, 8, 15], sockets)).toEqual([]);
+    expect(spansToCalculate(spans, [], sockets)).toEqual([0, 1, 2]);
+    expect(spansToCalculate([], [15], sockets)).toEqual([]);
+  });
+
+  it("calculates nothing for a span at a level without a socket, and does for one the rules do not name", () => {
+    expect(spansToCalculate(spans, [], (l) => (l < 14 ? 0 : 2))).toEqual([2]);
+    expect(spansToCalculate(spans, [], () => null)).toEqual([0, 1, 2]);
+  });
+
+  it("reads the sockets from the engine's rules", () => {
+    const rules = {
+      assumptions: {
+        supportSockets: [
+          { fromLevel: 1, toLevel: 29, value: 2 },
+          { fromLevel: 30, toLevel: 100, value: 3 },
+        ],
+      },
+    };
+    expect(supportSocketsAt(rules, 1)).toBe(2);
+    expect(supportSocketsAt(rules, 29)).toBe(2);
+    expect(supportSocketsAt(rules, 30)).toBe(3);
+    expect(supportSocketsAt(rules, 101)).toBeNull();
+    expect(supportSocketsAt({}, 5)).toBeNull();
+    expect(supportSocketsAt(null, 5)).toBeNull();
   });
 });

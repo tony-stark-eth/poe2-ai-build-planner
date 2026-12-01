@@ -268,10 +268,23 @@ function skillsWhileLevelingBlocks(spans: readonly GuideSkillSpan[] | undefined)
       spans.map((x, i) =>
         i === spans.length - 1
           ? `From level ${x.from}: ${x.name} (the main skill)`
-          : `Level ${x.from} to ${x.to}: ${x.name}`,
+          : `Level ${x.from} to ${x.to}: ${x.name}${spanSupportsText(x)}`,
       ),
     ),
+    ...(spans.some((x) => x.supports !== undefined) ? [paragraph(SPAN_SUPPORTS_SENTENCE)] : []),
   ];
+}
+
+/** What closes the list when it names Support Gems. */
+export const SPAN_SUPPORTS_SENTENCE =
+  "The Support Gems are chosen by calculation for the last level of each stretch of levels, and a change of skill means new Support Gems.";
+
+/** The Support Gems of a stretch of levels, as the end of its line; nothing when the guide has no answer for it. */
+function spanSupportsText(span: GuideSkillSpan): string {
+  if (span.supports === undefined) return "";
+  return span.supports.length === 0
+    ? ". No Support Gem yet."
+    : `. Support Gems: ${span.supports.map((g) => g.name).join(", ")}`;
 }
 
 /** The skill a step is calculated with: a stand-in's id, or "main" for the guide's own skill. */

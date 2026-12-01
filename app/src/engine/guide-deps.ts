@@ -1,5 +1,6 @@
 import type { GuideBuild } from "../guide/guide";
 import type { GuideDeps } from "../guide/make";
+import type { SpanSupport } from "../guide/stand-in";
 import { type EvaluationPool, PoolEvaluator } from "../optimizer/pool-evaluator";
 import { skillFactsPack } from "../rules/skill-facts";
 import { type BuildState, defaultAttribute } from "../tree/build";
@@ -199,6 +200,34 @@ export async function buildGuideDeps(
                   tier: assumed.tier,
                 };
                 return standInCache.measure(key, level, skillIds, options, ask);
+              },
+              supports: async (level, skillId, options) => {
+                const rank = (pool.rankSkills as NonNullable<CheckpointPool["rankSkills"]>).bind(pool);
+                const ask = async (): Promise<SpanSupport[] | null> => {
+                  const [measure] = await rank(
+                    {
+                      className: build.className,
+                      level,
+                      tier: assumed.tier,
+                      skills: [skillId],
+                      supports: true,
+                    },
+                    options.signal ? { signal: options.signal } : {},
+                  );
+                  if (!measure?.ok || measure.build.skillDisabled !== null) return null;
+                  return measure.build.supports.map((g) => ({ name: g.name, tier: g.tier }));
+                };
+                if (!standInCache) return ask();
+                const text = await session.rulesText();
+                if ("error" in text) throw new Error(text.error);
+                const key = {
+                  commit: pobPin.commit,
+                  engineId,
+                  rulesId: await rulesIdOf(text.text),
+                  className: build.className,
+                  tier: assumed.tier,
+                };
+                return standInCache.supports(key, level, skillId, options, ask);
               },
               facts: async () => {
                 const answer = await session.rulesText();
