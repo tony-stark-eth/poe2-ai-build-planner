@@ -205,7 +205,7 @@ describe("numbers that fall or vanish", () => {
     });
     expect(step(text, "End of Act 2")).not.toContain("Lower than");
     expect(step(text, "Level 20")).toContain(
-      "Lower than in the step before: Life, Cold resistance. The gear is made new for every step's level, and this step's pieces carry other stats.",
+      "Lower than in the step before: Life, Cold resistance. Each step is calculated on its own: its gear is made new for the level, and its helper skills can differ.",
     );
   });
 

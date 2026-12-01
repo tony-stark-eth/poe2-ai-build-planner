@@ -476,7 +476,7 @@ function sectionBlocks(
     if (lower.length > 0)
       out.push(
         paragraph(
-          `Lower than in the step before: ${lower.join(", ")}. The gear is made new for every step's level, and this step's pieces carry other stats.`,
+          `Lower than in the step before: ${lower.join(", ")}. Each step is calculated on its own: its gear is made new for the level, and its helper skills can differ.`,
         ),
       );
   }
