@@ -422,13 +422,20 @@ function changeText(ratio: number | null, what: string): string {
   return `${pct > 0 ? "+" : ""}${formatGuideNumber(pct)} % ${what}`;
 }
 
-const UNIQUE_LISTS: ReadonlyArray<{ heading: string; verdict: UniqueRow["verdict"]; max: number }> = [
+const UNIQUE_LISTS: ReadonlyArray<{
+  heading: string;
+  verdict: UniqueRow["verdict"];
+  max: number;
+  /** One paragraph before the rows of the list. */
+  note?: string;
+}> = [
   { heading: "Better than the assumed piece", verdict: "better", max: UNIQUES_BETTER_MAX },
   { heading: "More damage, less survival", verdict: "trade", max: UNIQUES_TRADE_MAX },
   {
     heading: "Would help, but your build lacks the attributes",
     verdict: "attributes",
     max: UNIQUES_ATTRIBUTES_MAX,
+    note: "Wear one in the planner and run Optimise: it can change attribute nodes you already have to the missing attribute, when another attribute has points to spare.",
   },
 ];
 
@@ -483,7 +490,11 @@ function uniquesBlocks(u: UniqueFindings): GuideBlock[] {
     const rows = u.rows.filter((r) => r.verdict === l.verdict).slice(0, l.max);
     if (rows.length === 0) continue;
     shown += rows.length;
-    out.push(h3(l.heading), ...rows.flatMap((r) => uniqueRowBlocks(r, l.verdict === "attributes")));
+    out.push(
+      h3(l.heading),
+      ...(l.note ? [paragraph(l.note)] : []),
+      ...rows.flatMap((r) => uniqueRowBlocks(r, l.verdict === "attributes")),
+    );
   }
   if (shown === 0)
     out.push(
