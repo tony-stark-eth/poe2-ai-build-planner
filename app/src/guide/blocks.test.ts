@@ -388,24 +388,24 @@ describe("quest choice line", () => {
     return guideBlocks(guide).flatMap((b) => (b.kind === "item" ? [`${b.depth}:${b.text}`] : []));
   };
   const lines = (list: string[]) => {
-    const at = list.findIndex((l) => l.includes("choose one"));
+    const at = list.findIndex((l) => l.includes("Quest B"));
     return list.slice(at, at + 4);
   };
 
-  it("says which option to take and why, then lists the options as before", () => {
-    expect(lines(withChoice({ option: "Choice 2", why: "damage" }))).toEqual([
-      "0:Act 2, area level 12, Quest B: choose one (2 passive points)",
-      "1:take: Choice 2 (more damage)",
-      "1:Choice 1",
-      "1:Choice 2",
+  it("names the taken option and why once, and lists the other options in one line", () => {
+    expect(lines(withChoice({ option: "Choice 2", why: "damage" })).slice(0, 2)).toEqual([
+      "0:Act 2, area level 12, Quest B: take Choice 2 (more damage) (2 passive points)",
+      "1:the other options: Choice 1",
     ]);
-    expect(lines(withChoice({ option: "Choice 1", why: "survival" }))[1]).toBe(
-      "1:take: Choice 1 (more survival)",
-    );
+    expect(lines(withChoice({ option: "Choice 1", why: "survival" })).slice(0, 2)).toEqual([
+      "0:Act 2, area level 12, Quest B: take Choice 1 (more survival) (2 passive points)",
+      "1:the other options: Choice 2",
+    ]);
   });
 
   it("reads as before for a quest that stayed open or has no answer", () => {
     const plain = lines(withChoice());
+    expect(plain[0]).toContain("choose one");
     expect(plain[1]).toBe("1:Choice 1");
     expect(lines(withChoice({ option: null, why: null }))).toEqual(plain);
   });
