@@ -3369,6 +3369,263 @@ function engine_api.uncounted()
   return '{"lines":[' .. table.concat(out, ",") .. "]}"
 end
 
+-- ---- unique items: listUniques and rankUniques ----
+
+-- The places a unique can be measured in, in the order the answers keep. A ring is measured in the place of Ring 1.
+local UNIQUE_SLOTS = { "Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Belt", "Weapon 1", "Weapon 2" }
+-- The base types of the armour and jewellery places.
+local UNIQUE_SLOT_OF_TYPE = { Helmet = "Helmet", ["Body Armour"] = "Body Armour", Gloves = "Gloves", Boots = "Boots", Amulet = "Amulet",
+  Ring = "Ring 1", Belt = "Belt" }
+-- The weapons a skill without a weapon restriction is gear-made with: caster weapons (the planner's own gear for such a skill
+-- is a wand and a focus). The quarterstaff is the "Staff" base with the sub type "Warstaff"; every other "Staff" is a caster staff.
+local UNIQUE_CASTER_WEAPONS = { Wand = true, Sceptre = true, Staff = true }
+
+-- The unique items PoB2 loaded from its data files (main.uniqueDB), by name ascending, with what is left out and why:
+-- {list = {item...}, skipped = {unreleased = n, race = n}}. Items of other kinds than the nine places hold are not counted
+-- (flasks, charms, jewels, talismans, quivers).
+local function uniqueItems()
+  local db = main.uniqueDB
+  if not db or db.loading then error("PoB2 has not loaded its unique items", 0) end
+  local race = {}
+  for _, raw in pairs(data.uniques and data.uniques.race or {}) do
+    local name = type(raw) == "string" and raw:match("^%s*([^\n]+)")
+    if name then race[name] = true end
+  end
+  local names = {}
+  for name in pairs(db.list) do names[#names + 1] = name end
+  table.sort(names)
+  local list, skipped = {}, { unreleased = 0, race = 0 }
+  for _, name in ipairs(names) do
+    local item = db.list[name]
+    if item.unreleased then
+      skipped.unreleased = skipped.unreleased + 1
+    elseif race[name] then
+      skipped.race = skipped.race + 1
+    else
+      list[#list + 1] = item
+    end
+  end
+  return list, skipped
+end
+
+-- The unique items that fit each place in the build as it stands: {slot -> list of items by name}, and what was left out.
+-- Fixed places take the items of their base type. Weapon 1 takes the weapon types the main skill can be used with (its own
+-- weapon types without "None"; a skill without any takes the caster weapons) and only those of the hand shape of the weapon
+-- held now (one-handed stays one-handed); Weapon 2 takes the base type of the item held there; both are empty when the place
+-- holds nothing. An item restricted to another class is left out.
+local function uniqueCandidates(wanted)
+  local list, skipped = uniqueItems()
+  skipped.classRestricted = 0
+  local slots = build.itemsTab.slots
+  local function held(name)
+    local control = slots[name]
+    return control and build.itemsTab.items[control.selItemId]
+  end
+  local w1, w2 = held("Weapon 1"), held("Weapon 2")
+  local mainSkill = build.calcsTab.mainEnv and build.calcsTab.mainEnv.player and build.calcsTab.mainEnv.player.mainSkill
+  local effect = mainSkill and mainSkill.activeEffect and mainSkill.activeEffect.grantedEffect
+  local skillTypes = {}
+  for name in pairs(effect and effect.weaponTypes or {}) do
+    if name ~= "None" then skillTypes[name] = true end
+  end
+  local restricted = next(skillTypes) ~= nil
+  local function oneHanded(typeName)
+    local info = data.weaponTypeInfo[typeName]
+    if info then return info.oneHand end
+    return typeName ~= "Staff"
+  end
+  local handShape = w1 and oneHanded(w1.base.type)
+  local class, ascendancy = build.spec.curClassName, build.spec.curAscendClassName
+  local out = {}
+  for _, slot in ipairs(UNIQUE_SLOTS) do out[slot] = {} end
+  for _, item in ipairs(list) do
+    local baseType = item.base.type
+    local slot = UNIQUE_SLOT_OF_TYPE[baseType]
+    if not slot and w1 and baseType ~= "Talisman" and oneHanded(baseType) == handShape then
+      local usable
+      if baseType == "Staff" then
+        -- a quarterstaff for the skills that name "Staff", a caster staff for the ones that name no weapon
+        usable = restricted and skillTypes.Staff and item.base.subType == "Warstaff"
+          or not restricted and item.base.subType ~= "Warstaff"
+      else
+        usable = restricted and skillTypes[baseType] or not restricted and UNIQUE_CASTER_WEAPONS[baseType]
+      end
+      if usable then slot = "Weapon 1" end
+    end
+    if not slot and w2 and baseType == w2.base.type and (baseType == "Shield" or baseType == "Focus" or baseType == "Quiver") then
+      slot = "Weapon 2"
+    end
+    if slot and wanted[slot] then
+      local restriction = item.classRestriction
+      if restriction and restriction ~= class and restriction ~= ascendancy then
+        skipped.classRestricted = skipped.classRestricted + 1
+      else
+        out[slot][#out[slot] + 1] = item
+      end
+    end
+  end
+  return out, skipped
+end
+
+-- What an item's lines say, for the variant PoB2 chose: the text of every line PoB2 did not (fully) understand, at the middle of
+-- its range, and the names of the skills the item grants, in order (from the item's own lines and from its base's implicit; the
+-- misc calculator leaves what a granted skill does out of a candidate, so a swap that adds one is not exact). A line that grants
+-- a skill is not "not calculated".
+local function uniqueLines(item)
+  local lines, seen, grants, granted = {}, {}, {}, {}
+  for _, key in ipairs({ "enchantModLines", "implicitModLines", "explicitModLines" }) do
+    for _, modLine in ipairs(item[key] or {}) do
+      if not modLine.disabled and item:CheckModLineVariant(modLine) then
+        local text = type(modLine.line) == "string" and modLine.line or ""
+        local isGrant = text:lower():match("^grants skill:") ~= nil
+        local skillName
+        for _, mod in ipairs(modLine.modList or {}) do
+          if mod.name == "ExtraSkill" and type(mod.value) == "table" then
+            local skill = data.skills[mod.value.skillId]
+            skillName = skillName or (skill and skill.name)
+            isGrant = true
+          end
+        end
+        if isGrant then
+          local name = skillName or text:gsub("^[Gg]rants [Ss]kill:%s*", ""):gsub("^Level%s*%b()%s*", ""):gsub("^Level%s*%d+%s*", "")
+          if not granted[name] then
+            granted[name] = true
+            grants[#grants + 1] = name
+          end
+        elseif modLine.extra then
+          local line = text
+          if itemLib then
+            local scalar = modLine.displayValueScalar and (modLine.valueScalar or 1) * modLine.displayValueScalar or modLine.valueScalar
+            line = itemLib.applyRange(line, modLine.range or main.defaultItemAffixQuality, scalar, modLine.corruptedRange) or line
+          end
+          line = StripEscapes(line):gsub("^%s+", ""):gsub("%s+$", "")
+          if line ~= "" and not seen[line] then
+            seen[line] = true
+            lines[#lines + 1] = line
+          end
+        end
+      end
+    end
+  end
+  return lines, grants
+end
+
+local function uniqueRequestSlots(req)
+  local wanted = {}
+  if req.slots == nil then
+    for _, slot in ipairs(UNIQUE_SLOTS) do wanted[slot] = true end
+    return wanted
+  end
+  if type(req.slots) ~= "table" then error("slots must be a list of place names", 0) end
+  local known = {}
+  for _, slot in ipairs(UNIQUE_SLOTS) do known[slot] = true end
+  for _, slot in ipairs(req.slots) do
+    if not known[slot] then error("unknown place: " .. tostring(slot), 0) end
+    wanted[slot] = true
+  end
+  return wanted
+end
+
+local function uniqueCount(value, what)
+  if value == nil then return nil end
+  if type(value) ~= "number" or value < 0 or value ~= math.floor(value) then error(what .. " must be a whole number from 0", 0) end
+  return value
+end
+
+-- {"slots":["Helmet",...]} (absent: all places) -> how many unique items fit each place in the build as it stands, without
+-- calculating anything: {"total":n,"slots":[{"slot","count"}],"skipped":{"unreleased","race","classRestricted"}}.
+function engine_api.listUniques(text)
+  checkHealthy()
+  json = json or require("dkjson")
+  local req = (text ~= nil and text ~= "") and assert(json.decode(text)) or {}
+  local wanted = uniqueRequestSlots(req)
+  local candidates, skipped = uniqueCandidates(wanted)
+  local total, rows = 0, {}
+  for _, slot in ipairs(UNIQUE_SLOTS) do
+    if wanted[slot] then
+      rows[#rows + 1] = O("slot", slot, "count", #candidates[slot])
+      total = total + #candidates[slot]
+    end
+  end
+  return jsonText(O("total", total, "slots", rows,
+    "skipped", O("unreleased", skipped.unreleased, "race", skipped.race, "classRestricted", skipped.classRestricted)))
+end
+
+-- {"slots":[...]?, "offset":n?, "limit":n?} -> the unique items of the places, in the order listUniques counts them (the places
+-- in their order, each by name), from `offset` (default 0) at most `limit` of them (default all), each put in its place in the
+-- build as it stands and calculated on PoB2's misc calculator: the damage figure and TotalEHP against the build as it is, as the
+-- ratio minus one. Ranges at the middle, the variant PoB2 chooses, nothing else changed. The build is left unchanged.
+-- Answer: {"total","offset","limit","candidates":[{name, base, slot, levelRequirement, damageChange, survivalChange,
+-- unmetAttributes:[{attribute, required, have}], notCalculated:[text], grantsSkill, costsSurvival, league, variant}]}, by place,
+-- then damageChange descending, then name. `grantsSkill` is the first skill the unique grants that the item held in the place does
+-- not (from its own lines or its base); the misc calculator leaves what a granted skill does out, so the numbers of such a
+-- candidate are not those of wearing it. `costsSurvival` is a negative survivalChange.
+function engine_api.rankUniques(text)
+  checkHealthy()
+  json = json or require("dkjson")
+  local req = (text ~= nil and text ~= "") and assert(json.decode(text)) or {}
+  local wanted = uniqueRequestSlots(req)
+  local offset, limit = uniqueCount(req.offset, "offset") or 0, uniqueCount(req.limit, "limit")
+  local candidates = uniqueCandidates(wanted)
+  local flat = {}
+  for _, slot in ipairs(UNIQUE_SLOTS) do
+    for _, item in ipairs(candidates[slot]) do flat[#flat + 1] = { slot = slot, item = item } end
+  end
+  local last = limit and math.min(#flat, offset + limit) or #flat
+  recalculate()
+  local results = {}
+  withCalcsView(function()
+    local calcFunc = calculator()
+    local base = calcFunc({}, false)
+    local figure0, ehp0 = report.figure(base), tonumber(base.TotalEHP) or 0
+    local heldGrantsOf = {}
+    for i = offset + 1, last do
+      local entry = flat[i]
+      local item = entry.item
+      local o = calcFunc({ repSlotName = entry.slot, repItem = item }, false)
+      local damage, survival = gainOf(report.figure(o), figure0), gainOf(tonumber(o.TotalEHP) or 0, ehp0)
+      local unmet = {}
+      for _, a in ipairs(ATTRIBUTE_ORDER) do
+        local required = item.requirements[a] or 0
+        local have = tonumber(o[a:sub(1, 1):upper() .. a:sub(2)]) or 0
+        if required > have then unmet[#unmet + 1] = O("attribute", a, "required", required, "have", have) end
+      end
+      local lines, grants = uniqueLines(item)
+      local heldGrants = heldGrantsOf[entry.slot]
+      if not heldGrants then
+        heldGrants = {}
+        local control = build.itemsTab.slots[entry.slot]
+        local current = control and build.itemsTab.items[control.selItemId]
+        if current then
+          for _, name in ipairs(select(2, uniqueLines(current))) do heldGrants[name] = true end
+        end
+        heldGrantsOf[entry.slot] = heldGrants
+      end
+      local newGrant
+      for _, name in ipairs(grants) do
+        if not heldGrants[name] then newGrant = name break end
+      end
+      local variantName = item.variantList and item.variantList[item.variant]
+      results[#results + 1] = { slot = entry.slot, damage = damage, name = item.name, row = O(
+        "name", item.name, "base", item.baseName, "slot", entry.slot,
+        "levelRequirement", math.max(item.requirements.level or 0, item.base.req and item.base.req.level or 0),
+        "damageChange", damage, "survivalChange", survival, "unmetAttributes", unmet, "notCalculated", lines,
+        "grantsSkill", newGrant or NULL, "costsSurvival", survival < 0, "league", item.league or NULL,
+        "variant", type(variantName) == "string" and variantName or NULL) }
+    end
+  end)
+  local order = {}
+  for i, slot in ipairs(UNIQUE_SLOTS) do order[slot] = i end
+  table.sort(results, function(a, b)
+    if a.slot ~= b.slot then return order[a.slot] < order[b.slot] end
+    if a.damage ~= b.damage then return a.damage > b.damage end
+    return a.name < b.name
+  end)
+  local rows = {}
+  for i, r in ipairs(results) do rows[i] = r.row end
+  return jsonText(O("total", #flat, "offset", offset, "limit", limit or #flat - offset, "candidates", rows))
+end
+
 -- ---- the build as a file for the game's build planner ----
 
 -- The .build file (JSON) of the active tree, skill set and item set, made by PoB2's own exporter, and the file name PoB2
