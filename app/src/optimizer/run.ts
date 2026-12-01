@@ -34,7 +34,16 @@ export type RunGoal = GoalKind;
 export interface RunProfile {
   seconds: number;
   parts: RoundParts;
+  /** The trees (`wholeTreeKey`) the run calculated as a whole; the check of a proposal can count which of its trees were among them. */
+  verified: ReadonlySet<string>;
 }
+
+/** A tree with the choices of its attribute nodes, for counting whole-tree calculations of the same tree (timing only). */
+export const wholeTreeKey = (state: BuildState): string =>
+  `${[...state.allocated].sort((a, b) => a - b).join(",")}|${[...state.attributes]
+    .sort((a, b) => a[0] - b[0])
+    .map(([i, c]) => `${i}${c}`)
+    .join(",")}`;
 
 export type RunState =
   | { kind: "idle" }
@@ -229,6 +238,7 @@ export function createOptimiserRun(deps: RunDeps): {
     // Timing only: every engine call goes through `counted`, which books it to the part the run is in.
     const profileStart = (deps.clock ?? (() => performance.now()))();
     const parts: RoundParts = {};
+    const verified = new Set<string>();
     const log: { part: string; seconds: number; calls: number; trees: number }[] = [];
     let current = "setup";
     const wall = (): number => (deps.clock ?? (() => performance.now()))();
@@ -604,8 +614,12 @@ export function createOptimiserRun(deps: RunDeps): {
               state: tree,
               stats,
               verify: (s) => {
-                addPart(parts, `${label}Rechoose`, { wholeTree: 1 });
-                return verify(withNodes(s, given, walls));
+                // `trees` of this part counts the calculations of a tree the run had calculated before
+                const whole = withNodes(s, given, walls);
+                const key = wholeTreeKey(whole);
+                addPart(parts, `${label}Rechoose`, { wholeTree: 1, trees: verified.has(key) ? 1 : 0 });
+                verified.add(key);
+                return verify(whole);
               },
               skip: space.locked,
               cancelled: () => !live() || (!budget && clock() > deadline + OVERRUN_MS),
@@ -780,7 +794,7 @@ export function createOptimiserRun(deps: RunDeps): {
         const sum = Object.values(parts).reduce((t, p) => t + p.seconds, 0);
         const out: RoundParts = { ...parts };
         addPart(out, "remainder", { seconds: Math.max(0, seconds - sum) });
-        return { seconds, parts: out };
+        return { seconds, parts: out, verified };
       };
       active = null;
       // The walls (weapon-set nodes) go back into the result; the search and the requirement code worked without them.

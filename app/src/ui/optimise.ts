@@ -29,6 +29,7 @@ import {
   type RunState,
   type SearchResult,
   splitBranches,
+  wholeTreeKey,
 } from "../optimizer";
 import {
   addCheck,
@@ -552,14 +553,24 @@ export function createOptimise(deps: OptimiseDeps): {
     if (!deps.verify && !deps.fit) return null;
     const t = performance.now();
     try {
+      // `trees` of the check's part counts the checks of a tree the search had already calculated as a whole
+      const known = roundVerified.has(wholeTreeKey(state)) ? 1 : 0;
       const tFit = performance.now();
       const fit = deps.fit ? await deps.fit(state) : null;
       if (deps.fit)
-        addPart(checkParts, "checkFit", { seconds: (performance.now() - tFit) / 1000, wholeTree: 1 });
+        addPart(checkParts, "checkFit", {
+          seconds: (performance.now() - tFit) / 1000,
+          wholeTree: 1,
+          trees: known,
+        });
       const tSet = performance.now();
       const calculated = fit?.stats ?? (deps.verify ? await deps.verify(state) : null);
       if (!fit?.stats && deps.verify)
-        addPart(checkParts, "checkSetTree", { seconds: (performance.now() - tSet) / 1000, wholeTree: 1 });
+        addPart(checkParts, "checkSetTree", {
+          seconds: (performance.now() - tSet) / 1000,
+          wholeTree: 1,
+          trees: known,
+        });
       if (!calculated) return null;
       const differed = differingStats(searched, calculated);
       if (differed.length > 0)
@@ -611,6 +622,8 @@ export function createOptimise(deps: OptimiseDeps): {
   let runCall: RunOptions | null = null;
   /** Seconds and calls of the checks of the running round (timing only). */
   let checkParts: RoundParts = {};
+  /** The trees the running round's search calculated as a whole (timing only). */
+  let roundVerified: ReadonlySet<string> = new Set();
 
   const endRounds = async (): Promise<void> => {
     if (!framed) return;
@@ -806,6 +819,7 @@ export function createOptimise(deps: OptimiseDeps): {
       return;
     }
     const unchanged = sameTree(found.state, from);
+    roundVerified = profile?.verified ?? new Set();
     const checked: Checked | "gone" = unchanged
       ? {
           found,
