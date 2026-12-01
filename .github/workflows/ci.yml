@@ -58,6 +58,10 @@ jobs:
       - name: The milestone table in README.md matches task_plan.md
         working-directory: .
         run: node scripts/readme-status.mjs --check
+      # A live spec file that is in none of the groups of the `live` job would run nowhere.
+      - name: Every live spec file runs in a group of the live job
+        working-directory: .
+        run: node scripts/ci-live-coverage.mjs
 
   check:
     needs: changes
@@ -80,13 +84,51 @@ jobs:
         run: npm run build
       - name: End-to-end tests (fixed, network intercepted)
         run: npm run e2e
-      - name: End-to-end tests (live export, depends on GitHub)
-        run: npm run e2e:live
       - name: Upload Playwright output on failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: playwright-output
+          path: app/test-results
+          if-no-files-found: ignore
+
+  # The live specs (real export, depend on GitHub) in four groups on their own runners, so no job takes much longer than
+  # 20 minutes (measured: figure 17-20, mcp 16, onebuild 14, phoneflow 6, guidefall 5, rounds 2, the rest under 1).
+  live:
+    needs: changes
+    if: needs.changes.outputs.app == 'true' && !inputs.release
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: figure
+            files: e2e/figure.spec.ts
+          - group: mcp
+            files: e2e/mcp.spec.ts
+          - group: onebuild-rounds
+            files: e2e/onebuild.spec.ts e2e/rounds.spec.ts
+          - group: rest
+            files: e2e/phoneflow.spec.ts e2e/guidefall.spec.ts e2e/engine.spec.ts e2e/live.spec.ts e2e/stats.spec.ts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Build
+        run: npm run build
+      - name: End-to-end tests (live export, ${{ matrix.group }})
+        # same flags as `npm run e2e:live`, limited to the files of the group
+        run: npx playwright test --grep @live --retries=2 ${{ matrix.files }}
+      - name: Upload Playwright output on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-output-live-${{ matrix.group }}
           path: app/test-results
           if-no-files-found: ignore
 
