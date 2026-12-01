@@ -152,7 +152,8 @@ export function NewBuildDialog() {
       onClose={() => {
         session.newBuildOpen.value = false;
         // a finished or failed run is shown once; a run that is going stays and shows again when the dialog opens
-        if (bestSession.state.peek().kind !== "running") bestSession.forgetOutcome();
+        if (bestSession.state.peek().kind !== "running")
+          void bestSession.stopUniques().then(() => bestSession.forgetOutcome());
       }}
     >
       {bestShows && <BestBuildPanel onClose={() => (session.newBuildOpen.value = false)} />}

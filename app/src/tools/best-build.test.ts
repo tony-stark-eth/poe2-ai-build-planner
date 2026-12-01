@@ -342,7 +342,19 @@ describe("best_build", () => {
       available: false,
       why: "No unique item beats the assumed gear for this build.",
     });
-    // a result of an older version has no field
-    expect((await run(base)).withUniques).toBeUndefined();
+    // a result whose stage has not run: the plain build is answered, and the sentence says the stage has not run
+    const notRun = (await run(base)).withUniques as { available: boolean; why: string };
+    expect(notRun.available).toBe(false);
+    expect(notRun.why).toMatch(/has not run/);
+    expect(notRun.why).toMatch(/Try unique items/);
+    // while the stage runs the plain build is answered at once, and the sentence says it is running
+    const best = fakeBest();
+    const deps = fakeDeps({ assistant: fakeAssistant(), best: best.handle, sleep: async () => {} });
+    best.hooks.onStart = (request) => {
+      best.state.value = { kind: "ready", request, result: base, uniques: { progress: null } };
+    };
+    const answer = (await call(deps, { className: "Tester" })) as { result: Record<string, unknown> };
+    expect(answer.result).toMatchObject({ status: "ready", build: { damage: 5000 } });
+    expect((answer.result.withUniques as { why: string }).why).toMatch(/still running/);
   });
 });
