@@ -443,6 +443,7 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
           guideRows: rows,
           triggerLines: known.triggerLines,
           firstLevels: known.firstLevels,
+          stepView: known.stepView,
           triggerOnScreen: known.triggerOnScreen,
           compared,
           problems,
