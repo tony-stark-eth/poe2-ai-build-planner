@@ -17,6 +17,8 @@ describe("formatGuideNumber", () => {
   });
 });
 
+const PEN = 'The resistances under "Numbers" already include it.';
+
 describe("guideText", () => {
   const small = () => {
     const base = input();
@@ -60,6 +62,8 @@ Points: 2 passive, 0 ascendancy. Gem level: 2.
 
 ### Take these nodes in this order
 
+Each numbered line is a bigger node to reach; "On the way" names the small nodes between it and what you already have. Search the tree in the planner for a node's name to see where it is. The points are for the finished build from the first level on: nothing has to be refunded when the skill changes.
+
 1. Take: Node 1, Strength ×1
 
 ### Support Gems
@@ -85,6 +89,8 @@ New: Support A
 ### Quest rewards
 
 - Act 1, area level 5, Quest A: Reward A (1 passive point)
+
+Weapon Set Passive Skill Points count as passive points in this guide: its lists spend them like any other point.
 
 ## Not placed in the order
 
@@ -178,7 +184,7 @@ Take these with the last checkpoint, in any order that stays connected.
 
   it("prints the label of the resistance penalty and nothing else", () => {
     const text = guideText(assembleGuide(input()));
-    expect(text).toContain("### Resistance penalty\n\nAct 2 (-10%)\n");
+    expect(text).toContain(`### Resistance penalty\n\nAct 2 (-10%). ${PEN}\n`);
     expect(text).not.toContain("Act 2 (-10%):");
   });
 

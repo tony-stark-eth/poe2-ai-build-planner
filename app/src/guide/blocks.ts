@@ -117,9 +117,10 @@ function smallNodeTexts(nodes: readonly OrderNode[]): string[] {
 /**
  * The order told through the notable nodes: one numbered item per node that is not small, with the small nodes taken since
  * the previous item after it ("On the way: ..."); small nodes after the last big one end as "Then: ...". A list without a
- * big node is one plain "Take: ...". No ids.
+ * big node is one plain "Take: ...". When a later step holds a big node (`towards`), the small nodes at the end lead to it and
+ * the item says so: "Towards X (you reach it in a later step): ...". No ids.
  */
-const nodeList = (nodes: OrderNode[]): GuideBlock[] => {
+const nodeList = (nodes: OrderNode[], towards: string | null = null): GuideBlock[] => {
   const texts: string[] = [];
   let small: OrderNode[] = [];
   let notables = 0;
@@ -133,7 +134,9 @@ const nodeList = (nodes: OrderNode[]): GuideBlock[] => {
     small = [];
   }
   if (small.length > 0)
-    texts.push(`${notables === 0 ? "Take" : "Then"}: ${smallNodeTexts(small).join(", ")}`);
+    texts.push(
+      `${towards !== null ? `Towards ${towards} (you reach it in a later step)` : notables === 0 ? "Take" : "Then"}: ${smallNodeTexts(small).join(", ")}`,
+    );
   return texts.map((text, i) => ({ kind: "item", text, marker: `${i + 1}.`, depth: 0 }));
 };
 
@@ -164,7 +167,13 @@ function questBlocks(q: GuideQuestReward): GuideBlock[] {
   if (q.reward !== null) parts.push(oneLine(q.reward));
   if (q.options.length > 0) {
     const reason = q.choice?.why === "survival" ? "more survival" : "more damage";
-    parts.push(taken === null ? "choose one" : `take ${taken} (${reason})`);
+    parts.push(
+      taken === null
+        ? q.choice?.open
+          ? "choose one (none of them changes this build's damage or survival)"
+          : "choose one"
+        : `take ${taken} (${reason})`,
+    );
   }
   head += parts.length > 0 ? `: ${parts.join(", and ")}` : "";
   if (q.weaponSetPoints > 0) head += ` (${plural(q.weaponSetPoints, "passive point", "passive points")})`;
@@ -263,16 +272,98 @@ function skillsWhileLevelingBlocks(spans: readonly GuideSkillSpan[] | undefined)
   ];
 }
 
-/** The lines of a step that name its skill: the stand-in it was calculated with, or the change to the main skill. */
-function skillLineBlocks(s: GuideSection, main: string | null): GuideBlock[] {
-  if (s.standIn) return [paragraph(`Skill for this step: ${s.standIn.name}. The numbers below are for it.`)];
-  if (s.mainFromHere)
+/** The skill a step is calculated with: a stand-in's id, or "main" for the guide's own skill. */
+const skillOf = (s: GuideSection): string => s.standIn?.id ?? "main";
+
+/**
+ * The lines of a step that name its skill. The first step calculated with a skill says from which level that skill is played
+ * (the guide's span list, when it has one); every later step in the span names the stand-in it was calculated with.
+ */
+function skillLineBlocks(
+  s: GuideSection,
+  main: string | null,
+  before: GuideSection | undefined,
+  spans: readonly GuideSkillSpan[] | undefined,
+): GuideBlock[] {
+  const isMain = !s.standIn;
+  if (isMain && !s.mainFromHere) return [];
+  const first = isMain || before === undefined || skillOf(before) !== skillOf(s);
+  const span = first
+    ? isMain
+      ? spans?.at(-1)
+      : spans?.find((x) => x.id === s.standIn?.id && x.from <= s.level && s.level <= x.to)
+    : undefined;
+  if (span !== undefined)
     return [
       paragraph(
-        `From here you play ${main ?? "the main skill"}. The Support Gems start new with it, and the numbers are for it.`,
+        `You play ${isMain ? (main ?? span.name) : span.name} from level ${span.from}. The Support Gems below are for it and start new; the numbers are for it.`,
       ),
     ];
-  return [];
+  if (s.standIn) return [paragraph(`Skill for this step: ${s.standIn.name}. The numbers below are for it.`)];
+  return [
+    paragraph(
+      `From here you play ${main ?? "the main skill"}. The Support Gems start new with it, and the numbers are for it.`,
+    ),
+  ];
+}
+
+/** What the step with the tree at hand needs besides the section: its neighbour, the guide's spans and what only the guide knows. */
+interface StepContext {
+  before: GuideSection | undefined;
+  spans: readonly GuideSkillSpan[] | undefined;
+  /** The next node that is not small in a later step, per list; null when there is none. */
+  towardsPassive: string | null;
+  towardsAscendancy: string | null;
+  /** This step opens the guide's node lists: the legend goes before them. */
+  legend: boolean;
+  /** This step is the first with a quest reward that carries Weapon Set Passive Skill Points. */
+  weaponSetNote: boolean;
+  /** The rows of the numbers that some step of the guide prints: every step prints them. */
+  rows: ReadonlySet<StatKey>;
+}
+
+/** The sentence before the first list of nodes, once per guide. */
+export const NODE_LIST_LEGEND =
+  'Each numbered line is a bigger node to reach; "On the way" names the small nodes between it and what you already have. Search the tree in the planner for a node\'s name to see where it is. The points are for the finished build from the first level on: nothing has to be refunded when the skill changes.';
+
+/** The sentence under the quest rewards of the first step that has Weapon Set Passive Skill Points. */
+export const WEAPON_SET_SENTENCE =
+  "Weapon Set Passive Skill Points count as passive points in this guide: its lists spend them like any other point.";
+
+/** The sentence after the resistance penalty of a step that has numbers. */
+export const PENALTY_SENTENCE = 'The resistances under "Numbers" already include it.';
+
+/** The rows of the numbers a step prints on its own: not the damage figure of a skill that gives none, and a row that is only above zero only then. */
+function printedRows(a: NonNullable<GuideSection["answer"]>): StatKey[] {
+  return ROWS.filter((row) => {
+    if (row.key === "TotalDPS" && !a.skillUsable) return false;
+    const v = shownStat(a.stats, row.key);
+    return !row.onlyAboveZero || (v !== null && v > 0);
+  }).map((row) => row.key);
+}
+
+/** The rows that fall between two steps of the same skill count for "lower": life, mana, defences and the resistances. */
+const LOWER_KEYS: ReadonlyArray<StatKey> = [
+  "Life",
+  "Mana",
+  "EnergyShield",
+  "Armour",
+  "Evasion",
+  "TotalEHP",
+  "FireResist",
+  "ColdResist",
+  "LightningResist",
+  "ChaosResist",
+];
+
+/** The names of the figures that are lower than at the step before (the same skill), in the order of the numbers; empty when none. */
+function lowerNames(s: GuideSection, before: GuideSection | undefined): string[] {
+  const a = s.answer;
+  const b = before?.answer;
+  if (!a || !b || !before || skillOf(before) !== skillOf(s)) return [];
+  return ROWS.filter((row) => LOWER_KEYS.includes(row.key))
+    .filter((row) => (shownStat(a.stats, row.key) ?? 0) < (shownStat(b.stats, row.key) ?? 0))
+    .map((row) => (row.unit === "%" ? `${row.label} resistance` : row.label));
 }
 
 /** The heading of the gear block; the same words in every layout. */
@@ -321,9 +412,10 @@ function sectionBlocks(
   first: boolean,
   main: string | null,
   gearBelow: boolean,
-  needs?: GuideNeeds,
-  saysHow = false,
-  mark: StepMark | null = null,
+  needs: GuideNeeds | undefined,
+  saysHow: boolean,
+  mark: StepMark | null,
+  ctx: StepContext,
 ): GuideBlock[] {
   // "Level 60" already names its level; an act's end gets it in brackets
   const heading = s.label === `Level ${s.level}` ? s.label : `${s.label} (level ${s.level})`;
@@ -337,12 +429,14 @@ function sectionBlocks(
     ),
   );
   if (s.maps) out.push(paragraph(mapsSentence(s.maps)));
-  out.push(...skillLineBlocks(s, main));
+  out.push(...skillLineBlocks(s, main, ctx.before, ctx.spans));
   out.push(h3("Take these nodes in this order"));
   if (s.passiveNodes.length === 0 && s.ascendancyNodes.length === 0) out.push(paragraph("No new nodes."));
   else {
-    if (s.passiveNodes.length > 0) out.push(...nodeList(s.passiveNodes));
-    if (s.ascendancyNodes.length > 0) out.push(paragraph("Ascendancy:"), ...nodeList(s.ascendancyNodes));
+    if (ctx.legend) out.push(paragraph(NODE_LIST_LEGEND));
+    if (s.passiveNodes.length > 0) out.push(...nodeList(s.passiveNodes, ctx.towardsPassive));
+    if (s.ascendancyNodes.length > 0)
+      out.push(paragraph("Ascendancy:"), ...nodeList(s.ascendancyNodes, ctx.towardsAscendancy));
   }
   const a = s.answer;
   if (a !== null) {
@@ -353,6 +447,14 @@ function sectionBlocks(
       out.push(paragraph(`New: ${a.supportsAdded.map((g) => g.name).join(", ")}`));
     if (a.supportsRemoved.length > 0)
       out.push(paragraph(`Leaves: ${a.supportsRemoved.map((g) => g.name).join(", ")}`));
+    // a step with the skill of the step before and the same Support Gems says so, instead of saying nothing
+    if (
+      ctx.before?.answer &&
+      skillOf(ctx.before) === skillOf(s) &&
+      a.supportsAdded.length === 0 &&
+      a.supportsRemoved.length === 0
+    )
+      out.push(paragraph("No change since the step before."));
     out.push(...helperBlocks(a, first, s.level));
     out.push(...triggerBlocks(a, needs, main, saysHow));
     out.push(...stepGearBlocks(a, gearBelow));
@@ -361,13 +463,29 @@ function sectionBlocks(
     for (const row of ROWS) {
       if (row.key === "TotalDPS" && !a.skillUsable) continue;
       const v = shownStat(a.stats, row.key);
-      if (row.onlyAboveZero && !(v !== null && v > 0)) continue;
+      if (row.onlyAboveZero && !(v !== null && v > 0)) {
+        // a line that some step prints is printed in every step, with the engine's number or 0
+        if (ctx.rows.has(row.key)) rows.push(`${rowLabel(row, a.stats)}: 0${row.unit ?? ""}`);
+        continue;
+      }
       rows.push(`${rowLabel(row, a.stats)}: ${formatWholeNumber(v)}${v === null ? "" : (row.unit ?? "")}`);
     }
     out.push(...bullets(rows));
+    const lower = lowerNames(s, ctx.before);
+    if (lower.length > 0)
+      out.push(
+        paragraph(
+          `Lower than in the step before: ${lower.join(", ")}. The gear is made new for every step's level, and this step's pieces carry other stats.`,
+        ),
+      );
   }
   if (s.questRewards.length > 0) out.push(h3("Quest rewards"), ...s.questRewards.flatMap(questBlocks));
-  if (s.resistancePenalty !== null) out.push(h3("Resistance penalty"), paragraph(s.resistancePenalty.label));
+  if (ctx.weaponSetNote) out.push(paragraph(WEAPON_SET_SENTENCE));
+  if (s.resistancePenalty !== null)
+    out.push(
+      h3("Resistance penalty"),
+      paragraph(a !== null ? `${s.resistancePenalty.label}. ${PENALTY_SENTENCE}` : s.resistancePenalty.label),
+    );
   if (s.notes.length > 0) out.push(h3("Notes"), ...bullets(s.notes));
   return out;
 }
@@ -769,6 +887,16 @@ export function guideBlocks(guide: Guide, options?: GuideBlocksOptions): GuideBl
   if (where) out.push(...whereBlocks(where));
   // how the trigger skill is chosen is said once, at the first step that names one
   const firstTrigger = guide.sections.findIndex((x) => x.answer?.trigger);
+  // what only the whole guide knows: the first list of nodes, the first Weapon Set Passive Skill Points, the rows that some step prints
+  const firstList = guide.sections.findIndex((x) => x.passiveNodes.length + x.ascendancyNodes.length > 0);
+  const firstWeaponSet = guide.sections.findIndex((x) => x.questRewards.some((q) => q.weaponSetPoints > 0));
+  const rows = new Set<StatKey>(guide.sections.flatMap((x) => (x.answer ? printedRows(x.answer) : [])));
+  // the next node that is not small in the order after a step, per list
+  const nextBig = (list: (x: GuideSection) => OrderNode[], from: number): string | null =>
+    guide.sections
+      .slice(from + 1)
+      .flatMap(list)
+      .find((n) => n.kind !== "small")?.name ?? null;
   for (const [i, s] of guide.sections.entries())
     out.push(
       ...sectionBlocks(
@@ -779,6 +907,15 @@ export function guideBlocks(guide: Guide, options?: GuideBlocksOptions): GuideBl
         guide.needs,
         i === firstTrigger,
         hereAt < 0 ? null : i < hereAt ? "behind" : i === hereAt ? "here" : null,
+        {
+          before: guide.sections[i - 1],
+          spans: guide.skillsWhileLeveling,
+          towardsPassive: nextBig((x) => x.passiveNodes, i),
+          towardsAscendancy: nextBig((x) => x.ascendancyNodes, i),
+          legend: i === firstList,
+          weaponSetNote: i === firstWeaponSet,
+          rows,
+        },
       ),
     );
   if (guide.notOrdered.length > 0) {
