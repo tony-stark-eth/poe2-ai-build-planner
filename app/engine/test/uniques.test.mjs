@@ -25,7 +25,15 @@ const SLOTS = [
 ];
 // the weapons a skill without a weapon restriction is made with
 const CASTER_WEAPONS = ["Wand", "Sceptre", "Staff"];
-const TWO_HANDED = ["Bow", "Crossbow", "Staff", "Two Hand Mace", "Two Hand Axe", "Two Hand Sword", "Talisman"];
+const TWO_HANDED = [
+  "Bow",
+  "Crossbow",
+  "Staff",
+  "Two Hand Mace",
+  "Two Hand Axe",
+  "Two Hand Sword",
+  "Talisman",
+];
 const UTILITY = [
   "buff",
   "minion",
@@ -118,14 +126,20 @@ describe("unique items", { skip: !clone && "POB2_CLONE is not set" }, () => {
           s.gemType === gemType &&
           s.minLevel <= LEVEL &&
           !s.tags.some((t) => UTILITY.includes(t)) &&
-          (withWeapon
-            ? s.weaponTypes.some((w) => w !== "None")
-            : s.weaponTypes.length === 0),
+          (withWeapon ? s.weaponTypes.some((w) => w !== "None") : s.weaponTypes.length === 0),
       )
       .sort((a, b) => a.name.localeCompare(b.name));
-    const fits = plain.filter((s) => s.attribute === null || cls[s.attribute] === Math.max(cls.str, cls.dex, cls.int));
+    const fits = plain.filter(
+      (s) => s.attribute === null || cls[s.attribute] === Math.max(cls.str, cls.dex, cls.int),
+    );
     for (const skill of (fits.length > 0 ? fits : plain).slice(0, 12)) {
-      const b = call("createBuild", { className: cls.name, level: LEVEL, skill: skill.id, supports: 0, gear: true });
+      const b = call("createBuild", {
+        className: cls.name,
+        level: LEVEL,
+        skill: skill.id,
+        supports: 0,
+        gear: true,
+      });
       if (damageOf(b.stats) > 0) return { cls, skill, build: b };
     }
     throw new Error(`no ${gemType} with a figure for ${cls.name}`);
@@ -179,9 +193,15 @@ describe("unique items", { skip: !clone && "POB2_CLONE is not set" }, () => {
         only.slots.map((s) => s.slot),
         ["Helmet", "Belt"],
       );
-      for (const row of counts.slots.filter((s) => !s.slot.startsWith("Weapon"))) assert.ok(row.count > 0, row.slot);
-      console.log(`${entry.label}: ${counts.total} candidates (${counts.slots.map((s) => `${s.slot} ${s.count}`).join(", ")}); the count took ${ms.toFixed(0)} ms`);
-      assert.throws(() => pob.engine.call("listUniques", JSON.stringify({ slots: ["Not a place"] })), /unknown place/);
+      for (const row of counts.slots.filter((s) => !s.slot.startsWith("Weapon")))
+        assert.ok(row.count > 0, row.slot);
+      console.log(
+        `${entry.label}: ${counts.total} candidates (${counts.slots.map((s) => `${s.slot} ${s.count}`).join(", ")}); the count took ${ms.toFixed(0)} ms`,
+      );
+      assert.throws(
+        () => pob.engine.call("listUniques", JSON.stringify({ slots: ["Not a place"] })),
+        /unknown place/,
+      );
     }
   });
 
@@ -192,7 +212,11 @@ describe("unique items", { skip: !clone && "POB2_CLONE is not set" }, () => {
       JSON.parse(rank());
       JSON.parse(rank({ slots: ["Weapon 1", "Ring 1"], offset: 3, limit: 10 }));
       call("listUniques", {});
-      assert.equal(run("return stateText()"), before, `${entry.label}: numbers, items or skill groups changed`);
+      assert.equal(
+        run("return stateText()"),
+        before,
+        `${entry.label}: numbers, items or skill groups changed`,
+      );
       // and a full calculation afterwards gives the numbers the build had
       const [figure] = run("return fullNow()").split("|").map(Number);
       assert.equal(figure, damageOf(entry.build.stats));
@@ -247,15 +271,23 @@ describe("unique items", { skip: !clone && "POB2_CLONE is not set" }, () => {
       assert.equal(chosen.length, 3, `${entry.label}: candidates for three places`);
       assert.equal(new Set(chosen.map((c) => c.slot)).size, 3);
       for (const c of chosen) {
-        const [figure, ehp] = run(`return wearUnique(${JSON.stringify(c.name)}, ${JSON.stringify(c.slot)})`).split("|").map(Number);
+        const [figure, ehp] = run(`return wearUnique(${JSON.stringify(c.name)}, ${JSON.stringify(c.slot)})`)
+          .split("|")
+          .map(Number);
         const damage = figure0 > 0 ? figure / figure0 - 1 : figure > 0 ? 1 : 0;
         const survival = ehp0 > 0 ? ehp / ehp0 - 1 : ehp > 0 ? 1 : 0;
         console.log(
           `${entry.label} ${c.slot}: measured ${c.damageChange.toFixed(9)} / ${c.survivalChange.toFixed(9)}, worn ${damage.toFixed(9)} / ${survival.toFixed(9)}`,
         );
         worst = Math.max(worst, Math.abs(damage - c.damageChange), Math.abs(survival - c.survivalChange));
-        assert.ok(Math.abs(damage - c.damageChange) <= 1e-9, `${entry.label} ${c.slot}: damage ${damage} against ${c.damageChange}`);
-        assert.ok(Math.abs(survival - c.survivalChange) <= 1e-9, `${entry.label} ${c.slot}: survival ${survival} against ${c.survivalChange}`);
+        assert.ok(
+          Math.abs(damage - c.damageChange) <= 1e-9,
+          `${entry.label} ${c.slot}: damage ${damage} against ${c.damageChange}`,
+        );
+        assert.ok(
+          Math.abs(survival - c.survivalChange) <= 1e-9,
+          `${entry.label} ${c.slot}: survival ${survival} against ${c.survivalChange}`,
+        );
       }
     }
     console.log(`largest difference between measuring and wearing: ${worst}`);
@@ -274,13 +306,20 @@ describe("unique items", { skip: !clone && "POB2_CLONE is not set" }, () => {
       for (const c of weapons) {
         const [type, subType] = run(`return uniqueBase(${JSON.stringify(c.name)})`).split("|");
         if (named.length > 0) {
-          assert.ok(named.includes(type), `${entry.label}: ${type} is not a type of the skill (${named.join(", ")})`);
-          if (type === "Staff") assert.equal(subType, "Warstaff", "a quarterstaff for a skill that names Staff");
+          assert.ok(
+            named.includes(type),
+            `${entry.label}: ${type} is not a type of the skill (${named.join(", ")})`,
+          );
+          if (type === "Staff")
+            assert.equal(subType, "Warstaff", "a quarterstaff for a skill that names Staff");
         } else {
           assert.ok(CASTER_WEAPONS.includes(type), `${entry.label}: ${type} is not a caster weapon`);
           if (type === "Staff") assert.notEqual(subType, "Warstaff");
         }
-        assert.ok(oneHanded(type) === oneHanded(held1), `${entry.label}: ${type} changes the hand shape of ${held1}`);
+        assert.ok(
+          oneHanded(type) === oneHanded(held1),
+          `${entry.label}: ${type} changes the hand shape of ${held1}`,
+        );
         assert.notEqual(type, "Talisman");
       }
       for (const c of all.filter((x) => x.slot === "Weapon 2")) {
@@ -307,16 +346,31 @@ describe("unique items", { skip: !clone && "POB2_CLONE is not set" }, () => {
         assert.ok(Number.isFinite(c.damageChange) && Number.isFinite(c.survivalChange));
         assert.equal(c.costsSurvival, c.survivalChange < 0);
         assert.ok(c.grantsSkill === null || typeof c.grantsSkill === "string");
-        assert.ok(Array.isArray(c.notCalculated) && c.notCalculated.every((t) => typeof t === "string" && t.length > 0));
+        assert.ok(
+          Array.isArray(c.notCalculated) &&
+            c.notCalculated.every((t) => typeof t === "string" && t.length > 0),
+        );
         for (const u of c.unmetAttributes) {
           assert.ok(["str", "dex", "int"].includes(u.attribute));
           assert.ok(u.required > u.have);
         }
       }
-      assert.ok(all.some((c) => c.notCalculated.length > 0), "some lines are not calculated");
-      assert.ok(all.some((c) => c.grantsSkill !== null), "some uniques grant a skill");
-      assert.ok(all.some((c) => c.unmetAttributes.length > 0), "an empty tree meets few requirements");
-      assert.ok(all.some((c) => c.damageChange > 0), "something raises the damage");
+      assert.ok(
+        all.some((c) => c.notCalculated.length > 0),
+        "some lines are not calculated",
+      );
+      assert.ok(
+        all.some((c) => c.grantsSkill !== null),
+        "some uniques grant a skill",
+      );
+      assert.ok(
+        all.some((c) => c.unmetAttributes.length > 0),
+        "an empty tree meets few requirements",
+      );
+      assert.ok(
+        all.some((c) => c.damageChange > 0),
+        "something raises the damage",
+      );
       assert.ok(all.some((c) => c.costsSurvival) && all.some((c) => !c.costsSurvival));
     }
   });

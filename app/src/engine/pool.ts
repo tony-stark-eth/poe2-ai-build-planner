@@ -33,7 +33,10 @@ import type {
   TreeResult,
   TreeSpec,
   UncountedLine,
+  UniqueCandidate,
+  UniqueSlot,
 } from "./protocol";
+import { UNIQUE_SLOTS } from "./protocol";
 
 /** What `rankSkills` measures: one build per skill, made from nothing with the class, level and gear tier. */
 export interface RankMeasureRequest {
@@ -316,6 +319,23 @@ const USABLE_CHUNK = 25;
 /** Builds per `rankSkills` job (about ten seconds of work on a desktop), so that other queued work goes between two chunks. */
 const RANK_CHUNK = 4;
 
+/** Unique items per `rankUniques` request (about a third of a second of work on a desktop). */
+const UNIQUE_CHUNK = 100;
+
+/** The unique items of a build measured, by place: each list by damage change descending, then name. */
+export interface UniqueRanking {
+  /** How many items were measured, and how many the engine left out (see `UniqueCounts.skipped`). */
+  total: number;
+  skipped: { unreleased: number; race: number; classRestricted: number };
+  slots: Array<{ slot: UniqueSlot; candidates: UniqueCandidate[] }>;
+}
+
+/** The order the ranking keeps: damage change descending, then name (a code point order, so that it is the same everywhere). */
+export function compareUniques(a: UniqueCandidate, b: UniqueCandidate): number {
+  if (a.damageChange !== b.damageChange) return b.damageChange - a.damageChange;
+  return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
+}
+
 const SUPERSEDED: Outcome<never> = { status: "superseded" };
 
 /** The version of a worker that holds a frame: it never equals the version of the wanted state. */
@@ -341,6 +361,8 @@ export class EnginePool {
   private stepSlot: Slot | null = null;
   private readonly stepListeners = new Set<(step: StepInfo | null) => void>();
   private usable: Promise<string[]> | null = null;
+  /** The finished rankings of unique items, by the key the caller gave (see `rankUniques`). */
+  private readonly uniqueRankings = new Map<string, UniqueRanking>();
   private readonly ruleTexts = new Map<string, Promise<string>>();
   private uncountedAnswer: { version: number; lines: Promise<Outcome<UncountedLine[]>> } | null = null;
   private readonly usableCache: PoolOptions["usableCache"];
@@ -586,6 +608,68 @@ export class EnginePool {
     }
     if (cache && key) await cache.store.put(key, found).catch(() => {});
     return found;
+  }
+
+  /**
+   * Every unique item of PoB2's data that fits a place of the build on screen, calculated with the item in the place (api.lua
+   * `rankUniques`), by place. A helper brought to the current state counts the candidates (`listUniques`, no calculation) and then
+   * measures them in chunks of `UNIQUE_CHUNK`, each a job of its own on the worker's queue, so a search that is queued goes before
+   * the next chunk; `onProgress` hears `done` of `total` after each chunk. The command leaves the helper's build as it is, so no
+   * state is lost. Superseded (and nothing kept) when the build, the display tree or the main skill changed meanwhile or the
+   * `signal` was aborted. With a `key` that names the build and the data (the caller's choice: tree, gear, skill, level, PoB2 commit,
+   * engine id) a finished ranking is kept in memory and answered at once the next time.
+   */
+  async rankUniques(
+    options: {
+      key?: string;
+      slots?: readonly UniqueSlot[];
+      signal?: AbortSignal;
+      onProgress?: (done: number, total: number) => void;
+    } = {},
+  ): Promise<Outcome<UniqueRanking>> {
+    this.assertOpen();
+    if (this.desired.loadToken === null) throw new EngineError("No build is loaded");
+    const kept = options.key === undefined ? undefined : this.uniqueRankings.get(options.key);
+    if (kept) {
+      options.onProgress?.(kept.total, kept.total);
+      return { status: "ok", value: kept };
+    }
+    const version = this.desired.version;
+    const slot = this.evaluationSlots().reduce((best, x) => (x.load < best.load ? x : best));
+    const slots = options.slots ? [...options.slots] : undefined;
+    const counts = await this.exclusive(slot, async () => {
+      await this.syncForEvaluation(slot);
+      return await this.call(slot, "listUniques", slots ? { slots } : {}, this.opts.calcTimeoutMs);
+    });
+    const found: UniqueCandidate[] = [];
+    for (let offset = 0; offset < counts.total; offset += UNIQUE_CHUNK) {
+      if (options.signal?.aborted || version !== this.desired.version) return SUPERSEDED;
+      const part = await this.exclusive(slot, async () => {
+        this.assertOpen();
+        await this.syncForEvaluation(slot);
+        return await this.call(
+          slot,
+          "rankUniques",
+          { ...(slots && { slots }), offset, limit: UNIQUE_CHUNK },
+          this.opts.calcTimeoutMs + this.opts.perItemTimeoutMs * UNIQUE_CHUNK,
+          UNIQUE_CHUNK,
+        );
+      });
+      found.push(...part.candidates);
+      options.onProgress?.(Math.min(counts.total, offset + UNIQUE_CHUNK), counts.total);
+    }
+    if (options.signal?.aborted || version !== this.desired.version) return SUPERSEDED;
+    const wanted = new Set<UniqueSlot>(slots ?? UNIQUE_SLOTS);
+    const value: UniqueRanking = {
+      total: counts.total,
+      skipped: counts.skipped,
+      slots: UNIQUE_SLOTS.filter((s) => wanted.has(s)).map((s) => ({
+        slot: s,
+        candidates: found.filter((c) => c.slot === s).sort(compareUniques),
+      })),
+    };
+    if (options.key !== undefined && slots === undefined) this.uniqueRankings.set(options.key, value);
+    return { status: "ok", value };
   }
 
   /**

@@ -53,6 +53,8 @@ class FakeWorker implements WorkerLike {
   memory: number | undefined;
   /** How many skills listSkills answers. */
   skillCount = 1;
+  /** How many unique items listUniques counts. */
+  uniqueCount = 0;
 
   constructor(
     readonly name: number,
@@ -271,6 +273,54 @@ class FakeWorker implements WorkerLike {
           result: { ...measure, ids: (m.ids ?? []).filter((id) => Number(id.slice(1)) % 2 === 0) },
         });
         break;
+      case "listUniques":
+        reply({
+          id: m.id,
+          ok: true,
+          type: "listUniques",
+          result: {
+            ...measure,
+            total: this.uniqueCount,
+            slots: [{ slot: "Helmet", count: this.uniqueCount }],
+            skipped: { unreleased: 0, race: 0, classRestricted: 1 },
+          },
+        });
+        break;
+      case "rankUniques": {
+        // item i is in Helmet or Body Armour and changes the damage by (i * 7 mod 11) percent, so that ties occur
+        const first = m.offset ?? 0;
+        const last = Math.min(this.uniqueCount, first + (m.limit ?? this.uniqueCount));
+        const candidates = Array.from({ length: Math.max(0, last - first) }, (_, k) => {
+          const i = first + k;
+          return {
+            name: `u${String(i).padStart(3, "0")}`,
+            base: "Base",
+            slot: i % 2 === 0 ? ("Helmet" as const) : ("Body Armour" as const),
+            levelRequirement: 1,
+            damageChange: ((i * 7) % 11) / 100,
+            survivalChange: -0.1,
+            unmetAttributes: [],
+            notCalculated: [],
+            grantsSkill: null,
+            costsSurvival: true,
+            league: null,
+            variant: null,
+          };
+        });
+        reply({
+          id: m.id,
+          ok: true,
+          type: "rankUniques",
+          result: {
+            ...measure,
+            total: this.uniqueCount,
+            offset: first,
+            limit: m.limit ?? this.uniqueCount,
+            candidates,
+          },
+        });
+        break;
+      }
       case "createBuild": {
         // the worker now holds a build of one node
         this.nodes = 1;
@@ -1551,6 +1601,96 @@ describe("EnginePool", () => {
       expect(types).toContain("rules");
       expect(types).toContain("skillRules");
       again.dispose();
+    });
+  });
+
+  describe("unique items", () => {
+    const some = (w: FakeWorker) => {
+      w.uniqueCount = 250;
+    };
+
+    it("counts first, measures a helper's chunks of 100 and sorts each place by damage and name", async () => {
+      const { workers, start } = setup({ size: 2 }, some);
+      const pool = await start();
+      await pool.loadBuild("<x/>");
+      const progress: Array<[number, number]> = [];
+      const ranking = ok(await pool.rankUniques({ onProgress: (d, t) => progress.push([d, t]) }));
+      const w0 = workers[0] as FakeWorker;
+      const helper = workers[1] as FakeWorker;
+      expect(w0.types()).not.toContain("rankUniques");
+      expect(helper.types().indexOf("listUniques")).toBeLessThan(helper.types().indexOf("rankUniques"));
+      expect(
+        helper.received
+          .filter((r) => r.type === "rankUniques")
+          .map((r) => [(r as { offset: number }).offset, (r as { limit: number }).limit]),
+      ).toEqual([
+        [0, 100],
+        [100, 100],
+        [200, 100],
+      ]);
+      expect(progress).toEqual([
+        [100, 250],
+        [200, 250],
+        [250, 250],
+      ]);
+      expect(ranking.total).toBe(250);
+      expect(ranking.skipped.classRestricted).toBe(1);
+      expect(ranking.slots.map((s) => s.slot)).toEqual([
+        "Helmet",
+        "Body Armour",
+        "Gloves",
+        "Boots",
+        "Amulet",
+        "Ring 1",
+        "Belt",
+        "Weapon 1",
+        "Weapon 2",
+      ]);
+      const helmets = ranking.slots[0]?.candidates ?? [];
+      expect(helmets).toHaveLength(125);
+      for (let i = 1; i < helmets.length; i++) {
+        const a = helmets[i - 1];
+        const b = helmets[i];
+        if (!a || !b) throw new Error("gap");
+        expect(a.damageChange >= b.damageChange).toBe(true);
+        if (a.damageChange === b.damageChange) expect(a.name < b.name).toBe(true);
+      }
+      pool.dispose();
+    });
+
+    it("answers a ranking it has kept for a key without asking again, and asks again without a key", async () => {
+      const { workers, start } = setup({ size: 2 }, some);
+      const pool = await start();
+      await pool.loadBuild("<x/>");
+      // a worker may be replaced between two runs (the chunks count as many calculations), so every worker is counted
+      const asked = () => workers.flatMap((w) => w.types()).filter((t) => t === "rankUniques").length;
+      const first = ok(await pool.rankUniques({ key: "build-1" }));
+      const once = asked();
+      expect(once).toBe(3);
+      expect(ok(await pool.rankUniques({ key: "build-1" }))).toBe(first);
+      expect(asked()).toBe(once);
+      ok(await pool.rankUniques());
+      expect(asked()).toBe(2 * once);
+      pool.dispose();
+    });
+
+    it("is superseded, and keeps nothing, when the tree changes while it runs", async () => {
+      const { workers, start } = setup({ size: 2 }, some);
+      const pool = await start();
+      await pool.loadBuild("<x/>");
+      await settle();
+      const helper = workers[1] as FakeWorker;
+      helper.hold = true;
+      const running = pool.rankUniques({ key: "k" });
+      await settle();
+      await pool.setTree(tree(9));
+      helper.hold = false;
+      while (helper.heldCount > 0) helper.release();
+      await settle();
+      expect((await running).status).toBe("superseded");
+      const again = ok(await pool.rankUniques({ key: "k" }));
+      expect(again.total).toBe(250);
+      pool.dispose();
     });
   });
 

@@ -118,6 +118,20 @@ async function handle(req: Request): Promise<Reply> {
         type: "usableSkills",
         result: measured((p) => ({ ids: p.usableSkills(req.ids) })),
       };
+    case "listUniques":
+      return {
+        id: req.id,
+        ok: true,
+        type: "listUniques",
+        result: measured((p) => p.listUniques(req.slots)),
+      };
+    case "rankUniques":
+      return {
+        id: req.id,
+        ok: true,
+        type: "rankUniques",
+        result: measured((p) => p.rankUniques({ slots: req.slots, offset: req.offset, limit: req.limit })),
+      };
     case "rules":
       return { id: req.id, ok: true, type: "rules", result: measured((p) => ({ text: p.rules() })) };
     case "treeNodeIds":

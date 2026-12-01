@@ -18,6 +18,9 @@ import type {
   TreeResult,
   TreeSpec,
   UncountedLine,
+  UniqueChunk,
+  UniqueCounts,
+  UniqueSlot,
 } from "./protocol";
 
 /** The part of the Emscripten file system that is used here. */
@@ -228,6 +231,10 @@ export interface PobEngine {
   listSkills(): SkillInfo[];
   /** The skills (default: all) that give a damage figure (api.lua `usableSkills`); the worker's build is replaced. */
   usableSkills(ids?: string[]): string[];
+  /** How many unique items fit each place (api.lua `listUniques`); nothing is calculated. */
+  listUniques(slots?: UniqueSlot[]): UniqueCounts;
+  /** A part of the unique items measured in the build as it stands (api.lua `rankUniques`); the build is not touched. */
+  rankUniques(request?: { slots?: UniqueSlot[]; offset?: number; limit?: number }): UniqueChunk;
   /** The rules PoB2 holds as JSON text, the same text every time (api.lua `rules`); the build is not touched. */
   rules(): string;
   /** The ids of the passive nodes with stat lines of one tree as JSON text (api.lua `treeNodeIds`); the build is not touched. */
@@ -298,6 +305,10 @@ export function startPob(engine: LuaEngine): PobEngine {
     listSkills: () => JSON.parse(engine.call("listSkills")) as SkillInfo[],
     usableSkills: (ids) =>
       (JSON.parse(engine.call("usableSkills", JSON.stringify(ids ? { ids } : {}))) as { ids: string[] }).ids,
+    listUniques: (slots) =>
+      JSON.parse(engine.call("listUniques", JSON.stringify(slots ? { slots } : {}))) as UniqueCounts,
+    rankUniques: (request) =>
+      JSON.parse(engine.call("rankUniques", JSON.stringify(request ?? {}))) as UniqueChunk,
     rules: () => engine.call("rules"),
     treeNodeIds: (version) => engine.call("treeNodeIds", JSON.stringify(version ? { version } : {})),
     skillRules: (skill) => engine.call("skillRules", JSON.stringify({ skill })),
