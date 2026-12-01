@@ -62,6 +62,13 @@ Neuer Befehl `rankUniques` in `api.lua`, auf dem Build, den der Worker hält, oh
 - `BEST_RULE_VERSION` 12.
 - Nicht in dieser Fassung: andere Skills als der Sieger mit Uniques messen; Uniques je Stufe des Leitfadens.
 
+#### Stand U4 (1. Dezember, gebaut)
+
+- Gebaut wie geplant, mit drei Abweichungen: (1) Die Stufe kostet auf dem Entwicklungsrechner rund 14 Minuten statt fünf (828 Sekunden bei der Witch): jede Messung rechnet bis zu zwölf ganze Builds, dazu kommt je `attributes`-Zeile ein Optimise und eines am Ende. (2) Das Ergebnis wird einmal gespeichert, nach der Stufe, damit ein Abbruch in der Stufe sie neu rechnet; die gemerkten Schritte machen die Wahl ohne Uniques beim nächsten Start sofort. (3) Höchstens sechs Versuche für drei Stücke (`UNIQUES_ATTEMPTS`), damit die Stufe sicher endet.
+- Ergebnis Witch (Comet, Infernalist): zwei Stücke (Körperrüstung und Gürtel), 653.532 statt 457.985 Schaden (+43 %), 19.906 statt 13.548 effektive Lebenspunkte (+47 %). Der Teil ohne Uniques ist gleich der veröffentlichten Datei der Regelversion 11, bis auf Zeiten und die Eintragsnummer.
+- Übernahme in frischem Profil: die zweite Fassung öffnet in rund 15 Sekunden, der Kopf zeigt die veröffentlichte Zahl, „Assumed gear“ nennt beide Stücke.
+- Offen: Wer ohne veröffentlichte Datei selbst rechnet, sieht den Sieger erst nach der Stufe; die anderen sieben Klassen rechnet der Arbeitsablauf; andere Skills als der Sieger werden nicht mit Uniques gemessen.
+
 ## Stand U1 (1. Dezember) und was daraus folgt
 
 Gebaut: `listUniques` und `rankUniques` (`api.lua`), in Stücken über den Pool. 443 Uniques in PoB2s Liste, rund 290 je Build als Kandidaten. Die ganze Messung kostet 2 Sekunden in WebAssembly (0,5 mit LuaJIT). Messung und echtes Anziehen stimmen bis auf die letzte Stelle, außer wenn der Tausch einen Skill bringt (Zepter mit Aura). 124 von 299 Kandidaten haben Zeilen, die PoB2 nicht rechnet.
