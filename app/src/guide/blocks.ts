@@ -149,25 +149,32 @@ function oneLine(text: string): string {
 
 /**
  * A quest reward as "Act 1, Clearfell (area level 2), Beira: +10% to Cold Resistance"; a choice as "...: choose one" with one
- * sub-item per option. The place and the giver are PoB2's `Area` and `Info`, left out when the rules have none.
+ * sub-item per option, or "...: take X (more damage)" with one sub-item "the other options: ..." once an option is taken. The place and the giver are PoB2's `Area` and `Info`, left out when the rules have none.
  */
 function questBlocks(q: GuideQuestReward): GuideBlock[] {
   const place = q.area === null ? `area level ${q.areaLevel}` : `${q.area} (area level ${q.areaLevel})`;
   let head = `Act ${q.act}, ${place}`;
   const giver = q.info ?? q.description;
   if (giver !== null && giver !== "") head += `, ${giver}`;
+  const taken = q.choice?.option ? oneLine(q.choice.option) : null;
   const parts: string[] = [];
   if (q.reward !== null) parts.push(oneLine(q.reward));
-  if (q.options.length > 0) parts.push("choose one");
+  if (q.options.length > 0) {
+    const reason = q.choice?.why === "survival" ? "more survival" : "more damage";
+    parts.push(taken === null ? "choose one" : `take ${taken} (${reason})`);
+  }
   head += parts.length > 0 ? `: ${parts.join(", and ")}` : "";
   if (q.weaponSetPoints > 0) head += ` (${plural(q.weaponSetPoints, "passive point", "passive points")})`;
   const out: GuideBlock[] = [{ kind: "item", text: head, marker: "-", depth: 0 }];
-  // the option to take comes first, the options as they are follow it under the quest; a quest that stayed open reads as before
-  if (q.choice?.option) {
-    const reason = q.choice.why === "survival" ? "more survival" : "more damage";
-    out.push({ kind: "item", text: `take: ${oneLine(q.choice.option)} (${reason})`, marker: "-", depth: 1 });
+  if (taken === null) {
+    // a quest that stayed open: one sub-item per option
+    for (const option of q.options) out.push({ kind: "item", text: oneLine(option), marker: "-", depth: 1 });
+  } else {
+    // the taken option is named in the head line; the rest follow in one sub-item
+    const others = q.options.map(oneLine).filter((o) => o !== taken);
+    if (others.length > 0)
+      out.push({ kind: "item", text: `the other options: ${others.join("; ")}`, marker: "-", depth: 1 });
   }
-  for (const option of q.options) out.push({ kind: "item", text: oneLine(option), marker: "-", depth: 1 });
   return out;
 }
 
