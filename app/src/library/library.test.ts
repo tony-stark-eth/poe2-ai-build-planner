@@ -383,6 +383,24 @@ describe("the list of builds", () => {
     expect((await indexOf(s)).entries[0]?.name).toBe("x".repeat(60));
   });
 
+  it("keeps the player's level with the entry, over a reopen, apart from tree and engine part", async () => {
+    const { s, lib } = await opened();
+    const treeBefore = JSON.stringify(await lib.readTree("b1"));
+    await lib.setPlayerLevel("b1", 37);
+    expect((await indexOf(s)).entries[0]?.playerLevel).toBe(37);
+    expect(JSON.stringify(await lib.readTree("b1"))).toBe(treeBefore);
+    const again = await openLibrary(s, deps());
+    expect(again.index().entries[0]?.playerLevel).toBe(37);
+    // a copy keeps it; values that are no level remove it
+    expect((await lib.copy("b1", "Copy")) && lib.index().entries.at(-1)?.playerLevel).toBe(37);
+    for (const bad of [null, 1, 101, 2.5]) {
+      await lib.setPlayerLevel("b1", 40);
+      await lib.setPlayerLevel("b1", bad);
+      expect((await indexOf(s)).entries[0]).not.toHaveProperty("playerLevel");
+    }
+    await lib.setPlayerLevel("nope", 40);
+  });
+
   it("copies tree and engine part without opening the copy", async () => {
     const { s, lib } = await opened();
     await lib.writeEngine("0.5.5", { ...engine, mainSkill: 3 });

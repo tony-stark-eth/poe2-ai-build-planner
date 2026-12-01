@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { guideSession, optimise, rankSession } from "../engine/app-session";
 import type { GuideState } from "../engine/guide-session";
-import { guideBlocks } from "../guide/blocks";
+import { guideBlocks, HERE_MARK, isMarkingLevel, MAX_PLAYER_LEVEL, WHERE_HEADING } from "../guide/blocks";
 import { guidePdf } from "../guide/pdf";
+import { guideText } from "../guide/text";
 import { browserBytesWays, saveBytesFile } from "./game-file";
 import { guideProgressText } from "./guide-progress";
 import { closeGuide, type GuidePart, guideFileName, guideOpen, layoutGuide } from "./guide-view";
+import { openEntryId, playerLevelOfOpen, storePlayerLevel } from "./player-level";
 
 const PDF_FAILED = "The PDF could not be saved. Use Copy as text instead.";
 
@@ -37,7 +39,26 @@ function Parts(props: { parts: readonly GuidePart[] }) {
 
 function Ready(props: { state: Extract<GuideState, { kind: "ready" }>; stale: boolean }) {
   const { guide, text } = props.state;
-  const layout = layoutGuide(guideBlocks(guide));
+  const kept = playerLevelOfOpen.value;
+  const level = isMarkingLevel(kept) ? kept : null;
+  const [typed, setTyped] = useState(kept === null ? "" : String(kept));
+  const layout = layoutGuide(guideBlocks(guide, { playerLevel: level }));
+  const hereHeading = layout.sections.find((x) => x.heading.endsWith(HERE_MARK))?.heading ?? null;
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (hereHeading === null) return;
+    scroller.current?.querySelector("[data-here]")?.scrollIntoView?.({ block: "start" });
+  }, [hereHeading]);
+  const changeLevel = (value: string) => {
+    setTyped(value);
+    const id = openEntryId.peek();
+    if (id === null) return;
+    if (value.trim() === "") void storePlayerLevel(id, null);
+    else {
+      const n = Number(value);
+      if (Number.isInteger(n) && n >= 1 && n <= MAX_PLAYER_LEVEL) void storePlayerLevel(id, n);
+    }
+  };
   const [copied, setCopied] = useState(false);
   const [pdfNote, setPdfNote] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -45,7 +66,7 @@ function Ready(props: { state: Extract<GuideState, { kind: "ready" }>; stale: bo
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(level === null ? text : guideText(guide, { playerLevel: level }));
       setCopied(true);
       clearTimeout(timer.current);
       timer.current = setTimeout(() => setCopied(false), 2000);
@@ -56,7 +77,7 @@ function Ready(props: { state: Extract<GuideState, { kind: "ready" }>; stale: bo
   const savePdf = async () => {
     setPdfNote("");
     try {
-      const { bytes } = guidePdf(guide);
+      const { bytes } = guidePdf(guide, { playerLevel: level });
       const outcome = await saveBytesFile(
         {
           bytes,
@@ -84,6 +105,20 @@ function Ready(props: { state: Extract<GuideState, { kind: "ready" }>; stale: bo
             </button>
           </div>
         )}
+        <label class="guide-level">
+          <span>Your level</span>
+          <input
+            class="guide-level-input"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={MAX_PLAYER_LEVEL}
+            step={1}
+            data-testid="guide-player-level"
+            value={typed}
+            onInput={(e) => changeLevel((e.currentTarget as HTMLInputElement).value)}
+          />
+        </label>
         <div class="guide-actions">
           <button type="button" class="secondary" data-testid="guide-copy" onClick={() => void copy()}>
             {copied ? "Copied" : "Copy as text"}
@@ -98,12 +133,22 @@ function Ready(props: { state: Extract<GuideState, { kind: "ready" }>; stale: bo
           )}
         </div>
       </div>
-      <div class="guide-scroll" data-testid="guide-body">
+      <div class="guide-scroll" data-testid="guide-body" ref={scroller}>
         <h3 class="guide-title" data-testid="guide-title">
           {layout.title}
         </h3>
         {layout.sections.map((section, i) => (
-          <details key={section.heading} class="guide-section" data-testid="guide-section" open={i === 0}>
+          <details
+            key={section.heading}
+            class="guide-section"
+            data-testid="guide-section"
+            data-here={section.heading === hereHeading ? "true" : undefined}
+            open={
+              hereHeading === null
+                ? i === 0
+                : section.heading === WHERE_HEADING || section.heading === hereHeading
+            }
+          >
             <summary>{section.heading}</summary>
             <Parts parts={section.parts} />
           </details>

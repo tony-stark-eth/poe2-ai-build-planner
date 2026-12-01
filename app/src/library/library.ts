@@ -26,6 +26,11 @@ export interface LibraryEntry {
   readonly nextRev?: number;
   /** Set when an assistant changed the build: the number of the saved version from before its last change. */
   readonly assistant?: number;
+  /**
+   * The level the player's character has (2 to 100), for the guide to mark their step. A display input: it is not part of the
+   * build, so it changes neither the build's tree nor any fingerprint, and a copy keeps it.
+   */
+  readonly playerLevel?: number;
 }
 
 export interface LibraryIndex {
@@ -103,6 +108,8 @@ export interface Library {
   setOpen(gameVersion: string, id: string): Promise<boolean>;
   /** The name of the main skill the entry shows. */
   setSkillName(id: string, name: string | null): Promise<void>;
+  /** The level of the player's character for this build (a whole number from 2 to 100); null, or any other value, removes it. */
+  setPlayerLevel(id: string, level: number | null): Promise<void>;
   /** First step of deleting: the entry stays until the next start. False for the open build and unknown ids. */
   markDeleted(id: string): Promise<boolean>;
   /** Takes `markDeleted` back. */
@@ -388,6 +395,19 @@ export async function openLibrary(store: KeyValueStore, deps: LibraryDeps): Prom
       queue(async () => {
         const entry = find(id);
         if (entry && entry.skillName !== name) await patch(id, { skillName: name });
+      }),
+    setPlayerLevel: (id, level) =>
+      queue(async () => {
+        const entry = find(id);
+        if (!entry) return;
+        const keep = typeof level === "number" && Number.isInteger(level) && level >= 2 && level <= 100;
+        if (keep) {
+          if (entry.playerLevel !== level) await patch(id, { playerLevel: level });
+        } else if (entry.playerLevel !== undefined) {
+          const { playerLevel: _no, ...rest } = entry;
+          index = { ...index, entries: index.entries.map((e) => (e.id === id ? rest : e)) };
+          await store.put(INDEX_KEY, index);
+        }
       }),
     markDeleted: (id) =>
       queue(async () => {
