@@ -11,7 +11,8 @@ import type { SkillFactsFile } from "../rules/skill-facts";
 /** Counts every answer of the rule names, so that a change of the rule is visible in the key results are kept under. */
 // 8: the assumed gear now carries resistance runes in its armour sockets, so every figure of a made build changed.
 // 10: a skill whose fact says it needs another skill (Raging Spirits needs a Fire Spell) is no longer set aside: the planner chooses that skill.
-export const BEST_RULE_VERSION = 10;
+// 11: five more skills are set aside by a fact (Incinerate, Bloodhound's Mark, Magnetic Salvo, Walking Calamity, Hexblast).
+export const BEST_RULE_VERSION = 11;
 /** The character level the build is made for. */
 export const BEST_BUILD_LEVEL = 90;
 /** How many candidates are tried with a small budget. */

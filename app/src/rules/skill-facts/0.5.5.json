@@ -1,7 +1,7 @@
 {
   "gameVersion": "0.5.5",
   "treeVersion": "0_5",
-  "checked": "2026-11-30",
+  "checked": "2026-12-01",
   "facts": [
     {
       "skill": "Living Bomb",
@@ -48,6 +48,31 @@
       "statement": "The spirits appear only when you cast a Fire Spell yourself; how many are out depends on how often you cast.",
       "source": "The planner's own reading of how the skill works in game version 0.5.5; the engine's figure counts the spirits as present.",
       "needs": { "types": ["Fire", "Spell"], "verb": "cast" }
+    },
+    {
+      "skill": "Incinerate",
+      "statement": "The flames burn fuel that builds only from mana you spend on other skills, and none builds while you channel.",
+      "source": "The planner's own reading of how the skill works in game version 0.5.5; the engine's figure counts the fuel as present."
+    },
+    {
+      "skill": "Bloodhound's Mark",
+      "statement": "The explosion comes only when the marked enemy is heavily stunned, or dies after losing enough blood.",
+      "source": "The planner's own reading of how the skill works in game version 0.5.5; the engine's figure does not include that condition."
+    },
+    {
+      "skill": "Magnetic Salvo",
+      "statement": "The missiles do their full damage only next to arrows or bolts that your other Lightning Attacks left behind.",
+      "source": "The planner's own reading of how the skill works in game version 0.5.5; the engine's figure does not include that condition."
+    },
+    {
+      "skill": "Walking Calamity",
+      "statement": "The skill is ready only after you kept gaining Rage on a full Rage meter, and it works only in Bear form.",
+      "source": "The planner's own reading of how the skill works in game version 0.5.5; the engine's figure does not include that condition."
+    },
+    {
+      "skill": "Hexblast",
+      "statement": "The blast needs a curse on the enemy that has run for at least half of its time, and it removes that curse.",
+      "source": "The planner's own reading of how the skill works in game version 0.5.5; the engine's figure does not include that condition."
     }
   ]
 }

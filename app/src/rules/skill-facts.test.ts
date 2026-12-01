@@ -36,6 +36,21 @@ describe("the skill facts", () => {
     );
   });
 
+  it("name the five skills whose figure assumes a preparation by other skills", async () => {
+    const names = skillFactsFileTexts().flatMap((t) =>
+      (JSON.parse(t) as SkillFactsFile).facts.map((f) => f.skill),
+    );
+    expect(names).toEqual(
+      expect.arrayContaining([
+        "Incinerate",
+        "Bloodhound's Mark",
+        "Magnetic Salvo",
+        "Walking Calamity",
+        "Hexblast",
+      ]),
+    );
+  });
+
   it("pick the newest file of a tree version and never another version's", async () => {
     const older = JSON.stringify({
       gameVersion: "0.5.9",
