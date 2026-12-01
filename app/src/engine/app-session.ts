@@ -471,6 +471,8 @@ export const optimise = createOptimise({
   freePoints: freePassivePoints,
   freeAscendancyPoints,
   verify: session.verify,
+  // only a build that wears a unique item pays for the pass that switches held attribute nodes
+  rechoose: () => (session.assumedGear.peek()?.uniques?.length ?? 0) > 0,
   fit: session.fitProposal,
   canRound: () => {
     const pool = session.evaluationPool();
