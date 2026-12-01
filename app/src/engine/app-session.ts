@@ -494,9 +494,7 @@ export const optimise = createOptimise({
           ? "Skills are being ranked for an assistant. Optimise is free again when that has finished."
           : bestRunning.peek() && !bestDriving.value
             ? "The best-build rule is running. Optimise is free again when it has finished or was cancelled."
-            : uniqueSession.running.peek()
-              ? "Unique items are being measured. Optimise is free again when that has finished."
-              : null,
+            : yieldUniques(),
 });
 
 /** The proposal (or the selected step of its order) shows on the tree like a path to allocate and a removal. */
@@ -573,7 +571,7 @@ export const guideSession = createGuideSession({
     optimise.phase.peek() === "running" ||
     rankSession.running.peek() ||
     bestRunning.peek() ||
-    uniqueSession.running.peek(),
+    yieldUniques() !== null,
 });
 
 /** The skill ranking an assistant asks for: one build per skill on the pool's helpers, kept per commit, rules, class, level and tier. */
@@ -596,8 +594,19 @@ export const rankSession = createRankSession({
   commit: POB_MANIFEST.commit,
   optimiseRunning: () => optimise.phase.peek() === "running",
   guideRunning: () => guideSession.guide.peek().kind === "running",
-  otherRunning: () => bestRunning.peek() || uniqueSession.running.peek(),
+  otherRunning: () => bestRunning.peek() || yieldUniques() !== null,
 });
+
+/**
+ * The measurement of unique items gives way to everything else: a search, the guide, a skill ranking, the best-build rule
+ * and a writing tool end it instead of being refused (the guide dialog starts it without a tap, so it must never stand in
+ * the player's way). It can be started again; its first measurement is kept by the pool. Always answers null ("nothing
+ * blocks"), so that it stands where a refusal sentence would.
+ */
+export function yieldUniques(): null {
+  if (uniqueSession.running.peek()) uniqueSession.cancel();
+  return null;
+}
 
 /** The held request parts the fits of the unique-item job need (read when a run starts, see `uniqueContext`). */
 let uniqueEndgame: number | undefined;
