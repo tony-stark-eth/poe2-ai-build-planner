@@ -2303,6 +2303,86 @@ end
 -- Roles whose skills are never a trigger: they are no skill the player casts for its damage.
 local TRIGGER_NOT_ROLES = { trigger = true, buff = true, minion = true, curse = true, mark = true, offering = true }
 
+-- The trigger skill's group, with its index, or nil.
+local function triggerGroupOf()
+  for i, group in ipairs(build.skillsTab.socketGroupList) do
+    if isTriggerGroup(group, i) then return group, i end
+  end
+end
+
+-- Takes the Support Gems out of the trigger skill's group (the skill stays) before the main skill's are chosen again, so that
+-- the two groups never share a gem; the caller recalculates. Returns the group or nil.
+local function takeTriggerSupportsOut()
+  local group = triggerGroupOf()
+  if not group then return nil end
+  for i = #group.gemList, 2, -1 do group.gemList[i] = nil end
+  build.skillsTab:ProcessSocketGroup(group)
+  return group
+end
+
+-- The gems that are never a Support Gem of the trigger skill: the request's own exclusions, every Support Gem the main group
+-- holds, and every Support Gem of the same family or the same granted effect as one of them (a set of gem ids).
+local function triggerSupportExclusions(mainGroup, excluded)
+  local out = {}
+  for id in pairs(excluded or {}) do out[id] = true end
+  local effects, families = {}, {}
+  for i = 2, #mainGroup.gemList do
+    local id = mainGroup.gemList[i].gemId
+    out[id] = true
+    local gem = data.gems[id]
+    local effect = gem and gem.grantedEffect
+    if effect then
+      effects[effect] = true
+      for _, family in ipairs(effect.gemFamily or {}) do families[family] = true end
+    end
+  end
+  for id, gem in pairs(data.gems) do
+    local effect = gem.grantedEffect
+    if effect and effect.support and not out[id] then
+      local clash = effects[effect]
+      for _, family in ipairs(effect.gemFamily or {}) do clash = clash or families[family] end
+      if clash then out[id] = true end
+    end
+  end
+  return out
+end
+
+-- Chooses up to `count` Support Gems for the trigger skill's `group` by measurement on its own damage figure (chooseSupports, with
+-- the trigger group as the main socket group for the choice), at the tier cap of the level, never one of
+-- triggerSupportExclusions. Then the main group is restored and the build calculated in full: when the main skill's figure or
+-- TotalEHP is below what it was with the trigger skill alone, the last chosen gem goes and the build is calculated again, until
+-- neither is below or none is left. Returns how many gems the guard took away. Leaves the build calculated.
+local function chooseTriggerSupports(mainGroup, group, level, count, excluded)
+  for i = #group.gemList, 2, -1 do group.gemList[i] = nil end
+  build.skillsTab:ProcessSocketGroup(group)
+  recalculate()
+  if not count or count <= 0 then return 0 end
+  local groups = build.skillsTab.socketGroupList
+  local mainIndex = build.mainSocketGroup or 1
+  local figure0 = report.figure(build.calcsTab.mainOutput)
+  local ehp0 = tonumber(build.calcsTab.mainOutput.TotalEHP) or 0
+  local exclusions = triggerSupportExclusions(mainGroup, excluded)
+  for k = #groups, 1, -1 do if groups[k] == group then build.mainSocketGroup = k break end end
+  local ok, err = pcall(function()
+    recalculate()
+    chooseSupports(group, level, count, supportTierCap(level), exclusions)
+  end)
+  build.mainSocketGroup = mainIndex
+  build.skillsTab:ProcessSocketGroup(mainGroup)
+  if not ok then error(err, 0) end
+  recalculate()
+  local guarded = 0
+  while #group.gemList > 1 do
+    local o = build.calcsTab.mainOutput
+    if report.figure(o) >= figure0 and (tonumber(o.TotalEHP) or 0) >= ehp0 then break end
+    group.gemList[#group.gemList] = nil
+    build.skillsTab:ProcessSocketGroup(group)
+    recalculate()
+    guarded = guarded + 1
+  end
+  return guarded
+end
+
 -- Chooses the skill that triggers the main skill of `mainGroup` by measurement and puts it into the build as its own enabled
 -- socket group, without Support Gems, after the helper skills. `needs` is needsRequest's answer. Candidates: the active skills
 -- of listSkills whose effect carries every type of `needs.types`, other than the main skill, whose role (roleOf) is none of
@@ -2310,8 +2390,9 @@ local TRIGGER_NOT_ROLES = { trigger = true, buff = true, minion = true, curse = 
 -- has (companionLevel). Each candidate is put in as a group, made the main skill for one full calculation, its figure read
 -- (report.figure), and the group taken out with the main skill restored; the build ends as it began. The highest figure above 0
 -- wins (ties: the lowest id). The group is marked `plannerTrigger` (id, name, gemLevel, figure) and the main group `plannerTriggerTried`
--- (how many candidates were measured). Leaves the build calculated.
-local function chooseTrigger(mainGroup, level, needs)
+-- (how many candidates were measured). The trigger skill then gets up to `supportCount` Support Gems of its own
+-- (chooseTriggerSupports; `excludedSupports`: gem ids the request leaves out for the main skill). Leaves the build calculated.
+local function chooseTrigger(mainGroup, level, needs, supportCount, excludedSupports)
   local groups = build.skillsTab.socketGroupList
   local mainIndex = build.mainSocketGroup or 1
   local mainGem = mainGroup.gemList[1]
@@ -2371,6 +2452,9 @@ local function chooseTrigger(mainGroup, level, needs)
       plannerTrigger = { id = best.id, name = best.name, gemLevel = best.gemLevel, figure = best.figure } }
     groups[#groups + 1] = group
     build.skillsTab:ProcessSocketGroup(group)
+    recalculate()
+    group.plannerTrigger.guarded = chooseTriggerSupports(mainGroup, group, level, supportCount, excludedSupports)
+    return
   end
   recalculate()
 end
@@ -2413,8 +2497,16 @@ local function companionFields(reply)
   local trigger = "null"
   for i, group in ipairs(build.skillsTab.socketGroupList) do
     local t = isTriggerGroup(group, i) and group.plannerTrigger
-    if t then trigger = string.format('{"id":%s,"name":%s,"gemLevel":%d,"figure":%s}', jstr(t.id), jstr(t.name), t.gemLevel,
-      type(t.figure) == "number" and string.format("%.17g", t.figure) or "null") end
+    if t then
+      local supports = {}
+      for k = 2, #group.gemList do
+        local gem = data.gems[group.gemList[k].gemId]
+        if gem then supports[#supports + 1] = string.format('{"id":%s,"name":%s,"tier":%d}', jstr(group.gemList[k].gemId), jstr(gem.name), gem.Tier or 0) end
+      end
+      trigger = string.format('{"id":%s,"name":%s,"gemLevel":%d,"figure":%s,"supports":[%s]%s}', jstr(t.id), jstr(t.name), t.gemLevel,
+        type(t.figure) == "number" and string.format("%.17g", t.figure) or "null", table.concat(supports, ","),
+        type(t.guarded) == "number" and string.format(',"guarded":%d', t.guarded) or "")
+    end
   end
   return reply:sub(1, -2) .. string.format(',"companions":[%s],"companionsRejected":[%s],"companionsExcluded":[%s],"companionsRefused":[%s],"trigger":%s,"triggerTried":%d}',
     table.concat(chosen, ","), table.concat(rejected, ","), table.concat(excluded, ","), table.concat(refused, ","), trigger,
@@ -2649,7 +2741,7 @@ function engine_api.createBuild(text)
     if #chosen > 0 then recalculate() end
   end
   if wantCompanions and not skeleton then chooseCompanions(groups[1], level, wantCompanions) end
-  if wantTrigger and not skeleton then chooseTrigger(groups[1], level, wantTrigger) end
+  if wantTrigger and not skeleton then chooseTrigger(groups[1], level, wantTrigger, supportCount or 0, nil) end
   local allMinions = req.allMinions == true and allMinionsFigure(groups[1]) or nil
 
   local reply = madeReply(items, untemplated, chosen, tierName)
@@ -2737,6 +2829,9 @@ function engine_api.setSupports(text)
   end
   local items, group = ownGear()
   local level = build.characterLevel
+  -- the trigger skill's Support Gems go first, so that the main skill's choice never meets them; chosen again at the end
+  local triggerGroup = takeTriggerSupportsOut()
+  if triggerGroup then recalculate() end
   -- the support gems the group holds now, as the very tables, to put them back when the new choice is not better
   local before, figureBefore, hadExcluded = {}, nil, false
   for i = 2, #group.gemList do
@@ -2775,6 +2870,9 @@ function engine_api.setSupports(text)
     end
   end
   recalculate()
+  if triggerGroup then
+    triggerGroup.plannerTrigger.guarded = chooseTriggerSupports(group, triggerGroup, level, supportSockets(level), excluded)
+  end
   local reply = madeReply(items, {}, chosen, nil)
   if req.onlyIfBetter then reply = reply:sub(1, -2) .. string.format(',"changed":%s}', tostring(changed)) end
   return reply
@@ -3061,7 +3159,7 @@ function engine_api.checkpoint(text)
   local chosen = chooseSupports(group, level, supportSockets(level), supportTierCap(level), excluded)
   recalculate()
   if wantCompanions then chooseCompanions(group, level, wantCompanions) end
-  if wantTrigger then chooseTrigger(group, level, wantTrigger) end
+  if wantTrigger then chooseTrigger(group, level, wantTrigger, supportSockets(level), excluded) end
   -- the quest rewards with a choice: chosen by measurement on the finished gear, gems and helper skills, or as the request names them
   local questAnswer
   if givenQuests then
@@ -3229,7 +3327,7 @@ function engine_api.rules()
         "note", "The mods of each piece are chosen by calculation on the main skill's damage figure and the total effective hit points: resistance suffixes first, then the free places in turns, damage first, each time the best group that gains at least pickMin; the places still free take the template's groups. The weapon base is chosen by calculation too: of the bases of the weapon type the character can carry, the weaponCandidates with the highest level requirement are each made as the tier's rare and calculated; the best damage figure wins, then the higher level requirement, then the name. The armour pieces (helmet, body armour, gloves, boots) carry the tier's rune sockets (sockets; socketsBody on the body armour; never more than the base's socket limit) with resistance runes, filled once after the pieces carry the template's mods and before the choice by calculation: per element the rune is the one runeBelow places below the best the character level allows (the lowest when there is none below), and going through the sockets from helmet to boots each takes the rune of the element furthest below its resistance cap (ties: fire, cold, lightning), the rune's value added to a running total; when no element is below its cap the socket and all later ones stay empty. After the choice by calculation, each element still below its cap gets a resistance suffix in place of another suffix of a piece of capSuffixOrder (or in a free place): the candidates are calculated like the choice, the best capSuffixTrials of them are tried in that order, and a swap stays only when the calculation puts the element at its cap without taking another element from its cap."),
       "questChoice", O("note", "A made build takes the quest rewards that have a choice, chosen once by calculation on the finished gear, Support Gems and helper skills: quest by quest in the order of the list, each option with the earlier choices in place, the option with the most damage when that beats taking none, else the one with the most total effective hit points when that beats taking none, else none."),
       "companions", companionRules(),
-      "trigger", O("note", "A request with `needs` (the skill types a skill that triggers the main skill must all carry) gets one such skill, chosen by calculation: the active skills with all the types that are no trigger, buff, minion, curse, mark or offering skill and not in needsExcluded, and whose own needs (corpse, charges, combo...) hold none of the request's needsGate codes, each as the main skill alone without Support Gems, the highest damage figure above 0 wins (ties: the lowest id). It is its own enabled socket group after the helper skills; the main skill and its figure stay.")))
+      "trigger", O("note", "A request with `needs` (the skill types a skill that triggers the main skill must all carry) gets one such skill, chosen by calculation: the active skills with all the types that are no trigger, buff, minion, curse, mark or offering skill and not in needsExcluded, and whose own needs (corpse, charges, combo...) hold none of the request's needsGate codes, each as the main skill alone without Support Gems, the highest damage figure above 0 wins (ties: the lowest id). It is its own enabled socket group after the helper skills; the main skill and its figure stay. It gets Support Gems too, chosen by calculation on its own damage with the main skill's count and tier cap, never one the main skill holds (or one of its family or effect) or the request leaves out, and never at a cost to the main skill's figure or TotalEHP.")))
   return jsonText(reply)
 end
 
