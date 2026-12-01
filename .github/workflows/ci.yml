@@ -107,7 +107,7 @@ jobs:
           - group: mcp
             files: e2e/mcp.spec.ts
           - group: onebuild-rounds
-            files: e2e/onebuild.spec.ts e2e/rounds.spec.ts
+            files: e2e/onebuild.spec.ts e2e/rounds.spec.ts e2e/uniques.spec.ts
           - group: rest
             files: e2e/phoneflow.spec.ts e2e/guidefall.spec.ts e2e/engine.spec.ts e2e/live.spec.ts e2e/stats.spec.ts
     steps:
