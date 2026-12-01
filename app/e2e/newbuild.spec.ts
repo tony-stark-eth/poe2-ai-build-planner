@@ -26,6 +26,8 @@ interface FakeHook {
   gearTierError: string | null;
   /** The ids setSupports was asked to leave out, one list per call. */
   excludes: string[][];
+  /** How many fits the engine has answered. */
+  fits: number;
   /** The tiers setGearTier was asked for. */
   tiers: string[];
   /** The helper skills createBuild answers with when it was asked for them; null: the engine says nothing of them. */
@@ -56,6 +58,7 @@ async function fakeEngine(page: Page): Promise<void> {
       gearTierError: string | null;
       tiers: string[];
       excludes: string[][];
+      fits: number;
       companions:
         | { id: string; name: string; role: string; gemLevel: number; spirit: number; gain: number }[]
         | null;
@@ -73,6 +76,7 @@ async function fakeEngine(page: Page): Promise<void> {
       gearTierError: null,
       tiers: [],
       excludes: [],
+      fits: 0,
       companions: null,
       rejected: [],
       companionExcludes: [],
@@ -326,6 +330,7 @@ async function fakeEngine(page: Page): Promise<void> {
         if (fake.gearTierError) throw new Error(fake.gearTierError);
         current = { ...current, tier: request.tier };
         sessionStorage.setItem("fakeCurrent", JSON.stringify(current));
+        fake.fits++;
         // the engine picks as many Support Gems as before from the chosen ones and one more gem it had not picked
         const all = [...fake.supports, { id: "SupportDelta", name: "Delta Support", tier: 1 }];
         const supports =
@@ -1101,7 +1106,11 @@ test.describe("leaving out support gems", () => {
     await skill(page, "Zeta Bolt").click();
     await page.getByTestId("newbuild-create").click();
     await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready");
-    // the new build is fitted once first; the engine's answer changes after that
+    // the new build is fitted once first; the engine's answer changes after that. The fit starts a moment after the build
+    // shows, so "not busy" alone can be true before it has begun: wait for the fake's own count.
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { __fake: FakeHook }).__fake.fits))
+      .toBeGreaterThan(0);
     await expect(page.getByTestId("gear-tier-busy")).toHaveCount(0);
     await page.evaluate(() => {
       (window as unknown as { __fake: FakeHook }).__fake.supports = [];
