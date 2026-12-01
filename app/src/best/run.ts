@@ -43,6 +43,8 @@ export interface BuildNumbers {
   totalDps: number | null;
   /** True when the search that gave these numbers ended by its safety clock (only set then). */
   stoppedEarly?: boolean;
+  /** Seconds of each round of the search that gave these numbers (information for the trail; the clock counts per round). */
+  roundSeconds?: number[];
 }
 
 export type BestOutcome<T> = { ok: true; value: T } | { ok: false; error: string };
