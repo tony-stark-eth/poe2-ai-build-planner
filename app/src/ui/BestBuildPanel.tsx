@@ -115,7 +115,7 @@ function UniquesStage(props: { state: Extract<BestState, { kind: "ready" }> }) {
     <div class="best-uniques" data-testid="best-uniques-offer">
       <p class="newbuild-hint">
         The same build wearing the unique items that help it most has not been tried. It takes about a quarter
-        of an hour.
+        of an hour on a computer and longer on a phone.
       </p>
       {uniquesError && (
         <p class="import-error" role="alert" data-testid="best-uniques-failed">
