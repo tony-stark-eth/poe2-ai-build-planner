@@ -35,7 +35,8 @@ describe("the player's level in the guide", () => {
 
   it("marks the step the level lies in and the steps before it, and removes nothing", () => {
     const g = guide();
-    expect(headings(g, 8).slice(0, 5)).toEqual([
+    expect(headings(g, 8).slice(0, 6)).toEqual([
+      "At a glance",
       WHERE_HEADING,
       `End of Act 1 (level 5), ${BEHIND_MARK}`,
       `End of Act 2 (level 12), ${HERE_MARK}`,
@@ -47,7 +48,7 @@ describe("the player's level in the guide", () => {
     // every old block is still there, in order; only the heading texts of the steps and the new block differ
     const gone = plain.filter((t) => !marked.includes(t));
     expect(gone).toEqual(["End of Act 1 (level 5)", "End of Act 2 (level 12)"]);
-    expect(marked.indexOf(WHERE_HEADING)).toBeGreaterThan(0);
+    expect(marked.indexOf(WHERE_HEADING)).toBeGreaterThan(marked.indexOf("At a glance"));
     expect(marked.indexOf(WHERE_HEADING)).toBeLessThan(marked.findIndex((t) => t.startsWith("End of Act 1")));
   });
 

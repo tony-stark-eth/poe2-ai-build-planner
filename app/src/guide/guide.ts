@@ -143,7 +143,21 @@ export type GuideInput = {
    * inside a span carries that skill as `main skill` in its request (`guideRequests`). Absent or empty: every step uses the main skill.
    */
   standIn?: readonly StandInSpan[];
+  /**
+   * The bigger nodes of the build's ascendancy that the tree does not have, with the stat lines the tree shows (`makeGuide`
+   * reads them from the tree graph). Present only for a build the planner made; absent: the guide says nothing of free points.
+   */
+  ascendancyLeft?: readonly AscendancyLeftNode[];
 };
+
+/** A bigger ascendancy node the finished build does not have: its name, its kind and the text the tree shows. */
+export type AscendancyLeftNode = { name: string; kind: NodeKind; stats: string[] };
+
+/** The ascendancy points the finished build leaves unspent, and the bigger nodes of its ascendancy it does not have. */
+export type FreeAscendancy = { free: number; nodes: AscendancyLeftNode[] };
+
+/** The campaign facts' own sentences about where the first ascendancy points come from. */
+export type AscendancyFacts = { first: string; entrance: string | null };
 
 export type GuideHeader = {
   format: typeof GUIDE_FORMAT;
@@ -264,6 +278,8 @@ export type GuideSection = {
   mainFromHere?: boolean;
   /** Set at the step where maps start: the waystone tiers of the campaign facts. */
   maps?: MapsStart;
+  /** The planner's assumptions about ascendancy points that are new at this step (the facts list the later trials as unconfirmed). */
+  ascendancyAssumed?: string[];
 };
 
 /** One stretch of levels and the skill played in it; the main skill is the last one and runs to the build's level. */
@@ -282,6 +298,10 @@ export type Guide = {
   gear?: GuideGear;
   /** Which skill is played at which levels while leveling, the main skill last; absent or empty when the main skill is used from the start. */
   skillsWhileLeveling?: GuideSkillSpan[];
+  /** The campaign facts' sentences about the first trial; absent when the facts hold none. */
+  ascendancyFacts?: AscendancyFacts;
+  /** Present when the finished build leaves ascendancy points unspent and the planner made it. */
+  freeAscendancy?: FreeAscendancy;
   /** What a character has at each level from 1 (index 0) to the build's level; absent for a guide made without it. Data only: no text reads it unless a player level is given. */
   pointsByLevel?: { passive: number; ascendancy: number }[];
 };
@@ -605,6 +625,14 @@ export function assembleGuide(input: GuideInput): Guide {
   }
   for (const p of points) for (const s of p.assumed) assume(s);
 
+  const lastPoints = points.at(-1);
+  const lastSpent = lastPoints && treeAtLevel(order, lastPoints, true).ascendancyPoints;
+  const freeCount = lastPoints && lastSpent !== undefined ? lastPoints.ascendancy - lastSpent : 0;
+  const freeAscendancy: FreeAscendancy | undefined =
+    !imported && input.ascendancyLeft !== undefined && freeCount > 0
+      ? { free: freeCount, nodes: input.ascendancyLeft.map((n) => ({ ...n, stats: [...n.stats] })) }
+      : undefined;
+
   const sections: GuideSection[] = [];
   const withHelpers = Boolean(build.companions);
   let previous: {
@@ -648,7 +676,8 @@ export function assembleGuide(input: GuideInput): Guide {
     if (isLast) {
       const fewer: string[] = [];
       if (spent.passive < pts.passive) fewer.push(`${spent.passive} of the ${pts.passive} passive points`);
-      if (spent.ascendancy < pts.ascendancy)
+      // a build the planner made says it in its own part ("Free ascendancy points"); a player's own tree keeps the note
+      if (spent.ascendancy < pts.ascendancy && !freeAscendancy)
         fewer.push(`${spent.ascendancy} of the ${pts.ascendancy} ascendancy points`);
       if (fewer.length > 0)
         notes.push(`The build spends ${fewer.join(" and ")} the rules give at level ${cp.level}.`);
@@ -752,6 +781,7 @@ export function assembleGuide(input: GuideInput): Guide {
         ...(look !== null && { gearLook: look }),
       };
     }
+    const newAssumed = pts.assumed.filter((x) => !(points[i - 1]?.assumed ?? []).includes(x));
     const penalty = penaltyOf(pack.rules, cp);
     if (penalty && (cp.act ?? null) === null && !imported) assume(afterCampaignSentence(penalty.label));
     if (penalty && answer !== null && answer.resistancePenalty !== penalty.penalty)
@@ -783,6 +813,7 @@ export function assembleGuide(input: GuideInput): Guide {
         })),
       resistancePenalty: penalty,
       notes,
+      ...(newAssumed.length > 0 && { ascendancyAssumed: newAssumed }),
       ...(cp.maps && { maps: cp.maps }),
       ...(standIns.length > 0 && {
         standIn: standIn === null ? null : { id: standIn.id, name: standIn.name },
@@ -850,6 +881,8 @@ export function assembleGuide(input: GuideInput): Guide {
     assume(OVER_TIME_SENTENCE);
 
   const gear = gearOf(answers?.at(-1) ?? null);
+  const firstFact = pack.campaign?.facts.find((f) => f.id === "ascendancy.first")?.statement;
+  const entranceFact = pack.campaign?.facts.find((f) => f.id === "ascendancy.sekhemasentrance")?.statement;
   return {
     header: {
       format: GUIDE_FORMAT,
@@ -885,6 +918,8 @@ export function assembleGuide(input: GuideInput): Guide {
       },
     }),
     ...(gear !== null && { gear }),
+    ...(firstFact !== undefined && { ascendancyFacts: { first: firstFact, entrance: entranceFact ?? null } }),
+    ...(freeAscendancy && { freeAscendancy }),
     ...(standIns.length > 0 && build.skill !== null && { skillsWhileLeveling: skillSpans(standIns, build) }),
     ...(input.pointsByLevel && {
       pointsByLevel: input.pointsByLevel.map((p) => ({ passive: p.passive, ascendancy: p.ascendancy })),

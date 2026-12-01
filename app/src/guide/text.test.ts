@@ -56,6 +56,11 @@ describe("guideText", () => {
 
   const expected = `# Leveling guide: Class X / Ascendancy Y, Skill Z
 
+## At a glance
+
+- You play: Skill Z as Class X / Ascendancy Y
+- At level 5: 1,235 damage, 20,000 effective hit points
+
 ## End of Act 1 (level 5)
 
 Points: 2 passive, 0 ascendancy. Gem level: 2.
