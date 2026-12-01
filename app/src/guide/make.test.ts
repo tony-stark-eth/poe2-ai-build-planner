@@ -143,6 +143,12 @@ describe("makeGuide", () => {
     expect(r.order.evaluations).toBeGreaterThan(0);
     expect(calls.checkpoints).toBe(1);
     expect(r.guide.sections[0]?.answer?.skillUsable).toBe(true);
+    // what a character has at every level from 1 to the build's level, from the same rules as the checkpoints
+    const table = r.guide.pointsByLevel ?? [];
+    expect(table).toHaveLength(20);
+    expect(table[0]?.passive).toBe(0);
+    expect(table[19]?.passive).toBe(38);
+    expect(table.map((p) => p.passive)).toEqual([...table.map((p) => p.passive)].sort((a, b) => a - b));
   });
 
   it("gives the same text twice", async () => {

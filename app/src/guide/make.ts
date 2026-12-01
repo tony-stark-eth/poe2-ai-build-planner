@@ -263,6 +263,10 @@ export async function makeGuide(deps: GuideDeps, options: GuideOptions = {}): Pr
         .sort();
       for (const id of ids) skillTexts[id] = textOf(await deps.skillRules(id));
     }
+    const pointsByLevel = Array.from({ length: Math.max(0, build.level) }, (_, i) => {
+      const p = pointsAtLevel(rules, pack.campaign, i + 1);
+      return { passive: p.passive, ascendancy: p.ascendancy };
+    });
     const inputId = await inputIdOf(inputRequestOf({ build, order, points }));
     const guide = assembleGuide({
       pack: guidePack,
@@ -271,6 +275,7 @@ export async function makeGuide(deps: GuideDeps, options: GuideOptions = {}): Pr
       order,
       checkpoints,
       points,
+      pointsByLevel,
       answers,
       skillUsableFrom,
       standIn,

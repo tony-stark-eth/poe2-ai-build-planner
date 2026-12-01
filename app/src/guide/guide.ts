@@ -115,6 +115,11 @@ export type GuideInput = {
   points: PointsAtLevel[];
   /** Same index as `checkpoints`; null for an imported build with its own items (order only, no numbers). */
   answers: CheckpointInfo[] | null;
+  /**
+   * The passive and ascendancy points a character has at every level from 1 (index 0) to the build's level, from the same rules
+   * and campaign facts as `points`. Absent: the guide cannot say what a character has at a level between two checkpoints.
+   */
+  pointsByLevel?: readonly { passive: number; ascendancy: number }[];
   /** The level from which the skill can be used (`skillRules`); null when unknown. */
   skillUsableFrom: number | null;
   /** By gem id: the role and description of the main skill and of the last checkpoint's helper skills. Read at run time. */
@@ -258,6 +263,8 @@ export type Guide = {
   gear?: GuideGear;
   /** Which skill is played at which levels while leveling, the main skill last; absent or empty when the main skill is used from the start. */
   skillsWhileLeveling?: GuideSkillSpan[];
+  /** What a character has at each level from 1 (index 0) to the build's level; absent for a guide made without it. Data only: no text reads it unless a player level is given. */
+  pointsByLevel?: { passive: number; ascendancy: number }[];
 };
 
 /** The part of a tree at a level: the node ids (ascending) and the attribute choices of exactly those nodes. */
@@ -825,5 +832,8 @@ export function assembleGuide(input: GuideInput): Guide {
     }),
     ...(gear !== null && { gear }),
     ...(standIns.length > 0 && build.skill !== null && { skillsWhileLeveling: skillSpans(standIns, build) }),
+    ...(input.pointsByLevel && {
+      pointsByLevel: input.pointsByLevel.map((p) => ({ passive: p.passive, ascendancy: p.ascendancy })),
+    }),
   };
 }
