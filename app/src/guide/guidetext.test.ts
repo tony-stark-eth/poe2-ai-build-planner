@@ -1,8 +1,18 @@
 import { describe, expect, it } from "vitest";
 import type { CheckpointInfo } from "../engine/protocol";
-import { answer, exactAnswers, gearCheck, gearFacts, gearPlan, input, node, stats } from "./fixtures";
+import {
+  answer,
+  counted,
+  exactAnswers,
+  gearCheck,
+  gearFacts,
+  gearPlan,
+  input,
+  node,
+  stats,
+} from "./fixtures";
 import { gearPriorities, NOT_ON_GEAR } from "./gear";
-import { assembleGuide, type GuideInput } from "./guide";
+import { assembleGuide, type GuideInput, type OrderNode, treeAtLevel } from "./guide";
 import { guideText } from "./text";
 
 const textOf = (over: Partial<GuideInput> = {}) => guideText(assembleGuide(input(over)));
@@ -281,5 +291,43 @@ describe("a step without a change of Support Gems", () => {
     expect(last).toContain("New: Support A");
     expect(last).not.toContain("No change since the step before.");
     expect(last).not.toContain("Leaves:");
+  });
+});
+
+describe("a node that costs no point", () => {
+  // a notable with a free option behind it, then a small node: the option is not a point, as Path of Building counts
+  const free: OrderNode = { id: 102, name: "Option", kind: "notable", free: true };
+  const order = {
+    passive: [],
+    ascendancy: [node(101, undefined, "notable", "Parent"), free, node(103)],
+    notOrdered: [],
+  };
+
+  it("comes with the node before it and is not counted as a point", () => {
+    const one = treeAtLevel(order, { passive: 0, ascendancy: 1, assumed: [] }, false);
+    expect(one).toMatchObject({ ascendancyCount: 2, ascendancyPoints: 1, nodes: [101, 102] });
+    const two = treeAtLevel(order, { passive: 0, ascendancy: 2, assumed: [] }, false);
+    expect(two).toMatchObject({ ascendancyCount: 3, ascendancyPoints: 2 });
+    expect(treeAtLevel(order, { passive: 0, ascendancy: 0, assumed: [] }, false).ascendancyCount).toBe(0);
+  });
+
+  it("makes the guide's points and the engine's agree: no note, and the header counts the points", () => {
+    const text = textOf({
+      order,
+      checkpoints: [
+        { level: 5, label: "Level 5" },
+        { level: 10, label: "Level 10" },
+      ],
+      points: [
+        { passive: 0, ascendancy: 1, assumed: [] },
+        { passive: 0, ascendancy: 2, assumed: [] },
+      ],
+      answers: [answer({ counted: counted(0, 1) }), answer({ counted: counted(0, 2) })],
+      build: { ...input().build, level: 10 },
+    });
+    expect(text).toContain("Points: 0 passive, 1 ascendancy.");
+    expect(text).toContain("Points: 0 passive, 2 ascendancy.");
+    expect(text).not.toContain("Path of Building counts");
+    expect(step(text, "Level 5")).toContain("1. Parent\n2. Option");
   });
 });

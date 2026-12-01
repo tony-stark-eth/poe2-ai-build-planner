@@ -9,6 +9,7 @@ import type { Candidate, Evaluator } from "../optimizer/types";
 import type { SkillFactsFile } from "../rules/skill-facts";
 import type { BuildState } from "../tree/build";
 import type { TreeGraph } from "../tree/model";
+import { nodeCost } from "../tree/rules";
 import { checkpointLevels, pointsAtLevel } from "./checkpoints";
 import {
   assembleGuide,
@@ -211,6 +212,8 @@ export async function makeGuide(deps: GuideDeps, options: GuideOptions = {}): Pr
         name: n?.name ?? "Unknown node",
         kind: n?.kind ?? "small",
         ...(attribute !== undefined && { attribute }),
+        // a node that costs no point (the option of a multiple-choice node) is not counted as one
+        ...(n !== undefined && nodeCost(graph, index) === 0 && { free: true as const }),
       };
     };
     const order: GuideOrder = {
