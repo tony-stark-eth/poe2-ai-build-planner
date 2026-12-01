@@ -2361,11 +2361,26 @@ local function triggerSupportExclusions(mainGroup, excluded, supportNames)
   return out
 end
 
+-- What the build lacks of each attribute, max(0, required - have), from a calculation's output.
+local function attributeGaps(o)
+  local function gap(have, need) return math.max(0, (tonumber(need) or 0) - (tonumber(have) or 0)) end
+  return { gap(o.Str, o.ReqStr), gap(o.Dex, o.ReqDex), gap(o.Int, o.ReqInt) }
+end
+
+-- True when a gap of `gaps` is larger than the same gap of `old`.
+local function gapsLarger(gaps, old)
+  for i = 1, 3 do if gaps[i] > old[i] then return true end end
+  return false
+end
+
 -- Chooses up to `count` Support Gems for the trigger skill's `group` by measurement on its own damage figure (chooseSupports, with
 -- the trigger group as the main socket group for the choice), at the tier cap of the level, never one of
--- triggerSupportExclusions. Then the main group is restored and the build calculated in full: when the main skill's figure or
--- TotalEHP is below what it was with the trigger skill alone, the last chosen gem goes and the build is calculated again, until
--- neither is below or none is left. Returns how many gems the guard took away. Leaves the build calculated.
+-- triggerSupportExclusions. Then the main group is restored and the build calculated in full. Guard: the main skill's figure and
+-- TotalEHP must not be below what they were with the trigger skill alone, and no attribute gap (gapsLarger) may be larger than with
+-- the trigger skill alone. When a gap is larger, the chosen gem nearest the end whose removal alone brings every gap back is added to
+-- the exclusions and the choice runs again from an empty group (at most count + 1 times); when none helps, or for the figure or
+-- TotalEHP, the last chosen gem goes and the build is calculated again, until nothing is below or larger or none is left.
+-- Returns how many gems and repeats the guard took (`guarded`). Leaves the build calculated.
 local function chooseTriggerSupports(mainGroup, group, level, count, excluded, supportNames)
   for i = #group.gemList, 2, -1 do group.gemList[i] = nil end
   build.skillsTab:ProcessSocketGroup(group)
@@ -2375,20 +2390,41 @@ local function chooseTriggerSupports(mainGroup, group, level, count, excluded, s
   local mainIndex = build.mainSocketGroup or 1
   local figure0 = report.figure(build.calcsTab.mainOutput)
   local ehp0 = tonumber(build.calcsTab.mainOutput.TotalEHP) or 0
+  local gaps0 = attributeGaps(build.calcsTab.mainOutput)
   local exclusions = triggerSupportExclusions(mainGroup, excluded, supportNames)
-  for k = #groups, 1, -1 do if groups[k] == group then build.mainSocketGroup = k break end end
-  local ok, err = pcall(function()
-    recalculate()
-    chooseSupports(group, level, count, supportTierCap(level), exclusions)
-  end)
-  build.mainSocketGroup = mainIndex
-  build.skillsTab:ProcessSocketGroup(mainGroup)
-  if not ok then error(err, 0) end
-  recalculate()
   local guarded = 0
+  for attempt = 0, count + 1 do
+    for k = #groups, 1, -1 do if groups[k] == group then build.mainSocketGroup = k break end end
+    local ok, err = pcall(function()
+      recalculate()
+      chooseSupports(group, level, count, supportTierCap(level), exclusions)
+    end)
+    build.mainSocketGroup = mainIndex
+    build.skillsTab:ProcessSocketGroup(mainGroup)
+    if not ok then error(err, 0) end
+    recalculate()
+    if not gapsLarger(attributeGaps(build.calcsTab.mainOutput), gaps0) or attempt > count then break end
+    local found
+    for k = #group.gemList, 2, -1 do
+      local gem = table.remove(group.gemList, k)
+      build.skillsTab:ProcessSocketGroup(group)
+      recalculate()
+      local fine = not gapsLarger(attributeGaps(build.calcsTab.mainOutput), gaps0)
+      table.insert(group.gemList, k, gem)
+      if fine then found = gem.gemId break end
+    end
+    build.skillsTab:ProcessSocketGroup(group)
+    if not found then recalculate() break end
+    exclusions[found] = true
+    guarded = guarded + 1
+    for i = #group.gemList, 2, -1 do group.gemList[i] = nil end
+    build.skillsTab:ProcessSocketGroup(group)
+    recalculate()
+  end
+  recalculate()
   while #group.gemList > 1 do
     local o = build.calcsTab.mainOutput
-    if report.figure(o) >= figure0 and (tonumber(o.TotalEHP) or 0) >= ehp0 then break end
+    if report.figure(o) >= figure0 and (tonumber(o.TotalEHP) or 0) >= ehp0 and not gapsLarger(attributeGaps(o), gaps0) then break end
     group.gemList[#group.gemList] = nil
     build.skillsTab:ProcessSocketGroup(group)
     recalculate()
@@ -3342,7 +3378,7 @@ function engine_api.rules()
         "note", "The mods of each piece are chosen by calculation on the main skill's damage figure and the total effective hit points: resistance suffixes first, then the free places in turns, damage first, each time the best group that gains at least pickMin; the places still free take the template's groups. The weapon base is chosen by calculation too: of the bases of the weapon type the character can carry, the weaponCandidates with the highest level requirement are each made as the tier's rare and calculated; the best damage figure wins, then the higher level requirement, then the name. The armour pieces (helmet, body armour, gloves, boots) carry the tier's rune sockets (sockets; socketsBody on the body armour; never more than the base's socket limit) with resistance runes, filled once after the pieces carry the template's mods and before the choice by calculation: per element the rune is the one runeBelow places below the best the character level allows (the lowest when there is none below), and going through the sockets from helmet to boots each takes the rune of the element furthest below its resistance cap (ties: fire, cold, lightning), the rune's value added to a running total; when no element is below its cap the socket and all later ones stay empty. After the choice by calculation, each element still below its cap gets a resistance suffix in place of another suffix of a piece of capSuffixOrder (or in a free place): the candidates are calculated like the choice, the best capSuffixTrials of them are tried in that order, and a swap stays only when the calculation puts the element at its cap without taking another element from its cap."),
       "questChoice", O("note", "A made build takes the quest rewards that have a choice, chosen once by calculation on the finished gear, Support Gems and helper skills: quest by quest in the order of the list, each option with the earlier choices in place, the option with the most damage when that beats taking none, else the one with the most total effective hit points when that beats taking none, else none."),
       "companions", companionRules(),
-      "trigger", O("note", "A request with `needs` (the skill types a skill that triggers the main skill must all carry) gets one such skill, chosen by calculation: the active skills with all the types that are no trigger, buff, minion, curse, mark or offering skill and not in needsExcluded, and whose own needs (corpse, charges, combo...) hold none of the request's needsGate codes, each as the main skill alone without Support Gems, the highest damage figure above 0 wins (ties: the lowest id). It is its own enabled socket group after the helper skills; the main skill and its figure stay. It gets Support Gems too, chosen by calculation on its own damage with the main skill's count and tier cap, never one the main skill holds (or one of its family or effect), the request leaves out or it names in needsSupportsExcluded (the Support Gems the planner holds a note about), and never at a cost to the main skill's figure or TotalEHP.")))
+      "trigger", O("note", "A request with `needs` (the skill types a skill that triggers the main skill must all carry) gets one such skill, chosen by calculation: the active skills with all the types that are no trigger, buff, minion, curse, mark or offering skill and not in needsExcluded, and whose own needs (corpse, charges, combo...) hold none of the request's needsGate codes, each as the main skill alone without Support Gems, the highest damage figure above 0 wins (ties: the lowest id). It is its own enabled socket group after the helper skills; the main skill and its figure stay. It gets Support Gems too, chosen by calculation on its own damage with the main skill's count and tier cap, never one the main skill holds (or one of its family or effect), the request leaves out or it names in needsSupportsExcluded (the Support Gems the planner holds a note about), and never at a cost to the main skill's figure or TotalEHP, and never leaving an attribute missing that the build did not lack without them.")))
   return jsonText(reply)
 end
 

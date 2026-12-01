@@ -30,6 +30,28 @@ function supportLines(index)
   return table.concat(out, "\\n")
 end
 function groupCount() return #build.skillsTab.socketGroupList end
+-- what the build lacks of Str, Dex and Int (max(0, required - have)) in a full calculation, with the trigger group's Support Gems
+-- and without them (taken out for the calculation and put back)
+local function gapsOf()
+  build.buildFlag = true
+  runCallback("OnFrame")
+  local o = build.calcsTab.mainOutput
+  local function gap(have, need) return math.max(0, (tonumber(need) or 0) - (tonumber(have) or 0)) end
+  return string.format("%d,%d,%d", gap(o.Str, o.ReqStr), gap(o.Dex, o.ReqDex), gap(o.Int, o.ReqInt))
+end
+function triggerGaps()
+  local groups = build.skillsTab.socketGroupList
+  local g = groups[#groups]
+  local with = gapsOf()
+  local saved = {}
+  for i = #g.gemList, 2, -1 do saved[i] = g.gemList[i]; g.gemList[i] = nil end
+  build.skillsTab:ProcessSocketGroup(g)
+  local alone = gapsOf()
+  for i = 2, #saved do g.gemList[i] = saved[i] end
+  build.skillsTab:ProcessSocketGroup(g)
+  gapsOf()
+  return with .. "|" .. alone
+end
 function fullNow()
   build.buildFlag = true
   runCallback("OnFrame")
@@ -280,6 +302,21 @@ describe("the trigger skill", { skip: !clone && "POB2_CLONE is not set" }, () =>
         assert.equal(found, "yes", name);
       }
     });
+
+    for (const level of [20, 45, 65, 90]) {
+      it(`leaves no attribute missing that the build did not lack without the trigger's Support Gems, level ${level}`, () => {
+        const b = JSON.parse(call("createBuild", request(level, { needsSupportsExcluded: held })));
+        assert.ok(b.trigger);
+        const [withGems, alone] = run("return triggerGaps()")
+          .split("|")
+          .map((x) => x.split(",").map(Number));
+        for (let i = 0; i < 3; i++)
+          assert.ok(withGems[i] <= alone[i], `attribute ${i}: ${withGems} against ${alone}`);
+        console.log(`level ${level}: gaps ${withGems} (alone ${alone}), guarded ${b.trigger.guarded}`);
+        // a level where the choice by damage alone takes a gem of a colour the build lacks (found by measuring at the pinned data)
+        if (level === 65) assert.ok(b.trigger.guarded >= 1, "the guard took a gem or a repeat");
+      });
+    }
 
     it("keeps them out of the trigger skill, and fills the sockets with the next best gems", () => {
       for (const level of [20, 45, 90]) {

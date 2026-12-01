@@ -143,8 +143,9 @@ describe("the Support Gems of the trigger skill in the guide", () => {
     expect(text).toContain("Support Gems for Fire Bolt: Gem A (tier 1), Gem B (tier 2)");
     expect(text).toContain("Support Gems for Flame Wave: none yet.");
     expect(
-      text.split("Its Support Gems are chosen for its own damage, among those the main skill does not use.")
-        .length - 1,
+      text.split(
+        "Its Support Gems are chosen for its own damage, among those the main skill does not use and never one that leaves an attribute missing.",
+      ).length - 1,
       "said once",
     ).toBe(1);
     expect(text).not.toMatch(/supports/i);
@@ -157,7 +158,7 @@ describe("the Support Gems of the trigger skill in the guide", () => {
     for (const r of guideRequests(i)) expect(r.needsSupportsExcluded).toEqual(["Gem Y", "Gem Z"]);
     const text = guideText(assembleGuide(i));
     const sentence =
-      "Its Support Gems are chosen for its own damage, among those the main skill does not use, and a Support Gem the planner holds a note about is left out.";
+      "Its Support Gems are chosen for its own damage, among those the main skill does not use and never one that leaves an attribute missing, and a Support Gem the planner holds a note about is left out.";
     expect(text.split(sentence).length - 1, "said once").toBe(1);
     expect(guideText(assembleGuide(needsInput([withGems, withGems, flame])))).not.toContain("is left out");
   });
