@@ -221,8 +221,25 @@ export async function ready(page: Page): Promise<void> {
   await page.waitForFunction(() => window.__planner !== undefined);
 }
 
+/**
+ * Where a node is on the screen. The scene follows a resized canvas only at the next frame (a ResizeObserver): right after rows
+ * above the tree appeared or went, the node is still reported at its old place, and a click there misses it. So the place is read
+ * until two readings a frame apart agree.
+ */
 export async function nodePoint(page: Page, id: number): Promise<{ x: number; y: number }> {
-  const p = await page.evaluate((nodeId) => window.__planner?.nodeScreen(nodeId) ?? null, id);
+  const p = await page.evaluate(async (nodeId) => {
+    const read = () => window.__planner?.nodeScreen(nodeId) ?? null;
+    const frame = () => new Promise<void>((done) => requestAnimationFrame(() => done()));
+    await frame();
+    let last = read();
+    for (let i = 0; i < 120; i++) {
+      await frame();
+      const now = read();
+      if (last && now && now.x === last.x && now.y === last.y) return now;
+      last = now;
+    }
+    return last;
+  }, id);
   if (!p) throw new Error(`node ${id} has no screen position`);
   return p;
 }
