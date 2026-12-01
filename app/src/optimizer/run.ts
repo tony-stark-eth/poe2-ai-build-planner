@@ -113,6 +113,12 @@ export interface RunDeps {
    * choice of attribute nodes the build already has: a candidate cannot name such a choice. Without it the pass does not run.
    */
   verify?: (state: BuildState) => Promise<Stats | null>;
+  /**
+   * Whether that pass may run now; absent means yes. The app allows it only for a build that wears a unique item: the search's
+   * own numbers often show a gap the whole-tree calculation does not have, and finding that out costs a calculation of ten
+   * seconds and more in every round, which a build without a unique item must not pay.
+   */
+  rechoose?: () => boolean;
 }
 
 /** How far past `maxTakeCost` a key node may be and still be asked for its power (paths get shorter as the tree grows). */
@@ -491,7 +497,12 @@ export function createOptimiserRun(deps: RunDeps): {
         let tree = pass.state;
         let stats = pass.stats;
         let rechosen: Rechosen[] = [];
-        if (deps.verify && options.meetRequirements && totalGap(attributeGaps(stats)) > 0) {
+        if (
+          deps.verify &&
+          options.meetRequirements &&
+          (deps.rechoose?.() ?? true) &&
+          totalGap(attributeGaps(stats)) > 0
+        ) {
           const verify = deps.verify;
           const more = await rechooseAttributes({
             graph,

@@ -157,6 +157,8 @@ export interface OptimiseDeps {
    * null when it cannot say. The proposal shows these numbers; the search's own are compared with them.
    */
   verify?: (state: BuildState) => Promise<Stats | null>;
+  /** Whether a run may change the choice of attribute nodes the build already has (`RunDeps.rechoose`); absent means yes. */
+  rechoose?: () => boolean;
   /**
    * The fit of a proposal's tree on a helper: the numbers, what it chose (`choiceKey`) and the fitted build as a PoB code; null
    * when the build is not one the planner made or the engine cannot say. Used in place of `verify` when it answers.
@@ -918,6 +920,7 @@ export function createOptimise(deps: OptimiseDeps): {
       graph,
       ...(deps.clock && { clock: deps.clock }),
       ...(deps.verify && { verify: deps.verify }),
+      ...(deps.rechoose && { rechoose: deps.rechoose }),
     });
     runner = { pool, graph, run: made, unsubscribe: made.state.subscribe(onRun) };
     return made;
