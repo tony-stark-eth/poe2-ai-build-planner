@@ -377,6 +377,36 @@ interface StepFacts {
   now: number[];
   before: number;
   dimmed: number;
+  box: { left: number; top: number; right: number; bottom: number } | null;
+}
+
+/** The nodes of the step lie inside the tree area: under the strip, above the floating buttons, inside the width. */
+async function expectStepInArea(page: Page) {
+  await expect
+    .poll(
+      async () => {
+        const facts = await stepFacts(page);
+        const strip = await page.getByTestId("guide-step-strip").boundingBox();
+        const host = await page.getByTestId("canvas-host").boundingBox();
+        const floating = (await page.locator(".float-actions").count())
+          ? await page.locator(".float-actions").boundingBox()
+          : null;
+        const box = facts?.box;
+        if (!box || !strip || !host) return "no box";
+        const limit = floating ? floating.y : host.y + host.height;
+        const problems = [
+          box.top >= strip.y + strip.height
+            ? ""
+            : `top ${box.top} under the strip's bottom ${strip.y + strip.height}`,
+          box.bottom <= limit ? "" : `bottom ${box.bottom} below ${limit}`,
+          box.left >= host.x ? "" : `left ${box.left}`,
+          box.right <= host.x + host.width ? "" : `right ${box.right}`,
+        ].filter((x) => x !== "");
+        return problems.join("; ");
+      },
+      { timeout: 10_000 },
+    )
+    .toBe("");
 }
 
 const stepFacts = (page: Page) =>
@@ -407,6 +437,7 @@ async function stepViewCourse(page: Page, width: number) {
   await expect(page.getByTestId("guide-step-points")).toHaveText("2 points");
   const first = await stepFacts(page);
   expect(first).toMatchObject({ step: 0, now: [N.A1, N.A2], before: 0 });
+  await expectStepInArea(page);
   expect(first?.dimmed).toBeGreaterThan(0);
   // nothing runs outside the screen
   const box = await strip.boundingBox();
@@ -415,6 +446,11 @@ async function stepViewCourse(page: Page, width: number) {
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
   ).toBeLessThanOrEqual(0);
+  // on a phone the assumed-gear rows and the node value row step aside for the tree, and come back
+  if (touch) {
+    await expect(page.getByTestId("gear-note")).toBeHidden();
+    await expect(page.getByTestId("heat-control")).toBeHidden();
+  } else await expect(page.getByTestId("gear-note")).toBeVisible();
   await shot(page, `guide-step-view-${touch ? "phone" : "desktop"}.png`);
 
   // the way on and back, and the ends
@@ -429,6 +465,7 @@ async function stepViewCourse(page: Page, width: number) {
   await expect(strip).toHaveAttribute("data-count", "1");
   await expect(page.getByTestId("guide-step-points")).toHaveText("1 point");
   expect(await stepFacts(page)).toMatchObject({ step: 2, now: [N.T], before: 4 });
+  await expectStepInArea(page);
   await expect(next).toBeDisabled();
   await prev.click();
   await expect(strip).toHaveAttribute("data-step", "1");
@@ -459,6 +496,7 @@ async function stepViewCourse(page: Page, width: number) {
   expect(await stepFacts(page)).toBeNull();
   expect(await page.evaluate(() => window.__planner?.dimmedNodes())).toBe(0);
   expect(await allocatedIds(page)).toEqual(before);
+  await expect(page.getByTestId("gear-note")).toBeVisible();
 }
 
 test.describe("leveling guide, desktop", () => {

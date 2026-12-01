@@ -4,7 +4,7 @@ import { guideSession, optimise, session } from "../engine/app-session";
 import { DIM } from "../tree/render/states";
 import { aboutOpen } from "./AboutDialog";
 import { buildsOpen } from "./builds";
-import { endStepView, splitSteps, stepView } from "./guide-step-view";
+import { endStepView, neighbourStep, splitSteps, stepView } from "./guide-step-view";
 import { closeGuide, guideOpen, openGuideAtStep } from "./guide-view";
 import { build, hovered, looks, selected } from "./state";
 import { uncountedOpen } from "./UncountedSheet";
@@ -15,6 +15,8 @@ export interface StepViewFacts {
   now: number[];
   before: number;
   dimmed: number;
+  /** Screen box of the nodes of the step in CSS pixels of the page; null when the step has none or the scene is not there. */
+  box: { left: number; top: number; right: number; bottom: number } | null;
 }
 
 declare global {
@@ -53,8 +55,8 @@ export function moveStepView(direction: 1 | -1): void {
   const v = stepView.peek();
   const guide = readyGuide();
   if (!v || !guide) return;
-  const step = v.step + direction;
-  if (!guide.sections[step]) return;
+  const step = neighbourStep(guide.sections, v.step, direction);
+  if (step === null) return;
   selected.value = -1;
   stepView.value = { step, ...splitSteps(guide.sections, step) };
 }
@@ -91,6 +93,19 @@ if (typeof window !== "undefined") {
     let dimmed = 0;
     const nodes = looks.peek()?.nodes;
     if (nodes) for (const x of nodes) if ((x & DIM) !== 0) dimmed++;
-    return { step: v.step, now: [...v.now].sort((a, b) => a - b), before: v.before.length, dimmed };
+    let box: StepViewFacts["box"] = null;
+    for (const id of v.now) {
+      const p = window.__planner?.nodeScreen(id);
+      if (!p) continue;
+      box = box
+        ? {
+            left: Math.min(box.left, p.x),
+            top: Math.min(box.top, p.y),
+            right: Math.max(box.right, p.x),
+            bottom: Math.max(box.bottom, p.y),
+          }
+        : { left: p.x, top: p.y, right: p.x, bottom: p.y };
+    }
+    return { step: v.step, now: [...v.now].sort((a, b) => a - b), before: v.before.length, dimmed, box };
   };
 }

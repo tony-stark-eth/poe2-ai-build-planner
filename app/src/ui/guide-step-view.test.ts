@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { hasNodes, type StepNodes, splitSteps } from "./guide-step-view";
+import { IDS, makeWorld } from "../../tests/helpers/world";
+import { createBuild } from "../tree/build";
+import { DIM, EdgeLook, HIT, NodeLook } from "../tree/render/states";
+import { computeStepLooks, hasNodes, neighbourStep, type StepNodes, splitSteps } from "./guide-step-view";
 import { type GuideLayout, stepSectionIndexes } from "./guide-view";
 
 // invented node ids
@@ -60,5 +63,44 @@ describe("stepSectionIndexes", () => {
     expect(stepSectionIndexes(steps, layout(["End of Act 1 (level 12)", "Gear", "Level 60"]))).toBeNull();
     expect(stepSectionIndexes(steps, layout(["Gear"]))).toBeNull();
     expect(stepSectionIndexes([], layout(["Gear"]))).toBeNull();
+  });
+});
+
+describe("neighbourStep", () => {
+  it("skips steps without nodes and says null at the ends", () => {
+    // steps: 0 has nodes, 1 has, 2 has none, 3 has
+    expect(neighbourStep(sections, 1, 1)).toBe(3);
+    expect(neighbourStep(sections, 3, -1)).toBe(1);
+    expect(neighbourStep(sections, 3, 1)).toBeNull();
+    expect(neighbourStep(sections, 0, -1)).toBeNull();
+    expect(neighbourStep([step([1]), step([]), step([])], 0, 1)).toBeNull();
+  });
+});
+
+describe("computeStepLooks", () => {
+  const g = makeWorld();
+  const at = (id: number) => g.indexById.get(id) as number;
+  const edgeOf = (a: number, b: number) =>
+    g.edges.findIndex((e) => (e.from === at(a) && e.to === at(b)) || (e.from === at(b) && e.to === at(a)));
+  const looks = computeStepLooks(g, createBuild(0, 10), {
+    before: [IDS.a],
+    now: [IDS.b],
+    later: [IDS.keystone, IDS.notable],
+  });
+
+  it("draws the step's nodes bright, earlier ones and the start taken but muted, the rest dimmed", () => {
+    expect(looks.nodes[at(IDS.b)]).toBe(NodeLook.allocated | HIT);
+    expect(looks.nodes[at(IDS.a)]).toBe(NodeLook.allocated | DIM);
+    expect(looks.nodes[at(IDS.startAlpha)]).toBe(NodeLook.allocated | DIM);
+    expect(looks.nodes[at(IDS.keystone)]).toBe(NodeLook.normal | DIM);
+    expect(looks.nodes[at(IDS.notable)]).toBe(NodeLook.normal | DIM);
+    expect(looks.nodes[at(IDS.betaNear)]).toBe(NodeLook.normal | DIM);
+  });
+
+  it("makes a connection bright only when one end is a node of the step", () => {
+    expect(looks.edges[edgeOf(IDS.startAlpha, IDS.a)]).toBe(EdgeLook.allocated | DIM);
+    expect(looks.edges[edgeOf(IDS.a, IDS.b)]).toBe(EdgeLook.allocated);
+    expect(looks.edges[edgeOf(IDS.b, IDS.keystone)]).toBe(EdgeLook.normal);
+    expect(looks.edges[edgeOf(IDS.keystone, IDS.betaMid)]).toBe(EdgeLook.normal | DIM);
   });
 });

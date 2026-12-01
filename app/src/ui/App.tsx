@@ -6,6 +6,7 @@ import { BuildsDialog } from "./BuildsDialog";
 import { DataLine, DataVersion, VersionSetting } from "./DataLine";
 import { DebugPanel } from "./DebugPanel";
 import { GuideDialog } from "./GuideDialog";
+import { stepView } from "./guide-step-view";
 import { Header } from "./Header";
 import { ImportDialog } from "./ImportDialog";
 import { NewBuildDialog } from "./NewBuildDialog";
@@ -96,7 +97,7 @@ export function App() {
   }, []);
 
   return (
-    <div class="app">
+    <div class={stepView.value ? "app step-view" : "app"}>
       <Content />
       {debug && <DebugPanel onClose={() => setDebug(false)} />}
       <AboutDialog />

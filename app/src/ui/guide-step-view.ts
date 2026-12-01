@@ -49,10 +49,22 @@ export function endStepView(): void {
   stepView.value = null;
 }
 
+/** The nearest step with nodes in a direction (1 after, -1 before) from step `from`; null when there is none. */
+export function neighbourStep(
+  sections: readonly StepNodes[],
+  from: number,
+  direction: 1 | -1,
+): number | null {
+  for (let i = from + direction; i >= 0 && i < sections.length; i += direction)
+    if (hasNodes(sections[i] as StepNodes)) return i;
+  return null;
+}
+
 /**
- * The looks of the tree in the step view. Nodes of earlier steps (and the start nodes) look taken, this step's nodes look taken
- * and carry the search's HIT flag, everything else carries DIM (the later steps' nodes, nodes the build has but this step does
- * not, nodes nobody took). A connection stays bright when both its ends are earlier or in this step.
+ * The looks of the tree in the step view, made from the look the search gives: this step's nodes are taken and carry HIT
+ * (bright), nodes of earlier steps and the start nodes are taken and carry DIM (muted), everything else is normal and carries
+ * DIM (later steps' nodes, nodes the build has but this step does not, nodes nobody took). A connection is bright only when one
+ * of its ends is a node of this step; between two earlier nodes it is muted.
  */
 export function computeStepLooks(
   graph: TreeGraph,
@@ -76,7 +88,7 @@ export function computeStepLooks(
   const nodes = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
     if (now[i] === 1) nodes[i] = NodeLook.allocated | HIT;
-    else if (taken[i] === 1) nodes[i] = NodeLook.allocated;
+    else if (taken[i] === 1) nodes[i] = NodeLook.allocated | DIM;
     else nodes[i] = NodeLook.normal | DIM;
   }
   const lit = (i: number) => taken[i] === 1 || now[i] === 1;
@@ -84,7 +96,8 @@ export function computeStepLooks(
   graph.edges.forEach((e, k) => {
     const both = lit(e.from) && lit(e.to);
     const same = graph.nodes[e.from]?.ascendancy === graph.nodes[e.to]?.ascendancy;
-    edges[k] = both ? (same ? EdgeLook.allocated : EdgeLook.normal) : EdgeLook.normal | DIM;
+    const look = both && same ? EdgeLook.allocated : EdgeLook.normal;
+    edges[k] = now[e.from] === 1 || now[e.to] === 1 ? look : look | DIM;
   });
   return { nodes, edges };
 }
