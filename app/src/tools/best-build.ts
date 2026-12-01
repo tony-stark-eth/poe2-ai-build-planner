@@ -35,10 +35,17 @@ const gain = (now: number | null, was: number | null): number | null =>
   now === null || was === null || !(was > 0) ? null : Math.round((now / was - 1) * 1000) / 10;
 
 /** The second version of the best build, named next to the plain one; absent for a result without the field. */
-function uniquesJson(r: BestResult): JsonValue | undefined {
+function uniquesJson(r: BestResult, stageRuns: boolean): JsonValue | undefined {
   const v = r.withUniques;
   const w = r.winner;
-  if (v === undefined || !w) return undefined;
+  if (!w) return undefined;
+  if (v === undefined)
+    return {
+      available: false,
+      why: stageRuns
+        ? "The search for unique items is still running after the build above; ask again in a few minutes for the second version."
+        : 'The search for unique items has not run for this result. The player can start it with the button "Try unique items" on the best-build screen.',
+    };
   if (!isUniquesVersion(v)) return { available: false, why: v.none };
   return {
     available: true,
@@ -55,7 +62,12 @@ function uniquesJson(r: BestResult): JsonValue | undefined {
   };
 }
 
-function resultJson(r: BestResult, dataNote: string | undefined, playerLevel: number | null): JsonValue {
+function resultJson(
+  r: BestResult,
+  dataNote: string | undefined,
+  playerLevel: number | null,
+  stageRuns: boolean,
+): JsonValue {
   const w = r.winner;
   return {
     ...(dataNote && { dataNote }),
@@ -73,7 +85,7 @@ function resultJson(r: BestResult, dataNote: string | undefined, playerLevel: nu
       saved: r.entryId !== null,
       ...(gainsSentence(w.gains) !== "" && { gains: w.gains ?? [], gainsNote: gainsSentence(w.gains) }),
     },
-    ...(uniquesJson(r) !== undefined && { withUniques: uniquesJson(r) as JsonValue }),
+    ...(uniquesJson(r, stageRuns) !== undefined && { withUniques: uniquesJson(r, stageRuns) as JsonValue }),
     finalRound: r.final.map((f) => ({
       skill: f.name,
       ascendancy: f.ascendancy,
@@ -245,7 +257,12 @@ export function bestBuildTool(deps: ToolDeps): Tool {
           s.request.className === className &&
           s.request.gearTier === request.gearTier
         )
-          return resultJson(s.result, deps.dataNote, await levelOf(s.result.entryId));
+          return resultJson(
+            s.result,
+            deps.dataNote,
+            await levelOf(s.result.entryId),
+            s.uniques !== undefined,
+          );
         return { status: "failed", message: "The run was stopped. Ask again to go on." };
       };
 

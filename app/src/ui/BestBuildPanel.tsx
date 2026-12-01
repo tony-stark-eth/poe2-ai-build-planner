@@ -1,5 +1,6 @@
 import { signal } from "@preact/signals";
 import { gainsSentence } from "../best/rule";
+import type { BestState } from "../best/session";
 import type { UniquesVersion } from "../best/uniques";
 import { guideSession } from "../engine/app-session";
 import { bestSession } from "../engine/best-wiring";
@@ -80,6 +81,61 @@ function WithUniques(props: {
   );
 }
 
+/** The stage with unique items while it runs, or the offer to run it for a result that has none yet. */
+function UniquesStage(props: { state: Extract<BestState, { kind: "ready" }> }) {
+  const { uniques, uniquesError } = props.state;
+  if (uniques !== undefined) {
+    const p = uniques.progress;
+    return (
+      <div class="best-uniques" data-testid="best-uniques-running">
+        <strong>Unique items</strong>
+        <progress
+          class="best-progress"
+          data-testid="best-uniques-progress"
+          aria-label="Unique items progress"
+          max={p && p.total > 0 ? p.total : undefined}
+          value={p && p.total > 0 ? Math.min(p.done, p.total) : undefined}
+        />
+        <p role="status" class="newbuild-hint" data-testid="best-uniques-step">
+          {p?.text ?? "Unique items: starting"}
+        </p>
+        <p class="newbuild-hint">The best build above stands without them. Stopping keeps it as it is.</p>
+        <button
+          type="button"
+          class="secondary"
+          data-testid="best-uniques-stop"
+          onClick={() => void bestSession.stopUniques()}
+        >
+          Stop
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div class="best-uniques" data-testid="best-uniques-offer">
+      <p class="newbuild-hint">
+        The same build wearing the unique items that help it most has not been tried. It takes about a quarter
+        of an hour.
+      </p>
+      {uniquesError && (
+        <p class="import-error" role="alert" data-testid="best-uniques-failed">
+          {uniquesError}
+        </p>
+      )}
+      <button
+        type="button"
+        class="secondary"
+        data-testid="best-uniques-try"
+        onClick={() => {
+          if (bestSession.tryUniques() === "busy") takeError.value = bestSession.busyReason.peek();
+        }}
+      >
+        Try unique items
+      </button>
+    </div>
+  );
+}
+
 const kindText = (kind: string | null): string => (kind === null ? "" : ` (${kind})`);
 
 /** The reasons a skill is set aside, in the order shown: a heading and one sentence for all skills of the group. */
@@ -110,7 +166,9 @@ const ASIDE_GROUPS: readonly { code: string; title: string; why: string }[] = [
 export function BestBuildPanel(props: { onClose: () => void }) {
   const state = bestSession.state.value;
   if (state.kind === "idle") return null;
-  const close = () => {
+  // leaving with the plain build stops the stage first: its working build must not be what stays on screen
+  const close = async () => {
+    await bestSession.stopUniques();
     bestSession.forgetOutcome();
     props.onClose();
   };
@@ -201,6 +259,7 @@ export function BestBuildPanel(props: { onClose: () => void }) {
           No build could be compared.
         </p>
       )}
+      {w && state.kind === "ready" && r.withUniques === undefined && <UniquesStage state={state} />}
       {w && r.withUniques && (
         <WithUniques version={r.withUniques} plain={{ figure: w.figure, ehp: w.ehp }} onTaken={close} />
       )}
@@ -273,8 +332,8 @@ export function BestBuildPanel(props: { onClose: () => void }) {
         <button
           type="button"
           data-testid="best-guide"
-          onClick={() => {
-            close();
+          onClick={async () => {
+            await close();
             openGuide();
             void guideSession.makeGuideNow();
           }}
