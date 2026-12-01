@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { exactAnswers, input } from "../guide/fixtures";
 import { assembleGuide } from "../guide/guide";
 import { guideText } from "../guide/text";
-import { fakeDeps, fakeGuide, fakeOptimise } from "./fakes";
+import { fakeDeps, fakeFindings, fakeGuide, fakeOptimise, fakeUniques } from "./fakes";
 import { GUIDE_WAIT_SECONDS } from "./get-guide";
 import { createTools } from "./index";
 import { expectValidSchema } from "./schema-expect";
@@ -296,5 +296,53 @@ describe("get_guide", () => {
       })) as Answer;
       expect(answer.result.checkpoint).toMatchObject({ checkpoint: 3 });
     });
+  });
+});
+
+describe("get_guide and the unique items", () => {
+  const readyUniques = (stale = false) => {
+    const fake = fakeUniques({ kind: "ready", fingerprint: "fp", findings: fakeFindings() });
+    fake.stale.value = stale;
+    return fake;
+  };
+
+  it("says in the summary that nothing was measured, and does not start the job", async () => {
+    const uniques = fakeUniques();
+    const answer = (await guideTool(
+      fakeDeps({ guide: fakeGuide(ready()).handle, uniques: uniques.handle }),
+    )) as Answer;
+    expect((answer.result.summary as Record<string, unknown>).uniques).toEqual({
+      status: "not measured",
+      next: "call get_uniques",
+    });
+    expect(uniques.calls).toEqual([]);
+  });
+
+  it("puts the shown rows into the summary and the block into the text pages when findings for the build are ready", async () => {
+    const deps = fakeDeps({ guide: fakeGuide(ready()).handle, uniques: readyUniques().handle });
+    const answer = (await guideTool(deps)) as Answer;
+    const part = (
+      answer.result.summary as { uniques: { status: string; shown: Array<Record<string, unknown>> } }
+    ).uniques;
+    expect(part.status).toBe("measured");
+    expect(part.shown.map((r) => [r.name, r.verdict, r.damagePercent, r.survivalPercent])).toEqual([
+      ["Item A", "better", 10, 2],
+      ["Item B", "trade", 30, -20],
+    ]);
+    const parts = (answer.result.parts as { pages: number }).pages;
+    let all = "";
+    for (let page = 1; page <= parts; page++) {
+      const p = (await guideTool(deps, { page })) as Answer;
+      all += p.result.text as string;
+    }
+    expect(all).toContain("## Unique items worth looking for");
+    expect(all).toContain("Item A (from level 10): +10 % damage, +2 % survival");
+  });
+
+  it("leaves the block out for findings that belong to another build", async () => {
+    const deps = fakeDeps({ guide: fakeGuide(ready()).handle, uniques: readyUniques(true).handle });
+    const page = (await guideTool(deps, { page: 1 })) as Answer;
+    expect(page.result.text).not.toContain("Unique items worth looking for");
+    expect(page.result.text).toBe(text().slice(0, (page.result.text as string).length));
   });
 });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { statsOf } from "../optimizer/fake";
 import { allocateNodes, createBuild } from "../tree/build";
-import { fakeDeps, idx, toolGraph } from "./fakes";
+import { fakeDeps, fakeUniques, idx, toolGraph } from "./fakes";
 import { createTools } from "./index";
 import { expectValidSchema } from "./schema-expect";
 
@@ -206,5 +206,34 @@ describe("get_build and which engine calculated it", () => {
     expect(known.ok && known.result).toMatchObject({ appVersion: "1.2.3", engineId: "0123456789abcdef" });
     const early = await call(fakeDeps({ appVersion: "1.2.3", engineId: () => null }));
     expect(early.ok && (early.result as object)).not.toHaveProperty("engineId");
+  });
+});
+
+describe("get_build and the unique items it wears", () => {
+  it("has no `wears` for a build that wears none, and names the items as get_uniques does for one that does", async () => {
+    const none = await call(fakeDeps());
+    expect(none.ok && (none.result as object)).not.toHaveProperty("wears");
+    const uniques = fakeUniques();
+    uniques.worn.push({
+      slot: "Helmet",
+      name: "Item A, Test Base",
+      base: "Test Base",
+      levelRequirement: 20,
+      worn: true,
+      notCalculated: ["An invented line."],
+      grantsSkill: null,
+    });
+    const wearing = await call(fakeDeps({ uniques: uniques.handle }));
+    expect(wearing.ok && (wearing.result as { wears: unknown }).wears).toEqual([
+      {
+        slot: "Helmet",
+        name: "Item A, Test Base",
+        base: "Test Base",
+        levelRequirement: 20,
+        worn: true,
+        notCalculated: ["An invented line."],
+        grantsSkill: null,
+      },
+    ]);
   });
 });
