@@ -759,6 +759,29 @@ describe("resume", () => {
     expect(next.session.edited.value).toBe(true);
   });
 
+  it("knows the restored tree as the stored build's own: not edited, and fitted when it was", async () => {
+    const first = setup();
+    const original = await code();
+    await (await first.session.importCode(original)).done;
+
+    // next start: the app restored the tree before the engine loaded the stored build, and nothing else changes after
+    const next = setup();
+    next.history.value = createHistory(present(first.history));
+    await next.store.put(LAST_IMPORT_KEY, {
+      version: 1,
+      xml: XML,
+      code: original,
+      assumed: { level: 30, tier: "typical", supports: [], fitted: true },
+    });
+    expect(next.session.edited.value).toBe(false);
+    await next.session.resume();
+    await vi.advanceTimersByTimeAsync(60);
+    await next.session.settled();
+    expect(next.session.edited.value).toBe(false);
+    expect(next.session.notFitted.value).toBe(false);
+    expect(next.pool.trees).toEqual([]);
+  });
+
   it("adopts the imported build when nothing is allocated", async () => {
     const t = setup();
     await t.store.put(LAST_IMPORT_KEY, { version: 1, xml: XML, code: "c" });

@@ -4,8 +4,8 @@ import { expect, type Page, test } from "@playwright/test";
 import { damageFalls, guideSteps, openMore, ready } from "./support";
 
 // The flow of the project owner on his phone, through the interface only, on the real engine: new build with its fill, the gear
-// tier to Strong and back, the leveling guide. The header must equal itself after the round trip and the guide's last step;
-// no error text and no console error may show up. Needs the network, like the other @live specs.
+// tier to Strong and back, the leveling guide, a restart. The header must equal itself after the round trip, the guide's last
+// step and the restart; no error text and no console error may show up. Needs the network, like the other @live specs.
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
 const out = process.env.E2E_OUT;
@@ -366,6 +366,20 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
   expect(facts.filter((s) => s.dps !== null).length).toBeGreaterThan(1);
   expect(damageFalls(facts), JSON.stringify(facts.map((s) => [s.heading, s.skill, s.dps]))).toEqual([]);
   for (const [label, c] of Object.entries(compared)) expect(c.guide, `${label}`).toBe(c.header);
+
+  // 6. a restart of the app: the build comes back with the same numbers and nothing to choose again (`settled` fails on the
+  // line "Gear and gems were chosen for an earlier tree")
+  const tRestart = Date.now();
+  await page.reload();
+  await ready(page);
+  await settled(page, problems);
+  const restarted = await header(page);
+  if (out)
+    writeFileSync(
+      join(out, "phoneflow-restart.json"),
+      JSON.stringify({ seconds: since(tRestart), header: restarted, problems, consoleErrors }, null, 2),
+    );
+  expect(restarted).toEqual(back);
   expect(problems).toEqual([]);
   expect(consoleErrors).toEqual([]);
 });

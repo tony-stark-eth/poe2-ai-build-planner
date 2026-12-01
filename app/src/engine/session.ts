@@ -506,6 +506,11 @@ export function createSession(deps: SessionDeps) {
   let pool: PoolLike | null = null;
   let poolStart: Promise<PoolLike> | null = null;
   let imported: Imported | null = null;
+  /**
+   * Whether `imported` is set, as a signal: what is computed from the build on screen (`specKey`) must be computed again
+   * when a stored build has been loaded into a tree that was already there (a restart), although no other signal changes.
+   */
+  const hasImport = signal(false);
   const importedKey = signal("");
   const importedMain = signal(0);
   /** Key of the tree last sent (or imported); a change of the build with another key is sent. */
@@ -533,7 +538,7 @@ export function createSession(deps: SessionDeps) {
   const specKey = computed(() => {
     const g = deps.graph.value;
     const h = deps.history.value;
-    if (!g || !h || !imported) return "";
+    if (!g || !h || !hasImport.value) return "";
     return JSON.stringify(treeSpecOf(g, h.present, extraNodes.value));
   });
   /** Nothing changed since the import: tree, attribute choices, level and main skill. */
@@ -679,6 +684,7 @@ export function createSession(deps: SessionDeps) {
       if (!measure?.gearSwitch) fittedFor.value = importedKey.value;
       imported = next;
       batch(() => {
+        hasImport.value = true;
         detachedNodes.value = sameBuild ? detachedIds : [];
         hiddenNodes.value = sameBuild ? mapped.hidden : [];
         detachedSet.value = new Set(sameBuild ? mapped.detached : []);
@@ -1316,6 +1322,7 @@ export function createSession(deps: SessionDeps) {
     timer = undefined;
     retry = null;
     imported = null;
+    hasImport.value = false;
     importedKey.value = "";
     importedMain.value = 0;
     syncedKey = "";
