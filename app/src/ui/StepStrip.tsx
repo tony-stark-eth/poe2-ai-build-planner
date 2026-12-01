@@ -2,7 +2,7 @@ import { useMemo } from "preact/hooks";
 import { guideSession } from "../engine/app-session";
 import { guideBlocks, isMarkingLevel } from "../guide/blocks";
 import { backToGuide, moveStepView } from "./guide-step-control";
-import { endStepView, stepView } from "./guide-step-view";
+import { endStepView, neighbourStep, stepView } from "./guide-step-view";
 import { layoutGuide, stepSectionIndexes } from "./guide-view";
 import { playerLevelOfOpen } from "./player-level";
 
@@ -22,7 +22,8 @@ export function StepStrip() {
   }, [guide, level]);
   if (!view || !guide) return null;
   const count = view.now.length;
-  const last = guide.sections.length - 1;
+  const canPrev = neighbourStep(guide.sections, view.step, -1) !== null;
+  const canNext = neighbourStep(guide.sections, view.step, 1) !== null;
   return (
     <div class="step-strip" data-testid="guide-step-strip" data-step={view.step} data-count={count}>
       <button
@@ -30,7 +31,7 @@ export function StepStrip() {
         class="secondary"
         data-testid="guide-step-prev"
         aria-label="Previous step"
-        disabled={view.step <= 0}
+        disabled={!canPrev}
         onClick={() => moveStepView(-1)}
       >
         {"‹"}
@@ -48,7 +49,7 @@ export function StepStrip() {
         class="secondary"
         data-testid="guide-step-next"
         aria-label="Next step"
-        disabled={view.step >= last}
+        disabled={!canNext}
         onClick={() => moveStepView(1)}
       >
         {"›"}

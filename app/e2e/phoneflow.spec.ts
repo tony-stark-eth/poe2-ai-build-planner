@@ -392,11 +392,38 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
     () =>
       (
         window as unknown as {
-          __plannerStepView?: () => { step: number; now: number[]; before: number; dimmed: number } | null;
+          __plannerStepView?: () => {
+            step: number;
+            now: number[];
+            before: number;
+            dimmed: number;
+            box: { left: number; top: number; right: number; bottom: number } | null;
+          } | null;
         }
       ).__plannerStepView?.() ?? null,
   );
+  // the nodes of the step lie under the strip, above the floating buttons (search, undo, redo) and inside the width
+  const area = await page.evaluate(() => {
+    const rect = (sel: string) => document.querySelector(sel)?.getBoundingClientRect();
+    const strip = rect('[data-testid="guide-step-strip"]');
+    const host = rect('[data-testid="canvas-host"]');
+    const floating = rect(".float-actions");
+    return {
+      top: strip?.bottom ?? null,
+      bottom: floating?.top ?? host?.bottom ?? null,
+      left: host?.left ?? null,
+      right: host?.right ?? null,
+    };
+  });
+  known.stepViewArea = { area, box: shownNow?.box };
+  expect(shownNow?.box, JSON.stringify(known.stepViewArea)).not.toBeNull();
+  expect(shownNow?.box?.top).toBeGreaterThanOrEqual(area.top as number);
+  expect(shownNow?.box?.bottom).toBeLessThanOrEqual(area.bottom as number);
+  expect(shownNow?.box?.left).toBeGreaterThanOrEqual(area.left as number);
+  expect(shownNow?.box?.right).toBeLessThanOrEqual(area.right as number);
   known.stepView = {
+    area,
+    box: shownNow?.box,
     heading: stripHeading,
     count: stripCount,
     step: stripStep,

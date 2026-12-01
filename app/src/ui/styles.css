@@ -2243,3 +2243,14 @@ button.unique-off {
 .guide-show {
   margin: 0.4rem 0;
 }
+
+/* In the step view on a phone the tree gets the room: the assumed-gear rows and the node value / Optimise row step aside. */
+@media (max-width: 640px) {
+  .app.step-view .gear-tier-row,
+  .app.step-view .heat-control {
+    display: none;
+  }
+  .app.step-view .tree-area:has(.heat-control) .step-strip {
+    top: 0.5rem;
+  }
+}

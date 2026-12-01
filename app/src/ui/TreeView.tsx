@@ -281,12 +281,17 @@ export function TreeView() {
             if (!v) return;
             const at = v.now.flatMap((id) => g.indexById.get(id) ?? []);
             if (at.length === 0) return;
-            const narrow = window.matchMedia("(max-width: 640px)").matches;
-            // the strip covers the top; the same room is left at the bottom (the camera counts `top` as an offset only)
-            const room = narrow ? 88 : 56;
-            // the page lays itself out again when the dialog closes (and Optimise's set-up panel with it): fit afterwards
+            // the page lays itself out again when the dialog closes: fit afterwards, clear of the strip above the tree and of
+            // the floating buttons below it, both measured (the camera counts `top` as an offset only, so `bottom` carries it too)
             let frame = requestAnimationFrame(() => {
-              frame = requestAnimationFrame(() => created.fitNodes(at, { left: 0, top: room, bottom: room }));
+              frame = requestAnimationFrame(() => {
+                const host = created.canvas.getBoundingClientRect();
+                const strip = document.querySelector(".step-strip")?.getBoundingClientRect();
+                const floating = document.querySelector(".float-actions")?.getBoundingClientRect();
+                const top = strip ? Math.max(0, strip.bottom - host.top) + 8 : 8;
+                const below = floating ? Math.max(0, host.bottom - floating.top) + 8 : 24;
+                created.fitNodes(at, { left: 0, top, bottom: top + below });
+              });
             });
             return () => cancelAnimationFrame(frame);
           }),
