@@ -243,7 +243,7 @@ test("without a version with unique items the screen says so in one plain senten
   await expect(page.getByTestId("best-header")).toContainText("123,456");
 });
 
-test("a published result of an older version has no row for unique items", async ({ page }) => {
+test("a result without the field offers the stage with unique items and shows no row", async ({ page }) => {
   await scripted(page);
   await serveFixture(page);
   await page.route(PUBLISHED_URL, async (route) => {
@@ -255,8 +255,19 @@ test("a published result of an older version has no row for unique items", async
       body: JSON.stringify(publishedFile(keyOf(name))),
     });
   });
+  await page.setViewportSize({ width: 390, height: 844 });
   await openBest(page);
   await expect(page.getByTestId("best-header")).toBeVisible({ timeout: 10_000 });
   await expect(page.getByTestId("best-uniques")).toHaveCount(0);
   await expect(page.getByTestId("best-uniques-none")).toHaveCount(0);
+  const offer = page.getByTestId("best-uniques-try");
+  await expect(offer).toBeVisible();
+  await expect(offer).toHaveText("Try unique items");
+  await expect(page.getByTestId("best-uniques-stop")).toHaveCount(0);
+  const sideways = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(sideways).toBe(0);
+  const box = await offer.boundingBox();
+  expect(box && box.x >= 0 && box.x + box.width <= 390).toBe(true);
 });

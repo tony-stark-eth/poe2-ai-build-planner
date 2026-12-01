@@ -147,6 +147,7 @@ test("the best build for one class, exported @live", async ({ playwright, baseUR
     const key = await keyOf(page, className);
     const best = page.getByTestId("newbuild-best");
     await expect(best).toBeEnabled();
+    const tapped = Date.now();
     await best.tap();
     await expect(page.getByTestId("best-panel")).toBeVisible();
     const deadline = Date.now() + 145 * 60_000;
@@ -157,6 +158,17 @@ test("the best build for one class, exported @live", async ({ playwright, baseUR
     }
     await expect(page.getByTestId("best-failed")).toHaveCount(0);
     await expect(page.getByTestId("best-table")).toBeVisible({ timeout: 60_000 });
+    // the plain result shows first; the file is written when the stage with unique items has ended (its row is there)
+    const tableSeconds = Math.round((Date.now() - tapped) / 100) / 10;
+    const rowShown = page.getByTestId("best-uniques").or(page.getByTestId("best-uniques-none"));
+    while (Date.now() < deadline) {
+      if ((await rowShown.count()) > 0) break;
+      expect(await page.getByTestId("best-uniques-failed").count(), "the stage failed").toBe(0);
+      expect(await page.getByTestId("best-uniques-try").count(), "the stage did not run").toBe(0);
+      await page.waitForTimeout(2000);
+    }
+    await expect(rowShown).toBeVisible();
+    const rowSeconds = Math.round((Date.now() - tapped) / 100) / 10;
 
     const result = (await stored(page, `${key}:result`)) as BestResult | undefined;
     expect(result, `result under ${key}`).toBeTruthy();
@@ -217,6 +229,8 @@ test("the best build for one class, exported @live", async ({ playwright, baseUR
           seconds: result.seconds,
           withUniques: second,
           shownUniques,
+          tableSeconds,
+          rowSeconds,
         },
         null,
         2,
