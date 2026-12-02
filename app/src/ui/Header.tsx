@@ -302,6 +302,17 @@ export function Header() {
               >
                 Reset
               </button>
+              <button
+                type="button"
+                class="secondary"
+                data-testid="about-open"
+                aria-haspopup="dialog"
+                onClick={() => {
+                  aboutOpen.value = true;
+                }}
+              >
+                About
+              </button>
             </div>
           </>
         )}

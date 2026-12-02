@@ -268,6 +268,22 @@ test.describe("effects not counted", () => {
 test.describe("stats bar, desktop", () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
+  test("the start screen has the headline and the line, in the left column", async ({ page }) => {
+    await open(page);
+    await expect(page.getByTestId("start-lead")).toContainText("the gear to look for and a leveling guide");
+    await expect(page.getByRole("heading", { name: "Plan a build you can play" })).toBeVisible();
+    const column = await page.getByTestId("build-sheet").boundingBox();
+    const lead = await page.getByTestId("start-lead").boundingBox();
+    expect((lead?.x ?? 999) + (lead?.width ?? 999)).toBeLessThanOrEqual(
+      (column?.x ?? 0) + (column?.width ?? 0) + 1,
+    );
+    await expect(page.getByTestId("about-open")).toBeVisible();
+    if (out) {
+      mkdirSync(out, { recursive: true });
+      await page.screenshot({ path: join(out, "b5-start-1280.png") });
+    }
+  });
+
   test("idle: says where the numbers come from and offers the import", async ({ page }) => {
     await open(page);
     await expect(page.getByTestId("stats-idle")).toHaveText(
