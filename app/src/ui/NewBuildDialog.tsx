@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
+import { BEST_BUILD_LEVEL } from "../best/rule";
 import { session } from "../engine/app-session";
 import { bestSession } from "../engine/best-wiring";
 import type { GearTier, SkillInfo } from "../engine/protocol";
@@ -187,22 +188,24 @@ export function NewBuildDialog() {
               ))}
             </select>
           </label>
-          <label class="field">
-            <span>Ascendancy</span>
-            <select
-              data-testid="newbuild-ascendancy"
-              value={String(ascendancy)}
-              disabled={ascendancies.length === 0}
-              onChange={(e) => setAscendancy(Number(e.currentTarget.value))}
-            >
-              <option value="-1">None</option>
-              {ascendancies.map((a) => (
-                <option key={a.index} value={String(a.index)}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          {path === "skill" && (
+            <label class="field">
+              <span>Ascendancy</span>
+              <select
+                data-testid="newbuild-ascendancy"
+                value={String(ascendancy)}
+                disabled={ascendancies.length === 0}
+                onChange={(e) => setAscendancy(Number(e.currentTarget.value))}
+              >
+                <option value="-1">None</option>
+                {ascendancies.map((a) => (
+                  <option key={a.index} value={String(a.index)}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {path === "skill" && (
             <label class="field level">
               <span>Level</span>
@@ -231,7 +234,7 @@ export function NewBuildDialog() {
             >
               <span class="newbuild-path-name">{`Best build for ${cls?.name ?? "my class"}`}</span>
               <span class="newbuild-path-note">
-                Recommended. The planner picks the skill and builds it for you.
+                {`Recommended. A level ${BEST_BUILD_LEVEL} build with ${gear} gear. Its main skill may only be usable later than level 1: the guide says what to play until then.`}
               </span>
             </button>
             <button
@@ -241,7 +244,9 @@ export function NewBuildDialog() {
               onClick={() => setPath("skill")}
             >
               <span class="newbuild-path-name">Choose a skill</span>
-              <span class="newbuild-path-note">Pick the main skill and the gear yourself.</span>
+              <span class="newbuild-path-note">
+                Pick the ascendancy, main skill, level and gear yourself.
+              </span>
             </button>
           </div>
         )}

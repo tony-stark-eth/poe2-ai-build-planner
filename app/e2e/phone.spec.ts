@@ -70,7 +70,7 @@ test("the More sheet changes the level and resets the build", async ({ page }) =
   expect((await level.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
   await level.fill("80");
   await level.blur();
-  await page.getByTestId("more-backdrop").tap({ position: { x: 10, y: 600 } });
+  await page.getByTestId("more-backdrop").tap({ position: { x: 10, y: 120 } });
   await expect(page.getByTestId("more-sheet")).toHaveCount(0);
   expect(await page.evaluate(() => window.__planner?.build()?.level)).toBe(80);
 

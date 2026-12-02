@@ -90,6 +90,8 @@ function MoreSheet(props: { onClose: () => void }) {
         onClick={props.onClose}
       />
       <section class="more-sheet" data-testid="more-sheet" aria-label="More settings">
+        <span class="more-grab" aria-hidden="true" />
+        <h2 class="more-title">More</h2>
         <button
           type="button"
           class="secondary builds-row"
@@ -104,19 +106,6 @@ function MoreSheet(props: { onClose: () => void }) {
             {entry?.name ?? ""}
           </span>
         </button>
-        {optimiseAvailable.value && (
-          <button
-            type="button"
-            class="secondary builds-row"
-            data-testid="guide-more"
-            onClick={() => {
-              props.onClose();
-              openGuide();
-            }}
-          >
-            <span>Leveling guide</span>
-          </button>
-        )}
         <label class="field level">
           <span>Build level</span>
           <input
@@ -132,35 +121,50 @@ function MoreSheet(props: { onClose: () => void }) {
         <p class="more-note" data-testid="quest-note">
           {questNote(b.level)}
         </p>
+        {optimiseAvailable.value && (
+          <button
+            type="button"
+            class="secondary builds-row"
+            data-testid="guide-more"
+            onClick={() => {
+              props.onClose();
+              openGuide();
+            }}
+          >
+            <span>Leveling guide</span>
+          </button>
+        )}
         {session.stats.value && (
           <div class="more-actions" data-testid="more-actions">
             <BuildActions onDone={props.onClose} />
           </div>
         )}
         <VersionSetting />
-        <button
-          type="button"
-          class="secondary"
-          data-testid="reset"
-          disabled={b.allocated.size === 0}
-          onClick={() => {
-            resetBuild();
-            props.onClose();
-          }}
-        >
-          Reset build
-        </button>
-        <button
-          type="button"
-          class="secondary"
-          data-testid="about-open"
-          onClick={() => {
-            aboutOpen.value = true;
-            props.onClose();
-          }}
-        >
-          About
-        </button>
+        <div class="more-foot">
+          <button
+            type="button"
+            class="secondary"
+            data-testid="reset"
+            disabled={b.allocated.size === 0}
+            onClick={() => {
+              resetBuild();
+              props.onClose();
+            }}
+          >
+            Reset build
+          </button>
+          <button
+            type="button"
+            class="secondary"
+            data-testid="about-open"
+            onClick={() => {
+              aboutOpen.value = true;
+              props.onClose();
+            }}
+          >
+            About
+          </button>
+        </div>
       </section>
     </>
   );
