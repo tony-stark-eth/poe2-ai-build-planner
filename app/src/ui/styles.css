@@ -455,13 +455,19 @@ footer > * {
     opacity: 0.6;
     box-shadow: none;
   }
-  /* The footer is one line: disclaimer, data version and the Debug link. */
+  /* The footer is one row: disclaimer, data version and the Debug link. At 12 px the disclaimer does not fit
+     beside the others on a phone, so it wraps (two lines) instead of pushing Debug off the screen. */
   footer {
     flex-wrap: nowrap;
     gap: 0 0.5rem;
     padding: 0.2rem 0.5rem calc(0.2rem + var(--safe-bottom));
     font-size: 0.8rem;
     white-space: nowrap;
+  }
+  footer > p {
+    flex: 1 1 auto;
+    min-width: 0;
+    white-space: normal;
   }
   footer .link {
     margin-left: auto;

@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { fixtureTree, importAny, N, nodePoint, plainEngine, ready, serveFixture } from "./support";
 
-// The phone layout (max-width 640 px): one header row, the More sheet, the floating buttons, the one-line footer.
+// The phone layout (max-width 640 px): one header row, the More sheet, the floating buttons, the one-row footer.
 // Names as long as the longest of the real export.
 const CLASS = "Mercenary";
 const ASCENDANCY = "Gemling Legionnaire";
@@ -128,10 +128,16 @@ test("the search field is a row under the header", async ({ page }) => {
   await expect(input).toHaveCount(0);
 });
 
-test("the footer is one line with the disclaimer, the data version and Debug", async ({ page }) => {
+test("the footer is one row with the disclaimer, the data version and Debug, all on the screen", async ({ page }) => {
   await open(page);
   const footer = await page.locator("footer").boundingBox();
-  expect(footer?.height ?? 99).toBeLessThanOrEqual(32);
+  // the disclaimer wraps to two lines of 12 px text (about 41 px), no higher than one tap target
+  expect(footer?.height ?? 99).toBeLessThanOrEqual(44);
+  for (const id of ["disclaimer", "data-version", "debug-toggle"]) {
+    const box = await page.getByTestId(id).boundingBox();
+    expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
+    expect((box?.x ?? 999) + (box?.width ?? 0)).toBeLessThanOrEqual(360);
+  }
   const disclaimer = page.getByTestId("disclaimer");
   await expect(disclaimer).toBeVisible();
   expect(await disclaimer.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
