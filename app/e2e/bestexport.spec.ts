@@ -71,7 +71,7 @@ async function openDialog(page: Page): Promise<string[]> {
   await page.goto("/");
   await ready(page);
   await (await action(page, "newbuild-open")).click();
-  await expect(page.getByTestId("newbuild-skill-list")).toBeVisible({ timeout: 300_000 });
+  await expect(page.getByTestId("newbuild-best")).toBeEnabled({ timeout: 300_000 });
   return page
     .getByTestId("newbuild-class")
     .locator("option")
@@ -511,7 +511,7 @@ test("stop and try unique items on the real engine @live", async ({ playwright, 
 
     // c. Try again and wait for the row
     await (await action(page, "newbuild-open")).tap();
-    await expect(page.getByTestId("newbuild-skill-list")).toBeVisible({ timeout: 120_000 });
+    await expect(page.getByTestId("newbuild-best")).toBeEnabled({ timeout: 120_000 });
     await bestOpen();
     await expect(page.getByTestId("best-uniques-try")).toBeVisible({ timeout: 120_000 });
     const tRow = Date.now();
@@ -553,7 +553,7 @@ test("stop and try unique items on the real engine @live", async ({ playwright, 
     await page.reload();
     await ready(page);
     await (await action(page, "newbuild-open")).click();
-    await expect(page.getByTestId("newbuild-skill-list")).toBeVisible({ timeout: 300_000 });
+    await expect(page.getByTestId("newbuild-best")).toBeEnabled({ timeout: 300_000 });
     await bestOpen();
     await expect(page.getByTestId("best-uniques")).toBeVisible({ timeout: 120_000 });
     await page.waitForTimeout(15_000);

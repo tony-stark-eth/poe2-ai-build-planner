@@ -125,7 +125,7 @@ test("the best build for the Witch, cancelled and continued, then asked again @l
     renameSync(forgetMark, `${forgetMark}.done`);
   }
   await (await action(page, "newbuild-open")).click();
-  await expect(page.getByTestId("newbuild-skill-list")).toBeVisible({ timeout: 300_000 });
+  await expect(page.getByTestId("newbuild-best")).toBeEnabled({ timeout: 300_000 });
   await page.getByTestId("newbuild-class").selectOption({ label: "Witch" });
   const best = page.getByTestId("newbuild-best");
   await expect(best).toBeEnabled();
@@ -261,7 +261,7 @@ test("the best build for the Witch, cancelled and continued, then asked again @l
 
   // 5. asking again answers at once, with the same winner and figures, and opens the saved build
   await (await action(page, "newbuild-open")).tap();
-  await expect(page.getByTestId("newbuild-skill-list")).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByTestId("newbuild-best")).toBeEnabled({ timeout: 120_000 });
   await page.getByTestId("newbuild-class").selectOption({ label: "Witch" });
   const t1 = Date.now();
   await page.getByTestId("newbuild-best").tap();

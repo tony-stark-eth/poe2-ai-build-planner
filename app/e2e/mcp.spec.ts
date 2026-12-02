@@ -188,6 +188,7 @@ test.describe("tools on the real engine", () => {
     await openWithShell(page);
     // a new build at level 60 with the first skill the list allows, then one Optimise proposal applied
     await (await action(page, "newbuild-open")).click();
+    await page.getByTestId("newbuild-path-skill").click();
     await expect(page.getByTestId("newbuild-skill-list")).toBeVisible({ timeout: 300_000 });
     await page.getByTestId("newbuild-level").fill("60");
     await page.locator('[data-testid="newbuild-skill"]:not([disabled])').first().click();
@@ -304,6 +305,7 @@ test.describe("tools on the real engine", () => {
     test.setTimeout(28 * 60_000);
     await openWithShell(page);
     await (await action(page, "newbuild-open")).click();
+    await page.getByTestId("newbuild-path-skill").click();
     await expect(page.getByTestId("newbuild-skill-list")).toBeVisible({ timeout: 300_000 });
     // at level 1 most skills cannot be used yet and say from which level they can (the list shows the others first): read, not named here
     await page.getByTestId("newbuild-level").fill("1");
@@ -383,6 +385,7 @@ test.describe("tools on the real engine", () => {
 
     // four skills that give a damage figure: the enabled ones of the New build list (found by usableSkills)
     await (await action(page, "newbuild-open")).click();
+    await page.getByTestId("newbuild-path-skill").click();
     await expect(page.getByTestId("newbuild-skill-list")).toBeVisible({ timeout: 300_000 });
     const names = await page
       .locator('[data-testid="newbuild-skill"]:not([disabled]) .newbuild-skill-name')

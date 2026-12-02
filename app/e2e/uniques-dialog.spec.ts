@@ -279,6 +279,7 @@ async function openGear(page: Page) {
   await page.goto("/");
   await ready(page);
   await (await action(page, "newbuild-open")).click();
+  await page.getByTestId("newbuild-path-skill").click();
   await expect(page.getByTestId("newbuild-skill-list")).toBeVisible();
   await page.getByTestId("newbuild-class").selectOption({ label: "Tester" });
   await page.getByTestId("newbuild-level").fill("60");

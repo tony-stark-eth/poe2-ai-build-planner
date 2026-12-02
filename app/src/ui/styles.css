@@ -2542,3 +2542,31 @@ button.secondary.danger-text {
     min-height: 44px;
   }
 }
+
+/* New build: two paths at the top, the best build first. */
+.newbuild-paths {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.newbuild-path {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  min-height: 44px;
+  padding: 0.6rem 0.8rem;
+  text-align: left;
+}
+.newbuild-path-name {
+  font-weight: 600;
+}
+.newbuild-path-note {
+  font-size: 0.8rem;
+  font-weight: 400;
+  opacity: 0.85;
+}
+.newbuild-paths .newbuild-path {
+  flex: none;
+  margin: 0;
+}

@@ -29,6 +29,8 @@ export function NewBuildDialog() {
   const g = graph.value;
   const dialog = useRef<HTMLDialogElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  /** The two paths at the top, or the skill form behind "Choose a skill". */
+  const [path, setPath] = useState<"choose" | "skill">("choose");
   const [classIndex, setClassIndex] = useState(0);
   const [ascendancy, setAscendancy] = useState(-1);
   const [level, setLevel] = useState(1);
@@ -66,6 +68,7 @@ export function NewBuildDialog() {
       const first = choices[0]?.index ?? 0;
       setClassIndex(b && choices.some((c) => c.index === b.classIndex) ? b.classIndex : first);
       setAscendancy(-1);
+      setPath("choose");
       // the level on screen only means something once a build with numbers is loaded
       setLevel(b && session.hasBuild.peek() ? b.level : 1);
       setFilter("");
@@ -200,139 +203,161 @@ export function NewBuildDialog() {
               ))}
             </select>
           </label>
-          <label class="field level">
-            <span>Level</span>
-            <input
-              data-testid="newbuild-level"
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={100}
-              value={Number.isFinite(level) ? level : ""}
-              onInput={(e) =>
-                setLevel(e.currentTarget.value === "" ? Number.NaN : Number(e.currentTarget.value))
-              }
-            />
-          </label>
-          <button
-            type="button"
-            class="secondary newbuild-best"
-            data-testid="newbuild-best"
-            disabled={busy || skills.kind !== "ready"}
-            onClick={startBest}
-          >
-            Best build for my class
-          </button>
-        </div>
-        <div class="field newbuild-gear">
-          <span id="newbuild-gear-label">Gear</span>
-          <GearTierChoice value={gear} onChange={setGear} testid="newbuild-gear" lines />
-        </div>
-        <label class="newbuild-helpers">
-          <input
-            type="checkbox"
-            data-testid="newbuild-helpers"
-            checked={helpers}
-            onChange={(e) => setHelpers(e.currentTarget.checked)}
-          />
-          <span>Add helper skills (curses, marks, buffs)</span>
-        </label>
-        <label class="field newbuild-filter">
-          <span>Skill</span>
-          <input
-            type="search"
-            data-testid="newbuild-skill-filter"
-            placeholder="Search skills, for example fire or bow"
-            autocomplete="off"
-            value={filter}
-            onInput={(e) => setFilter(e.currentTarget.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") e.preventDefault();
-              else if (e.key === "ArrowDown") {
-                e.preventDefault();
-                focusOption(-1, 1);
-              }
-            }}
-          />
-        </label>
-        <div class="newbuild-list-area" ref={list}>
-          {skills.kind === "loading" && (
-            <p class="newbuild-message" role="status" data-testid="newbuild-loading">
-              {engineState.kind === "starting" ? startText(engineState) : "Loading skills…"}
-            </p>
-          )}
-          {skills.kind === "error" && (
-            <div class="newbuild-message" data-testid="newbuild-skills-error">
-              <p>{skills.message}</p>
-              <button type="button" class="secondary" data-testid="newbuild-retry" onClick={load}>
-                Try again
-              </button>
-            </div>
-          )}
-          {skills.kind === "ready" && (
-            <>
-              <div
-                class="newbuild-list"
-                role="listbox"
-                aria-label="Skills"
-                data-testid="newbuild-skill-list"
-                onKeyDown={onListKey}
-              >
-                {shown.shown.map((s) => {
-                  const ok = pickable(s, level, usableIds);
-                  const levelOk = usable(s, level);
-                  const tags = rowTags(s);
-                  const needs = needsText(s, mains);
-                  const fact = factLine(s.name, facts);
-                  return (
-                    <button
-                      key={s.id}
-                      type="button"
-                      role="option"
-                      class="newbuild-skill"
-                      data-testid="newbuild-skill"
-                      data-skill-id={s.id}
-                      aria-selected={chosen?.id === s.id}
-                      disabled={!ok}
-                      onClick={() => setSkillId(s.id)}
-                    >
-                      <span class="newbuild-skill-name">{s.name}</span>
-                      <span class="newbuild-skill-meta">
-                        {[
-                          ...(ok
-                            ? [s.gemType, ...tags]
-                            : [levelOk ? "cannot be a main skill" : `from level ${s.minLevel}`]),
-                          ...(needs ? [needs] : []),
-                        ].join(" · ")}
-                      </span>
-                      {fact && (
-                        <span class="newbuild-skill-fact" data-testid="newbuild-skill-fact">
-                          {fact}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-                {shown.shown.length === 0 && <p class="newbuild-message">No skill matches.</p>}
-              </div>
-              {shown.more > 0 && (
-                <p
-                  class="newbuild-more"
-                  data-testid="newbuild-more"
-                >{`${shown.more} more: type to narrow the list.`}</p>
-              )}
-            </>
+          {path === "skill" && (
+            <label class="field level">
+              <span>Level</span>
+              <input
+                data-testid="newbuild-level"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={100}
+                value={Number.isFinite(level) ? level : ""}
+                onInput={(e) =>
+                  setLevel(e.currentTarget.value === "" ? Number.NaN : Number(e.currentTarget.value))
+                }
+              />
+            </label>
           )}
         </div>
-        {checking && (
-          <p class="newbuild-hint" role="status" data-testid="newbuild-checking">
-            Checking which skills can be a main skill…
-          </p>
+        {path === "choose" && (
+          <div class="newbuild-paths" data-testid="newbuild-paths">
+            <button
+              type="button"
+              class="newbuild-path newbuild-best"
+              data-testid="newbuild-best"
+              disabled={busy || skills.kind !== "ready"}
+              onClick={startBest}
+            >
+              <span class="newbuild-path-name">{`Best build for ${cls?.name ?? "my class"}`}</span>
+              <span class="newbuild-path-note">
+                Recommended. The planner picks the skill and builds it for you.
+              </span>
+            </button>
+            <button
+              type="button"
+              class="secondary newbuild-path"
+              data-testid="newbuild-path-skill"
+              onClick={() => setPath("skill")}
+            >
+              <span class="newbuild-path-name">Choose a skill</span>
+              <span class="newbuild-path-note">Pick the main skill and the gear yourself.</span>
+            </button>
+          </div>
         )}
-        <p class="newbuild-hint newbuild-hint-extra" data-testid="newbuild-hint">
-          Skills of other classes work too; they cost a few extra points. Auras, curses and other buffs cannot
-          be the main skill.
-        </p>
+        {path === "skill" && (
+          <>
+            <div class="field newbuild-gear">
+              <span id="newbuild-gear-label">Gear</span>
+              <GearTierChoice value={gear} onChange={setGear} testid="newbuild-gear" lines />
+            </div>
+            <label class="newbuild-helpers">
+              <input
+                type="checkbox"
+                data-testid="newbuild-helpers"
+                checked={helpers}
+                onChange={(e) => setHelpers(e.currentTarget.checked)}
+              />
+              <span>Add helper skills (curses, marks, buffs)</span>
+            </label>
+            <label class="field newbuild-filter">
+              <span>Skill</span>
+              <input
+                type="search"
+                data-testid="newbuild-skill-filter"
+                placeholder="Search skills, for example fire or bow"
+                autocomplete="off"
+                value={filter}
+                onInput={(e) => setFilter(e.currentTarget.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") e.preventDefault();
+                  else if (e.key === "ArrowDown") {
+                    e.preventDefault();
+                    focusOption(-1, 1);
+                  }
+                }}
+              />
+            </label>
+            <div class="newbuild-list-area" ref={list}>
+              {skills.kind === "loading" && (
+                <p class="newbuild-message" role="status" data-testid="newbuild-loading">
+                  {engineState.kind === "starting" ? startText(engineState) : "Loading skills…"}
+                </p>
+              )}
+              {skills.kind === "error" && (
+                <div class="newbuild-message" data-testid="newbuild-skills-error">
+                  <p>{skills.message}</p>
+                  <button type="button" class="secondary" data-testid="newbuild-retry" onClick={load}>
+                    Try again
+                  </button>
+                </div>
+              )}
+              {skills.kind === "ready" && (
+                <>
+                  <div
+                    class="newbuild-list"
+                    role="listbox"
+                    aria-label="Skills"
+                    data-testid="newbuild-skill-list"
+                    onKeyDown={onListKey}
+                  >
+                    {shown.shown.map((s) => {
+                      const ok = pickable(s, level, usableIds);
+                      const levelOk = usable(s, level);
+                      const tags = rowTags(s);
+                      const needs = needsText(s, mains);
+                      const fact = factLine(s.name, facts);
+                      return (
+                        <button
+                          key={s.id}
+                          type="button"
+                          role="option"
+                          class="newbuild-skill"
+                          data-testid="newbuild-skill"
+                          data-skill-id={s.id}
+                          aria-selected={chosen?.id === s.id}
+                          disabled={!ok}
+                          onClick={() => setSkillId(s.id)}
+                        >
+                          <span class="newbuild-skill-name">{s.name}</span>
+                          <span class="newbuild-skill-meta">
+                            {[
+                              ...(ok
+                                ? [s.gemType, ...tags]
+                                : [levelOk ? "cannot be a main skill" : `from level ${s.minLevel}`]),
+                              ...(needs ? [needs] : []),
+                            ].join(" · ")}
+                          </span>
+                          {fact && (
+                            <span class="newbuild-skill-fact" data-testid="newbuild-skill-fact">
+                              {fact}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                    {shown.shown.length === 0 && <p class="newbuild-message">No skill matches.</p>}
+                  </div>
+                  {shown.more > 0 && (
+                    <p
+                      class="newbuild-more"
+                      data-testid="newbuild-more"
+                    >{`${shown.more} more: type to narrow the list.`}</p>
+                  )}
+                </>
+              )}
+            </div>
+            {checking && (
+              <p class="newbuild-hint" role="status" data-testid="newbuild-checking">
+                Checking which skills can be a main skill…
+              </p>
+            )}
+            <p class="newbuild-hint newbuild-hint-extra" data-testid="newbuild-hint">
+              Skills of other classes work too; they cost a few extra points. Auras, curses and other buffs
+              cannot be the main skill.
+            </p>
+          </>
+        )}
         <p id="newbuild-error" class="import-error" data-testid="newbuild-error" role="alert">
           {error}
         </p>
@@ -353,15 +378,28 @@ export function NewBuildDialog() {
             </div>
           </div>
         )}
-        {!busy && !chosen && (
+        {path === "skill" && !busy && !chosen && (
           <p class="newbuild-hint" data-testid="newbuild-create-why">
             Choose a skill first
           </p>
         )}
         <div class="dialog-buttons">
-          <button type="submit" data-testid="newbuild-create" disabled={busy || !chosen || !validLevel}>
-            {busy ? "Creating" : "Create build"}
-          </button>
+          {path === "skill" && (
+            <button type="submit" data-testid="newbuild-create" disabled={busy || !chosen || !validLevel}>
+              {busy ? "Creating" : "Create build"}
+            </button>
+          )}
+          {path === "skill" && (
+            <button
+              type="button"
+              class="secondary"
+              data-testid="newbuild-path-back"
+              disabled={busy}
+              onClick={() => setPath("choose")}
+            >
+              Back
+            </button>
+          )}
           <button
             type="button"
             class="secondary"

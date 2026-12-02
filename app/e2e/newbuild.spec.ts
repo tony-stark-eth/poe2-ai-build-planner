@@ -416,6 +416,7 @@ async function shot(page: Page, name: string) {
 
 async function openDialog(page: Page) {
   await (await action(page, "newbuild-open")).click();
+  await page.getByTestId("newbuild-path-skill").click();
   await expect(page.getByTestId("newbuild-dialog")).toBeVisible();
   await expect(page.getByTestId("newbuild-skill-list")).toBeVisible();
 }
@@ -577,6 +578,7 @@ test.describe("new build, loaded build", () => {
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(40);
     // a loaded build gives its level as the default
     await (await action(page, "newbuild-open")).click();
+    await page.getByTestId("newbuild-path-skill").click();
     await expect(page.getByTestId("newbuild-level")).toHaveValue("60");
     await page.getByTestId("newbuild-cancel").click();
   });
@@ -1283,6 +1285,7 @@ for (const size of [
         ],
       });
       await (await action(page, "newbuild-open")).click();
+      await page.getByTestId("newbuild-path-skill").click();
       await expect(page.getByTestId("newbuild-skill-list")).toBeVisible();
       await page.getByTestId("newbuild-level").fill("20");
       // until the answer is there the old rule decides: the attack can be picked, the minion is not listed
@@ -1660,5 +1663,45 @@ test.describe("first screen, sizes and tap targets on a 360 px phone", () => {
     expect(m.small).toEqual([]);
     expect(m.low).toEqual([]);
     expect(m.scrolls).toBe(false);
+  });
+});
+
+test.describe("the two paths of New build on a 360 px phone", () => {
+  test.use({ viewport: { width: 360, height: 780 }, hasTouch: true, isMobile: true });
+
+  test("the dialog opens with both paths in view; each shows its part; Back returns", async ({ page }) => {
+    await open(page);
+    await page.getByTestId("newbuild-open").tap();
+    await expect(page.getByTestId("newbuild-dialog")).toBeVisible();
+    const best = page.getByTestId("newbuild-best");
+    const skillPath = page.getByTestId("newbuild-path-skill");
+    await expect(best).toBeVisible();
+    await expect(skillPath).toBeVisible();
+    // the class stays above both; the skill form is not there yet
+    await expect(page.getByTestId("newbuild-class")).toBeVisible();
+    await expect(page.getByTestId("newbuild-skill-list")).toHaveCount(0);
+    await expect(page.getByTestId("newbuild-create")).toHaveCount(0);
+    const klass = await page
+      .getByTestId("newbuild-class")
+      .evaluate((el) => (el as HTMLSelectElement).selectedOptions[0]?.text);
+    await expect(best).toContainText(`Best build for ${klass}`);
+    await expect(best).not.toHaveClass(/secondary/);
+    await expect(skillPath).toHaveClass(/secondary/);
+    for (const b of [best, skillPath]) {
+      const box = await b.boundingBox();
+      expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(780);
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+      expect((box?.x ?? -1) >= 0 && (box?.x ?? 0) + (box?.width ?? 999) <= 360).toBe(true);
+    }
+    await shot(page, "np-paths-360.png");
+    await skillPath.tap();
+    await expect(page.getByTestId("newbuild-skill-list")).toBeVisible();
+    await expect(page.getByTestId("newbuild-level")).toBeVisible();
+    await expect(page.getByTestId("newbuild-create")).toBeVisible();
+    await expect(page.getByTestId("newbuild-paths")).toHaveCount(0);
+    await shot(page, "np-skill-360.png");
+    await page.getByTestId("newbuild-path-back").tap();
+    await expect(page.getByTestId("newbuild-paths")).toBeVisible();
+    await expect(page.getByTestId("newbuild-skill-list")).toHaveCount(0);
   });
 });
