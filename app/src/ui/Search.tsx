@@ -128,7 +128,7 @@ export function SearchToggle(props: { class?: string }) {
         height="22"
         fill="none"
         stroke="currentColor"
-        stroke-width="2.2"
+        stroke-width="2"
         stroke-linecap="round"
         aria-hidden="true"
       >

@@ -180,7 +180,7 @@ export class TreeScene {
       resolution: Math.min(window.devicePixelRatio || 1, 2),
       autoDensity: true,
       antialias: true,
-      background: "#0b0c10",
+      background: "#0f0d0b",
     });
     return new TreeScene(renderer, host, graph, hiddenIds);
   }
@@ -588,7 +588,7 @@ export class TreeScene {
 
   /** A coloured dot at the node's corner, readable at overview zoom; a lock inside it when it is large enough. */
   private drawPins(g: Graphics, px: number): void {
-    const DARK = 0x0b0c10;
+    const DARK = 0x0f0d0b;
     for (const [list, color, lock] of [
       [this.pinKept, PIN_KEPT_COLOR, true],
       [this.pinAvoided, PIN_AVOIDED_COLOR, false],
@@ -763,7 +763,7 @@ export class TreeScene {
             fontFamily: "system-ui, sans-serif",
             fontSize: LABEL_FONT_PX * this.labelScale,
             fill: 0xffffff,
-            stroke: { color: 0x0b0c10, width: 3 * this.labelScale },
+            stroke: { color: 0x0f0d0b, width: 3 * this.labelScale },
           },
         });
         text.anchor.set(0.5, 0);
