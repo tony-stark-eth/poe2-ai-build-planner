@@ -714,7 +714,7 @@ for (const size of [
       });
       expect(edges.scrolls).toBe(true);
       expect(Math.abs(edges.panel - edges.bar)).toBeLessThanOrEqual(1.5);
-      expect(edges.background).toBe("rgb(16, 18, 23)");
+      expect(edges.background).toBe("rgb(26, 22, 18)");
       if (size.touch) expect(edges.apply).toBeLessThanOrEqual(edges.panel - 24);
       await shot(page, `order-bar-${size.width}.png`);
     });

@@ -1,14 +1,44 @@
+@font-face {
+  font-family: "Cinzel";
+  src: url("./fonts/cinzel-latin.woff2") format("woff2");
+  font-weight: 400 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Source Sans 3";
+  src: url("./fonts/source-sans-3-latin.woff2") format("woff2");
+  font-weight: 200 900;
+  font-display: swap;
+}
 :root {
   color-scheme: dark;
-  --bg: #0b0c10;
-  --panel: #14161b;
-  --panel-2: #1c1f26;
-  --line: #2a2e37;
-  --fg: #e6e3da;
-  --muted: #9a978c;
-  --accent: #c9a227;
+  /* Design B tokens (see the design drafts): warm near-black, brown surfaces, one gold accent, ember only for problems. */
+  --bg: #0f0d0b;
+  --panel: #1a1612;
+  --panel-2: #261f18;
+  --panel-3: #30271e;
+  --line: #2f271f; /* dividers and card borders: decoration only */
+  --control-line: #7d6a52; /* the border of a control: at least 3:1 on bg, panel and panel-2 */
+  --fg: #ece3d3;
+  --text-2: #cfc5b3;
+  --heading: #e9dcc0;
+  --muted: #8f9aa8;
+  --accent: #c9a24a; /* the primary button only */
+  --accent-ink: #1a1408;
+  --gold-text: #e2c274; /* the one key figure, a gain */
+  --accent-bg: #221b10;
+  --selected-bg: #4a3b26;
+  --selected-text: #f3dfae;
+  --selected-ring: #c9a24a;
+  --focus-ring: #e2c274;
+  --disabled-bg: #17130f;
+  --disabled-text: #8a8378;
+  --disabled-line: #4a4036;
   --preview: #7cc4ff;
-  --error: #e0685a;
+  --error: #dc5f44; /* ember: problems only; on panel or accent-bg, not on panel-2 */
+  --check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M2 7.5l3.2 3L12 3.5' fill='none' stroke='%23f3dfae' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --serif: "Cinzel", Georgia, serif; /* titles of 20 px and above only */
+  --sans: "Source Sans 3", system-ui, sans-serif;
   /* On Android MainActivity already pads the window by the system bars and the cutout. Adding env(safe-area-inset-*)
      here as well would leave an empty strip above the header and lift the footer. */
   --safe-top: 0px;
@@ -27,9 +57,8 @@ body,
   overflow: hidden;
   background: var(--bg);
   color: var(--fg);
-  font:
-    15px / 1.4 system-ui,
-    sans-serif;
+  font: 15px / 1.4 var(--sans);
+  font-variant-numeric: tabular-nums lining-nums;
   overscroll-behavior: none;
 }
 .app {
@@ -47,12 +76,24 @@ body,
   border-left: 3px solid var(--error);
   padding-left: 1rem;
 }
+/* titles in Cinzel (20 px and above), headings inside screens in the sans */
+h1,
+h2 {
+  font-family: var(--serif);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  font-size: 1.35rem;
+}
+h3 {
+  font-weight: 600;
+  color: var(--heading);
+}
 button {
   font: inherit;
   min-height: 36px;
   padding: 0.35rem 0.9rem;
   background: var(--accent);
-  color: #14161b;
+  color: var(--accent-ink);
   border: 0;
   border-radius: 4px;
   cursor: pointer;
@@ -60,7 +101,7 @@ button {
 button.secondary {
   background: var(--panel-2);
   color: var(--fg);
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-line);
 }
 button.danger {
   background: var(--error);
@@ -69,10 +110,11 @@ button.danger {
 button:disabled,
 button.secondary:disabled,
 button.danger:disabled {
-  background: var(--panel-2);
-  color: var(--muted);
-  box-shadow: inset 0 0 0 1px var(--line);
-  opacity: 0.6;
+  background: var(--disabled-bg);
+  color: var(--disabled-text);
+  border: 1px dashed var(--disabled-line);
+  box-shadow: none;
+  opacity: 1;
   cursor: default;
 }
 button.link {
@@ -87,7 +129,7 @@ input {
   font: inherit;
   background: var(--panel-2);
   color: var(--fg);
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-line);
   border-radius: 4px;
   min-height: 36px;
   padding: 0.2rem 0.4rem;
@@ -172,7 +214,7 @@ input {
   position: absolute;
   max-width: 290px;
   padding: 0.5rem 0.7rem;
-  background: rgba(16, 18, 23, 0.95);
+  background: rgba(26, 22, 18, 0.95);
   border: 1px solid var(--line);
   border-radius: 6px;
   pointer-events: none;
@@ -193,7 +235,7 @@ input {
 .node-stats {
   margin: 0.3rem 0;
   padding-left: 1rem;
-  color: #c9c5b8;
+  color: var(--text-2);
 }
 .node-action {
   margin-top: 0.25rem;
@@ -216,7 +258,7 @@ input {
   padding: 0.6rem 0.75rem;
   max-height: 45%;
   overflow-y: auto;
-  background: rgba(16, 18, 23, 0.97);
+  background: rgba(26, 22, 18, 0.97);
   border-top: 1px solid var(--line);
   z-index: 2;
 }
@@ -499,8 +541,8 @@ footer > * {
   gap: 0.4rem 0.75rem;
   max-width: calc(100% - 1rem);
   padding: 0.4rem 0.7rem;
-  background: rgba(16, 18, 23, 0.95);
-  border: 1px solid #ff9d3c;
+  background: rgba(26, 22, 18, 0.95);
+  border: 1px solid var(--control-line);
   border-radius: 6px;
   z-index: 2;
 }
@@ -519,7 +561,7 @@ footer > * {
 .heat-group,
 .heat-progress {
   pointer-events: auto;
-  background: rgba(16, 18, 23, 0.95);
+  background: rgba(26, 22, 18, 0.95);
   border: 1px solid var(--line);
   border-radius: 6px;
 }
@@ -540,8 +582,19 @@ footer > * {
   padding: 0.2rem 0.6rem;
 }
 .heat-group button[aria-checked="true"] {
-  background: #ffe08a;
-  color: #14161b;
+  background: var(--selected-bg);
+  color: var(--selected-text);
+  box-shadow: inset 0 0 0 2px var(--selected-ring);
+}
+.heat-group button[aria-checked="true"]::before,
+.optimise-choices button[aria-checked="true"]::before {
+  content: "";
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 6px;
+  vertical-align: -2px;
+  background: var(--check) no-repeat center / contain;
 }
 .heat-progress {
   padding: 0.3rem 0.6rem;
@@ -552,14 +605,14 @@ footer > * {
   top: 4.1rem;
 }
 .node-value {
-  color: #8ee6b0;
+  color: var(--gold-text);
   font-size: 0.8rem;
 }
 .target-warning {
   color: var(--error);
 }
 .node-attribute {
-  color: #c9c5b8;
+  color: var(--text-2);
   font-size: 0.8rem;
 }
 .attribute-choice {
@@ -573,7 +626,7 @@ footer > * {
   min-width: 44px;
 }
 .node-target {
-  color: #ff9d3c;
+  color: var(--gold-text);
   font-size: 0.8rem;
 }
 
@@ -683,7 +736,7 @@ button[data-testid="export-game"] {
 }
 .import-dialog h2 {
   margin: 0 0 0.6rem;
-  font-size: 1.05rem;
+  font-size: 1.35rem;
 }
 .import-error {
   min-height: 1.4em;
@@ -827,7 +880,7 @@ button[data-testid="export-game"] {
   }
   .stats-bar[data-numbers="true"] .stat-pairs[data-all="true"] .all-head h2 {
     margin: 0;
-    font-size: 1.05rem;
+    font-size: 1.35rem;
   }
   .stats-bar[data-numbers="true"] .all-backdrop {
     display: block;
@@ -867,7 +920,7 @@ button[data-testid="export-game"] {
   overflow-y: auto;
   --optimise-pad-bottom: 0.75rem;
   padding: 0.6rem 0.75rem var(--optimise-pad-bottom);
-  background: rgba(16, 18, 23, 0.97);
+  background: rgba(26, 22, 18, 0.97);
   border: 1px solid var(--line);
   border-radius: 6px;
   z-index: 3;
@@ -909,8 +962,9 @@ button[data-testid="export-game"] {
   padding: 0.2rem 0.7rem;
 }
 .optimise-choices button[aria-checked="true"] {
-  background: #ffe08a;
-  color: #14161b;
+  background: var(--selected-bg);
+  color: var(--selected-text);
+  box-shadow: inset 0 0 0 2px var(--selected-ring);
 }
 .optimise-moves {
   display: flex;
@@ -927,7 +981,7 @@ button[data-testid="export-game"] {
   font-size: 0.8rem;
 }
 .optimise-best {
-  color: #8ee6b0;
+  color: var(--gold-text);
 }
 .optimise-status {
   min-height: 3.2rem;
@@ -975,7 +1029,7 @@ button[data-testid="export-game"] {
   text-align: right;
 }
 .optimise-change.gain {
-  color: #8ee6b0;
+  color: var(--gold-text);
 }
 .optimise-change.loss {
   color: var(--error);
@@ -1120,9 +1174,19 @@ button[data-testid="export-game"] {
   cursor: default;
 }
 .gear-tier-option[data-checked="true"] {
-  background: #ffe08a;
-  color: #14161b;
-  border-color: #ffe08a;
+  background: var(--selected-bg);
+  color: var(--selected-text);
+  box-shadow: inset 0 0 0 2px var(--selected-ring);
+  border-color: var(--selected-ring);
+}
+.gear-tier-option[data-checked="true"]::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 12px;
+  height: 12px;
+  background: var(--check) no-repeat center / contain;
 }
 .gear-tier-line {
   font-size: 0.8rem;
@@ -1130,7 +1194,7 @@ button[data-testid="export-game"] {
   color: var(--muted);
 }
 .gear-tier-option[data-checked="true"] .gear-tier-line {
-  color: #3a3520;
+  color: var(--text-2);
 }
 .gear-tier-row .gear-tier-option {
   flex: none;
@@ -1151,7 +1215,7 @@ button[data-testid="export-game"] {
 }
 .newbuild-dialog h2 {
   margin: 0 0 0.6rem;
-  font-size: 1.05rem;
+  font-size: 1.35rem;
 }
 .newbuild-dialog form {
   display: flex;
@@ -1198,8 +1262,19 @@ button[data-testid="export-game"] {
   border-radius: 0;
 }
 .newbuild-skill[aria-selected="true"] {
-  background: #ffe08a;
-  color: #14161b;
+  background: var(--selected-bg);
+  color: var(--selected-text);
+  box-shadow: inset 0 0 0 2px var(--selected-ring);
+  position: relative;
+}
+.newbuild-skill[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 14px;
+  height: 14px;
+  background: var(--check) no-repeat center / contain;
 }
 .newbuild-skill:disabled {
   opacity: 0.5;
@@ -1218,7 +1293,7 @@ button[data-testid="export-game"] {
 }
 .newbuild-skill[aria-selected="true"] .newbuild-skill-meta,
 .newbuild-skill[aria-selected="true"] .newbuild-skill-fact {
-  color: #3a3520;
+  color: var(--text-2);
 }
 .newbuild-message {
   margin: 0;
@@ -1356,8 +1431,9 @@ button[data-testid="export-game"] {
   }
 }
 .best-table tr[data-chosen="true"] {
-  background: #ffe08a;
-  color: #14161b;
+  background: var(--selected-bg);
+  color: var(--selected-text);
+  box-shadow: inset 0 0 0 2px var(--selected-ring);
   font-weight: 600;
 }
 .best-uniques {
@@ -1416,7 +1492,7 @@ button[data-testid="export-game"] {
   max-height: calc(100% - 4.4rem);
   overflow-y: auto;
   padding: 0.3rem;
-  background: rgba(16, 18, 23, 0.97);
+  background: rgba(26, 22, 18, 0.97);
   border: 1px solid var(--line);
   border-radius: 6px;
   z-index: 3;
@@ -1467,8 +1543,8 @@ div.optimise-step {
   border-radius: 0;
 }
 .optimise-step[aria-pressed="true"] {
-  background: #1f2a3a;
-  box-shadow: inset 3px 0 0 var(--preview);
+  background: var(--selected-bg);
+  box-shadow: inset 4px 0 0 var(--selected-ring);
 }
 .optimise-step-points {
   color: var(--muted);
@@ -1484,7 +1560,7 @@ div.optimise-step {
   bottom: calc(-1 * var(--optimise-pad-bottom));
   margin-bottom: calc(-1 * var(--optimise-pad-bottom));
   padding: 0.4rem 0 var(--optimise-pad-bottom);
-  background: rgb(16, 18, 23);
+  background: var(--panel);
 }
 .optimise-takeback {
   display: flex;
@@ -1567,7 +1643,7 @@ div.optimise-step {
   font-variant-numeric: tabular-nums;
 }
 .optimise-branch-figure.gain {
-  color: #8ee6b0;
+  color: var(--gold-text);
 }
 .optimise-branch-figure.loss {
   color: var(--error);
@@ -1586,10 +1662,10 @@ div.optimise-step {
   font-size: 0.8rem;
 }
 .node-pin.kept {
-  color: #8ee6b0;
+  color: var(--gold-text);
 }
 .node-pin.avoided {
-  color: #b48cff;
+  color: var(--muted);
 }
 .optimise-pins {
   display: flex;
@@ -1609,10 +1685,10 @@ div.optimise-step {
   font-size: 0.8rem;
 }
 .node-pin.kept {
-  color: #8ee6b0;
+  color: var(--gold-text);
 }
 .node-pin.avoided {
-  color: #b48cff;
+  color: var(--muted);
 }
 .optimise-pins {
   display: flex;
@@ -1634,6 +1710,7 @@ div.optimise-step {
   margin: 0 0 0.6rem;
 }
 .optimise-candidate {
+  position: relative;
   flex: 1 1 0;
   min-width: 0;
   min-height: 44px;
@@ -1645,8 +1722,18 @@ div.optimise-step {
   text-align: left;
 }
 .optimise-candidate.on {
-  background: #ffe08a;
-  color: #14161b;
+  background: var(--selected-bg);
+  color: var(--selected-text);
+  box-shadow: inset 0 0 0 2px var(--selected-ring);
+}
+.optimise-candidate.on::after {
+  content: "";
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 14px;
+  height: 14px;
+  background: var(--check) no-repeat center / contain;
 }
 .optimise-candidate-name {
   font-weight: 600;
@@ -1739,7 +1826,7 @@ div.optimise-step {
 }
 .about-dialog h2 {
   margin: 0 0 0.6rem;
-  font-size: 1.05rem;
+  font-size: 1.35rem;
 }
 .about-dialog h2 span {
   color: var(--muted);
@@ -2090,7 +2177,7 @@ button.about-close {
   gap: 0.5rem;
   margin-bottom: 0.4rem;
   padding: 0.25rem 0.4rem;
-  background: var(--panel, var(--bg, #101217));
+  background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 6px;
 }
@@ -2340,7 +2427,7 @@ button.about-close {
 }
 .gear-view-head h2 {
   margin: 0;
-  font-size: 1.05rem;
+  font-size: 1.35rem;
 }
 button.gear-view-close {
   min-width: 44px;
@@ -2475,8 +2562,8 @@ button.unique-off {
   width: max-content;
   max-width: calc(100% - 1rem);
   padding: 0.4rem 0.7rem;
-  background: rgba(16, 18, 23, 0.95);
-  border: 1px solid #ff9d3c;
+  background: rgba(26, 22, 18, 0.95);
+  border: 1px solid var(--control-line);
   border-radius: 6px;
   z-index: 2;
 }
@@ -2631,4 +2718,13 @@ button.secondary.danger-text {
   cursor: pointer;
   color: var(--accent);
   font-size: 0.9rem;
+}
+
+/* Design B: a visible focus ring on every control, titles in Cinzel (20 px and above), headings inside screens in the sans. */
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.about-dialog h2 span {
+  font-family: var(--sans);
 }

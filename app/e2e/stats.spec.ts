@@ -687,7 +687,7 @@ test.describe("stats bar, narrow phone (448 px)", () => {
         getComputedStyle(document.documentElement).getPropertyValue("--accent").trim(),
       ]);
       expect(bg, `${id} is not the accent colour`).not.toBe(accent);
-      expect(bg).toBe("rgb(28, 31, 38)");
+      expect(bg).toBe("rgb(38, 31, 24)");
     }
   });
 });

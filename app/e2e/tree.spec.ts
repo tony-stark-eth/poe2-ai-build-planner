@@ -156,9 +156,9 @@ test.describe("tree with touch", () => {
   test("the page fills the phone screen with a dark background", async ({ page }) => {
     await open(page);
     const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-    expect(bg).toBe("rgb(11, 12, 16)");
+    expect(bg).toBe("rgb(15, 13, 11)");
     const theme = await page.locator('meta[name="theme-color"]').getAttribute("content");
-    expect(theme).toBe("#0b0c10");
+    expect(theme).toBe("#0f0d0b");
     const footer = await page.locator("footer").boundingBox();
     expect((footer?.y ?? 0) + (footer?.height ?? 0)).toBeCloseTo(780, 0);
   });
