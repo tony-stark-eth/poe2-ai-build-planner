@@ -196,6 +196,7 @@ const statsReady = (page: Page) =>
 /** The player makes a build with the New build dialog. */
 async function playerBuild(page: Page, level: number, skillName: string) {
   await (await action(page, "newbuild-open")).click();
+  await page.getByTestId("newbuild-path-skill").click();
   await expect(page.getByTestId("newbuild-skill-list")).toBeVisible();
   await page.getByTestId("newbuild-class").selectOption({ label: "Tester" });
   await page.getByTestId("newbuild-level").fill(String(level));

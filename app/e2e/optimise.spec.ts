@@ -773,6 +773,7 @@ test.describe("support gems after an applied proposal, 360 px", () => {
   const makeBuild = async (page: Page) => {
     await open(page);
     await (await action(page, "newbuild-open")).click();
+    await page.getByTestId("newbuild-path-skill").click();
     await expect(page.getByTestId("newbuild-skill-list")).toBeVisible();
     await page.getByTestId("newbuild-level").fill("34");
     await page.getByTestId("newbuild-skill").filter({ hasText: "Alpha Slash" }).click();

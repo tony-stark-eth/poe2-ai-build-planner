@@ -105,6 +105,7 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
 
   // 1. New build: Witch, Infernalist, level 60, Raging Spirits; the optimiser opens by itself and fills the tree
   await (await action(page, "newbuild-open")).click();
+  await page.getByTestId("newbuild-path-skill").click();
   // On a slow device the engine may not start within the app's 60 s; the dialog then says so and offers "Try again", which the
   // player taps. Every such text is kept as a finding.
   const startTexts: string[] = [];

@@ -185,6 +185,7 @@ const ready_ = (page: Page) => expect(page.getByTestId("stats-bar")).toHaveAttri
 async function newBuild(page: Page, level: number, skillName: string, fromList: boolean) {
   if (fromList) await page.getByTestId("builds-new").click();
   else await (await action(page, "newbuild-open")).click();
+  await page.getByTestId("newbuild-path-skill").click();
   await expect(page.getByTestId("newbuild-skill-list")).toBeVisible();
   await page.getByTestId("newbuild-class").selectOption({ label: "Tester" });
   await page.getByTestId("newbuild-level").fill(String(level));

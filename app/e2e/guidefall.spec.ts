@@ -15,6 +15,7 @@ test("the example guide: the damage never falls and the helper skills stay @live
   await page.goto("/");
   await ready(page);
   await (await action(page, "newbuild-open")).click();
+  await page.getByTestId("newbuild-path-skill").click();
   for (let attempt = 0; attempt < 6; attempt++) {
     const list = page.getByTestId("newbuild-skill-list");
     const retry = page.getByTestId("newbuild-retry");

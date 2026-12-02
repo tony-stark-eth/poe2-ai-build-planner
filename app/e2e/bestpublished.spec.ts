@@ -121,7 +121,6 @@ async function openBest(page: Page): Promise<void> {
   await page.goto("/");
   await ready(page);
   await (await action(page, "newbuild-open")).click();
-  await expect(page.getByTestId("newbuild-skill-list")).toBeVisible();
   await expect(page.getByTestId("newbuild-best")).toBeEnabled();
   await page.getByTestId("newbuild-best").click();
 }
