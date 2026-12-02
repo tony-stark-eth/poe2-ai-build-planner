@@ -117,12 +117,15 @@ function publishedFile(key: string, second?: Record<string, unknown>) {
   };
 }
 
-async function openBest(page: Page): Promise<void> {
+/** Opens the best-build panel; answers the time after the page has started (the start itself is not what is measured). */
+async function openBest(page: Page): Promise<number> {
   await page.goto("/");
   await ready(page);
+  const started = Date.now();
   await (await action(page, "newbuild-open")).click();
   await expect(page.getByTestId("newbuild-best")).toBeEnabled();
   await page.getByTestId("newbuild-best").click();
+  return started;
 }
 
 test("a result calculated in advance stands without a run", async ({ page }) => {
@@ -139,8 +142,7 @@ test("a result calculated in advance stands without a run", async ({ page }) => 
       body: JSON.stringify(publishedFile(keyOf(name))),
     });
   });
-  const t0 = Date.now();
-  await openBest(page);
+  const t0 = await openBest(page);
   await expect(page.getByTestId("best-header")).toContainText("Best Tester: Invented Bolt", {
     timeout: 10_000,
   });
