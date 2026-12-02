@@ -117,7 +117,7 @@ function MoreSheet(props: { onClose: () => void }) {
           </button>
         )}
         <label class="field level">
-          <span>Level</span>
+          <span>Build level</span>
           <input
             data-testid="level-input"
             type="number"

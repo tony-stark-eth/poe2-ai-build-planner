@@ -287,11 +287,11 @@ function StatsBarWithNumbers() {
     body = (
       <>
         <p class="stats-note" data-testid="stats-idle">
-          Numbers come from Path of Building 2. Import a build to see them.
+          Start here: New build picks a class and makes its build.
         </p>
         <div class="stats-buttons">
-          <ImportButton label="Import PoB code" />
-          <NewBuildButton secondary />
+          <NewBuildButton />
+          <ImportButton label="Import PoB code" secondary />
         </div>
       </>
     );

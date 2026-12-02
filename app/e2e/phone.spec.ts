@@ -131,7 +131,7 @@ test("the search field is a row under the header", async ({ page }) => {
 test("the footer is one line with the disclaimer, the data version and Debug", async ({ page }) => {
   await open(page);
   const footer = await page.locator("footer").boundingBox();
-  expect(footer?.height ?? 99).toBeLessThanOrEqual(28);
+  expect(footer?.height ?? 99).toBeLessThanOrEqual(32);
   const disclaimer = page.getByTestId("disclaimer");
   await expect(disclaimer).toBeVisible();
   expect(await disclaimer.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);

@@ -794,7 +794,7 @@ test.describe("support gems after an applied proposal, 360 px", () => {
   const repicks = (page: Page) =>
     page.evaluate(() => (window as unknown as { __fake: FakeHook }).__fake.repicks);
   const oneLine = async (page: Page) => {
-    expect((await page.getByTestId("supports-toggle").boundingBox())?.height ?? 999).toBeLessThan(40);
+    expect((await page.getByTestId("supports-toggle").boundingBox())?.height ?? 999).toBeLessThan(48);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     expect(await page.getByTestId("gear-note").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   };

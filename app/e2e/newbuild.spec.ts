@@ -526,7 +526,7 @@ for (const size of [
 
       // the row is one line, not cut off
       const note = await page.getByTestId("gear-note").boundingBox();
-      expect(note?.height ?? 0).toBeLessThan(48);
+      expect(note?.height ?? 0).toBeLessThan(60);
       expect(await page.getByTestId("gear-note").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
         true,
       );
@@ -1192,14 +1192,14 @@ test.describe("leaving out support gems", () => {
     await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready");
     const toggle = page.getByTestId("supports-toggle");
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    expect((await toggle.boundingBox())?.height ?? 999).toBeLessThan(40);
+    expect((await toggle.boundingBox())?.height ?? 999).toBeLessThan(48);
     await noSidewaysScroll(page);
     await openToggle(page);
     await noSidewaysScroll(page);
     await page.getByTestId("support-SupportA").click();
     await expect(page.getByTestId("support-back-SupportA")).toBeVisible();
     await toggle.click();
-    expect((await toggle.boundingBox())?.height ?? 999).toBeLessThan(40);
+    expect((await toggle.boundingBox())?.height ?? 999).toBeLessThan(48);
     await shot(page, "supports-360.png");
   });
 });
@@ -1207,7 +1207,7 @@ test.describe("leaving out support gems", () => {
 test.describe("requirement line and gear note together", () => {
   test.use({ viewport: { width: 448, height: 900 }, hasTouch: true, isMobile: true });
 
-  test("push the tree down by at most four lines", async ({ page }) => {
+  test("push the tree down by at most five lines", async ({ page }) => {
     await open(page);
     await setFigures(page, { Str: 10, ReqStr: 60, Dex: 10, ReqDex: 40, Int: 10, ReqInt: 30 });
     await openDialog(page);
@@ -1228,7 +1228,8 @@ test.describe("requirement line and gear note together", () => {
       return { gear: count("gear-note"), requirement: count("requirement-note") };
     });
     test.info().annotations.push({ type: "lines", description: JSON.stringify(lines) });
-    expect(Math.round(lines.gear) + Math.round(lines.requirement)).toBeLessThanOrEqual(4);
+    // one line more than before: the three tier buttons are 44 px high (a tap target), not 30
+    expect(Math.round(lines.gear) + Math.round(lines.requirement)).toBeLessThanOrEqual(5);
     await shot(page, "fit-notes-448.png");
   });
 });
@@ -1401,7 +1402,7 @@ for (const size of [
       await expect(toggle).toHaveText("Helper skills: Vulnerability and Herald of AshChange");
       await expect(toggle).toHaveAttribute("aria-expanded", "false");
       await expect(page.getByTestId("gear-helpers")).toHaveCount(0);
-      expect((await toggle.boundingBox())?.height ?? 999).toBeLessThan(40);
+      expect((await toggle.boundingBox())?.height ?? 999).toBeLessThan(48);
       await noSidewaysScroll(page);
       await shot(page, `helpers-closed-${size.name}.png`);
 
@@ -1538,3 +1539,126 @@ for (const size of [
     });
   });
 }
+
+test.describe("first screen, sizes and tap targets on a 360 px phone", () => {
+  test.use({ viewport: { width: 360, height: 780 }, hasTouch: true, isMobile: true });
+
+  /** Text nodes under 12 px, and the listed controls (visible ones) under 44 px high. */
+  const measure = (page: Page, controls: string[]) =>
+    page.evaluate((selectors) => {
+      const small: string[] = [];
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const text = (n.textContent ?? "").trim();
+        const el = n.parentElement;
+        if (!text || !el || el.closest("script,style,canvas")) continue;
+        const box = el.getBoundingClientRect();
+        if (box.width === 0 || box.height === 0 || getComputedStyle(el).visibility === "hidden") continue;
+        const size = Number.parseFloat(getComputedStyle(el).fontSize);
+        if (size < 11.99) small.push(`${size}px ${el.className || el.tagName}: ${text.slice(0, 30)}`);
+      }
+      const low: string[] = [];
+      for (const s of selectors)
+        for (const el of document.querySelectorAll(s)) {
+          const box = el.getBoundingClientRect();
+          if (box.width === 0 || box.height === 0) continue;
+          if (box.height < 43.99)
+            low.push(
+              `${s}: ${box.height}px ${el.getAttribute("data-testid") ?? el.getAttribute("type") ?? el.className}`,
+            );
+        }
+      return { small, low, scrolls: document.documentElement.scrollWidth > window.innerWidth };
+    }, controls);
+
+  test("New build is the primary button and the hint points at it", async ({ page }) => {
+    await open(page);
+    await shot(page, "ux1-start-360.png");
+    const make = page.getByTestId("newbuild-open");
+    const load = page.getByTestId("import-open");
+    await expect(page.getByTestId("stats-idle")).toHaveText(
+      "Start here: New build picks a class and makes its build.",
+    );
+    await expect(make).not.toHaveClass(/secondary/);
+    await expect(load).toHaveClass(/secondary/);
+    // the class box starts on a class New build offers
+    const shown = await page
+      .getByTestId("class-select")
+      .evaluate((el) => (el as HTMLSelectElement).selectedOptions[0]?.text);
+    await openDialog(page);
+    const offered = await page.getByTestId("newbuild-class").locator("option").allTextContents();
+    expect(offered[0]).toBe(shown);
+    await page.getByTestId("newbuild-cancel").click();
+    const hint = await page.getByTestId("stats-idle").boundingBox();
+    expect((hint?.x ?? 0) + (hint?.width ?? 999)).toBeLessThanOrEqual(360);
+    const text = await page
+      .getByTestId("stats-idle")
+      .evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().height < 60);
+    expect(text).toBe(true);
+    const m = await measure(page, ["button", "select", "footer .link"]);
+    expect(m.small).toEqual([]);
+    expect(m.low).toEqual([]);
+    expect(m.scrolls).toBe(false);
+  });
+
+  test("the dialog says why Create build is off; the build screen has a Guide button; sizes hold", async ({
+    page,
+  }) => {
+    await open(page);
+    await setFake(page, {
+      supports: [{ id: "SupportAlpha", name: "Alpha Support", tier: 1 }],
+      companions: [CURSE, BUFF],
+    });
+    await openDialog(page);
+    await expect(page.getByTestId("newbuild-create")).toBeDisabled();
+    await expect(page.getByTestId("newbuild-create-why")).toHaveText("Choose a skill first");
+    const dialog = await measure(page, [
+      "dialog button",
+      "dialog select",
+      "dialog input[type=search]",
+      "dialog input[type=number]",
+      ".newbuild-helpers",
+    ]);
+    expect(dialog.small).toEqual([]);
+    expect(dialog.low).toEqual([]);
+    await page.getByTestId("newbuild-level").fill("34");
+    await skill(page, "Zeta Bolt").click();
+    await expect(page.getByTestId("newbuild-create-why")).toHaveCount(0);
+    await page.getByTestId("newbuild-create").click();
+    await expect(page.getByTestId("newbuild-dialog")).toBeHidden();
+    await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready");
+    await expect(page.getByTestId("gear-note")).toBeVisible();
+    await shot(page, "ux1-build-360.png");
+    const guide = page.getByTestId("guide-open");
+    await expect(guide).toBeVisible();
+    await expect(guide).toHaveText("Guide");
+    const optimise = await page.getByTestId("optimise-open").boundingBox();
+    const g = await guide.boundingBox();
+    // next to Optimise on the same row, inside the screen
+    expect(Math.abs((g?.y ?? 0) - (optimise?.y ?? 99))).toBeLessThanOrEqual(2);
+    expect((g?.x ?? 999) + (g?.width ?? 999)).toBeLessThanOrEqual(360);
+    await page.getByTestId("supports-toggle").scrollIntoViewIfNeeded();
+    const m = await measure(page, [
+      "button",
+      "select",
+      "[data-testid=supports-toggle]",
+      "[data-testid=helpers-toggle]",
+      ".gear-tier-option",
+      "footer .link",
+    ]);
+    expect(m.small).toEqual([]);
+    expect(m.low).toEqual([]);
+    expect(m.scrolls).toBe(false);
+  });
+
+  test("the More sheet names the level the build's level", async ({ page }) => {
+    await open(page);
+    await page.getByTestId("more-toggle").tap();
+    await expect(page.getByTestId("more-sheet").locator("label.level span")).toHaveText("Build level");
+    await page.getByTestId("about-open").tap();
+    await expect(page.getByTestId("about")).toBeVisible();
+    const m = await measure(page, ["[data-testid=about] a", "[data-testid=about] button"]);
+    expect(m.small).toEqual([]);
+    expect(m.low).toEqual([]);
+    expect(m.scrolls).toBe(false);
+  });
+});

@@ -353,6 +353,11 @@ export function NewBuildDialog() {
             </div>
           </div>
         )}
+        {!busy && !chosen && (
+          <p class="newbuild-hint" data-testid="newbuild-create-why">
+            Choose a skill first
+          </p>
+        )}
         <div class="dialog-buttons">
           <button type="submit" data-testid="newbuild-create" disabled={busy || !chosen || !validLevel}>
             {busy ? "Creating" : "Create build"}

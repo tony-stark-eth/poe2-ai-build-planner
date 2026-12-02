@@ -271,7 +271,7 @@ test.describe("stats bar, desktop", () => {
   test("idle: says where the numbers come from and offers the import", async ({ page }) => {
     await open(page);
     await expect(page.getByTestId("stats-idle")).toHaveText(
-      "Numbers come from Path of Building 2. Import a build to see them.",
+      "Start here: New build picks a class and makes its build.",
     );
     await expect(page.getByTestId("import-open")).toHaveText("Import PoB code");
     await expect(page.getByTestId("stats-notice")).toHaveCount(0);

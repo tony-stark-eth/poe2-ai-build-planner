@@ -48,6 +48,7 @@ import {
 } from "../tree/targets";
 import { compareTreeIds, joinNotes, type TreeComparison, treeDifferenceSentence } from "../tree/tree-check";
 import { computeStepLooks, stepView } from "./guide-step-view";
+import { newBuildClasses } from "./newbuild-skills";
 import { applyPin, NO_PINS, type PinAction, pinAction, pins, prune } from "./pins";
 import { restoreBuild, restorePins, type SavedBuild, saveBuild } from "./saved-build";
 
@@ -639,10 +640,13 @@ export async function chooseVersion(version: string): Promise<void> {
 export function showStoredBuild(g: TreeGraph, stored: unknown): void {
   const saved = restoreBuild(g, stored);
   pins.value = saved ? restorePins(g, stored) : NO_PINS;
-  const firstClass = Math.max(
-    0,
-    g.classes.findIndex((c) => c.startNode >= 0),
-  );
+  // The class New build offers first, so the empty start screen shows a class its button can make.
+  const firstClass =
+    newBuildClasses(g)[0]?.index ??
+    Math.max(
+      0,
+      g.classes.findIndex((c) => c.startNode >= 0),
+    );
   history.value = createHistory(saved ?? createBuild(firstClass, MAX_LEVEL));
   hovered.value = -1;
   selected.value = -1;
