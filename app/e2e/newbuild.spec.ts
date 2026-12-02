@@ -1035,6 +1035,28 @@ test.describe("gear row on a 360 px phone", () => {
     });
   };
 
+  test("while the gear is chosen the numbers say they are a first guess and Optimise waits", async ({
+    page,
+  }) => {
+    await open(page);
+    await page.evaluate(() => {
+      (window as unknown as { __fake: FakeHook }).__fake.stepDelay = 800;
+    });
+    await openDialog(page);
+    await page.getByTestId("newbuild-level").fill("34");
+    await skill(page, "Zeta Bolt").click();
+    await page.getByTestId("newbuild-create").click();
+    await expect(page.getByTestId("newbuild-dialog")).toBeHidden();
+    await expect(page.getByTestId("fit-guess")).toHaveText(
+      "These numbers are a first guess and will change.",
+    );
+    await expect(page.getByTestId("optimise-open")).toBeDisabled();
+    await expect(page.getByTestId("optimise-why")).toContainText("Gear and gems are being chosen.");
+    await shot(page, "b4-first-guess-360.png");
+    await expect(page.getByTestId("fit-guess")).toHaveCount(0, { timeout: 30_000 });
+    await expect(page.getByTestId("optimise-why")).toHaveCount(0);
+  });
+
   test("the label and the three buttons sit on one line", async ({ page }) => {
     await open(page);
     await makeBuild(page, "Zeta Bolt");

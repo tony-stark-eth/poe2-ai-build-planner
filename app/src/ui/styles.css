@@ -846,7 +846,7 @@ button[data-testid="export-game"] {
   overflow-y: auto;
   --optimise-pad-bottom: 0.75rem;
   padding: 0.6rem 0.75rem var(--optimise-pad-bottom);
-  background: rgba(26, 22, 18, 0.97);
+  background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 6px;
   z-index: 3;
@@ -2772,6 +2772,10 @@ button.secondary.danger-text {
   .app.build-folded .build-sheet,
   .app.step-view .build-sheet {
     display: none;
+  }
+  /* the optimiser's panel is opaque and at least as tall as the sheet, so that nothing of the sheet shows above it */
+  .optimise-panel {
+    min-height: var(--sheet-h, 0px);
   }
   /* the sheet's own children, in the order of the design: handle, requirement, numbers, next action, then the rows */
   .build-sheet .stats-wrap,

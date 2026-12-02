@@ -938,6 +938,25 @@ test.describe("optimise sheet and numbers on a 360 px phone", () => {
     await expect(handle).toHaveAttribute("aria-expanded", "false");
   });
 
+  test("the optimiser's panel is opaque: setup and proposal at 360 px", async ({ page }) => {
+    await open(page);
+    await importBuild(page);
+    await page.getByTestId("optimise-open").tap();
+    await expect(page.getByTestId("optimise-panel")).toBeVisible();
+    const colour = await page
+      .getByTestId("optimise-panel")
+      .evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(colour).toBe("rgb(26, 22, 18)");
+    // nothing of the sheet shows above the panel
+    const panel = await page.getByTestId("optimise-panel").boundingBox();
+    const sheet = await page.getByTestId("build-sheet").boundingBox();
+    expect(panel?.y ?? 0).toBeLessThanOrEqual((sheet?.y ?? 0) + 1);
+    await shot(page, "b4-optimise-setup-360.png");
+    await page.getByTestId("optimise-start").tap();
+    await expect(page.getByTestId("optimise-apply")).toBeVisible();
+    await shot(page, "b4-optimise-proposal-360.png");
+  });
+
   test("with free points Optimise is the main action", async ({ page }) => {
     await open(page);
     await importBuild(page);
