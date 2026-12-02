@@ -43,7 +43,7 @@ spikes/tauri2-wasm/engine/browser-test.sh    # engine in a Web Worker in headles
 spikes/tauri2-wasm/app/build.sh android      # Tauri 2 test app as APK (also: linux, web); everything runs in Docker
 ```
 
-This machine has no display. Test user interface code in headless Chromium; rendering speed can only be measured on a real device.
+This machine has no display. Test user interface code in headless Chromium; rendering speed can only be measured on a real device. On a phone-size screen no text is under 12 px (0.8 rem; the root font is 15 px) and every control is at least 44 px high; `e2e/newbuild.spec.ts` ("360 px phone") measures both.
 
 ## App
 
