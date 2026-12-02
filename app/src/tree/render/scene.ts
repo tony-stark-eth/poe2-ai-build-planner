@@ -117,6 +117,8 @@ export interface SceneInfo {
 export class TreeScene {
   readonly graph: TreeGraph;
   camera: Camera = { x: 0, y: 0, scale: 0.02 };
+  private freeTop = 0;
+  private freeBottom = 0;
   viewport: Viewport;
   readonly info: SceneInfo;
   /** Called after each drawn frame with the camera, for overlays such as the tooltip. */
@@ -670,9 +672,21 @@ export class TreeScene {
     if (rect) this.setCamera(fitBoundsWithin(this.viewport, rect, FOCUS_SCALE, inset));
   }
 
+  /** The strips at the top and the bottom that panels cover: `focus` centres in what is left (the UI measures them). */
+  setFreeArea(top: number, bottom: number): void {
+    this.freeTop = Math.max(0, top);
+    this.freeBottom = Math.max(0, bottom);
+  }
+
   focus(i: number, scale = Math.max(this.camera.scale, FOCUS_SCALE)): void {
     const node = this.graph.nodes[i];
-    if (node) this.setCamera(centerOn(this.viewport, node.x, node.y, scale));
+    if (!node) return;
+    const free = {
+      width: this.viewport.width,
+      height: Math.max(1, this.viewport.height - this.freeTop - this.freeBottom),
+    };
+    const cam = centerOn(free, node.x, node.y, scale);
+    this.setCamera({ ...cam, y: cam.y + this.freeTop });
   }
 
   /** Node under the CSS pixel position relative to the canvas, or -1. */

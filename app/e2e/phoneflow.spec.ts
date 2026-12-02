@@ -165,6 +165,15 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
       expect(own.slice(firstChecking).some((p) => p.text.startsWith("Preparing"))).toBe(false);
   }
   if (out) await page.screenshot({ path: join(out, "phoneflow-header.png") });
+  // Fit frames the whole build clear of the Node value row and of the floating buttons
+  await page.getByTestId("fit").tap();
+  await page.waitForTimeout(400);
+  if (out) await page.screenshot({ path: join(out, "phoneflow-fit.png") });
+
+  // all the points of the made build are spent: the guide is the main action, Optimise the other one
+  await expect(page.getByTestId("next-action")).toContainText("points are spent");
+  await expect(page.getByTestId("guide-open")).not.toHaveClass(/secondary/);
+  await expect(page.getByTestId("optimise-open")).toHaveClass(/secondary/);
 
   // 2. the header
   const first = await header(page);

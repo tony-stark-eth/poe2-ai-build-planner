@@ -947,6 +947,29 @@ test.describe("optimise sheet and numbers on a 360 px phone", () => {
     await expect(page.getByTestId("guide-open")).toHaveClass(/secondary/);
   });
 
+  test("a jump to a node centres it in the free part: below the Node value row, above the buttons", async ({
+    page,
+  }) => {
+    await open(page);
+    await importBuild(page);
+    await page.evaluate((id) => window.__planner?.focus(id, 0.6), N.K);
+    const p = await page.evaluate(async (id) => {
+      const frame = () => new Promise<void>((done) => requestAnimationFrame(() => done()));
+      await frame();
+      await frame();
+      return window.__planner?.nodeScreen(id) ?? null;
+    }, N.K);
+    const row = await page.locator(".heat-control").boundingBox();
+    const floating = await page.locator(".float-actions").boundingBox();
+    expect(p && row && floating).toBeTruthy();
+    const top = (row?.y ?? 0) + (row?.height ?? 0);
+    const bottom = floating?.y ?? 0;
+    expect(p?.y ?? 0).toBeGreaterThan(top);
+    expect(p?.y ?? 9999).toBeLessThan(bottom);
+    // in the middle of that part, give or take a few pixels
+    expect(Math.abs((p?.y ?? 0) - (top + bottom) / 2)).toBeLessThanOrEqual(12);
+  });
+
   test("a selected node takes the sheet away and Close brings it back", async ({ page }) => {
     await open(page);
     await importBuild(page);

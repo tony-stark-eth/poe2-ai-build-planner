@@ -11,6 +11,7 @@ import { DIM } from "../tree/render/states";
 import { formatTour } from "../tree/render/tour";
 import { FloatActions } from "./FloatActions";
 import "./guide-step-control";
+import { freeArea } from "./free-area";
 import { stepView } from "./guide-step-view";
 import { HeatControl } from "./HeatControl";
 import { SelectionBar, TargetBar, Tooltip } from "./NodeDetails";
@@ -99,6 +100,7 @@ function installHook(scene: TreeScene): void {
     },
     focus(id, scale = FOCUS_SCALE) {
       const i = g.indexById.get(id);
+      scene.setFreeArea(...freeAreaOf(scene));
       if (i !== undefined) scene.focus(i, scale);
       scene.draw();
     },
@@ -178,6 +180,11 @@ async function tryAtlas(name: string): Promise<Atlas | null> {
     return null;
   }
 }
+
+const freeAreaOf = (scene: { canvas: HTMLCanvasElement }): [number, number] => {
+  const f = freeArea(scene.canvas);
+  return [f.top, f.bottom];
+};
 
 export function TreeView() {
   const host = useRef<HTMLDivElement>(null);
@@ -304,6 +311,7 @@ export function TreeView() {
             lastJump = jump;
             const b = build.peek();
             const i = b ? (g.classes[b.classIndex]?.startNode ?? -1) : -1;
+            created.setFreeArea(...freeAreaOf(created));
             if (i >= 0) created.focus(i, FOCUS_SCALE / 2);
           }),
         );
@@ -313,6 +321,7 @@ export function TreeView() {
             const j = jump.value;
             if (j.seq === lastSeq) return;
             lastSeq = j.seq;
+            created.setFreeArea(...freeAreaOf(created));
             created.focus(j.node);
           }),
         );

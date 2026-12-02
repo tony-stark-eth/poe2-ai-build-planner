@@ -1,3 +1,4 @@
+import { freeArea } from "./free-area";
 import { SearchToggle } from "./Search";
 import { build, graph, redoable, redoBuild, undoable, undoBuild } from "./state";
 import { sceneSignal } from "./TreeView";
@@ -11,12 +12,8 @@ function fitBuild(): void {
   const start = g.classes[b.classIndex]?.startNode;
   const nodes = [...b.allocated];
   if (start !== undefined && start >= 0) nodes.push(start);
-  const host = scene.canvas.getBoundingClientRect();
-  const row = document.querySelector(".heat-control")?.getBoundingClientRect();
-  const floating = document.querySelector(".float-actions")?.getBoundingClientRect();
-  const top = row ? Math.max(0, row.bottom - host.top) + 8 : 8;
-  const below = floating ? Math.max(0, host.bottom - floating.top) + 8 : 24;
-  scene.fitNodes(nodes, { left: 0, top, bottom: top + below });
+  const { top, bottom } = freeArea(scene.canvas);
+  scene.fitNodes(nodes, { left: 0, top, bottom: top + bottom });
 }
 
 /** Search, Undo and Redo as round buttons over the lower left corner of the tree (phone only). */
