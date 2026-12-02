@@ -569,7 +569,10 @@ function sectionBlocks(
   ctx: StepContext,
 ): GuideBlock[] {
   // "Level 60" already names its level; an act's end gets it in brackets
-  const heading = s.label === `Level ${s.level}` ? s.label : `${s.label} (level ${s.level})`;
+  const heading =
+    s.label === `Level ${s.level}` || /^Levels? \d+( to \d+)?: /.test(s.label)
+      ? s.label
+      : `${s.label} (level ${s.level})`;
   const out: GuideBlock[] = [
     h2(mark === null ? heading : `${heading}, ${mark === "here" ? HERE_MARK : BEHIND_MARK}`),
   ];

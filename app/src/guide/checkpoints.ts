@@ -1,5 +1,6 @@
 import type { RulesData } from "../engine/rules-pack";
 import type { CampaignFact, CampaignFile } from "../rules/campaign";
+import type { StandInSpan } from "./stand-in";
 
 export type Checkpoint = {
   level: number;
@@ -8,6 +9,10 @@ export type Checkpoint = {
   act?: number;
   /** Set at the level where maps start (the first waystone tier of the campaign facts). */
   maps?: MapsStart;
+  /** Set on a step the end of a stand-in span made (`withSpanSteps`): the skill switch has a step of its own. */
+  standInStep?: true;
+  /** On such a step: the act it lies in (the one whose end comes next); absent after the campaign. */
+  inAct?: number;
 };
 
 /** The waystone tiers of the campaign facts: where maps start and where they end. */
@@ -137,4 +142,36 @@ export function pointsAtLevel(rules: RulesData, campaign: CampaignFile | null, l
     );
   });
   return { passive, ascendancy, assumed };
+}
+
+/** The heading of the step that ends a stand-in span: the levels the step covers and the skill played in them. */
+export function spanStepLabel(from: number, to: number, skillName: string): string {
+  return from >= to ? `Level ${to}: ${skillName}` : `Levels ${from} to ${to}: ${skillName}`;
+}
+
+/**
+ * The checkpoints with a step at the end of every stand-in span, so that every skill switch has a step. A span that ends at a
+ * level that already is a step (the end of an act) keeps that step as it is; a span that reaches the build's level (the last
+ * step) gets none. The step covers the levels after the step before it, but not below the span's first level. Sorted by level.
+ */
+export function withSpanSteps(
+  checkpoints: readonly Checkpoint[],
+  spans: readonly Pick<StandInSpan, "from" | "to" | "name">[],
+): Checkpoint[] {
+  const top = checkpoints.at(-1)?.level ?? 0;
+  const levels = new Set(checkpoints.map((c) => c.level));
+  const added: Checkpoint[] = [];
+  for (const span of spans) {
+    if (span.to >= top || levels.has(span.to) || span.to < 1) continue;
+    levels.add(span.to);
+    added.push({ level: span.to, label: "", standInStep: true });
+  }
+  const all = [...checkpoints, ...added].sort((a, b) => a.level - b.level);
+  return all.map((c, i) => {
+    if (!c.standInStep) return c;
+    const span = spans.find((x) => x.to === c.level) as Pick<StandInSpan, "from" | "to" | "name">;
+    const from = Math.max(span.from, (all[i - 1]?.level ?? 0) + 1);
+    const act = all.slice(i + 1).find((x) => x.act !== undefined)?.act;
+    return { ...c, label: spanStepLabel(from, c.level, span.name), ...(act !== undefined && { inAct: act }) };
+  });
 }
