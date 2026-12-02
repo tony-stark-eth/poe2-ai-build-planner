@@ -13,8 +13,10 @@ import {
   NEW_MARK,
   NO_SUPPORTS_TEXT,
   WHERE_HEADING,
+  whereYouAre,
 } from "../guide/blocks";
 import { GEAR_HOW_HEADING } from "../guide/gear";
+import type { Guide } from "../guide/guide";
 import { guidePdf } from "../guide/pdf";
 import { guideText } from "../guide/text";
 import { GUIDE_WAIT_SENTENCE } from "../guide/wait";
@@ -40,7 +42,16 @@ const PDF_FAILED = "The PDF could not be saved. Use Copy as text instead.";
 /** The lists of a step that are folded until the player asks for them: the first screen of a step is nodes, gems and gear. */
 const FOLDED_HEADINGS: readonly string[] = ["Numbers", "Quest rewards", GEAR_HOW_HEADING];
 
-const isFolded = (part: GuidePart): boolean => part.kind === "h3" && FOLDED_HEADINGS.includes(part.text);
+/** The line that opens a step's ascendancy nodes: they are folded too, under the name the player knows. */
+const ASCENDANCY_LINE = "Ascendancy:";
+const ASCENDANCY_FOLD = "Ascendancy points";
+
+const isAscendancyLine = (part: GuidePart): boolean =>
+  part.kind === "paragraph" && part.text === ASCENDANCY_LINE;
+const isFolded = (part: GuidePart): boolean =>
+  (part.kind === "h3" && FOLDED_HEADINGS.includes(part.text)) || isAscendancyLine(part);
+const foldName = (part: GuidePart): string =>
+  isAscendancyLine(part) ? ASCENDANCY_FOLD : (part as { text: string }).text;
 
 /** A socket group as a card: the skill, what it is for, and its Support Gems as the player sockets them. No game icons. */
 function GroupCard(props: { group: GroupBlock }) {
@@ -85,15 +96,13 @@ function Parts(props: { parts: readonly GuidePart[]; fold?: boolean }) {
       const first = parts[i] as GuidePart;
       let end = i + 1;
       if (isFolded(first)) {
-        while (end < parts.length && (parts[end] as GuidePart).kind !== "h3") end++;
+        // a folded heading takes the parts up to the next sub-heading; the ascendancy line takes the lists after it
+        if (isAscendancyLine(first))
+          while (end < parts.length && (parts[end] as GuidePart).kind === "list") end++;
+        else while (end < parts.length && (parts[end] as GuidePart).kind !== "h3") end++;
         out.push(
-          <details
-            class="guide-fold"
-            data-testid="guide-fold"
-            data-fold={(first as { text: string }).text}
-            key={i}
-          >
-            <summary>{(first as { text: string }).text}</summary>
+          <details class="guide-fold" data-testid="guide-fold" data-fold={foldName(first)} key={i}>
+            <summary>{foldName(first)}</summary>
             <Parts parts={parts.slice(i + 1, end)} />
           </details>,
         );
@@ -120,7 +129,9 @@ function Parts(props: { parts: readonly GuidePart[]; fold?: boolean }) {
           <ul key={i} class="guide-list">
             {part.items.map((item, j) => (
               <li key={j} class={item.depth === 1 ? "guide-item deep" : "guide-item"}>
-                <span class="guide-marker">{item.marker === "-" ? "\u2022" : item.marker}</span>
+                <span class={/^\d+\.$/.test(item.marker) ? "guide-marker num" : "guide-marker"}>
+                  {item.marker === "-" ? "\u2022" : item.marker.replace(/\.$/, "")}
+                </span>
                 <span class="guide-item-text">{item.text}</span>
               </li>
             ))}
@@ -128,6 +139,45 @@ function Parts(props: { parts: readonly GuidePart[]; fold?: boolean }) {
         );
       })}
     </>
+  );
+}
+
+/**
+ * Where the player stands, as one card above the steps: the level and how many of the step's nodes the level's points reach.
+ * Facts of "Where you are" (`whereYouAre`), worded for the screen; the guide's own text and PDF keep their wording.
+ */
+function WhereCard(props: {
+  guide: Guide;
+  level: number | null;
+  step: number;
+  steps: number;
+  show: boolean;
+}) {
+  const w = props.level === null ? null : whereYouAre(props.guide, props.level);
+  if (w === null) return null;
+  const nodes = (word: string, p: { taken: number; of: number }) =>
+    p.of === 0
+      ? ""
+      : p.taken === 0
+        ? `none of this step's ${p.of} ${word} nodes`
+        : p.taken >= p.of
+          ? `all ${p.of} ${word} nodes of this step`
+          : `the first ${p.taken} of this step's ${p.of} ${word} nodes`;
+  const at = w.have.atLevel;
+  const parts = at
+    ? [nodes("passive", at.passive), nodes("ascendancy", at.ascendancy)].filter((x) => x !== "")
+    : [];
+  return (
+    <div class="guide-where" data-testid="guide-where-card">
+      <p class="guide-where-sentence">
+        <strong>{`You are at level ${w.level}.`}</strong>
+        {parts.length > 0 && ` You can take ${parts.join(" and ")} now.`}
+        {props.step >= 0 && props.steps > 0 && (
+          <span class="guide-where-step">{`This is step ${props.step + 1} of ${props.steps}.`}</span>
+        )}
+      </p>
+      {props.show && <ShowOnTree step={props.step} />}
+    </div>
   );
 }
 
@@ -362,7 +412,15 @@ function Ready(props: { state: Extract<GuideState, { kind: "ready" }>; stale: bo
             >
               <summary>{section.heading}</summary>
               {showButton(stepOfSection(i)) && <ShowOnTree step={stepOfSection(i)} />}
-              {section.heading === WHERE_HEADING && showButton(hereStep) && <ShowOnTree step={hereStep} />}
+              {section.heading === WHERE_HEADING && (
+                <WhereCard
+                  guide={guide}
+                  level={level}
+                  step={hereStep}
+                  steps={steps}
+                  show={showButton(hereStep)}
+                />
+              )}
               <Parts parts={section.parts} fold />
             </details>
           </Fragment>
@@ -416,6 +474,9 @@ function Body() {
     case "running":
       return (
         <div class="guide-scroll">
+          <p class="guide-making">
+            <strong>Making the guide</strong>
+          </p>
           <progress
             class="guide-progress"
             data-testid="guide-progress"
@@ -459,8 +520,9 @@ function Body() {
     case "failed":
       return (
         <div class="guide-scroll">
-          <p class="import-error" role="alert" data-testid="guide-failed">
-            {state.message}
+          <p class="guide-failed" role="alert" data-testid="guide-failed">
+            <strong>The guide could not be made</strong>
+            <span>{state.message}</span>
           </p>
           <div class="dialog-buttons">
             <button type="button" data-testid="guide-retry" onClick={again}>

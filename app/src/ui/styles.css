@@ -2078,11 +2078,14 @@ button.about-close {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  margin-bottom: 0.4rem;
-  padding: 0.25rem 0.4rem;
+  margin-bottom: 0.6rem;
+  padding: 0.3rem 0.4rem;
   background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 6px;
+  border: 1px solid var(--control-line);
+  border-radius: 10px;
+}
+.guide-stepbar strong {
+  color: var(--heading);
 }
 .guide-stepbar button {
   flex: none;
@@ -2103,6 +2106,7 @@ button.about-close {
 .guide-title {
   margin: 0 0 0.5rem;
   font-size: 1rem;
+  color: var(--heading);
 }
 .guide-progress {
   width: 100%;
@@ -2114,10 +2118,51 @@ button.about-close {
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  margin-bottom: 0.5rem;
-  padding: 0.4rem 0.6rem;
-  border: 1px solid var(--accent);
-  border-radius: 4px;
+  margin-bottom: 0.6rem;
+  padding: 0.6rem 0.8rem;
+  background: var(--panel-2);
+  border: 1px solid var(--control-line);
+  border-radius: 10px;
+}
+.guide-making,
+.guide-failed {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin: 0 0 0.6rem;
+  padding: 0.6rem 0.8rem;
+  background: var(--panel-2);
+  border: 1px solid var(--control-line);
+  border-radius: 10px;
+}
+.guide-failed {
+  border-color: var(--error);
+}
+.guide-failed strong {
+  color: var(--error);
+}
+/* where the player stands: one card above the steps */
+.guide-where {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 0.8rem;
+  margin: 0 0 0.6rem;
+  padding: 0.7rem 0.8rem;
+  background: var(--accent-bg);
+  border: 1px solid var(--control-line);
+  border-radius: 14px;
+}
+.guide-where-sentence {
+  flex: 1 1 14rem;
+  margin: 0;
+  line-height: 1.35;
+}
+.guide-where-step {
+  display: block;
+  color: var(--muted);
+  font-size: 0.85rem;
 }
 .guide-actions {
   display: flex;
@@ -2175,9 +2220,9 @@ button.about-close {
   color: var(--accent);
 }
 .guide-section h4 {
-  margin: 0.8rem 0 0.25rem;
-  font-size: 0.85rem;
-  color: var(--accent);
+  margin: 0.9rem 0 0.3rem;
+  font-size: 0.95rem;
+  color: var(--heading);
 }
 .guide-section[open] {
   padding-bottom: 0.7rem;
@@ -2202,6 +2247,21 @@ button.about-close {
   min-width: 1.4em;
   color: var(--muted);
 }
+.guide-marker.num {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  min-width: 1.6rem;
+  margin-top: 0.05rem;
+  border-radius: 50%;
+  background: var(--selected-bg);
+  border: 1px solid var(--selected-ring);
+  color: var(--selected-text);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
 .guide-item-text {
   min-width: 0;
 }
@@ -2215,9 +2275,9 @@ button.about-close {
   gap: 0.5rem;
   cursor: pointer;
   list-style: none;
-  font-size: 0.85rem;
+  font-size: 0.95rem;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--heading);
 }
 .guide-section .guide-fold > summary::-webkit-details-marker {
   display: none;
@@ -2238,10 +2298,10 @@ button.about-close {
 /* a socket group: the skill with its Support Gems, one card each */
 .guide-group {
   margin: 0.4rem 0;
-  padding: 0.4rem 0.6rem;
+  padding: 0.5rem 0.7rem;
   background: var(--panel-2);
-  border: 1px solid var(--line);
-  border-radius: 6px;
+  border: 1px solid var(--control-line);
+  border-radius: 12px;
 }
 .guide-group-head {
   display: flex;
@@ -2277,11 +2337,13 @@ button.about-close {
   color: var(--muted);
 }
 .guide-new {
-  color: var(--accent);
-  font-size: 0.75rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--selected-ring);
+  border-radius: 99px;
+  background: var(--selected-bg);
+  color: var(--selected-text);
+  font-size: 0.8rem;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 @media (pointer: coarse), (max-width: 640px) {
   .guide-section summary,
@@ -2490,6 +2552,9 @@ button.unique-off {
 }
 .guide-show {
   margin: 0.4rem 0;
+}
+.guide-where .guide-show {
+  margin: 0;
 }
 
 /* In the step view on a phone the tree gets the room: the assumed-gear rows and the node value / Optimise row step aside. */
