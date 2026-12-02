@@ -592,6 +592,7 @@ export async function optimise(
 
   // 5. Filling. Points that no take with a gain of the goal's figure can use stay free, and a player sees that as a defect. They
   // go to the take that raises the other figure most per point, as long as the goal's own score does not fall; ties by node id.
+  // When no take raises either figure, they go to the cheapest take that lowers neither (see the tiers below).
   // A take that gained nothing before is not tried again in this phase.
   let fill: FillReport | undefined;
   const fillLimit = options.fillEvaluations ?? 0;
@@ -626,7 +627,10 @@ export async function optimise(
       report.evaluations += evaluations - before;
       const was = at.stats[key];
       // a take that raises the goal's own figure comes first (a small node alone), then the one that raises the other figure most
-      let pick: { s: Scored; rate: number; key: number; primary: boolean } | null = null;
+      // Three tiers: a take that raises the goal's own figure, then one that raises the other figure, then one that lowers
+      // neither (its rate is 0, so the cheapest comes first, ties by node id): a point left free is worth more than a node
+      // that does nothing, and a player sees a free point as a defect.
+      let pick: { s: Scored; rate: number; key: number; tier: number; cost: number } | null = null;
       for (const m of chosen) {
         const s = cache.get(keyOf(m.move.state));
         const now = s?.stats[key] ?? null;
@@ -636,23 +640,26 @@ export async function optimise(
         }
         const primaryGain = s.score - (at.score ?? -Infinity);
         const otherGain = now === null || was === null ? 0 : was > 0 ? now / was - 1 : now - was;
-        const primary = primaryGain > NEGLIGIBLE;
-        if (!primary && !(otherGain > NEGLIGIBLE)) {
+        const tier =
+          primaryGain > NEGLIGIBLE ? 3 : otherGain > NEGLIGIBLE ? 2 : otherGain >= -NEGLIGIBLE ? 1 : 0;
+        if (tier === 0) {
           useless.add(m.take.key);
           continue;
         }
-        const rate = (primary ? primaryGain : otherGain) / Math.max(1, m.take.cost);
+        const rate = tier === 1 ? 0 : (tier === 3 ? primaryGain : otherGain) / Math.max(1, m.take.cost);
         const better =
           pick === null ||
-          (primary && !pick.primary) ||
-          (primary === pick.primary &&
-            (rate > pick.rate + NEGLIGIBLE ||
-              (Math.abs(rate - pick.rate) <= NEGLIGIBLE && m.take.key < pick.key)));
-        if (better) pick = { s, rate, key: m.take.key, primary };
+          tier > pick.tier ||
+          (tier === pick.tier &&
+            (tier === 1
+              ? m.take.cost < pick.cost || (m.take.cost === pick.cost && m.take.key < pick.key)
+              : rate > pick.rate + NEGLIGIBLE ||
+                (Math.abs(rate - pick.rate) <= NEGLIGIBLE && m.take.key < pick.key)));
+        if (better) pick = { s, rate, key: m.take.key, tier, cost: m.take.cost };
       }
       if (pick === null) break;
       for (const i of pick.s.state.allocated)
-        if (!at.state.allocated.has(i)) report[pick.primary ? "gained" : "spent"] += nodeCost(graph, i);
+        if (!at.state.allocated.has(i)) report[pick.tier === 3 ? "gained" : "spent"] += nodeCost(graph, i);
       at = pick.s;
     }
     if (at !== best) best = at;
