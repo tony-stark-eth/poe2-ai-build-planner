@@ -91,7 +91,7 @@ The Windows installer is not signed yet, so Windows may show a blue "Windows pro
 ## Progress
 
 <!-- status:start -->
-**First release (M0 to M5): 73 of 94 tasks done** `███████░░░`
+**First release (M0 to M5): 74 of 94 tasks done** `███████░░░`
 
 | | Milestone | Target (2026) | Tasks | State |
 |---|---|---|---|---|
@@ -100,16 +100,17 @@ The Windows installer is not signed yet, so Windows may show a blue "Windows pro
 | M2 | Calculation engine | 5 Dec | `██████████` 11/11 | ✅ done |
 | M3 | Optimizer: best build for a class from a given level | 8 Dec | `██████████` 12/12 | ✅ done |
 | M4 | 1.0 data and packaging | 10 Dec | `██████░░░░` 5/8 | 🚧 in progress |
-| M4b | Leveling guide and AI assistant | 10 Dec | `███████░░░` 33/44 | 🚧 in progress |
+| M4b | Leveling guide and AI assistant | 10 Dec | `███████░░░` 34/44 | 🚧 in progress |
 | M5 | Launch day, version 0.1 | 11 Dec | `░░░░░░░░░░` 0/6 | ⏳ planned |
 | M6 | After launch: plan backwards from a skill, chat in the app, faster engine | about 24 Dec | `░░░░░░░░░░` 0/6 | ⏳ planned |
-| M7 | Android polish | open | `░░░░░░░░░░` 0/3 | ⏳ planned |
+| M7 | Android polish | 10 Dec | `░░░░░░░░░░` 0/3 | ⏳ planned |
 <!-- status:end -->
 
 The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (German). The full plan and the session log are in [`task_plan.md`](task_plan.md), [`docs/plan/`](docs/plan/) and [`progress.md`](progress.md).
 
 ### Recent changes
 
+- **2 Dec** · Each step of the leveling guide now says which gear slots to upgrade first. The planner makes every piece you wear one tier better, one at a time, and measures what it adds to your build. The line "Upgrade first" names the three slots that add most damage, and a slot that adds survival but no damage when there is one. Steps after the campaign have no such line, because their gear is already the best tier the planner assumes.
 - **2 Dec** · The spell that triggers your main skill gets its own Support Gems. Raging Spirits appear only when you cast a fire spell yourself; the guide named that spell but left its sockets empty. Now the planner chooses its Support Gems by calculation, never one the main skill already uses, never one that leaves an attribute missing, and never Minion Pact, which the calculation counts as free while in the game it drains one of your minions. The guide, the build screen and the assistant name them. The best builds calculated in advance are calculated again for this.
 - **1 Dec** · Optimise no longer ends a long search that is still working. For a build that wears a unique item it lacks attributes for, one round takes four to eight minutes on a desktop and longer on a phone, and the ten-minute safety clock used to end it as "Stopped early", so a phone got another proposal than a desktop. The clock now counts only time in which nothing happens, and the panel says what the search is doing meanwhile ("Re-choosing attribute nodes for the unique item: calculation 4").
 - **1 Dec** · A quick tap can no longer start two gear changes at once. Right after a new build appeared, the gear tier buttons were free for a moment before the planner began to choose gear and gems; a tap in that moment started a second choice beside the first, and whichever ended last won. The buttons are now disabled from the first moment, and gear changes run one after another. The best builds calculated in advance are published again for all eight classes: on GitHub's slower machines the Witch now gets the same two unique items as on the development machine.
@@ -117,7 +118,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **1 Dec** · The best build shows first, the unique items follow, and a slow device gets the same result as a fast one. "Best build for my class" now shows and keeps the winner as soon as it is found; the part that tries unique items runs after it with its own progress and a Stop button, and "Try unique items" starts it again later. Until now a ten-minute safety clock could end one of the rule's searches early on a slow machine: one class got two unique items on the development machine and none on GitHub's. No search of the rule ends by a clock any more. When the last search with the items does not hold, the version keeps the items that held before it, and the result file lists what was tried. The engine's Lua starts with a fixed hash seed, so two runs write the same bytes.
 - **1 Dec** · The guide shows each step on the passive tree. Every step of the leveling guide has a button "Show on the tree": the guide closes and the tree shows that step, with the points to take now bright, the points of earlier steps muted and everything else dimmed, framed so that the step fits the screen. A strip names the step and its number of points and goes to the step before or after, back to the guide at that step, or closes. On a phone the gear rows make room for the tree meanwhile. The view only shows: a tap on a node describes it and changes nothing. With your level typed in, the block "Where you are" has the button for the step you are in.
 - **1 Dec** · The best build of a class comes in a second version with unique items. After the fixed rule has found the winner, it measures every unique item on it, wears the one that adds most damage, measures again, and stops at three items; an item the build lacks attributes for is kept only when Optimise can make it wearable. The version must hold the rule's survival floor and beat the plain build. It is shown under the best build with its gain in per cent and its own "Take over this version"; the plain build stays, because you have to find the items first. First result: the Witch gains 43 % damage and 47 % survival with two items.
-- **1 Dec** · The guide starts with an overview and covers the first levels. "At a glance" at the top says in a few lines what you play and from which level, which weapon, the three gear stats to look for first, how strong the build gets and when maps start. The skills you play before your main skill now come with the Support Gems the planner calculates for them, so a character at level 3 knows what to socket. The step with the first ascendancy points says which trial gives them, where its entrance is, and which ascendancy to choose there. And a build that leaves ascendancy points unspent no longer looks broken: the last step lists the free nodes with their text, so you can pick what suits your play.
 
 ## For developers
 
