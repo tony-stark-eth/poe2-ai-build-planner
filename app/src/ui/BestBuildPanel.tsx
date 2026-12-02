@@ -196,15 +196,20 @@ export function BestBuildPanel(props: { onClose: () => void }) {
         <p role="status" data-testid="best-step">
           {p?.text ?? "Starting"}
         </p>
-        <p class="newbuild-hint" data-testid="best-leader">
-          {p?.leader
-            ? `Leading so far: ${p.leader.skill}${p.leader.ascendancy ? ` as ${p.leader.ascendancy}` : ""}, ${formatNumber(p.leader.compare)} damage`
-            : "No build has been compared yet."}
-        </p>
-        <p class="newbuild-hint">
-          This takes several minutes the first time. What is finished is kept, so a cancelled run goes on from
-          there.
-        </p>
+        {/* only when the device really calculates: while a published result is opened there is no progress yet */}
+        {p !== null && (
+          <>
+            <p class="newbuild-hint" data-testid="best-leader">
+              {p.leader
+                ? `Leading so far: ${p.leader.skill}${p.leader.ascendancy ? ` as ${p.leader.ascendancy}` : ""}, ${formatNumber(p.leader.compare)} damage`
+                : "No build has been compared yet."}
+            </p>
+            <p class="newbuild-hint">
+              This takes several minutes the first time. What is finished is kept, so a cancelled run goes on
+              from there.
+            </p>
+          </>
+        )}
         <div class="dialog-buttons">
           <button
             type="button"
@@ -242,6 +247,9 @@ export function BestBuildPanel(props: { onClose: () => void }) {
   const rows = [...r.final].sort(
     (a, b) => b.compare - a.compare || a.order - b.order || a.ascendancyOrder - b.ascendancyOrder,
   );
+  // one kind of figure for all rows ("hit"): said once in the header instead of in each cell
+  const kinds = new Set(rows.filter((f) => !f.error && f.damageKind !== null).map((f) => f.damageKind));
+  const sharedKind = kinds.size === 1 ? ([...kinds][0] as string) : null;
   const groups = ASIDE_GROUPS.map((g) => ({
     ...g,
     skills: r.setAside.filter((s) => s.code === g.code),
@@ -276,7 +284,7 @@ export function BestBuildPanel(props: { onClose: () => void }) {
             <tr>
               <th>Skill</th>
               <th class="best-asc-col">Ascendancy</th>
-              <th>Damage</th>
+              <th>{sharedKind === null ? "Damage" : `Damage (${sharedKind})`}</th>
               <th>EHP</th>
             </tr>
           </thead>
@@ -305,7 +313,11 @@ export function BestBuildPanel(props: { onClose: () => void }) {
                     )}
                   </td>
                   <td class="best-asc-col">{f.ascendancy || "none"}</td>
-                  <td>{f.error ? f.error : `${formatNumber(f.figure)}${kindText(f.damageKind)}`}</td>
+                  <td>
+                    {f.error
+                      ? f.error
+                      : `${formatNumber(f.figure)}${sharedKind === null ? kindText(f.damageKind) : ""}`}
+                  </td>
                   <td>{f.error || f.ehp === null ? "" : formatNumber(f.ehp)}</td>
                 </tr>
               );
