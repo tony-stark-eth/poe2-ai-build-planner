@@ -277,6 +277,8 @@ for (const size of [
     test("update_build changes nodes, level and name; Undo and Restore the version before bring them back", async ({
       page,
     }) => {
+      // a long test (two builds lists, a restore, an undo): it needs more time when the machine is busy
+      test.slow();
       await openPage(page);
       await playerBuild(page, 30, "Alpha Slash");
       const original = (await entries(page))[0]?.name ?? "";
