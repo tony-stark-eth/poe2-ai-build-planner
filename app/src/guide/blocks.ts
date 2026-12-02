@@ -347,6 +347,10 @@ interface StepContext {
   legend: boolean;
   /** This step is the first with a quest reward that carries Weapon Set Passive Skill Points. */
   weaponSetNote: boolean;
+  /** This step is the first that prints a Gem level: it says what that is. */
+  gemLevelNote: boolean;
+  /** This step is the first that prints a Support Gem with its tier: it says what a tier is. */
+  tierNote: boolean;
   /** The rows of the numbers that some step of the guide prints: every step prints them. */
   rows: ReadonlySet<StatKey>;
   /** What this step says about where its ascendancy points come from; empty where they do not rise. */
@@ -474,7 +478,14 @@ function glanceBlocks(guide: Guide): GuideBlock[] {
 
 /** The sentence before the first list of nodes, once per guide. */
 export const NODE_LIST_LEGEND =
-  'Each numbered line is a bigger node to reach; "On the way" names the small nodes between it and what you already have. Search the tree in the planner for a node\'s name to see where it is. The points are for the finished build from the first level on: nothing has to be refunded when the skill changes.';
+  'Each numbered line is a bigger node to reach; "On the way" names the small nodes between it and what you already have. A line that starts "Towards" lists small nodes that lead to a bigger node you take in a later step (Intelligence ×18 means 18 small Intelligence nodes). Search the tree in the planner for a node\'s name to see where it is. The points are for the finished build from the first level on: nothing has to be refunded when the skill changes.';
+
+/** What a Gem level is, in brackets after the first one. */
+export const GEM_LEVEL_NOTE = "(how far your skill gem is levelled up by then)";
+
+/** What the tier of a Support Gem is, the sentence under the first list of them. */
+export const SUPPORT_TIER_SENTENCE =
+  "The tier is the version of the Support Gem: tier 1 is the plain one, a higher tier is a stronger version of the same gem.";
 
 /** The sentence under the quest rewards of the first step that has Weapon Set Passive Skill Points. */
 export const WEAPON_SET_SENTENCE =
@@ -580,7 +591,7 @@ function sectionBlocks(
   out.push(
     paragraph(
       `Points: ${pointsPart(s.spent.passive, s.points.passive, "passive")}, ${pointsPart(s.spent.ascendancy, s.points.ascendancy, "ascendancy")}.` +
-        (s.answer ? ` Gem level: ${s.answer.gemLevel}.` : ""),
+        (s.answer ? ` Gem level: ${s.answer.gemLevel}${ctx.gemLevelNote ? ` ${GEM_LEVEL_NOTE}` : ""}.` : ""),
     ),
   );
   if (s.maps) out.push(paragraph(mapsSentence(s.maps)));
@@ -598,7 +609,10 @@ function sectionBlocks(
   if (a !== null) {
     out.push(h3("Support Gems"));
     if (a.supports.length === 0) out.push(paragraph("None."));
-    else out.push(...bullets(a.supports.map((g) => `${g.name} (tier ${g.tier})`)));
+    else {
+      out.push(...bullets(a.supports.map((g) => `${g.name} (tier ${g.tier})`)));
+      if (ctx.tierNote) out.push(paragraph(SUPPORT_TIER_SENTENCE));
+    }
     if (a.supportsAdded.length > 0)
       out.push(paragraph(`New: ${a.supportsAdded.map((g) => g.name).join(", ")}`));
     if (a.supportsRemoved.length > 0)
@@ -1048,6 +1062,8 @@ export function guideBlocks(guide: Guide, options?: GuideBlocksOptions): GuideBl
   // what only the whole guide knows: the first list of nodes, the first Weapon Set Passive Skill Points, the rows that some step prints
   const firstList = guide.sections.findIndex((x) => x.passiveNodes.length + x.ascendancyNodes.length > 0);
   const firstWeaponSet = guide.sections.findIndex((x) => x.questRewards.some((q) => q.weaponSetPoints > 0));
+  const firstGemLevel = guide.sections.findIndex((x) => x.answer !== null);
+  const firstTier = guide.sections.findIndex((x) => (x.answer?.supports.length ?? 0) > 0);
   const rows = new Set<StatKey>(guide.sections.flatMap((x) => (x.answer ? printedRows(x.answer) : [])));
   // the next node that is not small in the order after a step, per list
   const nextBig = (list: (x: GuideSection) => OrderNode[], from: number): string | null =>
@@ -1072,6 +1088,8 @@ export function guideBlocks(guide: Guide, options?: GuideBlocksOptions): GuideBl
           towardsAscendancy: nextBig((x) => x.ascendancyNodes, i),
           legend: i === firstList,
           weaponSetNote: i === firstWeaponSet,
+          gemLevelNote: i === firstGemLevel,
+          tierNote: i === firstTier,
           rows,
           ascendancyLines: ascendancyLinesOf(guide, i),
           free: i === guide.sections.length - 1 ? (guide.freeAscendancy ?? null) : null,

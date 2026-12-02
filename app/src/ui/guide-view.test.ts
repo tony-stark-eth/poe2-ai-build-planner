@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ABOUT_HEADING, ASSUMPTIONS_HEADING, type GuideBlock, guideBlocks } from "../guide/blocks";
 import { input } from "../guide/fixtures";
 import { assembleGuide } from "../guide/guide";
-import { guideFileName, layoutGuide } from "./guide-view";
+import { guideFileName, layoutGuide, showsUniquesProgress, uniquesProgressText } from "./guide-view";
 
 const item = (text: string, marker = "-", depth: 0 | 1 = 0): GuideBlock => ({
   kind: "item",
@@ -102,5 +102,21 @@ describe("guideFileName", () => {
   it("leaves out what is empty", () => {
     expect(guideFileName("Ranger", null)).toBe("leveling-guide-ranger.pdf");
     expect(guideFileName("", "")).toBe("leveling-guide.pdf");
+  });
+});
+
+describe("showsUniquesProgress", () => {
+  it('is off while no count is known, so there is no line "0 of 0"', () => {
+    expect(showsUniquesProgress(0)).toBe(false);
+    expect(showsUniquesProgress(7)).toBe(true);
+  });
+});
+
+describe("uniquesProgressText", () => {
+  it("names the measuring and the fitting stage with their own counts", () => {
+    expect(uniquesProgressText(3, 7)).toBe("Measuring unique items: 3 of 7");
+    expect(uniquesProgressText(3, 10, "fitting")).toBe(
+      "Calculating the build with each of the best 10: 3 done",
+    );
   });
 });

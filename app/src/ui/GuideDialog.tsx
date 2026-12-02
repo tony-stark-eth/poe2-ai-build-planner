@@ -13,6 +13,7 @@ import {
 } from "../guide/blocks";
 import { guidePdf } from "../guide/pdf";
 import { guideText } from "../guide/text";
+import { GUIDE_WAIT_SENTENCE } from "../guide/wait";
 import { browserBytesWays, saveBytesFile } from "./game-file";
 import { guideProgressText } from "./guide-progress";
 import { enterStepView } from "./guide-step-control";
@@ -24,6 +25,7 @@ import {
   guideFocusStep,
   guideOpen,
   layoutGuide,
+  showsUniquesProgress,
   stepSectionIndexes,
   uniquesProgressText,
 } from "./guide-view";
@@ -90,9 +92,10 @@ function Ready(props: { state: Extract<GuideState, { kind: "ready" }>; stale: bo
   const gearAt = layout.sections.findIndex((x) => x.heading === GEAR_HEADING);
   const howAt = layout.sections.findIndex((x) => x.heading === HOW_TO_PLAY_HEADING);
   const progressAt = gearAt >= 0 ? gearAt + 1 : howAt >= 0 ? howAt : layout.sections.length;
-  const progressLine = measuring !== null && (
+  // only while a count above 0 runs: before that there is nothing to say, and a finished guide never carries the line
+  const progressLine = measuring !== null && showsUniquesProgress(measuring.total) && (
     <p class="guide-note" role="status" data-testid="guide-uniques-progress">
-      {uniquesProgressText(measuring.done, measuring.total)}
+      {uniquesProgressText(measuring.done, measuring.total, measuring.phase)}
     </p>
   );
   // a ready guide that is not stale starts the job; "busy" or a refusal does nothing, and a failed run is not started again
@@ -267,7 +270,7 @@ function Body() {
         <div class="guide-scroll">
           <p data-testid="guide-intro">
             A step-by-step plan from level 1 to your build's level: which passive nodes to take in which
-            order, and how your character stands after each act. Takes about a minute.
+            order, and how your character stands after each act. {GUIDE_WAIT_SENTENCE}
           </p>
           {optimising && (
             <p class="guide-note" role="status" data-testid="guide-blocked">
@@ -299,6 +302,9 @@ function Body() {
           />
           <p role="status" data-testid="guide-progress-text">
             {guideProgressText(state)}
+          </p>
+          <p class="guide-note" data-testid="guide-wait-note">
+            {GUIDE_WAIT_SENTENCE}
           </p>
           <div class="dialog-buttons">
             <button

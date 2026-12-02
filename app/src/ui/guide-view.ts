@@ -104,8 +104,17 @@ export function guideFileName(className: string, skillName: string | null): stri
   return `${parts.join("-")}.pdf`;
 }
 
+/** Whether the status line of the unique items job shows: only while a count above 0 runs, never as "0 of 0". */
+export const showsUniquesProgress = (total: number): boolean => total > 0;
+
 /** The one status line in the place of the block of unique items while the job runs. */
-export function uniquesProgressText(done: number, total: number): string {
+export function uniquesProgressText(
+  done: number,
+  total: number,
+  phase: "measuring" | "fitting" = "measuring",
+): string {
+  if (phase === "fitting")
+    return `Calculating the build with each of the best ${formatGuideNumber(total)}: ${formatGuideNumber(done)} done`;
   return `Measuring unique items: ${formatGuideNumber(done)} of ${formatGuideNumber(total)}`;
 }
 

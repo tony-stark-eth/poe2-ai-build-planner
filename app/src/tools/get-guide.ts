@@ -1,6 +1,7 @@
 import { isMarkingLevel, MAX_PLAYER_LEVEL } from "../guide/blocks";
 import { checkpointData, guidePages, guideSummary } from "../guide/summary";
 import { guideText } from "../guide/text";
+import { GUIDE_WAIT_SENTENCE } from "../guide/wait";
 import { KIND_SENTENCE } from "./common";
 import type { JsonValue } from "./schema";
 import { type Tool, type ToolDeps, ToolError } from "./types";
@@ -12,7 +13,7 @@ export const GUIDE_WAIT_SECONDS = TOOL_WAIT_SECONDS;
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /**
- * The leveling guide of the build on screen. Read-only: it never changes the build. Making it takes about a minute, so a
+ * The leveling guide of the build on screen. Read-only: it never changes the build. Making it takes a few minutes, so a
  * call starts the run and waits for it (up to `GUIDE_WAIT_SECONDS`); a ready guide is answered short, one checkpoint
  * in full or one page of its text, never data and text together.
  */
@@ -21,9 +22,10 @@ export function getGuideTool(deps: ToolDeps): Tool {
     name: "get_guide",
     description:
       "Gives the leveling guide of the build on screen: the order in which to take the passive points from level 1 to the " +
-      "build's level, with checkpoints at the ends of the acts (or every tenth level). Making the guide takes about a minute: " +
-      "the call starts it and returns when the guide is ready or after 45 seconds, with the progress " +
-      '{ status: "running", phase, done, total } if it is not ready yet (then call again; it keeps running). `wait: false` ' +
+      "build's level, with checkpoints at the ends of the acts (or every tenth level). " +
+      GUIDE_WAIT_SENTENCE +
+      " The call starts it and returns when the guide is ready or after 45 seconds, with the progress " +
+      '{ status: "running", phase, done, total, note } if it is not ready yet (then call again; it keeps running). `wait: false` ' +
       'answers at once. A ready guide comes in three forms. (1) No input: { status: "ready", summary, parts }, the guide in ' +
       "short: per checkpoint the level, the points, the big nodes in order by name, the Support Gems, the helper skills that " +
       "are new or gone and the numbers, then the gear the numbers assume (`gear`: stat priorities, base and mods per slot, resistances against their caps), how to play and the assumptions; `parts` says how many checkpoints and pages " +
@@ -106,7 +108,7 @@ export function getGuideTool(deps: ToolDeps): Tool {
       const progress = (): JsonValue | null => {
         const s = guide.state.peek();
         return s.kind === "running"
-          ? { status: "running", phase: s.phase, done: s.done, total: s.total }
+          ? { status: "running", phase: s.phase, done: s.done, total: s.total, note: GUIDE_WAIT_SENTENCE }
           : null;
       };
       /** The answer for a ready guide in the form asked for. */

@@ -65,7 +65,7 @@ describe("a path without a destination", () => {
         ascendancy: 0,
       }),
     );
-    expect(text).not.toContain("Towards");
+    expect(text).not.toContain("(you reach it in a later step)");
     expect(step(text, "Level 5")).toContain("1. Alpha. On the way: Node 1\n2. Then: Node 3");
     expect(step(text, "Level 10")).toContain("1. Take: Node 4");
   });
@@ -163,6 +163,18 @@ describe("Weapon Set Passive Skill Points", () => {
     expect(second.indexOf("Weapon Set Passive Skill Points count")).toBeLessThan(
       second.indexOf("### Resistance penalty"),
     );
+  });
+});
+
+describe("words a casual player does not know", () => {
+  it("explains the Gem level and the Support Gem tier once, at their first appearance, and the Towards lines in the legend", () => {
+    const text = textOf();
+    expect(count(text, "(how far your skill gem is levelled up by then)")).toBe(1);
+    expect(text.indexOf("Gem level: 1 (how far")).toBeGreaterThan(-1);
+    expect(count(text, "The tier is the version of the Support Gem")).toBe(1);
+    expect(text.indexOf("(tier 1)")).toBeLessThan(text.indexOf("The tier is the version"));
+    expect(count(text, 'A line that starts "Towards"')).toBe(1);
+    expect(text).toContain("Intelligence ×18 means 18 small Intelligence nodes");
   });
 });
 
