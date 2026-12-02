@@ -300,7 +300,7 @@ describe("a step without a change of Support Gems", () => {
     });
     expect(step(text, "End of Act 2")).toContain("No change since the step before.");
     const last = step(text, "Level 20");
-    expect(last).toContain("New: Support A");
+    expect(last).toContain("Support A (tier 1), new");
     expect(last).not.toContain("No change since the step before.");
     expect(last).not.toContain("Leaves:");
   });

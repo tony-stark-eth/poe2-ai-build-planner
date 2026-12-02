@@ -4,13 +4,17 @@ import { guideSession, optimise, rankSession, uniqueSession } from "../engine/ap
 import type { GuideState } from "../engine/guide-session";
 import {
   GEAR_HEADING,
+  type GroupBlock,
   guideBlocks,
   HERE_MARK,
   HOW_TO_PLAY_HEADING,
   isMarkingLevel,
   MAX_PLAYER_LEVEL,
+  NEW_MARK,
+  NO_SUPPORTS_TEXT,
   WHERE_HEADING,
 } from "../guide/blocks";
+import { GEAR_HOW_HEADING } from "../guide/gear";
 import { guidePdf } from "../guide/pdf";
 import { guideText } from "../guide/text";
 import { GUIDE_WAIT_SENTENCE } from "../guide/wait";
@@ -34,9 +38,42 @@ import { openEntryId, playerLevelOfOpen, storePlayerLevel } from "./player-level
 const PDF_FAILED = "The PDF could not be saved. Use Copy as text instead.";
 
 /** The lists of a step that are folded until the player asks for them: the first screen of a step is nodes, gems and gear. */
-const FOLDED_HEADINGS: readonly string[] = ["Numbers", "Quest rewards"];
+const FOLDED_HEADINGS: readonly string[] = ["Numbers", "Quest rewards", GEAR_HOW_HEADING];
 
 const isFolded = (part: GuidePart): boolean => part.kind === "h3" && FOLDED_HEADINGS.includes(part.text);
+
+/** A socket group as a card: the skill, what it is for, and its Support Gems as the player sockets them. No game icons. */
+function GroupCard(props: { group: GroupBlock }) {
+  const g = props.group;
+  return (
+    <div
+      class="guide-group"
+      data-testid="guide-group"
+      data-skill={g.text}
+      data-role={g.role.replace(/:.*$/, "")}
+    >
+      <p class="guide-group-head">
+        <strong class="guide-group-skill">{g.text}</strong>
+        <span class="guide-group-role">{g.role}</span>
+        {g.isNew && <span class="guide-new">{NEW_MARK}</span>}
+      </p>
+      {g.supports !== undefined &&
+        (g.supports.length === 0 ? (
+          <p class="guide-group-none">{NO_SUPPORTS_TEXT}</p>
+        ) : (
+          <ul class="guide-group-gems">
+            {g.supports.map((gem, j) => (
+              <li key={j} data-testid="guide-group-gem">
+                <span class="guide-group-gem-name">{gem.name}</span>
+                <span class="guide-group-gem-tier">tier {gem.tier}</span>
+                {gem.isNew && <span class="guide-new">{NEW_MARK}</span>}
+              </li>
+            ))}
+          </ul>
+        ))}
+    </div>
+  );
+}
 
 function Parts(props: { parts: readonly GuidePart[]; fold?: boolean }) {
   if (props.fold) {
@@ -71,6 +108,7 @@ function Parts(props: { parts: readonly GuidePart[]; fold?: boolean }) {
   return (
     <>
       {props.parts.map((part, i) => {
+        if (part.kind === "group") return <GroupCard key={i} group={part.group} />;
         if (part.kind === "h3") return <h4 key={i}>{part.text}</h4>;
         if (part.kind === "paragraph")
           return (
@@ -325,7 +363,7 @@ function Ready(props: { state: Extract<GuideState, { kind: "ready" }>; stale: bo
               <summary>{section.heading}</summary>
               {showButton(stepOfSection(i)) && <ShowOnTree step={stepOfSection(i)} />}
               {section.heading === WHERE_HEADING && showButton(hereStep) && <ShowOnTree step={hereStep} />}
-              <Parts parts={section.parts} fold={stepOfSection(i) >= 0} />
+              <Parts parts={section.parts} fold />
             </details>
           </Fragment>
         ))}

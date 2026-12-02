@@ -73,11 +73,10 @@ Each numbered line is a bigger node to reach; "On the way" names the small nodes
 
 ### Support Gems
 
-- Support A (tier 1)
+- Skill Z (main skill)
+  - Support A (tier 1), new
 
 The tier is the version of the Support Gem: tier 1 is the plain one, a higher tier is a stronger version of the same gem.
-
-New: Support A
 
 ### Numbers
 
@@ -107,7 +106,7 @@ Take these with the last checkpoint, in any order that stays connected.
 
 ## About this guide
 
-- Format: 27
+- Format: 29
 - Game version: 9.9.9
 - App version: 0.0.0-test
 - Path of Building 2 commit: pob0000
@@ -139,7 +138,7 @@ Take these with the last checkpoint, in any order that stays connected.
   it("puts the technical list after the last section", () => {
     const text = guideText(small());
     expect(text.indexOf("## About this guide")).toBeGreaterThan(text.indexOf("## Not placed in the order"));
-    expect(text.indexOf("- Format: 27")).toBeGreaterThan(text.indexOf("## End of Act 1"));
+    expect(text.indexOf("- Format: 29")).toBeGreaterThan(text.indexOf("## End of Act 1"));
     expect(text.indexOf("## Assumptions")).toBeGreaterThan(text.indexOf("## About this guide"));
   });
 

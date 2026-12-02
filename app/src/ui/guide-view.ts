@@ -1,7 +1,13 @@
 // The leveling guide on screen: whether its dialog is open, how the blocks of the guide are laid out in it and what the
 // PDF is called. The words come from `guideBlocks`; nothing here formats a number.
 import { signal } from "@preact/signals";
-import { ABOUT_HEADING, ASSUMPTIONS_HEADING, formatGuideNumber, type GuideBlock } from "../guide/blocks";
+import {
+  ABOUT_HEADING,
+  ASSUMPTIONS_HEADING,
+  formatGuideNumber,
+  type GroupBlock,
+  type GuideBlock,
+} from "../guide/blocks";
 
 /** Whether the dialog of the leveling guide is open. */
 export const guideOpen = signal(false);
@@ -34,7 +40,9 @@ export interface GuideListItem {
 export type GuidePart =
   | { kind: "h3"; text: string }
   | { kind: "paragraph"; text: string }
-  | { kind: "list"; items: GuideListItem[] };
+  | { kind: "list"; items: GuideListItem[] }
+  /** A socket group: a card with the skill and its Support Gems. */
+  | { kind: "group"; group: GroupBlock };
 
 export interface GuideSectionView {
   heading: string;
@@ -53,7 +61,8 @@ export interface GuideLayout {
 function partsOf(blocks: readonly GuideBlock[]): GuidePart[] {
   const parts: GuidePart[] = [];
   for (const block of blocks) {
-    if (block.kind === "item") {
+    if (block.kind === "group") parts.push({ kind: "group", group: block });
+    else if (block.kind === "item") {
       const item: GuideListItem = { text: block.text, marker: block.marker, depth: block.depth };
       const last = parts[parts.length - 1];
       if (last?.kind === "list") last.items.push(item);

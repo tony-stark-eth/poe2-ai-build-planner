@@ -3,7 +3,7 @@
  * bytes. The file is PDF 1.4 with plain objects and the standard fonts Helvetica and Helvetica-Bold (nothing is embedded), the
  * text in WinAnsi. The content comes from `guideBlocks`, the same list the Markdown text is written from.
  */
-import { type GuideBlock, type GuideBlocksOptions, guideBlocks } from "./blocks";
+import { type GuideBlocksOptions, guideBlocks, type PrintBlock, printBlocks } from "./blocks";
 import type { Guide } from "./guide";
 import { WIDTHS_BOLD, WIDTHS_REGULAR } from "./pdf-widths";
 
@@ -129,9 +129,9 @@ type Line = {
   heading: boolean;
 };
 
-function layoutLines(blocks: GuideBlock[], replaced: Set<string>): Line[] {
+function layoutLines(blocks: PrintBlock[], replaced: Set<string>): Line[] {
   const lines: Line[] = [];
-  let previous: GuideBlock | undefined;
+  let previous: PrintBlock | undefined;
   for (const block of blocks) {
     const size = SIZES[block.kind];
     const height = size * LEADING;
@@ -272,7 +272,7 @@ export function guidePdf(
   options?: GuideBlocksOptions,
 ): { bytes: Uint8Array; replaced: string[] } {
   const replaced = new Set<string>();
-  const blocks = guideBlocks(guide, options);
+  const blocks = printBlocks(guideBlocks(guide, options));
   const pages = paginate(layoutLines(blocks, replaced));
   const footer = footerLines(guide);
   const contents = pages.map((placed, i) => pageContent(placed, footer, i + 1, pages.length));

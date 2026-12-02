@@ -2245,6 +2245,54 @@ button.about-close {
 .guide-section .guide-fold[open] > summary::before {
   transform: rotate(45deg);
 }
+/* a socket group: the skill with its Support Gems, one card each */
+.guide-group {
+  margin: 0.4rem 0;
+  padding: 0.4rem 0.6rem;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.guide-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.6rem;
+  margin: 0;
+}
+.guide-group-role {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.guide-group-gems {
+  margin: 0.3rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.guide-group-gems li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.6rem;
+  padding: 0.15rem 0 0.15rem 0.8rem;
+  border-left: 2px solid var(--line);
+  margin-bottom: 0.15rem;
+}
+.guide-group-gem-tier {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.guide-group-none {
+  margin: 0.3rem 0 0;
+  color: var(--muted);
+}
+.guide-new {
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
 @media (pointer: coarse), (max-width: 640px) {
   .guide-section summary,
   .guide-level-input,
@@ -2569,4 +2617,18 @@ button.secondary.danger-text {
 .newbuild-paths .newbuild-path {
   flex: none;
   margin: 0;
+}
+
+/* the fold "How this gear is chosen" in the view of the assumed gear */
+.gear-view-how {
+  margin: 0.2rem 0 0.6rem;
+}
+.gear-view-body .gear-view-how > summary {
+  min-height: 44px;
+  display: list-item;
+  list-style-position: inside;
+  line-height: 44px;
+  cursor: pointer;
+  color: var(--accent);
+  font-size: 0.9rem;
 }

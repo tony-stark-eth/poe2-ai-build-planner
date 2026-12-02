@@ -5,10 +5,11 @@ import { gearViewOf } from "./gear-view";
 const plan = () => ({ pieces: gearPlan(), check: gearCheck(), facts: gearFacts() });
 
 describe("the view of the assumed gear", () => {
-  it("has the intro with the tier and what a tier means, built from the facts", () => {
+  it("has one plain sentence with the tier, and what a tier means (built from the facts) apart for the fold", () => {
     const view = gearViewOf("typical", plan());
     expect(view.intro).toContain("tier typical");
-    expect(view.intro).toContain("Typical: five stats per piece");
+    expect(view.intro).not.toContain("Typical: five stats per piece");
+    expect(view.how).toContain("Typical: five stats per piece");
   });
 
   it("has a block per slot with its requirements and the stats: look for first, then also assumed, each with tag and tier", () => {
@@ -71,7 +72,7 @@ describe("the view of the assumed gear", () => {
     const view = gearViewOf("starter", { pieces: old, check: [], facts: null });
     expect(view.resistances).toEqual([]);
     expect(view.slots.every((s) => s.requires === "" && s.stats.every((x) => x.tier === ""))).toBe(true);
-    expect(view.intro).toContain("Tier 1 is the best");
+    expect(view.how).toContain("Tier 1 is the best");
   });
 
   it("shows a worn unique item in its place: no rare stats, the item's own facts, and a way to take it off", () => {

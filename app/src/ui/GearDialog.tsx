@@ -2,6 +2,7 @@ import { useEffect, useRef } from "preact/hooks";
 import { session } from "../engine/app-session";
 import type { GearTier, WearSlot, WornUnique } from "../engine/protocol";
 import type { AssumedGearPlan } from "../engine/session";
+import { GEAR_HOW_HEADING } from "../guide/gear";
 import { GEAR_BUSY_TEXT } from "./gear-tiers";
 import { gearViewOf } from "./gear-view";
 import { stepFraction, stepText } from "./progress-text";
@@ -52,6 +53,10 @@ export function GearDialog(props: {
         <p class="gear-view-intro" data-testid="gear-view-intro">
           {view.intro}
         </p>
+        <details class="gear-view-how" data-testid="gear-view-how">
+          <summary>{GEAR_HOW_HEADING}</summary>
+          <p>{view.how}</p>
+        </details>
         {fitting && (
           <div class="gear-view-busy" role="status" data-testid="gear-view-busy">
             <progress

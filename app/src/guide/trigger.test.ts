@@ -140,8 +140,8 @@ describe("the Support Gems of the trigger skill in the guide", () => {
 
   it("writes one line under the step's trigger line, and says none yet for an empty list", () => {
     const text = guideText(assembleGuide(needsInput([withGems, withGems, { ...flame, supports: [] }])));
-    expect(text).toContain("Support Gems for Fire Bolt: Gem A (tier 1), Gem B (tier 2)");
-    expect(text).toContain("Support Gems for Flame Wave: none yet.");
+    expect(text).toContain("- Fire Bolt (trigger skill)\n  - Gem A (tier 1)\n  - Gem B (tier 2)");
+    expect(text).toContain("- Flame Wave (trigger skill), new\n  - No Support Gem yet");
     expect(
       text.split(
         "Its Support Gems are chosen for its own damage, among those the main skill does not use and never one that leaves an attribute missing.",
@@ -202,15 +202,15 @@ describe("the guide of a main skill that needs another skill", () => {
     expect(
       text.split("Chosen as the usable Fire Spell skill with the highest damage of its own.").length - 1,
     ).toBe(1);
-    expect(text).toContain("New here: Flame Wave (trigger skill)");
-    expect(text).not.toContain("New here: Fire Bolt");
+    expect(text).toContain("- Flame Wave (trigger skill), new");
+    expect(text).not.toContain("Fire Bolt (trigger skill), new");
   });
 
   it("says when no skill with the types is usable yet, and names the one that comes in later", () => {
     const text = guideText(assembleGuide(needsInput([null, fire, fire])));
     expect(text).toContain("No Fire Spell skill is usable at this level yet.");
     expect(text).toContain("Cast Fire Bolt to trigger Skill Z");
-    expect(text).toContain("New here: Fire Bolt (trigger skill)");
+    expect(text).toContain("- Fire Bolt (trigger skill), new");
   });
 
   it("writes the same blocks twice", () => {

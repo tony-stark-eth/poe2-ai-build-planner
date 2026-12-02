@@ -897,7 +897,14 @@ for (const size of [
       const view = page.getByTestId("gear-view");
       await expect(view).toBeVisible();
       await expect(view.getByRole("heading", { name: "Assumed gear" })).toBeVisible();
-      await expect(page.getByTestId("gear-view-intro")).toContainText(
+      await expect(page.getByTestId("gear-view-intro")).toContainText("(tier typical)");
+      // what the tier means is folded under its own heading
+      const how = page.getByTestId("gear-view-how");
+      await expect(how.locator("> summary")).toHaveText("How this gear is chosen");
+      await expect(how).not.toHaveAttribute("open", "");
+      await shot(page, `gear-view-fold-${size.width}.png`);
+      await how.locator("> summary").click();
+      await expect(how).toContainText(
         "Typical: five stats per piece, the three that help your build most one tier below the best your level allows, the others two tiers below, average rolls.",
       );
       const slots = page.getByTestId("gear-view-slot");
