@@ -1078,6 +1078,10 @@ local GEAR_TIERS = {
     sockets = 2, socketsBody = 2, runeBelow = 0 },
 }
 
+-- The tier one step better than a tier (the guide's "Upgrade first" line asks what a piece of the next tier would bring); the
+-- best tier has none. Keyed by the tier table itself.
+local NEXT_GEAR_TIER = { [GEAR_TIERS.starter] = GEAR_TIERS.typical, [GEAR_TIERS.typical] = GEAR_TIERS.strong }
+
 -- The choice of the mods by measurement (chooseGear): a mod group counts only when it raises the damage figure or the total
 -- effective hit points of its piece by at least this ratio (0.01 is one per cent), and the pieces are measured in this order
 -- (the slot names of PoB2): weapon, off-hand, helmet, body armour, gloves, boots, amulet, rings, belt; a piece's ranking holds at
@@ -1877,7 +1881,11 @@ local function equipGear(level, effect, skillTags, attribute, handsOnly, tier, w
   local figure, ehp = report.figure(build.calcsTab.mainOutput), tonumber(build.calcsTab.mainOutput.TotalEHP) or 0
   withCalcsView(function()
     local calcFunc = calculator()
-    for _, piece in ipairs(ordered) do planPiece(calcFunc, piece, figure, ehp) end
+    for _, piece in ipairs(ordered) do
+      planPiece(calcFunc, piece, figure, ehp)
+      -- what slotUpgrades needs to make the piece again at the next tier (never written to a build file)
+      piece.item.plannerNext = { parts = piece.parts, picks = piece.picks, level = level, skillTags = skillTags }
+    end
   end)
   return items, untemplated
 end
@@ -2647,6 +2655,43 @@ local function gearCheckJson()
 end
 
 -- What createBuild and setGearTier answer: the build as loadBuild says it plus what was assumed.
+-- What each piece of the planner's gear would bring one tier higher (the "Upgrade first" line of the guide), measured on the
+-- finished build (gear, Support Gems, helper skills and quests chosen) on the misc calculator, so it never changes the build:
+-- the piece is made again with the same base, the same sockets and runes and the same resistance suffixes, at the next tier's
+-- number of places and rolls, its other mods chosen by measurement as for every piece (chooseGear, which on this build calculates
+-- with the Support Gems in place), and put in the slot of the build as it stands; everything else stays. Gains are ratios minus
+-- one of the damage figure and of the total effective hit points, per piece in GEAR_PIECE_ORDER. A piece of the best tier, a
+-- unique item and a piece without a record have no entry, so a build of the best tier answers an empty list.
+local function slotUpgrades(items)
+  recalculate()
+  local main = build.calcsTab.mainOutput
+  local figure, ehp = report.figure(main), tonumber(main.TotalEHP) or 0
+  local resistance = {}
+  for _, group in ipairs(RESISTANCE_GROUPS) do resistance[group] = true end
+  local out = {}
+  withCalcsView(function()
+    local calcFunc = calculator()
+    for _, name in ipairs(GEAR_PIECE_ORDER) do
+      for _, item in ipairs(items) do
+        local record = item.plannerSlot == name and not U.isWorn(item) and item.plannerNext
+        local nextTier = record and NEXT_GEAR_TIER[record.parts.tier]
+        if nextTier then
+          local groups = {}
+          for _, pick in ipairs(record.picks) do
+            if resistance[pick.group] then groups[#groups + 1] = pick.group end
+          end
+          local parts = rareParts(name, record.parts.baseName, record.level, record.skillTags, nextTier, groups)
+          parts.socketed = record.parts.socketed
+          local picks = chooseGear(calcFunc, parts, true)
+          local f, e = measureItem(calcFunc, name, assembleRare(name, record.parts.baseName, picks, nextTier.range, parts.socketed))
+          out[#out + 1] = string.format('{"slot":%s,"damage":%s,"ehp":%s}', jstr(name), jnum(gainOf(f, figure)), jnum(gainOf(e, ehp)))
+        end
+      end
+    end
+  end)
+  return "[" .. table.concat(out, ",") .. "]"
+end
+
 local function madeReply(items, untemplated, chosen, tierName)
   plannerStep("numbers", 0, 1)
   local gear = {}
@@ -3235,9 +3280,12 @@ function engine_api.checkpoint(text)
     questAnswer = chooseQuests(questsUpTo)
   end
 
+  -- what each piece would bring one tier higher, on the finished build; only when asked, so that other answers keep their bytes
+  local upgrades = req.slotUpgrades == true and slotUpgrades(items) or nil
   local used, asc, _, _, w1, w2 = build.spec:CountAllocNodes()
   local extra = build.calcsTab.mainOutput.ExtraPoints or 0
   local reply = madeReply(items, untemplated, chosen, tierName)
+  if upgrades then reply = reply:sub(1, -2) .. ',"slotUpgrades":' .. upgrades .. "}" end
   local usedPenalty = build.calcsTab.mainEnv.configInput.resistancePenalty
   return U.addTo(reply:sub(1, -2) .. string.format(
     ',"gemLevel":%d,"unknownNodes":%s,"counted":{"used":%d,"ascendancyUsed":%d,"weaponSet1":%d,"weaponSet2":%d,"extra":%s,"max":%s},"resistancePenalty":%d,"questChoices":%s%s}',

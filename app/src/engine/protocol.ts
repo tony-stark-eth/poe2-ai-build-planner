@@ -421,6 +421,16 @@ export interface CheckpointInfo extends NewBuildInfo {
   quests?: { counted: number; later: number };
   /** The quest rewards with a choice within the level, in the rules' order: chosen by measurement, or as the request named them. */
   questChoices?: QuestChoice[];
+  /** Only when the request asked (`slotUpgrades`): per piece of the planner's gear the gain of the same piece one tier higher, in `GEAR_PIECE_ORDER` order; empty for the best tier. */
+  slotUpgrades?: SlotUpgrade[];
+}
+
+/** What a piece of the assumed gear would bring one tier higher, everything else unchanged: ratios minus one of the damage figure and of the total effective hit points. */
+export interface SlotUpgrade {
+  /** PoB2's slot name ("Weapon 1", "Body Armour", "Ring 2"). */
+  slot: string;
+  damage: number;
+  ehp: number;
 }
 
 /** The request of `checkpoint`: the tree is what `setTree` takes; its own level is replaced by `level`. */
@@ -451,6 +461,8 @@ export interface CheckpointRequest {
   skill?: string;
   /** As in `CreateBuildRequest`: unique items to wear. */
   uniques?: UniqueWear[];
+  /** Also measure what each piece of the planner's gear would bring one gear tier higher (`slotUpgrades` of the answer); left out: not measured (it costs about as much as the gear choice itself). */
+  slotUpgrades?: boolean;
 }
 
 /** The passive tree to put into the loaded build (items, skills and configuration stay). */

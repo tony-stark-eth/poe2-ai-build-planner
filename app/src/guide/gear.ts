@@ -6,6 +6,7 @@ import type {
   GearPlanPiece,
   GearRequirements,
   GearTier,
+  SlotUpgrade,
   WornUnique,
 } from "../engine/protocol";
 
@@ -299,21 +300,82 @@ export function tierMeaning(facts: GearFacts | null, tier: GearTier | null = nul
 export const STEP_PRIORITY_MAX = 4;
 const STEP_PRIORITY_BY_DAMAGE = 3;
 
-/** What a step says about gear: the stats that bring most at its level and the weapon bases its numbers assume. */
-export type StepGear = { lookFor: string[]; weapons: string[]; uniques?: string[] };
+/** What a step says about gear: the stats that bring most at its level, the slots to upgrade first and the weapon bases its numbers assume. */
+export type StepGear = { lookFor: string[]; weapons: string[]; upgrade?: string; uniques?: string[] };
+
+/** The slots in the order that breaks ties between equal gains: weapon, off-hand, helmet, body armour, gloves, boots, belt, amulet, rings. */
+const UPGRADE_SLOT_ORDER = [
+  "Weapon 1",
+  "Weapon 2",
+  "Helmet",
+  "Body Armour",
+  "Gloves",
+  "Boots",
+  "Belt",
+  "Amulet",
+  "Ring 1",
+  "Ring 2",
+];
+
+/** What a slot is called for a player. */
+const UPGRADE_SLOT_NAME: Record<string, string> = {
+  "Weapon 1": "Weapon",
+  "Weapon 2": "Off-hand",
+};
+
+/** How many slots the line names by damage; after them one slot that only brings hit points. */
+export const UPGRADE_BY_DAMAGE = 3;
+
+const slotRank = (slot: string): number => {
+  const i = UPGRADE_SLOT_ORDER.indexOf(slot);
+  return i < 0 ? UPGRADE_SLOT_ORDER.length : i;
+};
+
+/**
+ * The line "Upgrade first: Body Armour (about 12 % more damage), Gloves (about 8 %), Boots (about 5 % more effective hit
+ * points)" from the engine's measured gain of each slot one gear tier higher: the three slots with the largest damage gain
+ * (ties by the fixed slot order), then the slot with the largest hit point gain among those whose damage gain is nothing,
+ * unless it is one of the three. A gain that rounds to 0 % counts as none. Undefined when no slot gains.
+ */
+export function upgradeLine(upgrades: readonly SlotUpgrade[] | undefined): string | undefined {
+  if (upgrades === undefined) return undefined;
+  const whole = (ratio: number) => Math.round(ratio * 100);
+  const bySlot = (a: SlotUpgrade, b: SlotUpgrade) => slotRank(a.slot) - slotRank(b.slot);
+  const name = (slot: string) => UPGRADE_SLOT_NAME[slot] ?? slot;
+  const byDamage = upgrades
+    .filter((u) => whole(u.damage) >= 1)
+    .sort((a, b) => b.damage - a.damage || bySlot(a, b))
+    .slice(0, UPGRADE_BY_DAMAGE);
+  const onlyHitPoints = upgrades
+    .filter((u) => whole(u.damage) < 1 && whole(u.ehp) >= 1)
+    .sort((a, b) => b.ehp - a.ehp || bySlot(a, b))[0];
+  const parts = byDamage.map(
+    (u, i) => `${name(u.slot)} (about ${whole(u.damage)} %${i === 0 ? " more damage" : ""})`,
+  );
+  if (onlyHitPoints !== undefined)
+    parts.push(`${name(onlyHitPoints.slot)} (about ${whole(onlyHitPoints.ehp)} % more effective hit points)`);
+  return parts.length === 0 ? undefined : `Upgrade first: ${parts.join(", ")}`;
+}
 
 /** The gear lines of one step from its measured plan; null when the step has none. */
-export function stepGear(gear: GuideGear | null): StepGear | null {
+export function stepGear(gear: GuideGear | null, upgrades?: readonly SlotUpgrade[]): StepGear | null {
   if (gear === null) return null;
   const lookFor = gearPriorities(gear, STEP_PRIORITY_MAX, STEP_PRIORITY_BY_DAMAGE);
   const weapons = gear.pieces.filter((p) => p.slot.startsWith("Weapon")).map((p) => pieceName(gear, p));
+  const upgrade = upgradeLine(upgrades);
   const uniques = (gear.uniques ?? []).map((u) =>
     u.worn
       ? `${u.slot}: ${u.name}, the unique item you chose (from ${fromLevel(u)})`
       : `${u.slot}: ${u.name} comes from ${fromLevel(u)}; this step assumes the rare piece`,
   );
-  if (lookFor.length === 0 && weapons.length === 0 && uniques.length === 0) return null;
-  return { lookFor, weapons, ...(uniques.length > 0 && { uniques }) };
+  if (lookFor.length === 0 && weapons.length === 0 && uniques.length === 0 && upgrade === undefined)
+    return null;
+  return {
+    lookFor,
+    weapons,
+    ...(upgrade !== undefined && { upgrade }),
+    ...(uniques.length > 0 && { uniques }),
+  };
 }
 
 /**

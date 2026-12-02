@@ -531,9 +531,11 @@ function stepGearBlocks(a: NonNullable<GuideSection["answer"]>, fullListBelow: b
   if (fullListBelow)
     return [
       h3(STEP_GEAR_HEADING),
+      ...(look.upgrade !== undefined ? [paragraph(look.upgrade)] : []),
       paragraph(`The full list for this level is in the section "${GEAR_HEADING}" below.`),
     ];
   const out: GuideBlock[] = [h3(STEP_GEAR_HEADING)];
+  if (look.upgrade !== undefined) out.push(paragraph(look.upgrade));
   if (look.lookFor.length > 0) out.push(...bullets(look.lookFor));
   if (look.weapons.length > 0)
     out.push(paragraph(`Weapons the numbers assume: ${look.weapons.join(" and ")}.`));
