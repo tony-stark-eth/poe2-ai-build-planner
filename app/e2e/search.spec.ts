@@ -98,6 +98,9 @@ test.describe("search on a phone", () => {
     await expect(page.getByTestId("search-input")).toBeHidden();
     await page.getByTestId("search-toggle").tap();
     await expect(page.getByTestId("search-input")).toBeVisible();
+    // Prev, Next and Clear show while the field has text
+    await expect(page.getByTestId("search-next")).toHaveCount(0);
+    await page.getByTestId("search-input").fill("widgets");
     for (const id of ["search-next", "search-prev", "search-clear", "search-toggle"]) {
       const box = await page.getByTestId(id).boundingBox();
       expect(box?.height, id).toBeGreaterThanOrEqual(43.5);
@@ -110,7 +113,6 @@ test.describe("search on a phone", () => {
     };
     expect(Math.abs((await middle("search-clear")) - (await middle("search-input")))).toBeLessThan(10);
     expect(Math.abs((await middle("search-toggle")) - (await middle("undo")))).toBeLessThan(10);
-    await page.getByTestId("search-input").fill("widgets");
     await page.getByTestId("search-next").tap();
     await expect(page.getByTestId("selection-bar")).toContainText("Left One");
     const out = process.env.E2E_OUT;

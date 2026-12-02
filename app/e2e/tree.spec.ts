@@ -81,6 +81,28 @@ test.describe("tree with mouse", () => {
       .toBeGreaterThan(after?.scale ?? 0);
   });
 
+  test("Ctrl+Z undoes, Ctrl+Y and Ctrl+Shift+Z redo; not while a field has the focus; the tooltips name the keys", async ({
+    page,
+  }) => {
+    await open(page);
+    await clickNode(page, N.A1);
+    expect(await allocatedIds(page)).toEqual([N.A1]);
+    await page.keyboard.press("Control+z");
+    expect(await allocatedIds(page)).toEqual([]);
+    await page.keyboard.press("Control+y");
+    expect(await allocatedIds(page)).toEqual([N.A1]);
+    await page.keyboard.press("Control+z");
+    expect(await allocatedIds(page)).toEqual([]);
+    await page.keyboard.press("Control+Shift+z");
+    expect(await allocatedIds(page)).toEqual([N.A1]);
+    // in a text field the keys belong to the field
+    await page.getByTestId("search-input").focus();
+    await page.keyboard.press("Control+z");
+    expect(await allocatedIds(page)).toEqual([N.A1]);
+    await expect(page.getByTestId("undo")).toHaveAttribute("title", /^Undo \((Ctrl|Cmd)\+Z\)$/);
+    await expect(page.getByTestId("redo")).toHaveAttribute("title", /(Ctrl|Cmd)\+Y.*(Ctrl|Cmd)\+Shift\+Z/);
+  });
+
   test("changing the class resets the build and moves the camera to its start", async ({ page }) => {
     await open(page);
     await clickNode(page, N.T);

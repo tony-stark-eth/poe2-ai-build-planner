@@ -8,6 +8,7 @@ import { openGuide } from "./guide-view";
 import { isPhone } from "./phone";
 import { Search, SearchField } from "./Search";
 import { BuildActions } from "./StatsBar";
+import { commandKey } from "./shortcut";
 import {
   build,
   changeLevel,
@@ -280,7 +281,7 @@ export function Header() {
                 data-testid="undo"
                 disabled={!undoable.value}
                 onClick={undoBuild}
-                title="Undo"
+                title={`Undo (${commandKey()}+Z)`}
               >
                 Undo
               </button>
@@ -289,7 +290,7 @@ export function Header() {
                 data-testid="redo"
                 disabled={!redoable.value}
                 onClick={redoBuild}
-                title="Redo"
+                title={`Redo (${commandKey()}+Y or ${commandKey()}+Shift+Z)`}
               >
                 Redo
               </button>
