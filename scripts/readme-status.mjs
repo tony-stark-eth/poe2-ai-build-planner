@@ -33,7 +33,7 @@ const MILESTONES = {
     name: "After launch: plan backwards from a skill, chat in the app, faster engine",
     target: "about 24 Dec",
   },
-  M7: { heading: "Android-Feinschliff (nach M6, Termin offen)", name: "Android polish", target: "open" },
+  M7: { heading: "Android-Feinschliff (vor dem Start, bis 10. Dezember)", name: "Android polish", target: "10 Dec" },
 };
 
 /** Milestones that make up the first release. */
