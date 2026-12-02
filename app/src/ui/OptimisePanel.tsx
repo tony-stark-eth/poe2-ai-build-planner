@@ -18,7 +18,7 @@ import {
   takebackRow,
 } from "./order-rows";
 import { NO_PINS, pins, pinsText } from "./pins";
-import { bestText, checkingText, preparingText, rechooseText, roundText } from "./progress-text";
+import { bestIsZero, bestText, checkingText, preparingText, rechooseText, roundText } from "./progress-text";
 import { requirementsChosenText, requirementsRechosenText, requirementsShortText } from "./requirements";
 import { changedRows } from "./stat-pairs";
 import { graph } from "./state";
@@ -148,7 +148,7 @@ function Setup() {
           Nothing to do: no free points and nothing may be moved.
         </p>
       )}
-      <div class="optimise-buttons">
+      <div class="optimise-buttons optimise-sticky">
         <button type="button" data-testid="optimise-start" disabled={idle} onClick={() => optimise.start()}>
           Start
         </button>
@@ -183,7 +183,10 @@ function Running(props: { run: RunState }) {
               )}
             </p>
             {best && (
-              <p class="optimise-line optimise-best" data-testid="optimise-best">
+              <p
+                class={bestIsZero(best) ? "optimise-line" : "optimise-line optimise-best"}
+                data-testid="optimise-best"
+              >
                 {best}
               </p>
             )}
@@ -208,7 +211,7 @@ function Running(props: { run: RunState }) {
       >
         <div class="optimise-bar-fill" style={{ width: `${share * 100}%` }} />
       </div>
-      <div class="optimise-buttons">
+      <div class="optimise-buttons optimise-sticky">
         <button
           type="button"
           data-testid="optimise-finish"

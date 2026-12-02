@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { session } from "../engine/app-session";
 import { damageFigure, damageLabel, shownStat } from "../engine/figure";
-import type { GearTier, Stats, WearSlot, WornUnique } from "../engine/protocol";
+import type { GearTier, StatKey, Stats, WearSlot, WornUnique } from "../engine/protocol";
 import type { AssumedGearPlan } from "../engine/session";
 import { extraPointsNote } from "../tree/rules";
 import { GearDialog } from "./GearDialog";
@@ -41,6 +41,32 @@ function Pair(props: { stat: (typeof PAIRS)[number]; stats: Stats }) {
       <span class="counter-value" data-testid={`stat-${props.stat.key}-value`}>
         {formatNumber(v)}
         {v === null ? "" : (props.stat.unit ?? "")}
+      </span>
+    </div>
+  );
+}
+
+const RESISTS: ReadonlyArray<{ key: StatKey; label: string }> = [
+  { key: "FireResist", label: "Fire" },
+  { key: "ColdResist", label: "Cold" },
+  { key: "LightningResist", label: "Lightning" },
+  { key: "ChaosResist", label: "Chaos" },
+];
+
+/** The lowest of the four resistances, named by its element; a phone shows it among its four numbers (CSS shows it there only). */
+function LowestResist(props: { stats: Stats }) {
+  let lowest: { label: string; value: number } | null = null;
+  for (const r of RESISTS) {
+    const v = shownStat(props.stats, r.key);
+    if (v !== null && (lowest === null || v < lowest.value)) lowest = { label: r.label, value: v };
+  }
+  return (
+    <div class="counter stat low-res" data-testid="lowest-resist">
+      <span class="low-label" data-testid="lowest-resist-label">
+        {lowest ? `${lowest.label} resistance` : "Lowest resistance"}
+      </span>
+      <span class="counter-value" data-testid="lowest-resist-value">
+        {lowest ? `${formatNumber(lowest.value)}%` : "-"}
       </span>
     </div>
   );
@@ -269,6 +295,16 @@ function StatsBarWithNumbers() {
   const busy = state.kind === "calculating" || state.kind === "starting";
   const scroller = useRef<HTMLDivElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
+  /** On a phone: the sheet that lists every number (the same elements as the four shown first). */
+  const [allOpen, setAllOpen] = useState(false);
+  useEffect(() => {
+    if (!allOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setAllOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [allOpen]);
 
   // A fade at the right edge while more of the one-row strip is hidden (phone).
   const updateFade = () => {
@@ -341,18 +377,51 @@ function StatsBarWithNumbers() {
             ))}
           </select>
         </label>
+        <button
+          type="button"
+          class="secondary all-numbers"
+          data-testid="stats-all-open"
+          aria-haspopup="dialog"
+          aria-expanded={allOpen}
+          onClick={() => setAllOpen(true)}
+        >
+          All numbers
+        </button>
+        {allOpen && (
+          <button
+            type="button"
+            class="all-backdrop"
+            data-testid="stats-all-backdrop"
+            aria-label="Close"
+            tabIndex={-1}
+            onClick={() => setAllOpen(false)}
+          />
+        )}
         <div
           class="stat-pairs"
           data-testid="stat-pairs"
+          data-all={allOpen}
           aria-busy={busy}
           data-dimmed={busy || state.kind === "error"}
         >
+          <div class="all-head">
+            <h2>All numbers</h2>
+            <button
+              type="button"
+              class="secondary"
+              data-testid="stats-all-close"
+              onClick={() => setAllOpen(false)}
+            >
+              Close
+            </button>
+          </div>
           <Pair stat={first} stats={stats} />
           {PAIRS.slice(1)
             .filter((p) => !p.onlyAboveZero || (stats[p.key] ?? 0) > 0)
             .map((p) => (
               <Pair key={p.key} stat={p} stats={stats} />
             ))}
+          <LowestResist stats={stats} />
         </div>
         <div class="stats-buttons">
           {state.kind === "error" && (
@@ -402,6 +471,7 @@ function StatsBarWithNumbers() {
           onScroll={updateFade}
           data-testid="stats-bar"
           data-state={state.kind}
+          data-numbers={stats ? "true" : undefined}
           aria-label="Build numbers"
         >
           {body}
