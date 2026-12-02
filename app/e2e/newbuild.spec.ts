@@ -736,8 +736,18 @@ for (const size of [
       await expect(page.getByTestId("gear-tier-starter")).toBeEnabled();
       await page.getByTestId("gear-tier-starter").check({ force: true });
       // while the engine chooses, the buttons are disabled and a text says so
-      await expect(page.getByTestId("gear-tier-busy")).toHaveText("Choosing gear and gems…");
-      await expect(page.getByTestId("gear-tier-strong")).toBeDisabled();
+      // (read in one snapshot: the fit can end between two separate checks)
+      await expect
+        .poll(() =>
+          page.evaluate(() => {
+            const busy = document.querySelector('[data-testid="gear-tier-busy"]');
+            const strong = document.querySelector(
+              '[data-testid="gear-tier-strong"]',
+            ) as HTMLInputElement | null;
+            return busy ? [busy.textContent, strong?.disabled] : null;
+          }),
+        )
+        .toEqual(["Choosing gear and gems…", true]);
       await expect(damage(page)).toHaveText("1,000");
       await expect(page.getByTestId("gear-tier-busy")).toHaveCount(0);
       await expect(page.getByTestId("gear-tier-starter")).toBeChecked();

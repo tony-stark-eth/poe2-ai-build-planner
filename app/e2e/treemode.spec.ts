@@ -235,6 +235,8 @@ test.describe("tree mode", () => {
   });
 
   test("with two sources the player chooses; each version keeps its own build", async ({ page }) => {
+    // about 27 s on a quiet machine, with fixed waits and a viewport change: it needs more when the machine is busy
+    test.slow();
     await page.setViewportSize({ width: 448, height: 900 });
     await setup(page, [UNKNOWN, KNOWN]);
     await open(page);
