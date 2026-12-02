@@ -103,13 +103,14 @@ The Windows installer is not signed yet, so Windows may show a blue "Windows pro
 | M4b | Leveling guide and AI assistant | 10 Dec | `███████░░░` 36/46 | 🚧 in progress |
 | M5 | Launch day, version 0.1 | 11 Dec | `░░░░░░░░░░` 0/6 | ⏳ planned |
 | M6 | After launch: plan backwards from a skill, chat in the app, faster engine | about 24 Dec | `░░░░░░░░░░` 0/6 | ⏳ planned |
-| M7 | Android polish | 10 Dec | `█████░░░░░` 8/15 | 🚧 in progress |
+| M7 | Android polish | 10 Dec | `█████░░░░░` 9/16 | 🚧 in progress |
 <!-- status:end -->
 
 The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (German). The full plan and the session log are in [`task_plan.md`](task_plan.md), [`docs/plan/`](docs/plan/) and [`progress.md`](progress.md).
 
 ### Recent changes
 
+- **2 Dec** · Each guide step starts with where you are: your level, how many of the step's nodes you can take now, and which step this is.
 - **2 Dec** · On a phone the tree now comes first. The numbers sit in a sheet at the bottom: four tiles and one suggested next step. Pull the sheet up for every number and the build's settings.
 - **2 Dec** · A new look, first part: warm colours, a title font, and one clear sign for what is selected (a filled box with a ring and a check mark). The fonts ship with the app.
 - **2 Dec** · Each guide step shows its skills as cards: the main skill, every helper skill and the trigger skill, each with its Support Gems, and the ones new at that step are marked. The gear part starts with one plain sentence; how the gear is chosen is folded away.
@@ -118,7 +119,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **2 Dec** · On a phone the build screen shows four numbers: damage, Life, effective hit points and the lowest resistance with its element. "All numbers" opens the rest. Optimise shows its Start button right away.
 - **2 Dec** · Easier on a phone. The first screen leads with "New build" and says in one line where to start. The build screen has a "Guide" button next to Optimise. No text is smaller than 12 pixels and every button is at least 44 pixels high, a size a thumb hits. A greyed-out "Create build" says why.
 - **2 Dec** · The leveling guide is easier to read on a phone. A bar at the top names the step you are reading, "Step 2 of 6", with buttons for the step before and after. Each step shows the nodes, Support Gems and gear first; its numbers and quest rewards are folded away until you open them.
-- **2 Dec** · Smaller fixes from a test of the owner's flow. The best-build table fits a phone screen, and its buttons stay in view on a desktop. The panel says which version the guide is made from. Making the guide says it takes a few minutes and that the app may stay open meanwhile. The guide explains "tier", "Gem level" and the small nodes on the way the first time they appear, and a stray line "Measuring unique items: 0 of 0" is gone.
 
 ## For developers
 
