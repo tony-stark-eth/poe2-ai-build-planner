@@ -11,6 +11,7 @@ import {
   stepGear,
   tierMeaning,
   tierText,
+  upgradeLine,
 } from "./gear";
 import { assembleGuide } from "./guide";
 import { guideSummary } from "./summary";
@@ -223,5 +224,60 @@ describe("the gear part of the guide", () => {
       "Starter: four stats per piece, each three tiers below the best your level allows, low rolls.",
     );
     expect(tierMeaning({ prefixes: 3, suffixes: 3, roll: 0.5 })).toContain("up to 3 prefixes and 3 suffixes");
+  });
+});
+
+describe("the line 'Upgrade first'", () => {
+  const up = (slot: string, damage: number, ehp = 0) => ({ slot, damage, ehp });
+
+  it("names the three slots with the largest damage gain, then the slot that only brings hit points", () => {
+    const line = upgradeLine([
+      up("Helmet", 0.03, 0.2),
+      up("Body Armour", 0.12),
+      up("Gloves", 0.08),
+      up("Boots", 0.05),
+      up("Amulet", 0, 0.05),
+      up("Belt", 0.001, 0.09),
+    ]);
+    expect(line).toBe(
+      "Upgrade first: Body Armour (about 12 % more damage), Gloves (about 8 %), Boots (about 5 %), Belt (about 9 % more effective hit points)",
+    );
+  });
+
+  it("leaves out slots with no gain, breaks ties by the fixed slot order and calls the weapon slots by their plain names", () => {
+    expect(
+      upgradeLine([up("Ring 2", 0.1), up("Weapon 2", 0.1), up("Weapon 1", 0.1), up("Helmet", -0.2, -0.1)]),
+    ).toBe("Upgrade first: Weapon (about 10 % more damage), Off-hand (about 10 %), Ring 2 (about 10 %)");
+    expect(upgradeLine([up("Helmet", 0.004, 0.004)])).toBeUndefined();
+    expect(upgradeLine([])).toBeUndefined();
+    expect(upgradeLine(undefined)).toBeUndefined();
+  });
+
+  it("does not depend on the order the engine listed the slots in", () => {
+    const list = [up("Boots", 0.05), up("Gloves", 0.08), up("Helmet", 0.08), up("Belt", 0, 0.1)];
+    expect(upgradeLine([...list].reverse())).toBe(upgradeLine(list));
+  });
+
+  it("goes into the step's gear lines, in the text, and into the last step beside the pointer to the full list", () => {
+    const answers = exactAnswers();
+    for (const a of answers) {
+      a.gearPlan = gearPlan();
+      a.gearCheck = gearCheck();
+      a.gearFacts = gearFacts();
+      a.slotUpgrades = [up("Helmet", 0.2), up("Boots", 0.1, 0.3)];
+    }
+    const guide = assembleGuide(input({ answers }));
+    expect(guide.sections[0]?.answer?.gearLook?.upgrade).toBe(
+      "Upgrade first: Helmet (about 20 % more damage), Boots (about 10 %)",
+    );
+    const text = guideText(guide);
+    expect(text.split("Upgrade first: Helmet (about 20 % more damage), Boots (about 10 %)").length - 1).toBe(
+      guide.sections.length,
+    );
+    expect(stepGear(null, [up("Helmet", 0.2)])).toBeNull();
+  });
+
+  it("leaves a guide without measured upgrades as it was", () => {
+    expect(guideText(withGear())).not.toContain("Upgrade first");
   });
 });

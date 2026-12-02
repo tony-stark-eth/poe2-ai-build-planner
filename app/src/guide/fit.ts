@@ -51,6 +51,8 @@ export interface FitInput {
   skill?: string | undefined;
   /** The unique items the build wears, one per place, in any order (sorted by place here); left out or empty: the planner's rare gear. */
   uniques?: readonly UniqueWear[] | undefined;
+  /** Also measure what each piece of gear would bring one tier higher (the guide's "Upgrade first" line); left out: not measured. */
+  slotUpgrades?: boolean | undefined;
 }
 
 /** The request of `checkpoint` for a build at a level with a tree: quests up to the level, lists sorted. */
@@ -76,6 +78,7 @@ export function fitRequest(input: FitInput): CheckpointRequest {
     }),
     ...(input.resistancePenalty !== undefined && { resistancePenalty: input.resistancePenalty }),
     ...(input.skill !== undefined && { skill: input.skill }),
+    ...(input.slotUpgrades === true && { slotUpgrades: true }),
     ...(input.uniques &&
       input.uniques.length > 0 && {
         uniques: [...input.uniques]

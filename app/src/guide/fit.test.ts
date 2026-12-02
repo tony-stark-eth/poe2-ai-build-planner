@@ -121,6 +121,15 @@ describe("fitRequest", () => {
         resistancePenalty: last?.resistancePenalty,
       }),
     ).toEqual(last);
+    expect(fitRequest(base)).not.toHaveProperty("slotUpgrades");
+    expect(fitRequest({ ...base, slotUpgrades: false })).not.toHaveProperty("slotUpgrades");
+    // the slots to upgrade first are asked for up to the end of the campaign (the last act's checkpoint), not after it
+    const campaignEnd = Math.max(...checkpoints.filter((c) => c.act !== undefined).map((c) => c.level));
+    expect(campaignEnd).toBeGreaterThan(0);
+    expect(requests.some((r) => r.slotUpgrades === true)).toBe(true);
+    requests.forEach((r, i) => {
+      expect(r.slotUpgrades === true).toBe((checkpoints[i]?.level ?? 0) <= campaignEnd);
+    });
     expect(order.passive.length + points.length).toBeGreaterThan(0);
   });
 });

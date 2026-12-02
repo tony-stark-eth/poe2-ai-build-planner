@@ -394,6 +394,9 @@ export function guideRequests(input: GuideRequestInput): CheckpointRequest[] {
   const companions = build.companions
     ? { exclude: build.companions.exclude, ...(build.companions.use && { use: build.companions.use }) }
     : null;
+  // the slots to upgrade first are measured only up to the end of the campaign: the measurement costs a quarter to a third more
+  // on a checkpoint, and what a vendor or a drop decides is mostly met while levelling
+  const campaignEnd = Math.max(0, ...checkpoints.filter((cp) => cp.act !== undefined).map((cp) => cp.level));
   return checkpoints.map((cp, i) => {
     const tree = treeAtLevel(order, points[i] as PointsAtLevel, i === checkpoints.length - 1);
     const penalty = penaltyOf(pack.rules, cp);
@@ -408,6 +411,7 @@ export function guideRequests(input: GuideRequestInput): CheckpointRequest[] {
       exclude,
       companions,
       resistancePenalty: penalty?.penalty,
+      slotUpgrades: cp.level <= campaignEnd,
       // the last step chooses the quest rewards itself, as the build on screen does; the others take the finished build's
       questChoices: i === checkpoints.length - 1 ? undefined : build.questChoices,
       skill: standIn?.id,
@@ -812,7 +816,7 @@ export function assembleGuide(input: GuideInput): Guide {
           }.`,
         );
       }
-      const look = stepGear(gearOf(answer));
+      const look = stepGear(gearOf(answer), answer.slotUpgrades);
       // a step calculated with a stand-in skill asked for no trigger skill: the engine answers null, which says nothing here
       const asksTrigger = build.needs !== undefined && build.needs !== null && !standIn;
       const trigger: GuideTrigger | null | undefined = asksTrigger
