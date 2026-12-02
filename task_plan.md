@@ -185,6 +185,11 @@ Detailplan mit den Zusagen je Ereignis, den Aufgaben des Auftraggebers mit Datum
 
 ### M7 Android-Feinschliff (vor dem Start, bis 10. Dezember)
 
+- [x] Design B, Welle B1: Grundlage (2. Dezember, Pull Request 140, Freigabe des Auftraggebers 2. Dezember): Schriften Cinzel (nur Überschriften, 20 px) und Source Sans 3 als Latin-Teilmenge im Paket, nie von einem CDN, mit OFL-Text in den Lizenzen; warme Farben als Tokens statt fest eingetragener Farben; eine Regel für „gewählt“ (Fläche, 2-px-Ring, Haken) und ein Fokusring; gesperrte Knöpfe flach mit gestricheltem Rand. Nur Anzeige
+- [ ] Design B, Welle B2: Baum zuerst am Telefon, hochziehbares Blatt für das Build, Knotenwert als Pille
+- [ ] Design B, Welle B3: Leitfaden-Schritt („You can take N of M“, „Step N of M“, eingeklappte Teile, „Reachable at level“)
+- [ ] Design B, Welle B4: New build, Karten im Optimise-Blatt, More-Blatt, leere und Fehlerzustände
+- [ ] Design B, Welle B5: Desktop
 - [x] Gem-Gruppen als Karten und ein Satz zur Ausrüstung (2. Dezember, Pull Request 138, UX-Prüfung B2 und B4): je Schritt eine Karte für den Haupt-Skill, jeden Hilfs-Skill und den Auslöser-Skill mit ihren Support Gems, neu hinzugekommene als „new“ markiert; die Ausrüstung beginnt mit einem Satz, „How this gear is chosen“ ist eingeklappt (auch im Dialog „Assumed gear“). Text und PDF zeigen dieselben Gruppen als kurze Liste. Format 28
 - [x] „New build“ beginnt mit zwei Wegen (2. Dezember, Pull Request 138, UX-Prüfung B3): „Best build for <Klasse>“ als Hauptknopf und „Choose a skill“ mit dem bisherigen Formular und einem Knopf „Back“; Level und Ausrüstung nur im Skill-Weg. Telefon und Desktop gleich, keine Zahl und keine Regel geändert
 - [x] Mehr Platz für den Baum am Telefon (2. Dezember, Pull Request 138, UX-Prüfung B1): Copy code, Export, New build und Import im More-Blatt; „Hide build“ klappt die Zeilen des Builds ein, ein gewählter Knoten tut das auch; ein Knopf „Fit“ zeigt das ganze Build; in der Auswahlleiste steht Close zuerst, Remove ist nicht mehr rot gefüllt. Desktop unverändert

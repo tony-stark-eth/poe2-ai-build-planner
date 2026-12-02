@@ -103,13 +103,14 @@ The Windows installer is not signed yet, so Windows may show a blue "Windows pro
 | M4b | Leveling guide and AI assistant | 10 Dec | `███████░░░` 36/46 | 🚧 in progress |
 | M5 | Launch day, version 0.1 | 11 Dec | `░░░░░░░░░░` 0/6 | ⏳ planned |
 | M6 | After launch: plan backwards from a skill, chat in the app, faster engine | about 24 Dec | `░░░░░░░░░░` 0/6 | ⏳ planned |
-| M7 | Android polish | 10 Dec | `██████░░░░` 6/9 | 🚧 in progress |
+| M7 | Android polish | 10 Dec | `█████░░░░░` 7/14 | 🚧 in progress |
 <!-- status:end -->
 
 The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (German). The full plan and the session log are in [`task_plan.md`](task_plan.md), [`docs/plan/`](docs/plan/) and [`progress.md`](progress.md).
 
 ### Recent changes
 
+- **2 Dec** · A new look, first part: warm colours, a title font, and one clear sign for what is selected (a filled box with a ring and a check mark). The fonts ship with the app.
 - **2 Dec** · Each guide step shows its skills as cards: the main skill, every helper skill and the trigger skill, each with its Support Gems, and the ones new at that step are marked. The gear part starts with one plain sentence; how the gear is chosen is folded away.
 - **2 Dec** · "New build" starts with two choices: the best build for your class, or a skill you pick yourself. Level and gear are only asked on the second path.
 - **2 Dec** · More room for the tree on a phone. Copy code, Export, New build and Import moved into the More menu. "Hide build" folds the build rows away, and so does tapping a node. A new button fits the whole build on the screen.
@@ -118,7 +119,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **2 Dec** · The leveling guide is easier to read on a phone. A bar at the top names the step you are reading, "Step 2 of 6", with buttons for the step before and after. Each step shows the nodes, Support Gems and gear first; its numbers and quest rewards are folded away until you open them.
 - **2 Dec** · Smaller fixes from a test of the owner's flow. The best-build table fits a phone screen, and its buttons stay in view on a desktop. The panel says which version the guide is made from. Making the guide says it takes a few minutes and that the app may stay open meanwhile. The guide explains "tier", "Gem level" and the small nodes on the way the first time they appear, and a stray line "Measuring unique items: 0 of 0" is gone.
 - **2 Dec** · The leveling guide starts at level 1. When your main skill comes later, the guide used to begin at the end of Act 1 and covered the first levels in one line each. Now every skill you play before it has a step of its own, such as "Levels 1 to 5: Spark", with the points to take, Support Gems and gear. The level you type in points at that step.
-- **2 Dec** · Each step of the leveling guide now says which gear slots to upgrade first. The planner makes every piece you wear one tier better, one at a time, and measures what it adds to your build. The line "Upgrade first" names the three slots that add most damage, and a slot that adds survival but no damage when there is one. Steps after the campaign have no such line, because their gear is already the best tier the planner assumes.
 
 ## For developers
 
@@ -221,6 +221,7 @@ This project stands on the work of others.
 - **[poe.ninja](https://poe.ninja/)** lists the public ladder builds that serve as test references.
 - **[Lua](https://www.lua.org/)**, [LuaBitOp](https://bitop.luajit.org/), [luautf8](https://github.com/starwing/luautf8), [Emscripten](https://emscripten.org/) and [musl](https://musl.libc.org/) make it possible to run Path of Building 2 as WebAssembly.
 - **[Tauri](https://tauri.app/)**, [PixiJS](https://pixijs.com/), [Preact](https://preactjs.com/) and [Vite](https://vite.dev/) carry the app itself.
+- **[Cinzel](https://github.com/NDISCOVER/Cinzel)** by the Cinzel Project Authors and **[Source Sans 3](https://github.com/adobe-fonts/source-sans)** by Adobe are the app's fonts (SIL Open Font License 1.1).
 
 ## Notice
 
