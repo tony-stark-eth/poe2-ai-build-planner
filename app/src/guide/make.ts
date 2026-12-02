@@ -10,7 +10,7 @@ import type { SkillFactsFile } from "../rules/skill-facts";
 import type { BuildState } from "../tree/build";
 import type { TreeGraph } from "../tree/model";
 import { nodeCost } from "../tree/rules";
-import { checkpointLevels, pointsAtLevel } from "./checkpoints";
+import { checkpointLevels, pointsAtLevel, withSpanSteps } from "./checkpoints";
 import {
   type AscendancyLeftNode,
   assembleGuide,
@@ -271,8 +271,7 @@ export async function makeGuide(deps: GuideDeps, options: GuideOptions = {}): Pr
       rules,
       campaign: pack.campaign,
     };
-    const checkpoints = checkpointLevels(rules, pack.campaign, build.level);
-    const points = checkpoints.map((c) => pointsAtLevel(rules, pack.campaign, c.level));
+    const actCheckpoints = checkpointLevels(rules, pack.campaign, build.level);
     if (signal?.aborted) return { status: "aborted" };
 
     const evaluator = new FallbackEvaluator(deps.evaluator, state, deps.verify);
@@ -317,6 +316,9 @@ export async function makeGuide(deps: GuideDeps, options: GuideOptions = {}): Pr
     const skillUsableFrom = build.skill === null ? null : usableFromOf(await deps.skillRules(build.skill.id));
     const { spans: standIn, measured } = await standInOf(deps, build, options);
     if (signal?.aborted) return { status: "aborted" };
+    // every skill switch before the main skill has a step of its own
+    const checkpoints = withSpanSteps(actCheckpoints, standIn);
+    const points = checkpoints.map((c) => pointsAtLevel(rules, pack.campaign, c.level));
     const standInSupports = await spanSupportsOf(deps, rules, standIn, checkpoints, options, measured);
     if (signal?.aborted) return { status: "aborted" };
 

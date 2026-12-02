@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { RulesData } from "../engine/rules-pack";
 import type { CampaignFact, CampaignFile } from "../rules/campaign";
-import { ASCENDANCY_STEP_LEVELS, checkpointLevels, mapsStart, pointsAtLevel } from "./checkpoints";
+import {
+  ASCENDANCY_STEP_LEVELS,
+  checkpointLevels,
+  mapsStart,
+  pointsAtLevel,
+  withSpanSteps,
+} from "./checkpoints";
 
 // Invented numbers throughout; nothing here is the game's data.
 const rules: RulesData = {
@@ -179,5 +185,49 @@ describe("pointsAtLevel", () => {
     const c = campaign();
     c.facts = c.facts.filter((f) => f.id !== "acts.act3");
     expect(pointsAtLevel(rules, c, 60).ascendancy).toBe(2);
+  });
+});
+
+describe("withSpanSteps", () => {
+  // Acts end at 7, 18 and 26; the build is level 50. The skills: Spark 1 to 5, Drain 6 to 13, Fusillade 14 to 35.
+  const base = checkpointLevels(rules, campaign(), 50);
+  const spans = [
+    { from: 1, to: 5, name: "Spark" },
+    { from: 6, to: 13, name: "Drain" },
+    { from: 14, to: 35, name: "Fusillade" },
+  ];
+
+  it("gives every span that does not end at a step a step of its own, in level order", () => {
+    const steps = withSpanSteps(base, spans);
+    expect(steps.map((c) => `${c.level} ${c.label}`)).toEqual([
+      "5 Levels 1 to 5: Spark",
+      "7 End of Act 1",
+      "13 Levels 8 to 13: Drain",
+      "18 End of Act 2",
+      "26 End of Act 3",
+      "30 Level 30",
+      "35 Levels 31 to 35: Fusillade",
+      "40 Level 40",
+      "50 Level 50",
+    ]);
+  });
+
+  it("names the act a span step lies in and leaves the steps that exist as they are", () => {
+    const steps = withSpanSteps(base, spans);
+    expect(steps.find((c) => c.level === 5)).toMatchObject({ standInStep: true, inAct: 1 });
+    expect(steps.find((c) => c.level === 13)).toMatchObject({ standInStep: true, inAct: 2 });
+    expect(steps.find((c) => c.level === 35)?.inAct).toBeUndefined();
+    expect(steps.find((c) => c.level === 7)).toEqual(base.find((c) => c.level === 7));
+    // a span that ends at an act's end adds nothing
+    expect(withSpanSteps(base, [{ from: 1, to: 18, name: "X" }])).toEqual(base);
+  });
+
+  it("adds nothing for no span, and none for a span that reaches the last step", () => {
+    expect(withSpanSteps(base, [])).toEqual(base);
+    expect(withSpanSteps(base, [{ from: 40, to: 60, name: "X" }])).toEqual(base);
+  });
+
+  it("writes a single level without 'to'", () => {
+    expect(withSpanSteps(base, [{ from: 3, to: 3, name: "X" }])[0]?.label).toBe("Level 3: X");
   });
 });

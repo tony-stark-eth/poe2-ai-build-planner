@@ -331,10 +331,12 @@ describe("makeGuide", () => {
         },
       });
       const r = okOf(await makeGuide(deps));
-      expect(seen.map((q) => q.skill)).toEqual(["b", undefined]);
+      // the end of the stand-in's span (level 14) is a step of its own
+      expect(seen.map((q) => q.skill)).toEqual(["b", "b", undefined]);
       expect(stand.measured).toEqual([{ level: 1, ids: ["a", "b"] }]);
-      expect(r.guide.sections.map((s) => s.standIn?.id ?? null)).toEqual(["b", null]);
-      expect(r.guide.sections[1]?.mainFromHere).toBe(true);
+      expect(r.guide.sections.map((s) => s.standIn?.id ?? null)).toEqual(["b", "b", null]);
+      expect(r.guide.sections.map((s) => s.label)).toEqual(["Level 10", "Levels 11 to 14: b", "Level 20"]);
+      expect(r.guide.sections[2]?.mainFromHere).toBe(true);
       expect(r.guide.skillsWhileLeveling).toEqual([
         { from: 1, to: 14, id: "b", name: "b" },
         { from: 15, to: 20, id: "skill.z", name: "Skill Z" },
@@ -381,7 +383,7 @@ describe("makeGuide", () => {
       expect(usable.measured).toEqual([]);
     });
 
-    it("lists the skills while leveling when the main skill is usable before the first step, and calculates no step with a stand-in", async () => {
+    it("lists the skills while leveling and gives the span before the first step a step of its own", async () => {
       const seen: CheckpointRequest[] = [];
       const stand = standIn(5);
       const { deps } = makeDeps({
@@ -398,10 +400,12 @@ describe("makeGuide", () => {
         { from: 1, to: 4, id: "b", name: "b" },
         { from: 5, to: 20, id: "skill.z", name: "Skill Z" },
       ]);
-      expect(seen.every((q) => q.skill === undefined)).toBe(true);
-      expect(r.guide.sections.every((x) => x.standIn === null && x.mainFromHere === false)).toBe(true);
+      expect(seen.map((q) => q.skill)).toEqual(["b", undefined, undefined]);
+      expect(r.guide.sections.map((x) => x.label)).toEqual(["Levels 1 to 4: b", "Level 10", "Level 20"]);
+      expect(r.guide.sections.map((x) => x.standIn?.id ?? null)).toEqual(["b", null, null]);
+      expect(r.guide.sections.map((x) => x.mainFromHere)).toEqual([false, true, false]);
       expect(guideText(r.guide)).toContain("Level 1 to 4: b");
-      expect(guideText(r.guide)).not.toContain("From here you play");
+      expect(guideText(r.guide)).toContain("## Levels 1 to 4: b");
     });
 
     it("gives the same guide with a cold and a warm stand-in cache, and measures nothing the second time", async () => {
@@ -484,6 +488,12 @@ describe("makeGuide", () => {
       };
       return { deps, asked };
     };
+    /** A guide of a build of level 5: the span C (8 to 14) lies above its last step, so it is the one that is calculated. */
+    const short = (stand: ReturnType<typeof standIn>) => {
+      const made = makeDeps({ skillRules: lateRules, standIn: stand.deps });
+      made.deps.build = { ...made.deps.build, level: 5 };
+      return made;
+    };
     /** The block "Skills while leveling" without its heading and its first sentence. */
     const lines = (guide: ReturnType<typeof okOf>["guide"]) => {
       const texts = guideBlocks(guide).map((b) => b.text);
@@ -493,21 +503,24 @@ describe("makeGuide", () => {
       return [...texts.slice(from, to), ...closing];
     };
 
-    it("calculates a span without a step once at its last level, and takes the Support Gems of a span that holds one", async () => {
+    it("takes the Support Gems of every span from its last step and calculates none", async () => {
       const stand = standIn();
       const { guide } = okOf(await makeGuide(makeDeps({ skillRules: lateRules, standIn: stand.deps }).deps));
-      // A runs 1 to 7 and holds no step; C runs 8 to 14 and holds the step at level 10
-      expect(stand.asked).toEqual([{ level: 7, id: "a" }]);
+      // A runs 1 to 7 and C runs 8 to 14: each has a step at its last level (7 and 14), C one at level 10 too
+      expect(guide.sections.map((s) => s.label)).toEqual([
+        "Levels 1 to 7: A",
+        "Level 10",
+        "Levels 11 to 14: C",
+        "Level 20",
+      ]);
+      expect(stand.asked).toEqual([]);
       expect(guide.skillsWhileLeveling?.slice(0, 2)).toEqual([
         {
           from: 1,
           to: 7,
           id: "a",
           name: "A",
-          supports: [
-            { name: "Gem of a", tier: 7 },
-            { name: "Second Gem", tier: 1 },
-          ],
+          supports: [{ name: "Support A", tier: 1 }],
           supportSockets: null,
         },
         {
@@ -527,9 +540,19 @@ describe("makeGuide", () => {
         await makeGuide(makeDeps({ skillRules: lateRules, standIn: standIn().deps }).deps),
       );
       expect(lines(guide)).toEqual([
-        "Level 1 to 7: A. Support Gems: Gem of a, Second Gem",
+        "Level 1 to 7: A. Support Gems: Support A",
         "Level 8 to 14: C. Support Gems: Support A",
         "The Support Gems are chosen by calculation for the last level of each stretch of levels, and a change of skill means new Support Gems.",
+      ]);
+    });
+
+    it("calculates a span above the build's last step once at its last level", async () => {
+      const stand = standIn();
+      const { guide } = okOf(await makeGuide(short(stand).deps));
+      expect(stand.asked).toEqual([{ level: 14, id: "c" }]);
+      expect(guide.skillsWhileLeveling?.[1]?.supports).toEqual([
+        { name: "Gem of c", tier: 14 },
+        { name: "Second Gem", tier: 1 },
       ]);
     });
 
@@ -543,7 +566,7 @@ describe("makeGuide", () => {
 
     it("says no Support Gem yet when the engine assumes no socket, and does not calculate", async () => {
       const stand = standIn();
-      const deps = makeDeps({ skillRules: lateRules, standIn: stand.deps }).deps;
+      const deps = short(stand).deps;
       deps.rules = async () =>
         JSON.stringify({
           ...JSON.parse(rulesText),
@@ -551,30 +574,30 @@ describe("makeGuide", () => {
         });
       const { guide } = okOf(await makeGuide(deps));
       expect(stand.asked).toEqual([]);
-      expect(guide.skillsWhileLeveling?.[0]).toMatchObject({ supports: [], supportSockets: 0 });
-      expect(lines(guide)[0]).toBe("Level 1 to 7: A. No Support Gem yet.");
+      expect(guide.skillsWhileLeveling?.[1]).toMatchObject({ supports: [], supportSockets: 0 });
+      expect(lines(guide)[1]).toBe("Level 8 to 14: C. No Support Gem yet.");
     });
 
     it("says no Support Gem yet when the engine chooses none", async () => {
       const stand = standIn();
       stand.deps.supports = async () => [];
-      const { guide } = okOf(await makeGuide(makeDeps({ skillRules: lateRules, standIn: stand.deps }).deps));
-      expect(lines(guide)[0]).toBe("Level 1 to 7: A. No Support Gem yet.");
+      const { guide } = okOf(await makeGuide(short(stand).deps));
+      expect(lines(guide)[1]).toBe("Level 8 to 14: C. No Support Gem yet.");
     });
 
     it("names no Support Gems for a span the engine cannot make a build for", async () => {
       const stand = standIn();
       stand.deps.supports = async () => null;
-      const { guide } = okOf(await makeGuide(makeDeps({ skillRules: lateRules, standIn: stand.deps }).deps));
-      expect(guide.skillsWhileLeveling?.[0]).toEqual({ from: 1, to: 7, id: "a", name: "A" });
-      expect(lines(guide)[0]).toBe("Level 1 to 7: A");
+      const { guide } = okOf(await makeGuide(short(stand).deps));
+      expect(guide.skillsWhileLeveling?.[1]).toEqual({ from: 8, to: 14, id: "c", name: "C" });
+      expect(lines(guide)[1]).toBe("Level 8 to 14: C");
     });
 
     it("reports the calculations after the measures, in the same phase, and gives the same guide twice", async () => {
       const make = async () => {
         const seen: Array<{ phase: string; done: number; total: number }> = [];
         const r = okOf(
-          await makeGuide(makeDeps({ skillRules: lateRules, standIn: standIn().deps }).deps, {
+          await makeGuide(short(standIn()).deps, {
             onProgress: (p) => seen.push(p),
           }),
         );
@@ -583,9 +606,9 @@ describe("makeGuide", () => {
       const a = await make();
       const b = await make();
       expect(JSON.stringify(b.r.guide)).toBe(JSON.stringify(a.r.guide));
-      // three measured builds (A alone, then C with A), then one calculation, at level 7
+      // three measured builds (A alone, then C with A), then one calculation, at level 14
       expect(a.phases.at(-2)).toEqual({ phase: "stand-in", done: 3, total: 4 });
-      expect(a.phases.at(-1)).toEqual({ phase: "stand-in", done: 4, total: 4, level: 7 });
+      expect(a.phases.at(-1)).toEqual({ phase: "stand-in", done: 4, total: 4, level: 14 });
       expect(a.phases.every((p) => p.done <= p.total)).toBe(true);
     });
 
@@ -597,7 +620,7 @@ describe("makeGuide", () => {
         controller.abort();
         return supports(level, id, options);
       };
-      const { deps, calls } = makeDeps({ skillRules: lateRules, standIn: stand.deps });
+      const { deps, calls } = short(stand);
       expect(await makeGuide(deps, { signal: controller.signal })).toEqual({ status: "aborted" });
       expect(calls.checkpoints).toBe(0);
     });

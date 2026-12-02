@@ -411,7 +411,7 @@ export function guideRequests(input: GuideRequestInput): CheckpointRequest[] {
       exclude,
       companions,
       resistancePenalty: penalty?.penalty,
-      slotUpgrades: cp.level <= campaignEnd,
+      slotUpgrades: cp.level <= campaignEnd || cp.standInStep === true,
       // the last step chooses the quest rewards itself, as the build on screen does; the others take the finished build's
       questChoices: i === checkpoints.length - 1 ? undefined : build.questChoices,
       skill: standIn?.id,
@@ -574,10 +574,10 @@ function penaltyAct(label: string): number | null {
  */
 export function penaltyOf(
   rules: Pick<GuideRules, "resistancePenalty">,
-  checkpoint: Pick<Checkpoint, "act">,
+  checkpoint: Pick<Checkpoint, "act" | "inAct">,
 ): { label: string; penalty: number } | null {
   const entries = rules.resistancePenalty?.entries ?? [];
-  const act = checkpoint.act ?? null;
+  const act = checkpoint.act ?? checkpoint.inAct ?? null;
   const entry = act === null ? entries[entries.length - 1] : entries.find((e) => penaltyAct(e.label) === act);
   return entry ? { label: entry.label, penalty: entry.penalty } : null;
 }
@@ -850,7 +850,8 @@ export function assembleGuide(input: GuideInput): Guide {
     }
     const newAssumed = pts.assumed.filter((x) => !(points[i - 1]?.assumed ?? []).includes(x));
     const penalty = penaltyOf(pack.rules, cp);
-    if (penalty && (cp.act ?? null) === null && !imported) assume(afterCampaignSentence(penalty.label));
+    if (penalty && (cp.act ?? cp.inAct ?? null) === null && !imported)
+      assume(afterCampaignSentence(penalty.label));
     if (penalty && answer !== null && answer.resistancePenalty !== penalty.penalty)
       notes.push(
         `The engine calculated with a resistance penalty of ${answer.resistancePenalty}, this guide expects ${penalty.penalty}.`,
