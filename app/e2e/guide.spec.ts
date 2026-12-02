@@ -641,8 +641,8 @@ test.describe("leveling guide, desktop", () => {
     await expect(sections).toHaveCount(7);
     await expect(sections.nth(1).locator("> summary")).toHaveText("Where you are");
     await expect(sections.nth(1)).toHaveAttribute("open", "");
-    await expect(sections.nth(1)).toContainText("You are level 30.");
-    await expect(sections.nth(1)).toContainText("step 3 of 3 of this guide: level 25 to 40");
+    await expect(sections.nth(1)).toContainText("You are at level 30.");
+    await expect(sections.nth(1)).toContainText("This is step 3 of 3.");
     await expect(sections.nth(2).locator("> summary")).toHaveText("End of Act 1 (level 12), behind you");
     await expect(sections.nth(2)).not.toHaveAttribute("open", "");
     await expect(sections.nth(3).locator("> summary")).toHaveText("End of Act 2 (level 24), behind you");

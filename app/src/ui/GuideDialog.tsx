@@ -172,6 +172,7 @@ function WhereCard(props: {
       <p class="guide-where-sentence">
         <strong>{`You are at level ${w.level}.`}</strong>
         {parts.length > 0 && ` You can take ${parts.join(" and ")} now.`}
+        {w.aboveBuild && " Your level is above the build's level, so the last step applies."}
         {props.step >= 0 && props.steps > 0 && (
           <span class="guide-where-step">{`This is step ${props.step + 1} of ${props.steps}.`}</span>
         )}
@@ -179,6 +180,24 @@ function WhereCard(props: {
       {props.show && <ShowOnTree step={props.step} />}
     </div>
   );
+}
+
+/** What the card says already: the level line and how far the level's points reach; the section's other lines stay. */
+const CARD_PROGRESS = /^(The first \d+ of|None of|All of) this step's /;
+
+function withoutCardFacts(parts: readonly GuidePart[]): GuidePart[] {
+  const out: GuidePart[] = [];
+  for (const part of parts) {
+    if (part.kind === "paragraph" && part.text.startsWith("You are level ")) continue;
+    if (part.kind === "list") {
+      const items = part.items.filter((item) => !CARD_PROGRESS.test(item.text));
+      if (items.length === 0) continue;
+      out.push({ ...part, items });
+      continue;
+    }
+    out.push(part);
+  }
+  return out;
 }
 
 /** The button of a step: the guide closes and the tree shows the step. A view matter; no word of the guide's text. */
@@ -421,7 +440,14 @@ function Ready(props: { state: Extract<GuideState, { kind: "ready" }>; stale: bo
                   show={showButton(hereStep)}
                 />
               )}
-              <Parts parts={section.parts} fold />
+              <Parts
+                parts={
+                  section.heading === WHERE_HEADING && level !== null && whereYouAre(guide, level) !== null
+                    ? withoutCardFacts(section.parts)
+                    : section.parts
+                }
+                fold
+              />
             </details>
           </Fragment>
         ))}

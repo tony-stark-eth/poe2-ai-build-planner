@@ -424,7 +424,7 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
   // biome-ignore lint/performance/useDomNodeTextContent: the block is read as the lines of the rendered text
   const whereText = await whereSection.evaluate((el) => (el as HTMLElement).innerText);
   if (out) writeFileSync(join(out, "phoneflow-where.txt"), whereText);
-  expect(whereText).toContain("You are level 34.");
+  expect(whereText).toContain("You are at level 34.");
   expect(whereText).toMatch(/At level 34 a character has \d+ passive points/);
   // "Show on the tree": the step the player is in is drawn on the tree, named in a strip, and the guide comes back at that step
   // (a closed section hides its content: the button of "Where you are" stands in a section that is open at a level)
