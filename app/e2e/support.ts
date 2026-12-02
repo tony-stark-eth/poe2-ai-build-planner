@@ -227,19 +227,37 @@ export async function ready(page: Page): Promise<void> {
  * until two readings a frame apart agree.
  */
 export async function nodePoint(page: Page, id: number): Promise<{ x: number; y: number }> {
-  const p = await page.evaluate(async (nodeId) => {
-    const read = () => window.__planner?.nodeScreen(nodeId) ?? null;
-    const frame = () => new Promise<void>((done) => requestAnimationFrame(() => done()));
-    await frame();
-    let last = read();
-    for (let i = 0; i < 120; i++) {
+  const settled = () =>
+    page.evaluate(async (nodeId) => {
+      const read = () => window.__planner?.nodeScreen(nodeId) ?? null;
+      const frame = () => new Promise<void>((done) => requestAnimationFrame(() => done()));
       await frame();
-      const now = read();
-      if (last && now && now.x === last.x && now.y === last.y) return now;
-      last = now;
+      let last = read();
+      for (let i = 0; i < 120; i++) {
+        await frame();
+        const now = read();
+        if (last && now && now.x === last.x && now.y === last.y) return now;
+        last = now;
+      }
+      return last;
+    }, id);
+  let p = await settled();
+  // On a phone the sheet lies over the lower part of the tree: a node under it is brought into the free part first.
+  if (p && (page.viewportSize()?.width ?? 1280) <= 640) {
+    const sheet = await page.getByTestId("build-sheet").boundingBox();
+    if (sheet && sheet.height > 0 && (p.y > sheet.y - 100 || p.x < 20 || p.x > 340 || p.y < 110)) {
+      await page.evaluate((nodeId) => window.__planner?.focus(nodeId, 0.6), id);
+      p = await settled();
+      // focus centres the node, which is where the floating buttons are: pan it up into the free part
+      if (p && p.y > sheet.y - 120) {
+        await page.mouse.move(340, 200);
+        await page.mouse.down();
+        await page.mouse.move(340, 120, { steps: 4 });
+        await page.mouse.up();
+        p = await settled();
+      }
     }
-    return last;
-  }, id);
+  }
   if (!p) throw new Error(`node ${id} has no screen position`);
   return p;
 }
@@ -359,6 +377,25 @@ export async function action(page: Page, testId: string): Promise<Locator> {
   const button = page.getByTestId(testId);
   if ((page.viewportSize()?.width ?? 1280) <= 640 && (await button.count()) === 0) await openMore(page);
   return button;
+}
+
+/**
+ * On a phone the numbers sit in a sheet over the tree that peeks at its lower edge; the gear, Support Gems and helper rows are
+ * below the peek. Pulls it up (nothing to do on a wide screen, or when it is up already).
+ */
+export async function openSheet(page: Page): Promise<void> {
+  if ((page.viewportSize()?.width ?? 1280) > 640) return;
+  // the optimiser's panel (a new build opens it, once the build is stored) lies over the sheet: wait for it a moment, close it
+  const panel = page.getByTestId("optimise-panel");
+  await panel.waitFor({ state: "visible", timeout: 1500 }).catch(() => {});
+  if ((await panel.count()) > 0) {
+    await page.getByTestId("optimise-close").click();
+    await expect(panel).toHaveCount(0);
+  }
+  const handle = page.getByTestId("sheet-handle");
+  if ((await handle.count()) === 0 || (await handle.getAttribute("aria-expanded")) === "true") return;
+  await handle.click();
+  await expect(handle).toHaveAttribute("aria-expanded", "true");
 }
 
 export async function closeMore(page: Page): Promise<void> {

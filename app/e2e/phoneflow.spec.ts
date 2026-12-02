@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
-import { action, damageFalls, guideSteps, openMore, ready } from "./support";
+import { action, damageFalls, guideSteps, openMore, openSheet, ready } from "./support";
 
 // The flow of the project owner on his phone, through the interface only, on the real engine: new build with its fill, the gear
 // tier to Strong and back, the leveling guide, a restart. The header must equal itself after the round trip, the guide's last
@@ -176,6 +176,7 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
   ).toBe(true);
 
   // 2b. the view of the assumed gear: a block per equipped slot, a tier on every stat; its text is kept for whoever reads the run
+  await openSheet(page);
   await page.getByTestId("gear-view-open").click();
   await expect(page.getByTestId("gear-view")).toBeVisible();
   const view = await page.getByTestId("gear-view").evaluate((d) => {
@@ -227,6 +228,7 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
 
   // 3. Strong, then Typical
   let t1 = Date.now();
+  await openSheet(page);
   await page.getByTestId("gear-tier-strong").check({ force: true });
   await settled(page, problems);
   seconds.tierStrongUntilSettled = since(t1);
@@ -239,6 +241,7 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
   dump();
   const strong = await header(page);
   t1 = Date.now();
+  await openSheet(page);
   await page.getByTestId("gear-tier-typical").check({ force: true });
   await settled(page, problems);
   seconds.tierTypicalUntilSettled = since(t1);
@@ -564,6 +567,7 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
     Number(((await page.getByTestId("stat-TotalDPS-value").textContent()) ?? "").replace(/[^\d.]/g, ""));
   const before = await header(page);
   const damageBefore = await damageNow();
+  await openSheet(page);
   await page.getByTestId("gear-view-open").click();
   await expect(page.getByTestId("gear-view")).toBeVisible();
   await expect(page.getByTestId("uniques-intro")).toBeVisible();

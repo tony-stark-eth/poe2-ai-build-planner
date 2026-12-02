@@ -1,7 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
-import { ready } from "./support";
+import { openSheet, ready } from "./support";
 
 // One build, one calculation, on the real engine: the build on screen of a made build is the guide's last step. Needs the
 // network, like the other @live specs. The tools are asked the way the desktop shell asks (see mcp.spec.ts).
@@ -147,12 +147,14 @@ for (const c of CASES) {
 
     // tier to Strong and back to Typical gives the numbers from before
     const t0 = Date.now();
+    await openSheet(page);
     await page.getByTestId("gear-tier-strong").check({ force: true });
     await expect(page.getByTestId("gear-tier-busy")).toBeVisible();
     await settled(page);
     log.fitSeconds = (Date.now() - t0) / 1000;
     const strong = (await callTool(page, "get_build", {})).numbers;
     log.strong = strong;
+    await openSheet(page);
     await page.getByTestId("gear-tier-typical").check({ force: true });
     await settled(page);
     const back = (await callTool(page, "get_build", {})).numbers;

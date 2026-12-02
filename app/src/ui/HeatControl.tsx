@@ -2,8 +2,6 @@ import { heat, heatAvailable, optimise, optimiseAvailable } from "../engine/app-
 import { openGuide } from "./guide-view";
 import type { HeatMode } from "./heat";
 import { isPhone } from "./phone";
-import { buildHidden } from "./phone-fold";
-import { selected } from "./state";
 
 const CHOICES: readonly { mode: HeatMode; label: string }[] = [
   { mode: "off", label: "Off" },
@@ -22,7 +20,7 @@ export function progressText(done: number, total: number): string {
 export function HeatControl() {
   const heatOn = heatAvailable.value;
   const canOptimise = optimiseAvailable.value;
-  if (!heatOn && !canOptimise) return null;
+  if (!heatOn && !(canOptimise && !isPhone.value)) return null;
   const mode = heat.mode.value;
   const h = heat.heat.value;
   return (
@@ -50,7 +48,7 @@ export function HeatControl() {
           ))}
         </div>
       )}
-      {canOptimise && (
+      {canOptimise && !isPhone.value && (
         <button
           type="button"
           class="optimise-open"
@@ -61,7 +59,7 @@ export function HeatControl() {
           Optimise
         </button>
       )}
-      {canOptimise && (
+      {canOptimise && !isPhone.value && (
         <button
           type="button"
           class="secondary guide-open"
@@ -69,23 +67,7 @@ export function HeatControl() {
           aria-haspopup="dialog"
           onClick={openGuide}
         >
-          {isPhone.value ? "Guide" : "Leveling guide"}
-        </button>
-      )}
-      {canOptimise && isPhone.value && (
-        <button
-          type="button"
-          class="secondary fold-toggle"
-          data-testid="build-fold"
-          aria-pressed={buildHidden.value || selected.value >= 0}
-          onClick={() => {
-            if (buildHidden.value || selected.value >= 0) {
-              buildHidden.value = false;
-              selected.value = -1;
-            } else buildHidden.value = true;
-          }}
-        >
-          {buildHidden.value || selected.value >= 0 ? "Show build" : "Hide build"}
+          Leveling guide
         </button>
       )}
       {heatOn && mode !== "off" && heat.running.value && (

@@ -804,103 +804,6 @@ button[data-testid="export-game"] {
   }
 }
 
-/* A phone shows four numbers (damage, life, EHP, the lowest resistance); "All numbers" opens the rest. */
-.all-numbers,
-.all-backdrop,
-.all-head,
-.low-res {
-  display: none;
-}
-.low-label {
-  display: block;
-  color: var(--muted);
-  font-size: 0.8rem;
-}
-@media (max-width: 640px) {
-  .stats-bar[data-numbers="true"] {
-    flex-wrap: wrap;
-    overflow-x: visible;
-    align-items: center;
-    gap: 0.3rem 0.5rem;
-  }
-  .stats-bar[data-numbers="true"] .stats-skill {
-    flex: 1 1 0;
-    min-width: 0;
-  }
-  .stats-bar[data-numbers="true"] .stats-skill select {
-    max-width: none;
-    width: 100%;
-  }
-  .stats-bar[data-numbers="true"] .all-numbers {
-    display: block;
-  }
-  .stats-bar[data-numbers="true"] .stat-pairs {
-    position: relative;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    flex: 1 1 100%;
-    gap: 0.1rem 0.9rem;
-  }
-  /* the others stay in the page for a screen reader and for the sheet, but take no room */
-  .stats-bar[data-numbers="true"]
-    .stat-pairs[data-all="false"]
-    > .counter.stat:not(.low-res):not([data-testid="stat-TotalDPS"]):not([data-testid="stat-Life"]):not(
-      [data-testid="stat-TotalEHP"]
-    ),
-  .stats-bar[data-numbers="true"] .stat-pairs[data-all="true"] > .low-res {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: -1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .stats-bar[data-numbers="true"] .stat-pairs[data-all="false"] > .low-res {
-    display: block;
-  }
-  .stats-bar[data-numbers="true"] .stat-pairs[data-all="true"] {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 30;
-    max-height: 75dvh;
-    overflow-y: auto;
-    padding: 0.5rem 0.75rem calc(0.5rem + var(--safe-bottom));
-    background: var(--panel);
-    border-top: 1px solid var(--line);
-    box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.5);
-    align-content: start;
-  }
-  .stats-bar[data-numbers="true"] .stat-pairs[data-all="true"] .all-head {
-    grid-column: 1 / -1;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-  .stats-bar[data-numbers="true"] .stat-pairs[data-all="true"] .all-head h2 {
-    margin: 0;
-    font-size: 1.35rem;
-  }
-  .stats-bar[data-numbers="true"] .all-backdrop {
-    display: block;
-    position: fixed;
-    inset: 0;
-    z-index: 29;
-    border: 0;
-    border-radius: 0;
-    background: rgba(0, 0, 0, 0.5);
-  }
-  .stats-bar[data-numbers="true"] .stats-buttons {
-    flex: 1 1 100%;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .stats-bar[data-numbers="true"] .stats-buttons > * {
-    flex: 0 0 auto;
-  }
-}
-
 /* ---- optimiser ---- */
 .optimise-open {
   pointer-events: auto;
@@ -2647,26 +2550,10 @@ button.unique-off {
   }
 }
 
-/* Room for the tree on a phone: the build rows fold away (by the player, or while a node is selected). */
-.fold-toggle {
-  display: none;
-}
 button.secondary.danger-text {
   color: var(--error);
 }
 @media (max-width: 640px) {
-  .fold-toggle {
-    display: block;
-    pointer-events: auto;
-    min-height: 44px;
-  }
-  .app.build-folded .gear-tier-row,
-  .app.build-folded .heat-group,
-  .app.build-folded .stats-skill,
-  .app.build-folded .all-numbers,
-  .app.build-folded .uncounted-row {
-    display: none;
-  }
   .more-actions {
     display: flex;
     flex-wrap: wrap;
@@ -2727,4 +2614,204 @@ button.secondary.danger-text {
 }
 .about-dialog h2 span {
   font-family: var(--sans);
+}
+
+/* ---- the build sheet (phone): the tree first, the numbers in a sheet that peeks over its lower edge ---- */
+.build-area,
+.build-sheet {
+  display: contents;
+}
+.sheet-handle,
+.next-card,
+.low-res {
+  display: none;
+}
+.counter-note {
+  display: block;
+  font-size: 0.8rem;
+  line-height: 1.3;
+  color: var(--text-2);
+}
+.low-label {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+@media (max-width: 640px) {
+  .build-area {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+  }
+  .build-area > .tree-area {
+    flex: 1;
+  }
+  .build-sheet {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 0 14px 8px;
+    max-height: 82%;
+    overflow-y: auto;
+    background: var(--panel);
+    border-top: 1px solid var(--control-line);
+    border-radius: 20px 20px 0 0;
+    box-shadow: 0 -10px 24px rgba(0, 0, 0, 0.55);
+  }
+  .build-sheet[data-pull="true"][data-open="false"] {
+    height: var(--peek-h, auto);
+    overflow: hidden;
+  }
+  /* a selected node's bar, or the step view of the guide (the tree is shown, not edited), take the sheet's place */
+  .app.build-folded .build-sheet,
+  .app.step-view .build-sheet {
+    display: none;
+  }
+  /* the sheet's own children, in the order of the design: handle, requirement, numbers, next action, then the rows */
+  .build-sheet .stats-wrap,
+  .build-sheet .stats-bar {
+    display: contents;
+  }
+  .build-sheet > * {
+    order: 8;
+  }
+  .build-sheet .sheet-handle {
+    order: 0;
+  }
+  .build-sheet .requirement-note {
+    order: 1;
+  }
+  .build-sheet .stat-pairs {
+    order: 2;
+  }
+  .build-sheet .next-card {
+    order: 3;
+  }
+  .build-sheet .stats-skill {
+    order: 4;
+  }
+  .build-sheet .data-note {
+    order: 9;
+  }
+  .build-sheet .sheet-handle {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 44px;
+    margin: 0 -14px;
+    padding: 0;
+    background: none;
+    border: 0;
+    border-radius: 0;
+  }
+  .build-sheet .sheet-handle .grab {
+    width: 44px;
+    height: 5px;
+    border-radius: 3px;
+    background: var(--control-line);
+  }
+  .build-sheet .requirement-note {
+    padding: 0;
+    color: var(--error);
+    font-size: 0.85rem;
+  }
+  /* the numbers as tiles: four at the peek, every one when the sheet is pulled up */
+  .build-sheet .stat-pairs {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1px;
+    background: var(--line);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    overflow: hidden;
+    flex-wrap: initial;
+  }
+  .build-sheet .stat-pairs > .counter.stat {
+    flex: none;
+    background: var(--panel);
+    padding: 8px 12px;
+  }
+  .build-sheet .stat-pairs .counter-label,
+  .build-sheet .stat-pairs .low-label {
+    display: block;
+    font-size: 0.8rem;
+    color: var(--muted);
+  }
+  .build-sheet .stat-pairs .counter-value {
+    font-size: 1.6rem;
+    font-weight: 600;
+    line-height: 1.15;
+  }
+  .build-sheet .stat-pairs > [data-testid="stat-TotalDPS"] .counter-value {
+    color: var(--gold-text);
+  }
+  .build-sheet .stat-pairs[data-all="false"] > .counter.stat:not([data-tile="true"]) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .build-sheet .stat-pairs[data-all="false"] > .low-res {
+    display: block;
+  }
+  .build-sheet .stat-pairs[data-all="true"] > .low-res {
+    display: none;
+  }
+  .build-sheet .next-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+    border: 1px solid var(--control-line);
+    border-radius: 16px;
+    background: var(--accent-bg);
+  }
+  .next-text {
+    flex: 1;
+    min-width: 0;
+  }
+  .next-text b {
+    display: block;
+    font-weight: 600;
+  }
+  .next-text span {
+    display: block;
+    font-size: 0.85rem;
+    line-height: 1.3;
+    color: var(--text-2);
+  }
+  .next-buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .next-buttons button {
+    min-height: 44px;
+    min-width: 6rem;
+  }
+  /* the floating buttons and a selected node's bar rise above the sheet */
+  .build-area .tree-bottom {
+    bottom: var(--sheet-h, 0px);
+  }
+  .app.build-folded .build-area .tree-bottom,
+  .app.step-view .build-area .tree-bottom {
+    bottom: 0;
+  }
+  .build-sheet .stats-bar[data-numbers="true"] .stats-buttons {
+    order: 8;
+  }
+  .heat-control {
+    pointer-events: none;
+  }
 }

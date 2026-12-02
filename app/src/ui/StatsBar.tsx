@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "preact/hooks";
-import { session } from "../engine/app-session";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { freePassivePoints, optimise, optimiseAvailable, session } from "../engine/app-session";
 import { damageFigure, damageLabel, shownStat } from "../engine/figure";
 import type { GearTier, StatKey, Stats, WearSlot, WornUnique } from "../engine/protocol";
 import type { AssumedGearPlan } from "../engine/session";
@@ -8,22 +8,35 @@ import { GearDialog } from "./GearDialog";
 import { GearTierChoice } from "./GearTierChoice";
 import { GEAR_BUSY_TEXT, GEAR_LABEL, gearLevelText, NOT_FITTED_TEXT } from "./gear-tiers";
 import { endStepView } from "./guide-step-view";
+import { openGuide } from "./guide-view";
 import { HelperSkills } from "./HelperSkills";
+import { nextActionView } from "./next-action";
 import { keystoneNames, oddValueNotes } from "./odd-values";
 import { isPhone } from "./phone";
+import { sheetOpen } from "./phone-fold";
 import { startText, startTextWidth, stepText } from "./progress-text";
 import { missingAttributes, requirementText } from "./requirements";
 import { SupportGems } from "./SupportGems";
 import { skillGroupName } from "./skill-name";
 import { formatNumber, PAIRS } from "./stat-pairs";
-import { build, chooseVersion, dataNoteText, engineOn, extraPoints, graph, numbersSource } from "./state";
+import {
+  build,
+  chooseVersion,
+  dataNoteText,
+  engineOn,
+  extraPoints,
+  graph,
+  numbersSource,
+  points,
+} from "./state";
 import { TriggerSkill } from "./TriggerSkill";
 import { exportTreeForGame, treeBuildHasNodes } from "./tree-game-export";
 import { treeModeSentence } from "./tree-mode-text";
 import { uncountedOpen } from "./UncountedSheet";
 import { uncountedLabel } from "./uncounted";
 
-function Pair(props: { stat: (typeof PAIRS)[number]; stats: Stats }) {
+/** One plain line under a figure on the phone's tiles; `tile` marks the four the sheet shows at its peek. */
+function Pair(props: { stat: (typeof PAIRS)[number]; stats: Stats; tile?: boolean; note?: string }) {
   const v = shownStat(props.stats, props.stat.key);
   // The damage figure of a minion skill is one minion's: the label says so, in the same line.
   const isDamage = props.stat.key === "TotalDPS";
@@ -35,6 +48,7 @@ function Pair(props: { stat: (typeof PAIRS)[number]; stats: Stats }) {
       data-testid={`stat-${props.stat.key}`}
       data-kind={perMinion ? "per minion" : undefined}
       data-over-time={overTime ? "true" : undefined}
+      data-tile={props.tile ? "true" : undefined}
     >
       <span class="counter-label" data-testid={`stat-${props.stat.key}-label`}>
         {isDamage ? damageLabel(props.stat.label, props.stats) : props.stat.label}
@@ -43,6 +57,11 @@ function Pair(props: { stat: (typeof PAIRS)[number]; stats: Stats }) {
         {formatNumber(v)}
         {v === null ? "" : (props.stat.unit ?? "")}
       </span>
+      {props.note && (
+        <span class="counter-note" data-testid={`stat-${props.stat.key}-note`}>
+          {props.note}
+        </span>
+      )}
     </div>
   );
 }
@@ -62,7 +81,7 @@ function LowestResist(props: { stats: Stats }) {
     if (v !== null && (lowest === null || v < lowest.value)) lowest = { label: r.label, value: v };
   }
   return (
-    <div class="counter stat low-res" data-testid="lowest-resist">
+    <div class="counter stat low-res" data-testid="lowest-resist" data-tile="true">
       <span class="low-label" data-testid="lowest-resist-label">
         {lowest ? `${lowest.label} resistance` : "Lowest resistance"}
       </span>
@@ -310,11 +329,102 @@ function DataNote() {
 }
 
 export function StatsBar() {
+  const sheet = useRef<HTMLDivElement>(null);
+  const pull = isPhone.value && engineOn.value && session.stats.value !== null;
+  const open = sheetOpen.value;
+  // The peek height: down to the end of the next-action card (or of the numbers); the sheet's height reaches the tree's
+  // floating buttons through --sheet-h. Both are set from what is on screen, so a longer sentence or a missing card is allowed for.
+  useLayoutEffect(() => {
+    const el = sheet.current;
+    if (!el) return;
+    const area = el.parentElement;
+    const measure = () => {
+      const end =
+        el.querySelector<HTMLElement>("[data-peek-end]") ?? el.querySelector<HTMLElement>(".stat-pairs");
+      if (end) {
+        const peek = end.getBoundingClientRect().bottom - el.getBoundingClientRect().top + 6;
+        if (peek > 0) el.style.setProperty("--peek-h", `${Math.ceil(peek)}px`);
+      }
+      area?.style.setProperty("--sheet-h", `${el.offsetHeight}px`);
+    };
+    measure();
+    const resize = new ResizeObserver(measure);
+    resize.observe(el);
+    for (const child of el.querySelectorAll("*"))
+      if ((child as HTMLElement).dataset.peekEnd) resize.observe(child);
+    const mutate = new MutationObserver(measure);
+    mutate.observe(el, { childList: true, subtree: true, characterData: true });
+    window.addEventListener("resize", measure);
+    return () => {
+      resize.disconnect();
+      mutate.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [pull, open]);
   return (
-    <>
+    <div class="build-sheet" data-testid="build-sheet" ref={sheet} data-pull={pull} data-open={pull && open}>
       <DataNote />
       {engineOn.value ? <StatsBarWithNumbers /> : <TreeModeBar />}
-    </>
+    </div>
+  );
+}
+
+function damageNote(stats: Stats, assumed: { tier: GearTier; level: number } | null): string {
+  const parts: string[] = [];
+  const limit = stats.MinionLimit;
+  if (stats.DamageKind === "per minion" && typeof limit === "number" && limit >= 1)
+    parts.push(`Up to ${formatNumber(limit)} at once`);
+  if (assumed)
+    parts.push(`${parts.length === 0 ? "With" : "with"} ${assumed.tier} gear for level ${assumed.level}`);
+  return parts.join(", ");
+}
+
+/** The pool tile of the phone: the larger of Life and Energy Shield, the other one named below it (shield only when there is some). */
+function poolTile(stats: Stats): { key: StatKey; note: string | undefined } {
+  const life = shownStat(stats, "Life") ?? 0;
+  const shield = shownStat(stats, "EnergyShield") ?? 0;
+  if (shield > life) return { key: "EnergyShield", note: `Life ${formatNumber(life)}` };
+  return { key: "Life", note: shield > 0 ? `Energy Shield ${formatNumber(shield)}` : undefined };
+}
+
+/** The next thing to do, on the phone's sheet: spend free points with Optimise, or follow the leveling guide. */
+function NextAction() {
+  const free = freePassivePoints.value;
+  const open = optimise.phase.value !== "closed";
+  const optimiseButton = (primary: boolean) => (
+    <button
+      type="button"
+      class={`optimise-open${primary ? "" : " secondary"}`}
+      data-testid="optimise-open"
+      aria-expanded={open}
+      onClick={() => (open ? optimise.close() : optimise.open())}
+    >
+      Optimise
+    </button>
+  );
+  const guideButton = (primary: boolean) => (
+    <button
+      type="button"
+      class={`guide-open${primary ? "" : " secondary"}`}
+      data-testid="guide-open"
+      aria-haspopup="dialog"
+      onClick={openGuide}
+    >
+      Guide
+    </button>
+  );
+  const view = nextActionView(free, points.value?.passive.max ?? null);
+  return (
+    <div class="next-card" data-testid="next-action" data-peek-end="true">
+      <div class="next-text">
+        <b>{view.title}</b>
+        <span>{view.sentence}</span>
+      </div>
+      <div class="next-buttons">
+        {view.primary === "optimise" ? optimiseButton(true) : guideButton(true)}
+        {view.primary === "optimise" ? guideButton(false) : optimiseButton(false)}
+      </div>
+    </div>
   );
 }
 
@@ -324,17 +434,6 @@ function StatsBarWithNumbers() {
   const busy = state.kind === "calculating" || state.kind === "starting";
   const scroller = useRef<HTMLDivElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
-  /** On a phone: the sheet that lists every number (the same elements as the four shown first). */
-  const [allOpen, setAllOpen] = useState(false);
-  useEffect(() => {
-    if (!allOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setAllOpen(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [allOpen]);
-
   // A fade at the right edge while more of the one-row strip is hidden (phone).
   const updateFade = () => {
     const el = scroller.current;
@@ -389,6 +488,7 @@ function StatsBarWithNumbers() {
   } else {
     const groups = session.skillGroups.value.filter((g) => g.enabled || g.index === session.mainSkill.value);
     const first = PAIRS[0] as (typeof PAIRS)[number];
+    const pool = poolTile(stats);
     body = (
       <>
         <label class="field stats-skill">
@@ -406,49 +506,24 @@ function StatsBarWithNumbers() {
             ))}
           </select>
         </label>
-        <button
-          type="button"
-          class="secondary all-numbers"
-          data-testid="stats-all-open"
-          aria-haspopup="dialog"
-          aria-expanded={allOpen}
-          onClick={() => setAllOpen(true)}
-        >
-          All numbers
-        </button>
-        {allOpen && (
-          <button
-            type="button"
-            class="all-backdrop"
-            data-testid="stats-all-backdrop"
-            aria-label="Close"
-            tabIndex={-1}
-            onClick={() => setAllOpen(false)}
-          />
-        )}
         <div
           class="stat-pairs"
           data-testid="stat-pairs"
-          data-all={allOpen}
+          data-all={sheetOpen.value}
           aria-busy={busy}
           data-dimmed={busy || state.kind === "error"}
         >
-          <div class="all-head">
-            <h2>All numbers</h2>
-            <button
-              type="button"
-              class="secondary"
-              data-testid="stats-all-close"
-              onClick={() => setAllOpen(false)}
-            >
-              Close
-            </button>
-          </div>
-          <Pair stat={first} stats={stats} />
+          <Pair stat={first} stats={stats} tile note={damageNote(stats, session.assumedGear.value)} />
           {PAIRS.slice(1)
             .filter((p) => !p.onlyAboveZero || (stats[p.key] ?? 0) > 0)
             .map((p) => (
-              <Pair key={p.key} stat={p} stats={stats} />
+              <Pair
+                key={p.key}
+                stat={p}
+                stats={stats}
+                tile={p.key === "TotalEHP" || p.key === pool.key}
+                note={p.key === pool.key ? pool.note : undefined}
+              />
             ))}
           <LowestResist stats={stats} />
         </div>
@@ -473,8 +548,23 @@ function StatsBarWithNumbers() {
   const b = build.value;
   const oddNotes = g && b ? oddValueNotes(stats, keystoneNames(g, b)) : [];
   const uncountedCount = stats ? session.uncounted.value.length : 0;
+  const phoneSheet = isPhone.value && stats !== null;
   return (
     <>
+      {phoneSheet && (
+        <button
+          type="button"
+          class="sheet-handle"
+          data-testid="sheet-handle"
+          aria-expanded={sheetOpen.value}
+          aria-label={sheetOpen.value ? "Show less" : "Show gear, skills and all numbers"}
+          onClick={() => {
+            sheetOpen.value = !sheetOpen.value;
+          }}
+        >
+          <span class="grab" aria-hidden="true" />
+        </button>
+      )}
       <div class="stats-wrap" ref={wrap} data-more="false">
         <section
           class="stats-bar"
@@ -488,6 +578,7 @@ function StatsBarWithNumbers() {
           {body}
         </section>
       </div>
+      {phoneSheet && optimiseAvailable.value && <NextAction />}
       {uncountedCount > 0 && (
         <div class="uncounted-row">
           <button
