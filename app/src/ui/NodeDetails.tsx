@@ -3,6 +3,7 @@ import type { Attribute } from "../tree/build";
 import { formatStat } from "./format";
 import { stepView } from "./guide-step-view";
 import { attributeValueText, HEAT_LABEL, nodeValueText } from "./heat";
+import { isPhone } from "./phone";
 import { PIN_LABEL, pins } from "./pins";
 import {
   allocatePlan,
@@ -140,6 +141,8 @@ export function SelectionBar(props: { info: NodeInfo }) {
   const { info } = props;
   // in the step view of the guide the tree is shown, not edited
   const stepOn = stepView.value !== null;
+  // on a phone Close comes first: the bar is mostly there to look at a node, and Remove is not the big button
+  const phone = isPhone.value;
   return (
     <div class="selection-bar" data-testid="selection-bar">
       <div class="selection-text">
@@ -164,11 +167,23 @@ export function SelectionBar(props: { info: NodeInfo }) {
         )}
       </div>
       <div class="selection-buttons">
+        {phone && (
+          <button
+            type="button"
+            class="secondary"
+            data-testid="selection-close"
+            onClick={() => {
+              selected.value = -1;
+            }}
+          >
+            Close
+          </button>
+        )}
         {info.action !== "none" && !stepOn && (
           <button
             type="button"
             data-testid="selection-apply"
-            class={info.action === "remove" ? "danger" : ""}
+            class={info.action === "remove" ? (phone ? "secondary danger-text" : "danger") : ""}
             onClick={() => toggleNode(info.index)}
           >
             {info.action === "allocate" ? "Allocate" : "Remove"}
@@ -197,16 +212,18 @@ export function SelectionBar(props: { info: NodeInfo }) {
             {info.target ? "Unmark target" : "Mark as target"}
           </button>
         )}
-        <button
-          type="button"
-          class="secondary"
-          data-testid="selection-close"
-          onClick={() => {
-            selected.value = -1;
-          }}
-        >
-          Close
-        </button>
+        {!phone && (
+          <button
+            type="button"
+            class="secondary"
+            data-testid="selection-close"
+            onClick={() => {
+              selected.value = -1;
+            }}
+          >
+            Close
+          </button>
+        )}
       </div>
     </div>
   );

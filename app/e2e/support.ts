@@ -1,5 +1,5 @@
 import { deflateSync } from "node:zlib";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 // Everything here is invented: no game data and no game art enter the repository.
 
@@ -349,6 +349,16 @@ export async function openMore(page: Page): Promise<void> {
   const toggle = page.getByTestId("more-toggle");
   await expect(toggle).toBeVisible();
   if ((await page.getByTestId("more-sheet").count()) === 0) await toggle.click();
+}
+
+/**
+ * A button of the action row (Copy code, Export for the game, New build, Import): on a phone with a build on screen they are
+ * in the More sheet, so it opens first. Before a build is there (the first screen) they sit in the stats bar.
+ */
+export async function action(page: Page, testId: string): Promise<Locator> {
+  const button = page.getByTestId(testId);
+  if ((page.viewportSize()?.width ?? 1280) <= 640 && (await button.count()) === 0) await openMore(page);
+  return button;
 }
 
 export async function closeMore(page: Page): Promise<void> {

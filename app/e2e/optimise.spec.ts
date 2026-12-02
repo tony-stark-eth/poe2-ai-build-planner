@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import { expect, type Page, test } from "@playwright/test";
-import { allocatedIds, fixtureTree, N, openMore, ready, serveFixture } from "./support";
+import { action, allocatedIds, fixtureTree, N, nodePoint, openMore, ready, serveFixture } from "./support";
 
 // Screenshots go to this directory when it is set (outside the repository).
 const out = process.env.E2E_OUT;
@@ -245,7 +245,7 @@ async function open(page: Page, needStr = 0) {
 }
 
 async function importBuild(page: Page) {
-  await page.getByTestId("import-open").click();
+  await (await action(page, "import-open")).click();
   await page.getByTestId("import-code").fill(CODE);
   await page.getByTestId("import-submit").click();
   await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready");
@@ -772,7 +772,7 @@ test.describe("support gems after an applied proposal, 360 px", () => {
 
   const makeBuild = async (page: Page) => {
     await open(page);
-    await page.getByTestId("newbuild-open").click();
+    await (await action(page, "newbuild-open")).click();
     await expect(page.getByTestId("newbuild-skill-list")).toBeVisible();
     await page.getByTestId("newbuild-level").fill("34");
     await page.getByTestId("newbuild-skill").filter({ hasText: "Alpha Slash" }).click();
@@ -916,5 +916,86 @@ test.describe("optimise sheet and numbers on a 360 px phone", () => {
     await page.getByTestId("stats-all-open").tap();
     await page.getByTestId("stats-all-backdrop").tap({ position: { x: 10, y: 20 } });
     await expect(grid).toHaveAttribute("data-all", "false");
+  });
+
+  const hostHeight = async (page: Page) => (await page.getByTestId("canvas-host").boundingBox())?.height ?? 0;
+
+  test("hiding the build rows, or selecting a node, gives the tree more room", async ({ page }) => {
+    await open(page);
+    await importBuild(page);
+    const shown = await hostHeight(page);
+    await shot(page, "tr-build-shown-360.png");
+    await expect(page.getByTestId("build-fold")).toHaveText("Hide build");
+    await page.getByTestId("build-fold").tap();
+    await expect(page.getByTestId("build-fold")).toHaveText("Show build");
+    await expect(page.getByTestId("main-skill")).toBeHidden();
+    await expect.poll(() => hostHeight(page)).toBeGreaterThan(shown + 40);
+    await shot(page, "tr-build-hidden-360.png");
+    // the choice is kept: the four numbers stay, the rows come back with one tap
+    await expect(page.getByTestId("stat-TotalDPS")).toBeVisible();
+    await page.getByTestId("build-fold").tap();
+    await expect(page.getByTestId("main-skill")).toBeVisible();
+    await expect.poll(() => hostHeight(page)).toBeLessThanOrEqual(shown + 1);
+    // a selected node folds the rows by itself and gives them back on Close
+    const p = await nodePoint(page, N.A1);
+    await page.touchscreen.tap(p.x, p.y);
+    await expect(page.getByTestId("selection-bar")).toBeVisible();
+    await expect(page.getByTestId("main-skill")).toBeHidden();
+    await expect.poll(() => hostHeight(page)).toBeGreaterThan(shown + 40);
+    await shot(page, "tr-node-selected-360.png");
+    // Close comes first and is not the red button; Remove is not the big one
+    const buttons = await page
+      .getByTestId("selection-bar")
+      .locator("button")
+      .evaluateAll((els) => els.map((el) => el.getAttribute("data-testid")));
+    expect(buttons[0]).toBe("selection-close");
+    await page.getByTestId("selection-close").tap();
+    await expect(page.getByTestId("main-skill")).toBeVisible();
+  });
+
+  test("a tapped allocated node offers Close first and Remove as the secondary button", async ({ page }) => {
+    await open(page);
+    await importBuild(page);
+    const p = await nodePoint(page, N.A1);
+    await page.touchscreen.tap(p.x, p.y);
+    await page.getByTestId("selection-apply").tap();
+    await page.getByTestId("selection-close").tap();
+    const again = await nodePoint(page, N.A1);
+    await page.touchscreen.tap(again.x, again.y);
+    await expect(page.getByTestId("selection-apply")).toHaveText("Remove");
+    await expect(page.getByTestId("selection-apply")).toHaveClass(/secondary/);
+    await expect(page.getByTestId("selection-apply")).not.toHaveClass(/(^|\s)danger(\s|$)/);
+    expect(await page.getByTestId("selection-close").evaluate((el) => el.matches(".secondary"))).toBe(true);
+    const close = await page.getByTestId("selection-close").boundingBox();
+    const apply = await page.getByTestId("selection-apply").boundingBox();
+    expect(close?.y ?? 99).toBeLessThan(apply?.y ?? 0);
+  });
+
+  test("Fit frames every allocated node, clear of the rows above and the buttons below", async ({ page }) => {
+    await open(page);
+    await importBuild(page);
+    for (const id of [N.A1, N.A2, N.B1]) {
+      const p = await nodePoint(page, id);
+      await page.touchscreen.tap(p.x, p.y);
+      await page.getByTestId("selection-apply").tap();
+      await page.getByTestId("selection-close").tap();
+    }
+    // look at a far corner, then fit
+    await page.evaluate((id) => window.__planner?.focus(id, 0.6), N.K);
+    await page.getByTestId("fit").tap();
+    await expect(page.getByTestId("fit")).toBeVisible();
+    await page.waitForTimeout(400);
+    const host = await page.getByTestId("canvas-host").boundingBox();
+    const row = await page.locator(".heat-control").boundingBox();
+    const floating = await page.locator(".float-actions").boundingBox();
+    expect(host && row && floating).toBeTruthy();
+    for (const id of [N.S, N.A1, N.A2, N.B1]) {
+      const p = await nodePoint(page, id);
+      expect(p.x, `node ${id} x`).toBeGreaterThanOrEqual(host?.x ?? 0);
+      expect(p.x, `node ${id} x`).toBeLessThanOrEqual((host?.x ?? 0) + (host?.width ?? 0));
+      expect(p.y, `node ${id} below the row`).toBeGreaterThanOrEqual((row?.y ?? 0) + (row?.height ?? 0));
+      expect(p.y, `node ${id} above the buttons`).toBeLessThanOrEqual(floating?.y ?? 0);
+    }
+    await shot(page, "tr-fit-360.png");
   });
 });

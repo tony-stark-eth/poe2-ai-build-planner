@@ -2,7 +2,17 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import { expect, type Page, test } from "@playwright/test";
-import { allocatedIds, closeMore, fixtureTree, N, nodePoint, openMore, ready, serveFixture } from "./support";
+import {
+  action,
+  allocatedIds,
+  closeMore,
+  fixtureTree,
+  N,
+  nodePoint,
+  openMore,
+  ready,
+  serveFixture,
+} from "./support";
 
 // Tree mode: a tree version Path of Building 2 does not know yet. The app shows the tree without numbers and starts
 // no engine. The invented source "9.9.0" stands for such a version; the real source 0.5.5 is known to the manifest.
@@ -249,7 +259,7 @@ test.describe("tree mode", () => {
     await expect(page.getByTestId("tree-mode")).toHaveCount(0);
     await expect(page.getByTestId("import-open")).toBeVisible();
     expect(await allocatedIds(page)).toEqual([]);
-    await page.getByTestId("import-open").click();
+    await (await action(page, "import-open")).click();
     await page.getByTestId("import-code").fill(CODE);
     await page.getByTestId("import-submit").click();
     await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready");

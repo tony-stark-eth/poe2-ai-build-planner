@@ -2,7 +2,17 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { allocatedIds, closeMore, N, nodePoint, openMore, ready, serveFixture, storedValue } from "./support";
+import {
+  action,
+  allocatedIds,
+  closeMore,
+  N,
+  nodePoint,
+  openMore,
+  ready,
+  serveFixture,
+  storedValue,
+} from "./support";
 
 // The list of builds, with a scripted engine whose builds are described by their XML (class, level, main skill).
 // Screenshots go to this directory when it is set (outside the repository). Every build name here is invented.
@@ -174,7 +184,7 @@ const ready_ = (page: Page) => expect(page.getByTestId("stats-bar")).toHaveAttri
 /** Makes a build with the New build dialog (from the list or the stats bar). */
 async function newBuild(page: Page, level: number, skillName: string, fromList: boolean) {
   if (fromList) await page.getByTestId("builds-new").click();
-  else await page.getByTestId("newbuild-open").click();
+  else await (await action(page, "newbuild-open")).click();
   await expect(page.getByTestId("newbuild-skill-list")).toBeVisible();
   await page.getByTestId("newbuild-class").selectOption({ label: "Tester" });
   await page.getByTestId("newbuild-level").fill(String(level));

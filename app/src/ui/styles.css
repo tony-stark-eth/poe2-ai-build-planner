@@ -2511,3 +2511,34 @@ button.unique-off {
     min-height: 44px;
   }
 }
+
+/* Room for the tree on a phone: the build rows fold away (by the player, or while a node is selected). */
+.fold-toggle {
+  display: none;
+}
+button.secondary.danger-text {
+  color: var(--error);
+}
+@media (max-width: 640px) {
+  .fold-toggle {
+    display: block;
+    pointer-events: auto;
+    min-height: 44px;
+  }
+  .app.build-folded .gear-tier-row,
+  .app.build-folded .heat-group,
+  .app.build-folded .stats-skill,
+  .app.build-folded .all-numbers,
+  .app.build-folded .uncounted-row {
+    display: none;
+  }
+  .more-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+  .more-actions button {
+    flex: 1 1 40%;
+    min-height: 44px;
+  }
+}

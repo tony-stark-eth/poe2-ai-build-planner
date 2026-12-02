@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import { expect, type Page, test } from "@playwright/test";
-import { closeMore, N, nodePoint, openMore, ready, serveFixture } from "./support";
+import { action, closeMore, N, nodePoint, openMore, ready, serveFixture } from "./support";
 
 // Screenshots go to this directory when it is set (outside the repository).
 const out = process.env.E2E_OUT;
@@ -415,13 +415,13 @@ async function shot(page: Page, name: string) {
 }
 
 async function openDialog(page: Page) {
-  await page.getByTestId("newbuild-open").click();
+  await (await action(page, "newbuild-open")).click();
   await expect(page.getByTestId("newbuild-dialog")).toBeVisible();
   await expect(page.getByTestId("newbuild-skill-list")).toBeVisible();
 }
 
 async function importPasted(page: Page) {
-  await page.getByTestId("import-open").click();
+  await (await action(page, "import-open")).click();
   await page.getByTestId("import-code").fill(PASTED);
   await page.getByTestId("import-submit").click();
   await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready");
@@ -569,17 +569,16 @@ test.describe("new build, loaded build", () => {
   test("both buttons are reachable next to a loaded build", async ({ page }) => {
     await open(page);
     await importPasted(page);
-    const strip = page.getByTestId("stats-bar");
-    await page.getByTestId("newbuild-open").scrollIntoViewIfNeeded();
+    // with a build on screen the action buttons are in the More sheet
+    await openMore(page);
     await expect(page.getByTestId("newbuild-open")).toBeVisible();
     await expect(page.getByTestId("import-open")).toBeVisible();
     const box = await page.getByTestId("newbuild-open").boundingBox();
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(40);
     // a loaded build gives its level as the default
-    await page.getByTestId("newbuild-open").click();
+    await (await action(page, "newbuild-open")).click();
     await expect(page.getByTestId("newbuild-level")).toHaveValue("60");
     await page.getByTestId("newbuild-cancel").click();
-    expect(await strip.evaluate((el) => el.scrollWidth >= el.clientWidth)).toBe(true);
   });
 });
 
@@ -1283,7 +1282,7 @@ for (const size of [
           { id: "SupportGamma", name: "Gamma Support", tier: 1 },
         ],
       });
-      await page.getByTestId("newbuild-open").click();
+      await (await action(page, "newbuild-open")).click();
       await expect(page.getByTestId("newbuild-skill-list")).toBeVisible();
       await page.getByTestId("newbuild-level").fill("20");
       // until the answer is there the old rule decides: the attack can be picked, the minion is not listed

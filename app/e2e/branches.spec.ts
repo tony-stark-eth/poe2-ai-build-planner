@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import { expect, type Page, test } from "@playwright/test";
-import { allocatedIds, ready, serveFixture } from "./support";
+import { action, allocatedIds, ready, serveFixture } from "./support";
 
 // Screenshots go to this directory when it is set (outside the repository).
 const out = process.env.E2E_OUT;
@@ -198,7 +198,7 @@ async function toProposal(page: Page) {
   await serveFixture(page, { tree: branchTree() });
   await page.goto("/");
   await ready(page);
-  await page.getByTestId("import-open").click();
+  await (await action(page, "import-open")).click();
   await page.getByTestId("import-code").fill(CODE);
   await page.getByTestId("import-submit").click();
   await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready");

@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
-import { PUBLISHED_URL, ready } from "./support";
+import { action, PUBLISHED_URL, ready } from "./support";
 
 // The fixed rule "best build for a class" through the interface only, on the real engine, on a phone-size touch screen, for the
 // Witch: tap the button, cancel in the pre-selection and tap again once (the run goes on from what it kept), wait for the
@@ -124,7 +124,7 @@ test("the best build for the Witch, cancelled and continued, then asked again @l
     known.forgotResult = dropped;
     renameSync(forgetMark, `${forgetMark}.done`);
   }
-  await page.getByTestId("newbuild-open").click();
+  await (await action(page, "newbuild-open")).click();
   await expect(page.getByTestId("newbuild-skill-list")).toBeVisible({ timeout: 300_000 });
   await page.getByTestId("newbuild-class").selectOption({ label: "Witch" });
   const best = page.getByTestId("newbuild-best");
@@ -260,7 +260,7 @@ test("the best build for the Witch, cancelled and continued, then asked again @l
   dump();
 
   // 5. asking again answers at once, with the same winner and figures, and opens the saved build
-  await page.getByTestId("newbuild-open").tap();
+  await (await action(page, "newbuild-open")).tap();
   await expect(page.getByTestId("newbuild-skill-list")).toBeVisible({ timeout: 120_000 });
   await page.getByTestId("newbuild-class").selectOption({ label: "Witch" });
   const t1 = Date.now();

@@ -1,7 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { damageFalls, guideSteps, helpersDropped, openMore, ready } from "./support";
+import { action, damageFalls, guideSteps, helpersDropped, openMore, ready } from "./support";
 
 // The guide of the owner's example (Witch, Infernalist, Fireball) on the real engine, at level 70 so that it crosses the levels
 // 56 to 64 and stays fast enough for CI: from one step to the next the damage never falls while the skill stays the same, and
@@ -14,7 +14,7 @@ test("the example guide: the damage never falls and the helper skills stay @live
   test.setTimeout(15 * 60_000);
   await page.goto("/");
   await ready(page);
-  await page.getByTestId("newbuild-open").click();
+  await (await action(page, "newbuild-open")).click();
   for (let attempt = 0; attempt < 6; attempt++) {
     const list = page.getByTestId("newbuild-skill-list");
     const retry = page.getByTestId("newbuild-retry");

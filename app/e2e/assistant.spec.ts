@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
-import { allocatedIds, closeMore, N, openMore, ready, serveFixture, storedValue } from "./support";
+import { action, allocatedIds, closeMore, N, openMore, ready, serveFixture, storedValue } from "./support";
 
 // The writing tools of the AI assistant, asked the way the desktop shell asks (request bodies pushed into the page), on
 // the fixture tree and a scripted engine. The notice, Undo, and the mark in the list of builds are looked at on a desktop
@@ -195,7 +195,7 @@ const statsReady = (page: Page) =>
 
 /** The player makes a build with the New build dialog. */
 async function playerBuild(page: Page, level: number, skillName: string) {
-  await page.getByTestId("newbuild-open").click();
+  await (await action(page, "newbuild-open")).click();
   await expect(page.getByTestId("newbuild-skill-list")).toBeVisible();
   await page.getByTestId("newbuild-class").selectOption({ label: "Tester" });
   await page.getByTestId("newbuild-level").fill(String(level));

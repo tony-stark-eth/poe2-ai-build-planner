@@ -3,7 +3,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
 import { expect, type Page, test } from "@playwright/test";
-import { allocatedIds, ready } from "./support";
+import { action, allocatedIds, ready } from "./support";
 
 // The tools of the AI assistant interface on the real tree and the real engine, asked the way the desktop shell asks:
 // request bodies pushed into the page, answers read from what the page replies. Needs the network, like the other @live tests.
@@ -82,7 +82,7 @@ async function openWithShell(page: Page) {
 
 async function importReference(page: Page) {
   await openWithShell(page);
-  await page.getByTestId("import-open").click();
+  await (await action(page, "import-open")).click();
   await page.getByTestId("import-code").fill(code);
   await page.getByTestId("import-submit").click();
   await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready", { timeout: 300_000 });
@@ -187,7 +187,7 @@ test.describe("tools on the real engine", () => {
     test.setTimeout(22 * 60_000);
     await openWithShell(page);
     // a new build at level 60 with the first skill the list allows, then one Optimise proposal applied
-    await page.getByTestId("newbuild-open").click();
+    await (await action(page, "newbuild-open")).click();
     await expect(page.getByTestId("newbuild-skill-list")).toBeVisible({ timeout: 300_000 });
     await page.getByTestId("newbuild-level").fill("60");
     await page.locator('[data-testid="newbuild-skill"]:not([disabled])').first().click();
@@ -303,7 +303,7 @@ test.describe("tools on the real engine", () => {
   }, async ({ page }) => {
     test.setTimeout(28 * 60_000);
     await openWithShell(page);
-    await page.getByTestId("newbuild-open").click();
+    await (await action(page, "newbuild-open")).click();
     await expect(page.getByTestId("newbuild-skill-list")).toBeVisible({ timeout: 300_000 });
     // at level 1 most skills cannot be used yet and say from which level they can (the list shows the others first): read, not named here
     await page.getByTestId("newbuild-level").fill("1");
@@ -382,7 +382,7 @@ test.describe("tools on the real engine", () => {
     const life = (await page.getByTestId("stat-Life-value").textContent()) ?? "";
 
     // four skills that give a damage figure: the enabled ones of the New build list (found by usableSkills)
-    await page.getByTestId("newbuild-open").click();
+    await (await action(page, "newbuild-open")).click();
     await expect(page.getByTestId("newbuild-skill-list")).toBeVisible({ timeout: 300_000 });
     const names = await page
       .locator('[data-testid="newbuild-skill"]:not([disabled]) .newbuild-skill-name')

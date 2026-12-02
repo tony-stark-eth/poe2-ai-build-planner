@@ -3,7 +3,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
 import { expect, type Page, test } from "@playwright/test";
-import { allocatedIds, ready } from "./support";
+import { action, allocatedIds, ready } from "./support";
 
 // The tools of the AI assistant interface on the real tree and the real engine, asked the way the desktop shell asks:
 // request bodies pushed into the page, answers read from what the page replies. Needs the network, like the other @live tests.
@@ -75,7 +75,7 @@ async function openWithShell(page: Page) {
 
 async function importReference(page: Page) {
   await openWithShell(page);
-  await page.getByTestId("import-open").click();
+  await (await action(page, "import-open")).click();
   await page.getByTestId("import-code").fill(code);
   await page.getByTestId("import-submit").click();
   await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready", { timeout: 300_000 });
