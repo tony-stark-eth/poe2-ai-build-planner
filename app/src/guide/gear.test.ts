@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { guideBlocks } from "./blocks";
 import { exactAnswers, gearCheck, gearFacts, gearPlan, input } from "./fixtures";
 import {
+  gearHow,
   gearIntro,
   gearOf,
   gearPriorities,
@@ -216,9 +217,11 @@ describe("the gear part of the guide", () => {
     expect(tierMeaning(null)).toContain("Tier 1 is the best");
     expect(tierMeaning(null)).not.toContain("prefixes");
     const strong = { prefixes: 3, suffixes: 3, roll: 0.8, below: 1, belowPicked: 0, resists: 1, picks: 4 };
-    expect(gearIntro("strong", strong)).toContain(
+    expect(gearHow("strong", strong)).toContain(
       "Strong: six stats per piece, the four that help your build most at the best your level allows, the others one tier below, high rolls. This is what characters at the top of the ladder wear.",
     );
+    expect(gearIntro("strong", 20)).not.toContain("Strong:");
+    expect(gearIntro("strong")).toContain("tier strong");
     const starter = { prefixes: 2, suffixes: 2, roll: 0.25, below: 3, belowPicked: 3, resists: 1, picks: 1 };
     expect(tierMeaning(starter, "starter")).toContain(
       "Starter: four stats per piece, each three tiers below the best your level allows, low rolls.",

@@ -305,33 +305,32 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
     `Cast ${onScreen} to trigger Raging Spirits`,
   );
 
-  // under the step's "Cast X to trigger Y" line stands one line with the Support Gems chosen for X; the screen names the gems of the last step
+  // under the step's "Cast X to trigger Y" line stands a card of its own with the Support Gems chosen for X; the screen names the gems of the last step
   const triggerName = String(onScreen);
-  const gemLines = await page.getByTestId("guide-dialog").evaluate((d, name) => {
-    // a closed section shows only its heading: open them all, then read the rendered lines
+  const cardGems = await page.getByTestId("guide-dialog").evaluate((d, name) => {
+    // a closed section shows only its heading: open them all, then read the cards
     for (const el of d.querySelectorAll("details")) el.setAttribute("open", "");
-    // biome-ignore lint/performance/useDomNodeTextContent: the lines are read as rendered
-    return (d as HTMLElement).innerText
-      .split("\n")
-      .map((l) => l.trim())
-      .filter((l) => l.startsWith(`Support Gems for ${name}:`));
+    return [...d.querySelectorAll('[data-testid="guide-group"][data-role="trigger skill"]')]
+      .filter((card) => card.getAttribute("data-skill") === name)
+      .map((card) =>
+        [...card.querySelectorAll('[data-testid="guide-group-gem"] .guide-group-gem-name')].map(
+          (n) => n.textContent ?? "",
+        ),
+      );
   }, triggerName);
-  known.triggerGemLines = gemLines;
+  known.triggerGemLines = cardGems.map((g) => (g.length === 0 ? "none yet" : g.join(", ")));
   dump();
-  expect(gemLines, `the guide's steps name no "Support Gems for ${triggerName}" line`).not.toEqual([]);
+  expect(cardGems, `the guide's steps hold no card for the trigger skill ${triggerName}`).not.toEqual([]);
   const namesIn = (text: string): string[] =>
     /none yet/.test(text)
       ? []
       : text
-          .replace(/^[^:]*:\s*/, "")
-          .replace(/\s*\(tier \d+\)/g, "")
-          .replace(/\.$/, "")
           .split(",")
           .map((g) => g.trim())
           .filter((g) => g !== "");
-  const lastGems = namesIn(String(gemLines.at(-1)));
+  const lastGems = cardGems.at(-1) ?? [];
   const screenGems = namesIn(String(known.triggerOnScreen).split(" · Support Gems: ")[1] ?? "none yet");
-  expect(screenGems, `${known.triggerOnScreen} against ${gemLines.at(-1)}`).toEqual(lastGems);
+  expect(screenGems, `${known.triggerOnScreen} against ${lastGems.join(", ")}`).toEqual(lastGems);
 
   // the last step that has numbers: its heading, its rows and its notes, read as shown
   const last = await page.evaluate(() => {
@@ -385,6 +384,10 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
     await page.screenshot({ path: join(out, "phoneflow-gear.png") });
   }
   expect(gearLines.some((l) => /^This is the gear of the last step, level \d+ /.test(l))).toBe(true);
+  // what the tier means is folded under its own heading, closed
+  const gearHow = gearSection.locator("details.guide-fold");
+  await expect(gearHow).toHaveCount(1);
+  await expect(gearHow.locator("> summary")).toHaveText("How this gear is chosen");
   // every step with numbers names the gear to look for at its own level
   const stepsWithoutGear = await page.evaluate(() =>
     [...document.querySelectorAll('[data-testid="guide-section"]')]

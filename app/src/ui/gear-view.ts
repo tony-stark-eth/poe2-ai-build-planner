@@ -35,6 +35,8 @@ export interface GearViewSlot {
 
 export interface GearViewModel {
   intro: string;
+  /** What the tier assumes and what a tier of a stat means: shown folded under "How this gear is chosen". */
+  how: string;
   slots: GearViewSlot[];
   resistances: string[];
 }
@@ -54,7 +56,8 @@ export function gearViewOf(
 ): GearViewModel {
   const guideGear = { tier, pieces: plan.pieces, check: plan.check, facts: plan.facts };
   return {
-    intro: `Every number of this build assumes this gear (tier ${tier}). Compare it with what you wear or can get. ${tierMeaning(plan.facts, tier)}`,
+    intro: `Every number of this build assumes this gear (tier ${tier}). Compare it with what you wear or can get.`,
+    how: tierMeaning(plan.facts, tier),
     slots: plan.pieces.map((piece) => {
       const ordered = [
         ...piece.mods.filter((m) => m.why !== "template"),

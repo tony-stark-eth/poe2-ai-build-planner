@@ -3,9 +3,11 @@ import type { StatKey, Stats } from "../engine/protocol";
 import type { UniqueFindings, UniqueRow } from "../engine/unique-find";
 import { spanStepLabel } from "./checkpoints";
 import {
+  GEAR_HOW_HEADING,
   type GuideGear,
   gearCheckLines,
   gearCheckSentences,
+  gearHow,
   gearIntro,
   gearPriorities,
   gearSlotLines,
@@ -17,7 +19,6 @@ import {
 import type {
   FreeAscendancy,
   Guide,
-  GuideHelper,
   GuideNeeds,
   GuideQuestReward,
   GuideSection,
@@ -26,18 +27,65 @@ import type {
   OrderNode,
 } from "./guide";
 import { nodesForPoints, pointsOfNodes } from "./order-points";
-import {
-  ROTATION_SENTENCE,
-  triggerChosenSentence,
-  triggerLine,
-  triggerNoneSentence,
-  triggerSupportsLine,
-} from "./roles";
+import { ROTATION_SENTENCE, triggerChosenSentence, triggerLine, triggerNoneSentence } from "./roles";
 
 /** One block of the guide: what `guideText` and `guidePdf` both lay out. All wording, number formats and orders live here. */
 export type GuideBlock =
   | { kind: "title" | "h2" | "h3" | "paragraph"; text: string }
-  | { kind: "item"; text: string; marker: string; depth: 0 | 1 };
+  | { kind: "item"; text: string; marker: string; depth: 0 | 1 }
+  | GroupBlock;
+
+/** A block as text and PDF print it: everything but the socket group. */
+export type PrintBlock = Exclude<GuideBlock, { kind: "group" }>;
+
+/** A Support Gem in a socket group; `isNew` is set for a gem that joined at this step. */
+export interface GroupGem {
+  name: string;
+  tier: number;
+  isNew: boolean;
+}
+
+/**
+ * A socket group: a skill with its Support Gems, as the player sockets them in the game. `text` is the skill's name;
+ * `role` says what the skill is for ("main skill", "trigger skill", "helper skill: buff, Spirit 100"). `supports` is
+ * absent for a skill the guide chooses no Support Gems for (a helper skill), and empty where none is usable yet.
+ * The dialog shows a card for it; text and PDF show the short list of `groupItems`.
+ */
+export interface GroupBlock {
+  kind: "group";
+  text: string;
+  role: string;
+  /** The skill joined at this step (a trigger or helper skill that was not there before). */
+  isNew: boolean;
+  supports?: GroupGem[];
+}
+
+/** The word shown for a gem that joined at this step. */
+export const NEW_MARK = "new";
+
+/** What a group shows when it has no Support Gem yet. */
+export const NO_SUPPORTS_TEXT = "No Support Gem yet";
+
+/** The short list text and the PDF print for a socket group: the skill, then its Support Gems one level down. */
+export function groupItems(g: GroupBlock): PrintBlock[] {
+  const out: PrintBlock[] = [
+    { kind: "item", text: `${g.text} (${g.role})${g.isNew ? `, ${NEW_MARK}` : ""}`, marker: "-", depth: 0 },
+  ];
+  if (g.supports === undefined) return out;
+  if (g.supports.length === 0) out.push({ kind: "item", text: NO_SUPPORTS_TEXT, marker: "-", depth: 1 });
+  for (const gem of g.supports)
+    out.push({
+      kind: "item",
+      text: `${gem.name} (tier ${gem.tier})${gem.isNew ? `, ${NEW_MARK}` : ""}`,
+      marker: "-",
+      depth: 1,
+    });
+  return out;
+}
+
+/** The blocks as text and PDF print them: every socket group becomes its short list. */
+export const printBlocks = (blocks: readonly GuideBlock[]): PrintBlock[] =>
+  blocks.flatMap((b) => (b.kind === "group" ? groupItems(b) : [b]));
 
 /** A number in a fixed form: comma for thousands, at most one decimal with a point; a dash where there is none. */
 export function formatGuideNumber(value: number | null | undefined): string {
@@ -199,10 +247,6 @@ function questBlocks(q: GuideQuestReward): GuideBlock[] {
   return out;
 }
 
-/** "Archmage (buff, Spirit 100)": the spirit only where the skill reserves some. */
-const helperText = (h: Pick<GuideHelper, "name" | "role" | "spirit">) =>
-  `${h.name} (${h.role}${h.spirit > 0 ? `, Spirit ${formatGuideNumber(h.spirit)}` : ""})`;
-
 /** Why the engine left a helper skill out at a step, as the end of a sentence. */
 function refusedReason(reason: string, level: number): string {
   if (reason === "level") return `it has no gem level at character level ${level}`;
@@ -219,11 +263,16 @@ function helperBlocks(a: NonNullable<GuideSection["answer"]>, first: boolean, le
   const helpers = a.helpers;
   if (helpers === null) return [];
   const out: GuideBlock[] = [];
-  // every step names its helper skills in full, so that a step can be read on its own
+  // every step names its helper skills in full, so that a step can be read on its own: one card each
   if (helpers.length === 0) out.push(paragraph("Helper skills: none yet"));
-  else out.push(paragraph(`Helper skills: ${helpers.map(helperText).join(", ")}`));
-  if (!first && a.helpersNew.length > 0)
-    out.push(paragraph(`New here: ${a.helpersNew.map(helperText).join(", ")}`));
+  const added = new Set(a.helpersNew.map((h) => h.id));
+  for (const h of helpers)
+    out.push({
+      kind: "group",
+      text: h.name,
+      role: `helper skill: ${h.role}${h.spirit > 0 ? `, Spirit ${formatGuideNumber(h.spirit)}` : ""}`,
+      isNew: !first && added.has(h.id),
+    });
   if (!first) {
     for (const gone of a.helpersGone) {
       const why = a.helpersRefused.find((r) => r.id === gone.id);
@@ -249,15 +298,21 @@ function triggerBlocks(
   if (needs === undefined || a.trigger === undefined) return [];
   if (a.trigger === null) return [paragraph(triggerNoneSentence(needs.types))];
   const out: GuideBlock[] = [paragraph(triggerLine(needs, a.trigger.name, main ?? needs.skill))];
-  if (a.trigger.supports !== undefined)
-    out.push(paragraph(triggerSupportsLine(a.trigger.name, a.trigger.supports)));
+  out.push({
+    kind: "group",
+    text: a.trigger.name,
+    role: "trigger skill",
+    isNew: a.triggerNew === true,
+    ...(a.trigger.supports !== undefined && {
+      supports: a.trigger.supports.map((g) => ({ name: g.name, tier: g.tier, isNew: false })),
+    }),
+  });
   if (saysHow)
     out.push(
       paragraph(
         triggerChosenSentence(needs.types, a.trigger.supports !== undefined, needs.supportsLeftOut === true),
       ),
     );
-  if (a.triggerNew) out.push(paragraph(`New here: ${a.trigger.name} (trigger skill)`));
   return out;
 }
 
@@ -608,13 +663,15 @@ function sectionBlocks(
   const a = s.answer;
   if (a !== null) {
     out.push(h3("Support Gems"));
-    if (a.supports.length === 0) out.push(paragraph("None."));
-    else {
-      out.push(...bullets(a.supports.map((g) => `${g.name} (tier ${g.tier})`)));
-      if (ctx.tierNote) out.push(paragraph(SUPPORT_TIER_SENTENCE));
-    }
-    if (a.supportsAdded.length > 0)
-      out.push(paragraph(`New: ${a.supportsAdded.map((g) => g.name).join(", ")}`));
+    const added = new Set(a.supportsAdded.map((g) => g.id));
+    out.push({
+      kind: "group",
+      text: s.standIn?.name ?? main ?? "Main skill",
+      role: s.standIn ? "skill for these levels" : "main skill",
+      isNew: false,
+      supports: a.supports.map((g) => ({ name: g.name, tier: g.tier, isNew: added.has(g.id) })),
+    });
+    if (a.supports.length > 0 && ctx.tierNote) out.push(paragraph(SUPPORT_TIER_SENTENCE));
     if (a.supportsRemoved.length > 0)
       out.push(paragraph(`Leaves: ${a.supportsRemoved.map((g) => g.name).join(", ")}`));
     // a step with the skill of the step before and the same Support Gems says so, instead of saying nothing
@@ -662,7 +719,12 @@ function sectionBlocks(
 }
 
 function gearBlocks(gear: GuideGear, level: number): GuideBlock[] {
-  const out: GuideBlock[] = [h2(GEAR_HEADING), paragraph(gearIntro(gear.tier, gear.facts, level))];
+  const out: GuideBlock[] = [
+    h2(GEAR_HEADING),
+    paragraph(gearIntro(gear.tier, level)),
+    h3(GEAR_HOW_HEADING),
+    paragraph(gearHow(gear.tier, gear.facts)),
+  ];
   const priorities = gearPriorities(gear);
   if (priorities.length > 0) out.push(h3("Priorities"), ...bullets(priorities));
   out.push(h3("Per slot"));

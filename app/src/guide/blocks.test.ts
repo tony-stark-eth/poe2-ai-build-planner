@@ -24,11 +24,10 @@ Each numbered line is a bigger node to reach; "On the way" names the small nodes
 
 ### Support Gems
 
-- Support A (tier 1)
+- Skill Z (main skill)
+  - Support A (tier 1), new
 
 The tier is the version of the Support Gem: tier 1 is the plain one, a higher tier is a stronger version of the same gem.
-
-New: Support A
 
 ### Numbers
 
@@ -68,10 +67,9 @@ Ascendancy:
 
 ### Support Gems
 
-- Support A (tier 1)
-- Support B (tier 2)
-
-New: Support B
+- Skill Z (main skill)
+  - Support A (tier 1)
+  - Support B (tier 2), new
 
 ### Numbers
 
@@ -115,10 +113,9 @@ Ascendancy point 3: the guide counts it from this step on. Where you earn it is 
 
 ### Support Gems
 
-- Support B (tier 2)
-- Support C (tier 3)
-
-New: Support C
+- Skill Z (main skill)
+  - Support B (tier 2)
+  - Support C (tier 3), new
 
 Leaves: Support A
 
@@ -157,7 +154,7 @@ Take these with the last checkpoint, in any order that stays connected.
 
 ## About this guide
 
-- Format: 27
+- Format: 29
 - Game version: 9.9.9
 - App version: 0.0.0-test
 - Path of Building 2 commit: pob0000
@@ -192,7 +189,7 @@ describe("guideBlocks", () => {
     expect(blocks[0]).toEqual({ kind: "title", text: "Leveling guide: Class X / Ascendancy Y, Skill Z" });
     expect(blocks.find((b) => b.kind === "item" && b.text.startsWith("Format:"))).toEqual({
       kind: "item",
-      text: "Format: 27",
+      text: "Format: 29",
       marker: "-",
       depth: 0,
     });

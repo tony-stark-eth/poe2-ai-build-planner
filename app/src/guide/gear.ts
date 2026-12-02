@@ -379,17 +379,19 @@ export function stepGear(gear: GuideGear | null, upgrades?: readonly SlotUpgrade
 }
 
 /**
- * The sentence that opens the block. With a level it says which step the list belongs to: the gear is assumed anew at every
- * step, and the block holds the last one's.
+ * The one plain sentence that opens the block. With a level it says which step the list belongs to: the gear is assumed anew
+ * at every step, and the block holds the last one's. What the tiers mean follows in `gearHow`.
  */
-export function gearIntro(
-  tier: GearTier,
-  facts: GearFacts | null = null,
-  level: number | null = null,
-): string {
+export function gearIntro(tier: GearTier, level: number | null = null): string {
   const head =
     level === null
       ? `The numbers in this guide assume gear with these stats (tier ${tier}).`
       : `This is the gear of the last step, level ${level} (tier ${tier}). Every step is calculated with gear made for its own level, and names the stats that matter most there.`;
-  return `${head} Look for the same stats, the first ones first. ${tierMeaning(facts, tier)}`;
+  return `${head} Look for the same stats, the first ones first.`;
 }
+
+/** The heading of the part that tells how the gear is chosen; the dialog folds it. */
+export const GEAR_HOW_HEADING = "How this gear is chosen";
+
+/** What the gear tier assumes and what a tier of a stat means, built from the engine's facts. */
+export const gearHow = (tier: GearTier, facts: GearFacts | null): string => tierMeaning(facts, tier);

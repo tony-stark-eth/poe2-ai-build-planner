@@ -540,10 +540,20 @@ test.describe("leveling guide, desktop", () => {
     await expect(sections.nth(0)).toContainText("effective hit points");
     await expect(sections.nth(1)).not.toHaveAttribute("open", "");
     await expect(sections.nth(1)).toContainText("Left One");
-    await expect(sections.nth(1)).toContainText("Helper skills: Invented Buff (buff, Spirit 100)");
+    // each skill with its Support Gems is a card; a helper skill is a card of its own
+    const cards = (n: number) => sections.nth(n).getByTestId("guide-group");
+    await expect(cards(1).first()).toContainText("Alpha Slash");
+    await expect(cards(1).first()).toContainText("main skill");
+    await expect(cards(1).first().getByTestId("guide-group-gem").first()).toContainText("Support One");
+    await expect(cards(1).first().getByTestId("guide-group-gem").first()).toContainText("tier 1");
+    await expect(cards(1).filter({ hasText: "Invented Buff" })).toContainText(
+      "helper skill: buff, Spirit 100",
+    );
     // an unchanged list is written out again
-    await expect(sections.nth(2)).toContainText("Helper skills: Invented Buff (buff, Spirit 100)");
-    await expect(sections.nth(3)).toContainText("New here: Invented Curse (curse)");
+    await expect(cards(2).filter({ hasText: "Invented Buff" })).toHaveCount(1);
+    const curse = cards(3).filter({ hasText: "Invented Curse" });
+    await expect(curse).toContainText("helper skill: curse");
+    await expect(curse.locator(".guide-new")).toHaveText("new");
     const howTo = sections.nth(5);
     await expect(howTo.locator("> summary")).toHaveText("How to play");
     await expect(howTo).toContainText("This order follows from what each skill does");
@@ -776,8 +786,8 @@ test.describe("leveling guide, phone", () => {
       .evaluate((el) => el.scrollWidth - el.clientWidth);
     expect(scrollWidth).toBeLessThanOrEqual(0);
     await page.getByTestId("guide-section").nth(2).locator("> summary").click();
-    await expect(page.getByTestId("guide-section").nth(2)).toContainText(
-      "Helper skills: Invented Buff (buff, Spirit 100)",
+    await expect(page.getByTestId("guide-section").nth(2).getByTestId("guide-group").nth(1)).toContainText(
+      "Invented Buff",
     );
     await page.getByTestId("guide-section").nth(5).locator("> summary").click();
     await expect(page.getByTestId("guide-section").nth(5)).toContainText("Path of Building says");
@@ -891,5 +901,34 @@ test.describe("leveling guide step bar, desktop", () => {
 
   test("moves between steps, folds Numbers and Quest rewards", async ({ page }) => {
     await stepBarCourse(page, "guide-stepbar-desktop.png");
+  });
+});
+
+test.describe("leveling guide socket groups, 360 pixels", () => {
+  test.use({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });
+
+  test("a step shows its skill and helper skills as cards", async ({ page }) => {
+    await openPage(page);
+    await showGuide(page);
+    await page.getByTestId("guide-make").click();
+    const step = page.locator('details.guide-section[data-step="1"]');
+    await page.getByTestId("guide-bar-next").click();
+    await expect(step).toHaveAttribute("open", "");
+    const cards = step.getByTestId("guide-group");
+    await expect(cards).toHaveCount(2);
+    await expect(cards.nth(0)).toContainText("Alpha Slash");
+    await expect(cards.nth(0).getByTestId("guide-group-gem")).toHaveCount(1);
+    await expect(cards.nth(1)).toContainText("Invented Buff");
+    // the cards fit the screen
+    const body = await page.getByTestId("guide-body").boundingBox();
+    for (const card of await cards.all()) {
+      const box = await card.boundingBox();
+      expect(box?.x ?? 0).toBeGreaterThanOrEqual(body?.x ?? 0);
+      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual((body?.x ?? 0) + (body?.width ?? 0) + 1);
+    }
+    const wide = await page.getByTestId("guide-body").evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(wide).toBeLessThanOrEqual(0);
+    await cards.first().scrollIntoViewIfNeeded();
+    await shot(page, "guide-cards-360.png");
   });
 });

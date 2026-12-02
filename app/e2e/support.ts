@@ -434,15 +434,18 @@ export interface GuideStepFacts {
 
 /**
  * The steps of the guide that is open in the dialog, in order. The text is read with `textContent` so that closed sections
- * count. Every step names its helper skills in full (an older guide said "as before" for an unchanged list); a step with
- * no helper line has none.
+ * count. Every step names its helper skills in full, one card each; a step without a helper card has none.
  */
 export async function guideSteps(page: Page): Promise<GuideStepFacts[]> {
   const raw = await page.evaluate(() =>
     [...document.querySelectorAll('[data-testid="guide-section"]')].map((section) => {
       const text = (el: Element) => (el.textContent ?? "").trim();
       const items = [...section.querySelectorAll("p.guide-para, .guide-item-text, h4")].map(text);
-      return { heading: text(section.querySelector("summary") as Element), items };
+      // each helper skill is a card of its own (the Support Gems of the main and the trigger skill have cards too)
+      const helperCards = [
+        ...section.querySelectorAll('[data-testid="guide-group"][data-role="helper skill"]'),
+      ].map((card) => card.getAttribute("data-skill") ?? "");
+      return { heading: text(section.querySelector("summary") as Element), items, helperCards };
     }),
   );
   const out: GuideStepFacts[] = [];
@@ -455,7 +458,7 @@ export async function guideSteps(page: Page): Promise<GuideStepFacts[]> {
   });
   let skill = "main";
   let helpers: string[] = [];
-  for (const { heading, items } of raw) {
+  for (const { heading, items, helperCards } of raw) {
     // the block at the top repeats the last step's helper skills: it is no step
     if (heading === "At a glance") continue;
     for (const t of items) {
@@ -465,13 +468,7 @@ export async function guideSteps(page: Page): Promise<GuideStepFacts[]> {
       else if (first) skill = first[1] === mainName ? "main" : (first[1] as string);
       else if (t.startsWith("From here you play")) skill = "main";
     }
-    const line = items.find((t) => t.startsWith("Helper skills:"));
-    if (line === undefined) helpers = [];
-    else if (!/^Helper skills: (as before|none yet)/.test(line))
-      helpers = [...line.slice("Helper skills:".length).matchAll(/\s*([^,(]+?) \([^)]*\)/g)].map((m) =>
-        (m[1] as string).trim(),
-      );
-    else if (line.includes("none yet")) helpers = [];
+    helpers = helperCards;
     const dpsRow = items.find((t) => /^DPS( per minion)?: /.test(t));
     const dps = dpsRow ? Number(dpsRow.replace(/^[^:]+: /, "").replace(/,/g, "")) : null;
     out.push({
