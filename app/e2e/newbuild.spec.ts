@@ -766,8 +766,9 @@ for (const size of [
 
     test("the dialog and the gear line say which step the engine is at", async ({ page }) => {
       await open(page);
+      // each step stays 1.5 s: with 500 ms a loaded runner missed a step between two polls (1 in 4 at load 30)
       await page.evaluate(() => {
-        (window as unknown as { __fake: FakeHook }).__fake.stepDelay = 500;
+        (window as unknown as { __fake: FakeHook }).__fake.stepDelay = 1500;
       });
       await openDialog(page);
       await page.getByTestId("newbuild-class").selectOption({ label: "Mocker" });
