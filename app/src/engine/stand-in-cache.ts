@@ -76,6 +76,43 @@ export function isKeptRow(v: unknown, id: string): v is RankRow {
 }
 
 /**
+ * The stand-in measurements of a best build's winner, as the published result carries them: per character level, the row of
+ * every skill the choice of the stand-in measured at that level (the pool of the winner as the main skill, and the skill held).
+ * Sorted by level and id, so the same measurements are the same bytes.
+ */
+export interface StandInRows {
+  rows: Record<string, Record<string, RankRow>>;
+  /** Per level (the last level of a span) and skill id: the Support Gems the engine chooses for it. Absent: none were measured. */
+  supports?: Record<string, Record<string, SpanSupport[]>>;
+}
+
+/** The measurements of a value read from a file or a store: only the rows that are well formed; null when nothing is left to keep. */
+export function readStandIn(value: unknown): StandInRows | null {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
+  const rows = (value as { rows?: unknown }).rows;
+  if (rows === null || typeof rows !== "object" || Array.isArray(rows)) return null;
+  const out: StandInRows = { rows: {} };
+  for (const [level, byId] of Object.entries(rows)) {
+    if (!/^\d+$/.test(level) || byId === null || typeof byId !== "object" || Array.isArray(byId)) continue;
+    const kept: Record<string, RankRow> = {};
+    for (const [id, row] of Object.entries(byId)) if (isKeptRow(row, id)) kept[id] = row;
+    if (Object.keys(kept).length > 0) out.rows[level] = kept;
+  }
+  const supports = (value as { supports?: unknown }).supports;
+  if (supports !== null && typeof supports === "object" && !Array.isArray(supports)) {
+    const kept: Record<string, Record<string, SpanSupport[]>> = {};
+    for (const [level, byId] of Object.entries(supports)) {
+      if (!/^\d+$/.test(level) || byId === null || typeof byId !== "object" || Array.isArray(byId)) continue;
+      const lists: Record<string, SpanSupport[]> = {};
+      for (const [id, list] of Object.entries(byId)) if (isSupportList(list)) lists[id] = list;
+      if (Object.keys(lists).length > 0) kept[level] = lists;
+    }
+    if (Object.keys(kept).length > 0) out.supports = kept;
+  }
+  return Object.keys(out.rows).length > 0 ? out : null;
+}
+
+/**
  * The kept stand-in measurements: in memory for the session and, with a store, across restarts. Only a row the engine
  * measured is kept (a refusal and anything from a stopped or failed run is asked again next time); the kept row is the row
  * a new measurement gives, because the pool's answer to a request depends on the request alone.
@@ -140,6 +177,46 @@ export class StandInCache {
       return list;
     }
     return answer;
+  }
+
+  /**
+   * Keeps measurements that came from elsewhere (the published result of a best build) as if this device had made them; what
+   * is already kept stays. Answers how many rows were new.
+   */
+  async seed(key: StandInKey, data: StandInRows): Promise<number> {
+    let added = 0;
+    for (const [level, byId] of Object.entries(data.rows)) {
+      const kept = await this.record(key, Number(level));
+      let changed = false;
+      for (const [id, row] of Object.entries(byId))
+        if (!kept.has(id) && isKeptRow(row, id)) {
+          kept.set(id, row);
+          changed = true;
+          added++;
+        }
+      if (changed) {
+        await this.prune(key);
+        await this.disk?.put(recordOf(key, Number(level)), Object.fromEntries(kept)).catch(() => {});
+      }
+    }
+    for (const [level, byId] of Object.entries(data.supports ?? {})) {
+      const kept = await this.supportRecord(key, Number(level));
+      let changed = false;
+      for (const [id, list] of Object.entries(byId))
+        if (!kept.has(id) && isSupportList(list)) {
+          kept.set(
+            id,
+            list.map((g) => ({ name: g.name, tier: g.tier })),
+          );
+          changed = true;
+          added++;
+        }
+      if (changed) {
+        await this.prune(key);
+        await this.disk?.put(supportsRecordOf(key, Number(level)), Object.fromEntries(kept)).catch(() => {});
+      }
+    }
+    return added;
   }
 
   /** Deletes what another commit, engine id or rules id wrote; once per prefix and session. */

@@ -172,6 +172,111 @@ async function runOnce(
   return { end, log, progress, store, controller };
 }
 
+describe("runBest and the stand-in measurements", () => {
+  /** S2 wins; it is usable from level 10, S1 and S4 from level 3 and 6, the others later or never before. */
+  const withLevels = (levels: Record<string, number>) => {
+    const script = baseScript();
+    const asked: { level: number; ids: string[] }[] = [];
+    const supportAsks: string[] = [];
+    const run = async (store = kvBestStore(createMemoryStore())) => {
+      const controller = new AbortController();
+      const { deps } = fakeDeps(script, controller);
+      const kept: BestResult[] = [];
+      const withStandIn: BestDeps = {
+        ...deps,
+        skills: async () => ({
+          ok: true,
+          value: script.rows.map((r) => ({ ...info(r.name), minLevel: levels[r.name] ?? 20 })),
+        }),
+        rank: async (request, onProgress) => {
+          if (request.skillIds === null) return deps.rank(request, onProgress);
+          asked.push({ level: request.level, ids: [...request.skillIds] });
+          return {
+            ok: true,
+            value: request.skillIds.map((id) => rankRow(id, 100 + request.level)),
+          };
+        },
+        standInSupports: async (ask) => {
+          supportAsks.push(`${ask.level}:${ask.skillId}`);
+          return [{ name: `G${ask.level}`, tier: 1 }];
+        },
+        keepStandIn: async (result) => {
+          kept.push(result);
+        },
+      };
+      const end = await runBest(withStandIn, request, store, controller.signal, () => {});
+      return { end, kept };
+    };
+    return { run, asked, supportAsks };
+  };
+
+  it("records the rows the choice measured, per level and sorted, in the result", async () => {
+    const { run, asked } = withLevels({ S2: 10, S1: 3, S4: 6 });
+    const { end, kept } = await run();
+    const result = (end as { result: BestResult }).result;
+    expect(result.winner?.name).toBe("S2");
+    expect(asked.map((a) => a.level)).toEqual([3, 6]);
+    expect(Object.keys(result.standIn?.rows ?? {})).toEqual(["3", "6"]);
+    expect(Object.keys(result.standIn?.rows["6"] ?? {})).toEqual(["S1", "S4"]);
+    expect(kept).toHaveLength(1);
+    expect(kept[0]?.standIn).toEqual(result.standIn);
+  });
+
+  it("records the Support Gems of every span at its last level", async () => {
+    const { run, supportAsks } = withLevels({ S2: 10, S1: 3, S4: 6 });
+    const { end } = await run();
+    const result = (end as { result: BestResult }).result;
+    expect(supportAsks.length).toBeGreaterThan(0);
+    for (const [level, byId] of Object.entries(result.standIn?.supports ?? {}))
+      for (const list of Object.values(byId)) expect(list).toEqual([{ name: `G${level}`, tier: 1 }]);
+    expect(Object.keys(result.standIn?.supports ?? {}).length).toBe(supportAsks.length);
+  });
+
+  it("gives the same bytes on a second run", async () => {
+    const first = await withLevels({ S2: 10, S1: 3, S4: 6 }).run();
+    const second = await withLevels({ S2: 10, S1: 3, S4: 6 }).run();
+    expect(JSON.stringify((second.end as { result: BestResult }).result.standIn)).toBe(
+      JSON.stringify((first.end as { result: BestResult }).result.standIn),
+    );
+  });
+
+  it("keeps a result found in the store for the guide too, and measures nothing", async () => {
+    const store = kvBestStore(createMemoryStore());
+    const first = withLevels({ S2: 10, S1: 3, S4: 6 });
+    await first.run(store);
+    const again = withLevels({ S2: 10, S1: 3, S4: 6 });
+    const { end, kept } = await again.run(store);
+    expect(end.kind).toBe("done");
+    expect(again.asked).toEqual([]);
+    expect(kept).toHaveLength(1);
+    expect(Object.keys(kept[0]?.standIn?.rows ?? {})).toEqual(["3", "6"]);
+  });
+
+  it("leaves the part out when the ranking fails, and the run still ends well", async () => {
+    const script = baseScript();
+    const controller = new AbortController();
+    const { deps } = fakeDeps(script, controller);
+    const failing: BestDeps = {
+      ...deps,
+      skills: async () => ({
+        ok: true,
+        value: script.rows.map((r) => ({ ...info(r.name), minLevel: r.name === "S2" ? 10 : 3 })),
+      }),
+      rank: async (request, onProgress) =>
+        request.skillIds === null ? deps.rank(request, onProgress) : { ok: false, error: "no" },
+    };
+    const end = await runBest(
+      failing,
+      request,
+      kvBestStore(createMemoryStore()),
+      controller.signal,
+      () => {},
+    );
+    expect(end.kind).toBe("done");
+    expect((end as { result: BestResult }).result.standIn).toBeUndefined();
+  });
+});
+
 describe("runBest", () => {
   it("carries what a skill gains from into the rows, the candidates and the winner", async () => {
     const script = baseScript();

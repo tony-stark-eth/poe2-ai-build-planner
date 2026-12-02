@@ -5,6 +5,8 @@
 import type { KeyValueStore } from "../data/kv";
 import type { GearTier, SkillInfo } from "../engine/protocol";
 import type { RankRequest, RankRow } from "../engine/rank-session";
+import type { StandInRows } from "../engine/stand-in-cache";
+import { chooseStandIn } from "../guide/stand-in";
 import type { RunBudget } from "../optimizer/budget";
 import type { SkillFactsFile } from "../rules/skill-facts";
 import {
@@ -89,6 +91,21 @@ export interface BestDeps {
    * failed): puts back what was open. In both cases the working build goes away.
    */
   end(winner: { snapshot: Snapshot; name: string; skill: string } | null): Promise<string | null>;
+  /**
+   * The Support Gems the engine chooses for a skill made from nothing at a level (the guide shows them for a stand-in span that
+   * holds no step); null when the engine cannot make the build. Absent: the result carries none.
+   */
+  standInSupports?(request: {
+    className: string;
+    gearTier: GearTier;
+    level: number;
+    skillId: string;
+  }): Promise<{ name: string; tier: number }[] | null>;
+  /**
+   * Keeps the stand-in measurements of a finished result where the leveling guide finds them (called for a result found in the
+   * store, taken over from Pages or just made). Absent: nothing is kept (tests with fakes).
+   */
+  keepStandIn?(result: BestResult): Promise<void>;
   /** The saved winner of an earlier run: opens the entry when it is still there, else makes it again from the snapshot. */
   place(
     entryId: string | null,
@@ -152,6 +169,12 @@ export interface BestResult {
    * plain part of the result is the same with or without it.
    */
   withUniques?: WithUniques;
+  /**
+   * The measurements the leveling guide's choice of the stand-in skill needs for the winner as the main skill, made by the same
+   * rule the guide uses (`chooseStandIn`). The app keeps them when it takes the result over, so a guide made from it measures
+   * nothing for the stand-in. Absent in a result of an older version or when the measurement failed.
+   */
+  standIn?: StandInRows;
 }
 
 export interface BestProgress {
@@ -235,6 +258,7 @@ export async function runBest(
     });
     const done = await store.result(key, { className, gearTier, ruleVersion: BEST_RULE_VERSION });
     if (done) {
+      await deps.keepStandIn?.(done).catch(() => {});
       // placing the build (make the entry, load it, fit it) takes about 20 s: say so
       onProgress({ phase: "ranking", text: "Opening the best build…", done: 0, total: 0, leader: null });
       const snapshot = done.winner
@@ -400,6 +424,22 @@ export async function runBest(
     const winner = choose(finalRows);
     const buildName = winner ? buildNameOf(className, winner.name, winner.ascendancy) : null;
     const snapshot = winner ? await store.snapshot(key, finalKey(winner.id, winner.ascendancy)) : null;
+    // 6. the stand-in skill of the leveling guide for the winner: measured here so that no guide has to
+    let standIn: StandInRows | null = null;
+    if (winner && snapshot) {
+      show({
+        phase: "final",
+        text: `Choosing the skill to play before ${winner.name} can be used`,
+        done: stepsDone,
+        total: total(chosenSkills.length),
+      });
+      standIn = await standInRowsOf(deps, skills.value, winner.id, facts, {
+        className,
+        gearTier,
+        rulesId: identity.rulesId,
+      });
+      if (stop()) return await cancelled(deps);
+    }
     const entryId = await deps.end(
       winner && snapshot && buildName ? { snapshot, name: buildName, skill: winner.name } : null,
     );
@@ -435,8 +475,10 @@ export async function runBest(
         ...kept.seconds,
         total: Math.round((kept.seconds.ranking + kept.seconds.preselect + kept.seconds.final) * 10) / 10,
       },
+      ...(standIn && { standIn }),
     };
     if (winner && snapshot) await store.keepResult(key, result);
+    await deps.keepStandIn?.(result).catch(() => {});
     // `fresh`: this run made the result, so the stage with unique items may follow; a result found in the store never starts it
     return { kind: "done", result, fresh: true };
   } catch (e) {
@@ -461,6 +503,61 @@ export async function runBest(
     begun = false;
     return { kind: "cancelled" };
   }
+}
+
+/**
+ * The measurements the guide's choice of the stand-in skill makes for `mainId`, recorded per level (`chooseStandIn` with the
+ * ranking as its measure). Null when the choice cannot be made (a failed ranking, a stop): the guide then measures itself.
+ */
+async function standInRowsOf(
+  deps: BestDeps,
+  skills: readonly SkillInfo[],
+  mainId: string,
+  facts: SkillFactsFile | null,
+  request: { className: string; gearTier: GearTier; rulesId: string },
+): Promise<StandInRows | null> {
+  const main = skills.find((s) => s.id === mainId);
+  if (!main) return null;
+  const rows = new Map<number, Map<string, RankRow>>();
+  const supports: Record<string, Record<string, { name: string; tier: number }[]>> = {};
+  try {
+    const spans = await chooseStandIn(
+      main,
+      skills,
+      async (level, ids) => {
+        const ranked = await deps.rank({ ...request, level, skillIds: ids, supports: false }, () => {});
+        if (!ranked.ok) throw new Error(ranked.error);
+        const at = rows.get(level) ?? new Map<string, RankRow>();
+        rows.set(level, at);
+        for (const row of ranked.value) at.set(row.id, row);
+        return ranked.value;
+      },
+      facts,
+    );
+    if (deps.standInSupports)
+      for (const span of [...spans].sort((a, b) => a.to - b.to)) {
+        const found = await deps.standInSupports({
+          className: request.className,
+          gearTier: request.gearTier,
+          level: span.to,
+          skillId: span.id,
+        });
+        if (found) {
+          const at = supports[String(span.to)] ?? {};
+          at[span.id] = found.map((g) => ({ name: g.name, tier: g.tier }));
+          supports[String(span.to)] = at;
+        }
+      }
+  } catch {
+    return null;
+  }
+  const out: StandInRows = { rows: {} };
+  for (const level of [...rows.keys()].sort((a, b) => a - b)) {
+    const at = rows.get(level) as Map<string, RankRow>;
+    out.rows[String(level)] = Object.fromEntries([...at].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+  }
+  if (Object.keys(supports).length > 0) out.supports = supports;
+  return out;
 }
 
 /**

@@ -2,6 +2,7 @@
 // Pages (plan `docs/plan/M6-vorab.md`); the app asks for the file before it calculates, checks it and keeps it in its own
 // store, so that `runBest` finds a finished result. Whatever is wrong with the file or the network, the answer is "not
 // there" and the run goes on as it always did. The file name is shared by the app and the workflow.
+import { readStandIn } from "../engine/stand-in-cache";
 import { type BestExpect, type BestResult, type BestStore, finalKey, type Snapshot } from "./run";
 import { isUniquesVersion, uniquesRowKey } from "./uniques";
 
@@ -68,7 +69,13 @@ export function readPublished(value: unknown, key: string, expect: BestExpect): 
     if (!Array.isArray(result.final) || !Array.isArray(result.pre) || !Array.isArray(result.setAside))
       return null;
     if (!isSnapshot(value.snapshot)) return null;
-    const file = value as unknown as PublishedFile;
+    let file = value as unknown as PublishedFile;
+    // the stand-in measurements are an extra: a damaged part is left out, the file stays valid
+    if (result.standIn !== undefined) {
+      const standIn = readStandIn(result.standIn);
+      const { standIn: _dropped, ...rest } = file.result;
+      file = { ...file, result: (standIn ? { ...rest, standIn } : rest) as BestResult };
+    }
     // the second version stands only with its own build; a file without the field (an older one) stays valid as it is
     const second = result.withUniques;
     if (second !== undefined) {

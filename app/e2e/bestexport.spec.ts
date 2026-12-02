@@ -67,6 +67,36 @@ const stored = (page: Page, key: string): Promise<unknown> =>
     key,
   );
 
+/** Everything the engine file store keeps under keys that start with `prefix` (the guide's stand-in measurements, for instance). */
+const storedWith = (page: Page, prefix: string): Promise<Record<string, unknown>> =>
+  page.evaluate(
+    (p) =>
+      new Promise<Record<string, unknown>>((resolve, reject) => {
+        const open = indexedDB.open("poe2planner-engine", 1);
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const store = open.result.transaction("kv", "readonly").objectStore("kv");
+          const keys = store.getAllKeys();
+          keys.onsuccess = () => {
+            const names = (keys.result as string[]).filter((k) => typeof k === "string" && k.startsWith(p));
+            const out: Record<string, unknown> = {};
+            let left = names.length;
+            if (left === 0) resolve(out);
+            for (const name of names) {
+              const get = store.get(name);
+              get.onsuccess = () => {
+                out[name] = get.result;
+                if (--left === 0) resolve(out);
+              };
+              get.onerror = () => reject(get.error);
+            }
+          };
+          keys.onerror = () => reject(keys.error);
+        };
+      }),
+    prefix,
+  );
+
 async function openDialog(page: Page): Promise<string[]> {
   await page.goto("/");
   await ready(page);
@@ -639,7 +669,21 @@ test("the best build, then the leveling guide, for every class @live", async ({ 
     const entry: Record<string, unknown> = { className, errors: [] as string[] };
     const errors = entry.errors as string[];
     results.push(entry);
-    const context = await appContext(playwright, baseURL, mkdtempSync(join(tmpdir(), "best-guide-")), "real");
+    // BEST_FILE_DIR: answer the Pages address with the file of the class from that directory (a result with stand-in
+    // measurements added by hand) instead of asking GitHub Pages
+    let given: PublishedFile | "real" = "real";
+    if (process.env.BEST_FILE_DIR) {
+      const probeKey = await appContext(playwright, baseURL, mkdtempSync(join(tmpdir(), "best-key-")), null);
+      try {
+        const page = probeKey.pages()[0] ?? (await probeKey.newPage());
+        await openDialog(page);
+        const path = join(process.env.BEST_FILE_DIR, bestFileName(await keyOf(page, className)));
+        given = JSON.parse(readFileSync(path, "utf8")) as PublishedFile;
+      } finally {
+        await probeKey.close();
+      }
+    }
+    const context = await appContext(playwright, baseURL, mkdtempSync(join(tmpdir(), "best-guide-")), given);
     try {
       await context.grantPermissions(["clipboard-read", "clipboard-write"]);
       const page = context.pages()[0] ?? (await context.newPage());
@@ -685,10 +729,17 @@ test("the best build, then the leveling guide, for every class @live", async ({ 
       // the guide
       await page.evaluate(() => {
         const seen: string[] = [];
-        (window as unknown as { __guideTexts: string[] }).__guideTexts = seen;
+        const times: number[] = [];
+        const w = window as unknown as { __guideTexts: string[]; __guideTimes: number[] };
+        w.__guideTexts = seen;
+        w.__guideTimes = times;
+        const start = performance.now();
         new MutationObserver(() => {
           const t = (document.querySelector('[data-testid="guide-progress-text"]')?.textContent ?? "").trim();
-          if (t !== "" && seen[seen.length - 1] !== t) seen.push(t);
+          if (t !== "" && seen[seen.length - 1] !== t) {
+            seen.push(t);
+            times.push(Math.round(performance.now() - start));
+          }
         }).observe(document.body, { subtree: true, childList: true, characterData: true });
       });
       const t1 = Date.now();
@@ -703,8 +754,25 @@ test("the best build, then the leveling guide, for every class @live", async ({ 
         entry.progressTexts = await page.evaluate(
           () => (window as unknown as { __guideTexts: string[] }).__guideTexts,
         );
+        // milliseconds after the guide was asked for, one per progress text: where the time of the guide goes
+        entry.progressMs = await page.evaluate(
+          () => (window as unknown as { __guideTimes: number[] }).__guideTimes,
+        );
       }
       entry.guideSeconds = since(t1);
+      // a result that carries the stand-in measurements: the guide measures nothing for the stand-in, the phase is over at once
+      const standInMs = await page.evaluate(() => {
+        const w = window as unknown as { __guideTexts: string[]; __guideTimes: number[] };
+        const first = w.__guideTexts.findIndex((x) => x.includes("skills tried"));
+        const last = w.__guideTexts.map((x) => x.includes("skills tried")).lastIndexOf(true);
+        return first < 0 ? null : (w.__guideTimes[last] ?? 0) - (w.__guideTimes[first] ?? 0);
+      });
+      entry.standInMs = standInMs;
+      if (given !== "real" && given.result.standIn) {
+        expect(standInMs, "the stand-in phase of a taken-over best build").not.toBeNull();
+        expect(standInMs ?? 0, "the stand-in phase of a taken-over best build, ms").toBeLessThan(15_000);
+      }
+      entry.standInKept = await storedWith(page, "standin:");
       for (const el of await page.locator('[role="alert"], .import-error').all()) {
         const t = ((await el.textContent()) ?? "").trim();
         if (t !== "") errors.push(`on screen: ${t}`);

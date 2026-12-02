@@ -15,7 +15,7 @@ import type { CheckpointInfo, CheckpointRequest } from "./protocol";
 import { rowOf } from "./rank-session";
 import { rulesIdOf, rulesPack, treeVersionOf } from "./rules-pack";
 import { type createSession, type PoolLike, treeSpecOf } from "./session";
-import type { StandInAsk, StandInCache } from "./stand-in-cache";
+import type { StandInAsk, StandInCache, StandInKey } from "./stand-in-cache";
 
 type Session = ReturnType<typeof createSession>;
 
@@ -56,6 +56,19 @@ async function mainSkillOf(session: Session): Promise<GuideBuild["skill"]> {
       if (found) return { id: found.id, name: found.name };
     }
   return { id: names[0] as string, name: names[0] as string };
+}
+
+/** The key the stand-in measurements of a class and gear tier are kept under (the same for the guide and for a taken-over best build). */
+export async function standInKeyOf(session: Session, className: string, tier: string): Promise<StandInKey> {
+  const text = await session.rulesText();
+  if ("error" in text) throw new Error(text.error);
+  return {
+    commit: pobPin.commit,
+    engineId: await loadEngineId(),
+    rulesId: await rulesIdOf(text.text),
+    className,
+    tier,
+  };
 }
 
 /**
@@ -190,15 +203,7 @@ export async function buildGuideDeps(
                   });
                 };
                 if (!standInCache) return ask(skillIds, options);
-                const text = await session.rulesText();
-                if ("error" in text) throw new Error(text.error);
-                const key = {
-                  commit: pobPin.commit,
-                  engineId,
-                  rulesId: await rulesIdOf(text.text),
-                  className: build.className,
-                  tier: assumed.tier,
-                };
+                const key = await standInKeyOf(session, build.className, assumed.tier);
                 return standInCache.measure(key, level, skillIds, options, ask);
               },
               supports: async (level, skillId, options) => {
@@ -218,15 +223,7 @@ export async function buildGuideDeps(
                   return measure.build.supports.map((g) => ({ name: g.name, tier: g.tier }));
                 };
                 if (!standInCache) return ask();
-                const text = await session.rulesText();
-                if ("error" in text) throw new Error(text.error);
-                const key = {
-                  commit: pobPin.commit,
-                  engineId,
-                  rulesId: await rulesIdOf(text.text),
-                  className: build.className,
-                  tier: assumed.tier,
-                };
+                const key = await standInKeyOf(session, build.className, assumed.tier);
                 return standInCache.supports(key, level, skillId, options, ask);
               },
               facts: async () => {

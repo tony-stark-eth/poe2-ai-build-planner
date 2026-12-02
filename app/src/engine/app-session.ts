@@ -542,7 +542,7 @@ const guideFingerprint = computed(() => {
 let rankStore: KeyValueStore | null | undefined;
 
 /** The stand-in measurements of the guide, kept per session and, as far as the device allows, across restarts. */
-const standInCache = new StandInCache(() => {
+export const standInCache = new StandInCache(() => {
   try {
     rankStore ??= createEngineFileStore();
   } catch {

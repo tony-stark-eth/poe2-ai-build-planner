@@ -31,6 +31,7 @@ import {
   rankSession,
   scratch,
   session,
+  standInCache,
   uniqueSession,
   whenRepicked,
   yieldUniques,
@@ -38,6 +39,7 @@ import {
 import { bestDriving, bestRunning } from "./best-state";
 import { damageFigure } from "./figure";
 import { createEngineFileStore } from "./files";
+import { standInKeyOf } from "./guide-deps";
 import { POB_MANIFEST } from "./manifest";
 import type { GearTier, Stats } from "./protocol";
 import { rulesPack, treeVersionOf } from "./rules-pack";
@@ -263,6 +265,25 @@ const deps: BestDeps = {
       return { ok: false, error: s.message };
     }
     return { ok: false, error: "The ranking was stopped." };
+  },
+  async standInSupports(request) {
+    const pool = session.evaluationPool();
+    if (!pool?.rankSkills) return null;
+    const [measure] = await pool.rankSkills({
+      className: request.className,
+      level: request.level,
+      tier: request.gearTier,
+      skills: [request.skillId],
+      supports: true,
+    });
+    if (!measure?.ok || measure.build.skillDisabled !== null) return null;
+    return measure.build.supports.map((g) => ({ name: g.name, tier: g.tier }));
+  },
+  async keepStandIn(result) {
+    // the measurements of the guide's stand-in choice go where the guide looks for them (nothing is measured twice)
+    if (!result.standIn) return;
+    const key = await standInKeyOf(session, result.className, result.gearTier);
+    await standInCache.seed(key, result.standIn);
   },
   async facts() {
     const answer = await session.rulesText();
