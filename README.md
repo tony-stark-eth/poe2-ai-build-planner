@@ -91,7 +91,7 @@ The Windows installer is not signed yet, so Windows may show a blue "Windows pro
 ## Progress
 
 <!-- status:start -->
-**First release (M0 to M5): 72 of 93 tasks done** `███████░░░`
+**First release (M0 to M5): 73 of 94 tasks done** `███████░░░`
 
 | | Milestone | Target (2026) | Tasks | State |
 |---|---|---|---|---|
@@ -100,7 +100,7 @@ The Windows installer is not signed yet, so Windows may show a blue "Windows pro
 | M2 | Calculation engine | 5 Dec | `██████████` 11/11 | ✅ done |
 | M3 | Optimizer: best build for a class from a given level | 8 Dec | `██████████` 12/12 | ✅ done |
 | M4 | 1.0 data and packaging | 10 Dec | `██████░░░░` 5/8 | 🚧 in progress |
-| M4b | Leveling guide and AI assistant | 10 Dec | `███████░░░` 32/43 | 🚧 in progress |
+| M4b | Leveling guide and AI assistant | 10 Dec | `███████░░░` 33/44 | 🚧 in progress |
 | M5 | Launch day, version 0.1 | 11 Dec | `░░░░░░░░░░` 0/6 | ⏳ planned |
 | M6 | After launch: plan backwards from a skill, chat in the app, faster engine | about 24 Dec | `░░░░░░░░░░` 0/6 | ⏳ planned |
 | M7 | Android polish | open | `░░░░░░░░░░` 0/3 | ⏳ planned |
