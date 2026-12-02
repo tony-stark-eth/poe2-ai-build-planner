@@ -61,7 +61,9 @@ export function gearViewOf(
     intro: `Every number of this build assumes this gear (tier ${tier}). Compare it with what you wear or can get.`,
     how: [
       tierMeaning(plan.facts, tier),
-      penalty ? `Resistances are counted with the penalty "${penalty}", the one the guide uses for this level.` : "",
+      penalty
+        ? `Resistances are counted with the penalty "${penalty}", the one the guide uses for this level.`
+        : "",
     ]
       .filter(Boolean)
       .join(" "),
