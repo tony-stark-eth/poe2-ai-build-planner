@@ -15,6 +15,8 @@ export interface RunBudget {
   cleanupEvaluations?: number;
   /** Trees the filling of free points after the clean-up may try (see `SearchOptions.fillEvaluations`). */
   fillEvaluations?: number;
+  /** False: the filling leaves free points that no node with an effect can use (see `SearchOptions.neutralFill`). Default true. */
+  fillNeutral?: boolean;
   /**
    * After this many milliseconds without a sign of progress (an engine call of the run that came back, a whole-tree
    * calculation, a change of part; time while the page is hidden does not count) the run ends like a tap on "Finish" and

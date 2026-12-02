@@ -624,6 +624,14 @@ export function createOptimise(deps: OptimiseDeps): {
   let checkParts: RoundParts = {};
   /** The trees the running round's search calculated as a whole (timing only). */
   let roundVerified: ReadonlySet<string> = new Set();
+  /**
+   * The last pass of a run in rounds: the rounds leave points free that no node with an effect can use (they could be swapped
+   * for better ones in a later round), and one search from the best tree spends them on nodes that change neither figure.
+   * Null outside that pass; `done` is true once it ran.
+   */
+  let fillPass: { from: BuildState; empty: Checked | null; relative: boolean; base: BuildState } | null =
+    null;
+  let fillDone = false;
 
   const endRounds = async (): Promise<void> => {
     if (!framed) return;
@@ -745,10 +753,87 @@ export function createOptimise(deps: OptimiseDeps): {
     });
   };
 
+  /** The budget of the last pass: no search of its own, only the filling of the points that are free. */
+  const fillBudget = (b: RunBudget): RunBudget => ({
+    evaluations: 1,
+    priorNodes: 1,
+    fallbackEvaluations: 0,
+    secondEvaluations: 0,
+    cleanupEvaluations: 0,
+    fillEvaluations: Math.max(b.fillEvaluations ?? 0, 200),
+    fillNeutral: true,
+    safetyMs: b.safetyMs,
+  });
+
+  /**
+   * Starts the last pass when the best tree has free points: the helpers take the fit of that tree and one search from it fills
+   * them. False when nothing is free, the points are not known or the pass cannot start (the proposal is shown as it is).
+   */
+  const startFillPass = async (best: Checked, empty: Checked | null, base: BuildState): Promise<boolean> => {
+    fillDone = true;
+    const g = deps.graph.peek();
+    const pool = deps.pool();
+    if (!g || !pool || !runCall || best.result.stopReason === "aborted") return false;
+    const used = points(g, best.result.state);
+    if (used.passive.used >= startLimits.passive && used.ascendancy.used >= startLimits.ascendancy)
+      return false;
+    const relative = rounds.length > 0;
+    // the numbers of the pass are calculated on the build of the tree it starts from: the helpers take its fit unless they hold it
+    if (best.fit && best.fit.choice !== frameChoice) {
+      try {
+        await deps.setFrame?.(best.fit.code);
+        framed = true;
+        frameChoice = best.fit.choice;
+      } catch {
+        return false;
+      }
+      if (phase.peek() !== "running" || startBase !== base) return true;
+    } else if (!best.fit && roundAt > 1) return false;
+    fillPass = { from: best.result.state, empty, relative, base };
+    roundFrom = best.result.state;
+    checkParts = {};
+    roundStarted = performance.now();
+    void runnerFor(pool, g).start(best.result.state, {
+      ...runCall,
+      budget: fillBudget(runCall.budget ?? OPTIMISE_BUDGET),
+      ...(relative && {
+        origin: startBase as BuildState,
+        ...(screenStats && { reference: screenStats, damageKey: damageKeyOf(screenStats) }),
+      }),
+    });
+    return true;
+  };
+
+  /** The pass ended: its tree replaces the best round when it holds up and is not below it; then the proposal is shown. */
+  const finishFillPass = async (searched: SearchResult): Promise<void> => {
+    const pass = fillPass;
+    if (!pass) return;
+    fillPass = null;
+    const base = pass.base;
+    searchSeconds += (performance.now() - roundStarted) / 1000;
+    const screen = screenStats ?? searched.baseStats;
+    const found = pass.relative ? onScreen(searched, screen) : searched;
+    if (!sameTree(found.state, pass.from)) {
+      const checked = await checkRound(found, roundAt, false);
+      if (checked === "gone") return;
+      const gain = checked.kept
+        ? stepGain(startGoal, screen, checked.result.stats, damageKeyOf(screen))
+        : null;
+      const prev = rounds.at(-1);
+      if (checked.kept && gain !== null) {
+        if (prev === undefined) rounds.push({ ...checked, at: roundAt, gain });
+        else if (prev.gain !== null && gain >= prev.gain - BETTER_BY)
+          rounds[rounds.length - 1] = { ...checked, at: prev.at, gain };
+      }
+    }
+    await conclusion(pass.empty, base);
+  };
+
   /** Ends the rounds with the best one (or the empty first round) and shows its proposal. */
   const conclusion = async (empty: Checked | null, base: BuildState): Promise<void> => {
     const best = rounds.at(-1) ?? empty;
     if (!best) return;
+    if (roundsOn && !fillDone && !stopRequested && (await startFillPass(best, empty, base))) return;
     const at = rounds.length > 0 ? (rounds.at(-1) as Round).at : 1;
     roundLog = roundLog.map((r) => ({ ...r, shown: r.round === at }));
     // the proposal needs no helper: it is shown first and the helpers are set back behind it (the pool's `setFrame(null)`
@@ -783,6 +868,10 @@ export function createOptimise(deps: OptimiseDeps): {
   const conclude = async (searched: SearchResult, profile?: RunProfile): Promise<void> => {
     const base = startBase;
     if (!base) return;
+    if (fillPass) {
+      await finishFillPass(searched);
+      return;
+    }
     const at = roundAt;
     searchSeconds += (performance.now() - roundStarted) / 1000;
     if (at === 1) screenStats = searched.baseStats;
@@ -928,6 +1017,15 @@ export function createOptimise(deps: OptimiseDeps): {
   const onRun = (state: RunState): void => {
     run.value = state;
     if (phase.peek() !== "running") return;
+    if (fillPass && (state.kind === "stopped" || state.kind === "error")) {
+      // the last pass failed or was stopped: the proposal is shown as it was
+      const pass = fillPass;
+      fillPass = null;
+      if (state.kind === "stopped" && state.reason === "build-changed")
+        showNotice("The build changed, so the search stopped.");
+      else void conclusion(pass.empty, pass.base);
+      return;
+    }
     if (state.kind === "done") {
       void conclude(state.result, state.profile);
     } else if (state.kind === "stopped") {
@@ -1059,6 +1157,8 @@ export function createOptimise(deps: OptimiseDeps): {
       rounds = [];
       roundLog = [];
       roundAt = 1;
+      fillPass = null;
+      fillDone = false;
       stopRequested = false;
       searchSeconds = 0;
       screenStats = null;
@@ -1076,6 +1176,8 @@ export function createOptimise(deps: OptimiseDeps): {
         passive: used.passive.used + deps.freePoints.peek(),
         ascendancy: used.ascendancy.used + deps.freeAscendancyPoints.peek(),
       };
+      // a run in rounds fills what no node with an effect can use only in its last pass; a single search fills at once
+      const roundBudget = (b: RunBudget): RunBudget => (roundsOn ? { ...b, fillNeutral: false } : b);
       runCall = {
         goal: goal.peek(),
         redistributable: movable.peek(),
@@ -1085,7 +1187,7 @@ export function createOptimise(deps: OptimiseDeps): {
         ...(deps.outsideGroups && { lockedGroups: deps.outsideGroups.peek() }),
         ...(deps.fixed && { fixed: deps.fixed.peek() }),
         limits: startLimits,
-        budget: options?.budget ?? OPTIMISE_BUDGET,
+        budget: roundBudget(options?.budget ?? OPTIMISE_BUDGET),
         candidates: true,
         meetRequirements: true,
         seed: 1,

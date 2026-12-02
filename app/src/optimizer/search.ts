@@ -97,6 +97,11 @@ export interface SearchOptions {
    * point, as long as the goal's own score does not fall. Nothing for the goal balanced. Default 0 (none).
    */
   fillEvaluations?: number;
+  /**
+   * False: the filling does not take a node that changes neither figure (the third tier), so free points stay free for a later
+   * search. A run in rounds sets it for every round and spends what is left in one last pass. Default true.
+   */
+  neutralFill?: boolean;
 }
 
 /** What the filling of free points did (see `SearchOptions.fillEvaluations`). */
@@ -641,7 +646,13 @@ export async function optimise(
         const primaryGain = s.score - (at.score ?? -Infinity);
         const otherGain = now === null || was === null ? 0 : was > 0 ? now / was - 1 : now - was;
         const tier =
-          primaryGain > NEGLIGIBLE ? 3 : otherGain > NEGLIGIBLE ? 2 : otherGain >= -NEGLIGIBLE ? 1 : 0;
+          primaryGain > NEGLIGIBLE
+            ? 3
+            : otherGain > NEGLIGIBLE
+              ? 2
+              : options.neutralFill !== false && otherGain >= -NEGLIGIBLE
+                ? 1
+                : 0;
         if (tier === 0) {
           useless.add(m.take.key);
           continue;
