@@ -279,10 +279,10 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
   });
   dump();
   expect(
-    (known.firstLevels as string[]).filter((l) => /^Level \d+ to \d+: /.test(l)),
+    (known.firstLevels as string[]).filter((l) => /^Levels? \d+ to \d+: /.test(l)),
     JSON.stringify(known.firstLevels),
   ).not.toEqual([]);
-  for (const l of (known.firstLevels as string[]).filter((x) => /^Level \d+ to \d+: /.test(x)))
+  for (const l of (known.firstLevels as string[]).filter((x) => /^Levels? \d+ to \d+: /.test(x)))
     expect(l, "a stretch of levels names its Support Gems").toMatch(/Support Gems: .+|No Support Gem yet\./);
 
   // Raging Spirits appear only when a Fire Spell is cast: the guide names the spell to cast, at a step and under "How to play"
