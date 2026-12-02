@@ -10,6 +10,7 @@ import { GEAR_BUSY_TEXT, GEAR_LABEL, gearLevelText, NOT_FITTED_TEXT } from "./ge
 import { endStepView } from "./guide-step-view";
 import { HelperSkills } from "./HelperSkills";
 import { keystoneNames, oddValueNotes } from "./odd-values";
+import { isPhone } from "./phone";
 import { startText, startTextWidth, stepText } from "./progress-text";
 import { missingAttributes, requirementText } from "./requirements";
 import { SupportGems } from "./SupportGems";
@@ -72,7 +73,7 @@ function LowestResist(props: { stats: Stats }) {
   );
 }
 
-function ImportButton(props: { label: string; secondary?: boolean }) {
+function ImportButton(props: { label: string; secondary?: boolean; onAfter?: () => void }) {
   return (
     <button
       type="button"
@@ -80,6 +81,7 @@ function ImportButton(props: { label: string; secondary?: boolean }) {
       data-testid="import-open"
       onClick={() => {
         session.importOpen.value = true;
+        props.onAfter?.();
       }}
     >
       {props.label}
@@ -87,7 +89,33 @@ function ImportButton(props: { label: string; secondary?: boolean }) {
   );
 }
 
-function NewBuildButton(props: { secondary?: boolean }) {
+/** Copy code, Export for the game, New build and Import; on a phone they are in the More sheet (`onDone` closes it). */
+export function BuildActions(props: { onDone?: () => void }) {
+  const done = props.onDone ?? (() => {});
+  return (
+    <>
+      <button type="button" class="secondary" data-testid="copy-code" onClick={() => void session.copyCode()}>
+        {session.copyState.value === "copied" ? "Copied" : "Copy code"}
+      </button>
+      <button
+        type="button"
+        class="secondary"
+        data-testid="export-game"
+        disabled={session.gameFileState.value === "working"}
+        onClick={() => {
+          void session.exportForGame();
+          done();
+        }}
+      >
+        Export for the game
+      </button>
+      <NewBuildButton secondary onAfter={done} />
+      <ImportButton label="Import" secondary onAfter={done} />
+    </>
+  );
+}
+
+function NewBuildButton(props: { secondary?: boolean; onAfter?: () => void }) {
   return (
     <button
       type="button"
@@ -95,6 +123,7 @@ function NewBuildButton(props: { secondary?: boolean }) {
       data-testid="newbuild-open"
       onClick={() => {
         session.newBuildOpen.value = true;
+        props.onAfter?.();
       }}
     >
       New build
@@ -429,25 +458,7 @@ function StatsBarWithNumbers() {
               Retry
             </button>
           )}
-          <button
-            type="button"
-            class="secondary"
-            data-testid="copy-code"
-            onClick={() => void session.copyCode()}
-          >
-            {session.copyState.value === "copied" ? "Copied" : "Copy code"}
-          </button>
-          <button
-            type="button"
-            class="secondary"
-            data-testid="export-game"
-            disabled={session.gameFileState.value === "working"}
-            onClick={() => void session.exportForGame()}
-          >
-            Export for the game
-          </button>
-          <NewBuildButton secondary />
-          <ImportButton label="Import" secondary />
+          {!isPhone.value && <BuildActions />}
         </div>
       </>
     );

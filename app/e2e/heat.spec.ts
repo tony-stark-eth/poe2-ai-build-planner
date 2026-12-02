@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import { expect, type Page, test } from "@playwright/test";
-import { allocatedIds, N, nodePoint, ready, serveFixture } from "./support";
+import { action, allocatedIds, N, nodePoint, ready, serveFixture } from "./support";
 
 // The heat map of node value, with a fake engine in the page (no network). The fake builds hold A1 and A2; every
 // other node gets a value that does not depend on anything but its id, so the tests know what to expect.
@@ -136,7 +136,7 @@ async function open(page: Page) {
 }
 
 async function importBuild(page: Page) {
-  await page.getByTestId("import-open").click();
+  await (await action(page, "import-open")).click();
   await page.getByTestId("import-code").fill(CODE);
   await page.getByTestId("import-submit").click();
   await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready");

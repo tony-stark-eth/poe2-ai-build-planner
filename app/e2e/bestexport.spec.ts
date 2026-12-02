@@ -7,7 +7,7 @@ import { BEST_RULE_VERSION } from "../src/best/rule";
 import { type BestResult, finalKey, type Snapshot } from "../src/best/run";
 import { isUniquesVersion, uniquesRowKey } from "../src/best/uniques";
 import { formatNumber } from "../src/ui/stat-pairs";
-import { damageFalls, guideSteps, openMore, PUBLISHED_URL, ready } from "./support";
+import { action, damageFalls, guideSteps, openMore, PUBLISHED_URL, ready } from "./support";
 
 // The export of the best builds calculated in advance (plan docs/plan/M6-vorab.md), run by the workflow
 // `.github/workflows/best-builds.yml` and by hand. Live, on the real engine, and only when asked for by name:
@@ -70,7 +70,7 @@ const stored = (page: Page, key: string): Promise<unknown> =>
 async function openDialog(page: Page): Promise<string[]> {
   await page.goto("/");
   await ready(page);
-  await page.getByTestId("newbuild-open").click();
+  await (await action(page, "newbuild-open")).click();
   await expect(page.getByTestId("newbuild-skill-list")).toBeVisible({ timeout: 300_000 });
   return page
     .getByTestId("newbuild-class")
@@ -510,7 +510,7 @@ test("stop and try unique items on the real engine @live", async ({ playwright, 
     write();
 
     // c. Try again and wait for the row
-    await page.getByTestId("newbuild-open").tap();
+    await (await action(page, "newbuild-open")).tap();
     await expect(page.getByTestId("newbuild-skill-list")).toBeVisible({ timeout: 120_000 });
     await bestOpen();
     await expect(page.getByTestId("best-uniques-try")).toBeVisible({ timeout: 120_000 });
@@ -552,7 +552,7 @@ test("stop and try unique items on the real engine @live", async ({ playwright, 
     // d. a reload: the row is still there and the stage does not start again
     await page.reload();
     await ready(page);
-    await page.getByTestId("newbuild-open").click();
+    await (await action(page, "newbuild-open")).click();
     await expect(page.getByTestId("newbuild-skill-list")).toBeVisible({ timeout: 300_000 });
     await bestOpen();
     await expect(page.getByTestId("best-uniques")).toBeVisible({ timeout: 120_000 });

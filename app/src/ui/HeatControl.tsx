@@ -2,6 +2,8 @@ import { heat, heatAvailable, optimise, optimiseAvailable } from "../engine/app-
 import { openGuide } from "./guide-view";
 import type { HeatMode } from "./heat";
 import { isPhone } from "./phone";
+import { buildHidden } from "./phone-fold";
+import { selected } from "./state";
 
 const CHOICES: readonly { mode: HeatMode; label: string }[] = [
   { mode: "off", label: "Off" },
@@ -68,6 +70,22 @@ export function HeatControl() {
           onClick={openGuide}
         >
           {isPhone.value ? "Guide" : "Leveling guide"}
+        </button>
+      )}
+      {canOptimise && isPhone.value && (
+        <button
+          type="button"
+          class="secondary fold-toggle"
+          data-testid="build-fold"
+          aria-pressed={buildHidden.value || selected.value >= 0}
+          onClick={() => {
+            if (buildHidden.value || selected.value >= 0) {
+              buildHidden.value = false;
+              selected.value = -1;
+            } else buildHidden.value = true;
+          }}
+        >
+          {buildHidden.value || selected.value >= 0 ? "Show build" : "Hide build"}
         </button>
       )}
       {heatOn && mode !== "off" && heat.running.value && (

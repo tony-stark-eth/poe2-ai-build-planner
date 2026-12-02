@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import { optimiseAvailable } from "../engine/app-session";
+import { optimiseAvailable, session } from "../engine/app-session";
 import { levelPoints, type PointCount, QUEST_POINTS } from "../tree/rules";
 import { aboutOpen } from "./AboutDialog";
 import { openBuilds, openEntry } from "./builds";
@@ -7,6 +7,7 @@ import { VersionSetting } from "./DataLine";
 import { openGuide } from "./guide-view";
 import { isPhone } from "./phone";
 import { Search, SearchField } from "./Search";
+import { BuildActions } from "./StatsBar";
 import {
   build,
   changeLevel,
@@ -131,6 +132,11 @@ function MoreSheet(props: { onClose: () => void }) {
         <p class="more-note" data-testid="quest-note">
           {questNote(b.level)}
         </p>
+        {session.stats.value && (
+          <div class="more-actions" data-testid="more-actions">
+            <BuildActions onDone={props.onClose} />
+          </div>
+        )}
         <VersionSetting />
         <button
           type="button"

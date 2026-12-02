@@ -3,7 +3,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deflateSync, inflateSync } from "node:zlib";
 import { expect, type Page, test } from "@playwright/test";
-import { allocatedIds, N, nodePoint, ready, serveFixture } from "./support";
+import { action, allocatedIds, N, nodePoint, ready, serveFixture } from "./support";
 
 // The stats bar and the import dialog. The fixed tests use a fake engine (window.__plannerEngine, no network); the
 // @live test downloads Path of Building 2 and imports a reference build.
@@ -175,7 +175,7 @@ async function open(page: Page, options: FakeOptions = {}) {
 }
 
 async function importCode(page: Page, code = CODE) {
-  await page.getByTestId("import-open").click();
+  await (await action(page, "import-open")).click();
   await page.getByTestId("import-code").fill(code);
   await page.getByTestId("import-submit").click();
   await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready");
@@ -299,7 +299,7 @@ test.describe("stats bar, desktop", () => {
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
 
-    await page.getByTestId("import-open").click();
+    await (await action(page, "import-open")).click();
     await page.getByTestId("import-code").fill(CODE);
     await page.keyboard.press("Control+Enter");
     await expect(dialog).toBeHidden();
@@ -309,7 +309,7 @@ test.describe("stats bar, desktop", () => {
 
   test("Cancel closes the dialog without importing", async ({ page }) => {
     await open(page);
-    await page.getByTestId("import-open").click();
+    await (await action(page, "import-open")).click();
     await page.getByTestId("import-cancel").click();
     await expect(page.getByTestId("import-dialog")).toBeHidden();
     await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "idle");
@@ -322,7 +322,7 @@ test.describe("stats bar, desktop", () => {
       fake.startHold = true;
       fake.startStageHold = true;
     });
-    await page.getByTestId("import-open").click();
+    await (await action(page, "import-open")).click();
     await page.getByTestId("import-code").fill(CODE);
     await page.getByTestId("import-submit").click();
     await expect(page.getByTestId("import-dialog")).toBeHidden();
@@ -610,7 +610,7 @@ test.describe("export for the game", () => {
       await page.setViewportSize(size);
       await open(page);
       await importCode(page);
-      const button = page.getByTestId("export-game");
+      const button = await action(page, "export-game");
       await expect(button).toHaveText("Export for the game");
       expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(44);
       await expect(page.getByTestId("export-game-done")).toHaveCount(0);
@@ -724,10 +724,13 @@ test.describe("stats bar, phone", () => {
     expect((await page.getByTestId("stat-Mana").boundingBox())?.width ?? 0).toBeGreaterThan(40);
     await page.getByTestId("stats-all-close").tap();
 
-    for (const id of ["copy-code", "import-open"]) {
+    // the action row is in the More sheet on a phone
+    await page.getByTestId("more-toggle").tap();
+    for (const id of ["copy-code", "import-open", "newbuild-open", "export-game"]) {
       const box = await page.getByTestId(id).boundingBox();
       expect(box?.height, id).toBeGreaterThanOrEqual(44);
     }
+    await page.getByTestId("more-backdrop").dispatchEvent("click");
     // the page itself does not scroll sideways
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     if (out) {
@@ -771,7 +774,7 @@ test.describe("live", () => {
     await page.goto("/");
     await ready(page);
     await expect(page.getByTestId("stats-idle")).toBeVisible();
-    await page.getByTestId("import-open").click();
+    await (await action(page, "import-open")).click();
     await page.getByTestId("import-code").fill(code);
     await page.getByTestId("import-submit").click();
     await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready", { timeout: 300_000 });

@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { allocatedIds, N, nodePoint, openMore, ready, serveFixture } from "./support";
+import { action, allocatedIds, N, nodePoint, openMore, ready, serveFixture } from "./support";
 
 // The leveling guide dialog, with a scripted engine and a scripted guide: the fake engine cannot calculate a real guide, so
 // the page's test hook `__plannerGuide` stands in for `makeGuide` (its progress, its wait and its answer are the test's).
@@ -328,7 +328,7 @@ async function openPage(page: Page) {
   await serveFixture(page);
   await page.goto("/");
   await ready(page);
-  await page.getByTestId("newbuild-open").click();
+  await (await action(page, "newbuild-open")).click();
   await expect(page.getByTestId("newbuild-skill-list")).toBeVisible();
   await page.getByTestId("newbuild-class").selectOption({ label: "Tester" });
   await page.getByTestId("newbuild-level").fill("40");

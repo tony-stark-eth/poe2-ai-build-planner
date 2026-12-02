@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { PUBLISHED_URL, plainEngine, ready, serveFixture } from "./support";
+import { action, PUBLISHED_URL, plainEngine, ready, serveFixture } from "./support";
 
 // A best build calculated in advance (plan docs/plan/M6-vorab.md), fixed: the Pages address is answered by the test with an
 // invented file (never real game data), and a scripted engine that cannot calculate a build. With a file the result stands
@@ -120,7 +120,7 @@ function publishedFile(key: string, second?: Record<string, unknown>) {
 async function openBest(page: Page): Promise<void> {
   await page.goto("/");
   await ready(page);
-  await page.getByTestId("newbuild-open").click();
+  await (await action(page, "newbuild-open")).click();
   await expect(page.getByTestId("newbuild-skill-list")).toBeVisible();
   await expect(page.getByTestId("newbuild-best")).toBeEnabled();
   await page.getByTestId("newbuild-best").click();

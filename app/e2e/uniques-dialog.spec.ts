@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
-import { ready, serveFixture } from "./support";
+import { action, ready, serveFixture } from "./support";
 
 // The section "Unique items" in the dialog "Assumed gear" at phone width, with a scripted engine and a scripted job: the fake engine
 // cannot measure items, so the page's test hook `__plannerUniques` stands in for the job (its progress, its wait and its findings
@@ -278,7 +278,7 @@ async function openGear(page: Page) {
   await serveFixture(page);
   await page.goto("/");
   await ready(page);
-  await page.getByTestId("newbuild-open").click();
+  await (await action(page, "newbuild-open")).click();
   await expect(page.getByTestId("newbuild-skill-list")).toBeVisible();
   await page.getByTestId("newbuild-class").selectOption({ label: "Tester" });
   await page.getByTestId("newbuild-level").fill("60");

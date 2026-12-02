@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
-import { damageFalls, guideSteps, openMore, ready } from "./support";
+import { action, damageFalls, guideSteps, openMore, ready } from "./support";
 
 // The flow of the project owner on his phone, through the interface only, on the real engine: new build with its fill, the gear
 // tier to Strong and back, the leveling guide, a restart. The header must equal itself after the round trip, the guide's last
@@ -104,7 +104,7 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
   expect(await page.evaluate(() => navigator.hardwareConcurrency)).toBe(8);
 
   // 1. New build: Witch, Infernalist, level 60, Raging Spirits; the optimiser opens by itself and fills the tree
-  await page.getByTestId("newbuild-open").click();
+  await (await action(page, "newbuild-open")).click();
   // On a slow device the engine may not start within the app's 60 s; the dialog then says so and offers "Try again", which the
   // player taps. Every such text is kept as a finding.
   const startTexts: string[] = [];
