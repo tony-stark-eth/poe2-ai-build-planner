@@ -91,7 +91,7 @@ The Windows installer is not signed yet, so Windows may show a blue "Windows pro
 ## Progress
 
 <!-- status:start -->
-**First release (M0 to M5): 76 of 96 tasks done** `███████░░░`
+**First release (M0 to M5): 77 of 96 tasks done** `████████░░`
 
 | | Milestone | Target (2026) | Tasks | State |
 |---|---|---|---|---|
@@ -100,16 +100,17 @@ The Windows installer is not signed yet, so Windows may show a blue "Windows pro
 | M2 | Calculation engine | 5 Dec | `██████████` 11/11 | ✅ done |
 | M3 | Optimizer: best build for a class from a given level | 8 Dec | `██████████` 12/12 | ✅ done |
 | M4 | 1.0 data and packaging | 10 Dec | `██████░░░░` 5/8 | 🚧 in progress |
-| M4b | Leveling guide and AI assistant | 10 Dec | `███████░░░` 36/46 | 🚧 in progress |
+| M4b | Leveling guide and AI assistant | 10 Dec | `████████░░` 37/46 | 🚧 in progress |
 | M5 | Launch day, version 0.1 | 11 Dec | `░░░░░░░░░░` 0/6 | ⏳ planned |
 | M6 | After launch: plan backwards from a skill, chat in the app, faster engine | about 24 Dec | `░░░░░░░░░░` 0/6 | ⏳ planned |
-| M7 | Android polish | 10 Dec | `█████░░░░░` 9/16 | 🚧 in progress |
+| M7 | Android polish | 10 Dec | `█████░░░░░` 10/18 | 🚧 in progress |
 <!-- status:end -->
 
 The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (German). The full plan and the session log are in [`task_plan.md`](task_plan.md), [`docs/plan/`](docs/plan/) and [`progress.md`](progress.md).
 
 ### Recent changes
 
+- **2 Dec** · The search now spends every free point. A new build below the endgame counts the resistance penalty of its act. A guide made from a best build starts in about a minute instead of four.
 - **2 Dec** · Each guide step starts with where you are: your level, how many of the step's nodes you can take now, and which step this is.
 - **2 Dec** · On a phone the tree now comes first. The numbers sit in a sheet at the bottom: four tiles and one suggested next step. Pull the sheet up for every number and the build's settings.
 - **2 Dec** · A new look, first part: warm colours, a title font, and one clear sign for what is selected (a filled box with a ring and a check mark). The fonts ship with the app.
@@ -118,7 +119,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **2 Dec** · More room for the tree on a phone. Copy code, Export, New build and Import moved into the More menu. "Hide build" folds the build rows away, and so does tapping a node. A new button fits the whole build on the screen.
 - **2 Dec** · On a phone the build screen shows four numbers: damage, Life, effective hit points and the lowest resistance with its element. "All numbers" opens the rest. Optimise shows its Start button right away.
 - **2 Dec** · Easier on a phone. The first screen leads with "New build" and says in one line where to start. The build screen has a "Guide" button next to Optimise. No text is smaller than 12 pixels and every button is at least 44 pixels high, a size a thumb hits. A greyed-out "Create build" says why.
-- **2 Dec** · The leveling guide is easier to read on a phone. A bar at the top names the step you are reading, "Step 2 of 6", with buttons for the step before and after. Each step shows the nodes, Support Gems and gear first; its numbers and quest rewards are folded away until you open them.
 
 ## For developers
 
