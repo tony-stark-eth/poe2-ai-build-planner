@@ -103,13 +103,14 @@ The Windows installer is not signed yet, so Windows may show a blue "Windows pro
 | M4b | Leveling guide and AI assistant | 10 Dec | `███████░░░` 36/46 | 🚧 in progress |
 | M5 | Launch day, version 0.1 | 11 Dec | `░░░░░░░░░░` 0/6 | ⏳ planned |
 | M6 | After launch: plan backwards from a skill, chat in the app, faster engine | about 24 Dec | `░░░░░░░░░░` 0/6 | ⏳ planned |
-| M7 | Android polish | 10 Dec | `██░░░░░░░░` 1/4 | 🚧 in progress |
+| M7 | Android polish | 10 Dec | `████░░░░░░` 2/5 | 🚧 in progress |
 <!-- status:end -->
 
 The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (German). The full plan and the session log are in [`task_plan.md`](task_plan.md), [`docs/plan/`](docs/plan/) and [`progress.md`](progress.md).
 
 ### Recent changes
 
+- **2 Dec** · Easier on a phone. The first screen leads with "New build" and says in one line where to start. The build screen has a "Guide" button next to Optimise. No text is smaller than 12 pixels and every button is at least 44 pixels high, a size a thumb hits. A greyed-out "Create build" says why.
 - **2 Dec** · The leveling guide is easier to read on a phone. A bar at the top names the step you are reading, "Step 2 of 6", with buttons for the step before and after. Each step shows the nodes, Support Gems and gear first; its numbers and quest rewards are folded away until you open them.
 - **2 Dec** · Smaller fixes from a test of the owner's flow. The best-build table fits a phone screen, and its buttons stay in view on a desktop. The panel says which version the guide is made from. Making the guide says it takes a few minutes and that the app may stay open meanwhile. The guide explains "tier", "Gem level" and the small nodes on the way the first time they appear, and a stray line "Measuring unique items: 0 of 0" is gone.
 - **2 Dec** · The leveling guide starts at level 1. When your main skill comes later, the guide used to begin at the end of Act 1 and covered the first levels in one line each. Now every skill you play before it has a step of its own, such as "Levels 1 to 5: Spark", with the points to take, Support Gems and gear. The level you type in points at that step.
@@ -117,7 +118,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **2 Dec** · The spell that triggers your main skill gets its own Support Gems. Raging Spirits appear only when you cast a fire spell yourself; the guide named that spell but left its sockets empty. Now the planner chooses its Support Gems by calculation, never one the main skill already uses, never one that leaves an attribute missing, and never Minion Pact, which the calculation counts as free while in the game it drains one of your minions. The guide, the build screen and the assistant name them. The best builds calculated in advance are calculated again for this.
 - **1 Dec** · Optimise no longer ends a long search that is still working. For a build that wears a unique item it lacks attributes for, one round takes four to eight minutes on a desktop and longer on a phone, and the ten-minute safety clock used to end it as "Stopped early", so a phone got another proposal than a desktop. The clock now counts only time in which nothing happens, and the panel says what the search is doing meanwhile ("Re-choosing attribute nodes for the unique item: calculation 4").
 - **1 Dec** · A quick tap can no longer start two gear changes at once. Right after a new build appeared, the gear tier buttons were free for a moment before the planner began to choose gear and gems; a tap in that moment started a second choice beside the first, and whichever ended last won. The buttons are now disabled from the first moment, and gear changes run one after another. The best builds calculated in advance are published again for all eight classes: on GitHub's slower machines the Witch now gets the same two unique items as on the development machine.
-- **1 Dec** · Trying unique items is faster. When a build wears a unique item it lacks attributes for, Optimise re-chooses attribute nodes and has the whole build calculated for every step; it asked for the same build again and again. Within one search each build is now calculated once. The part of "Best build for my class" that tries unique items takes about 11 minutes instead of 14 on the development machine, with the same result to the last digit.
 
 ## For developers
 
