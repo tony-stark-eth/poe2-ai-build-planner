@@ -617,7 +617,7 @@ export function yieldUniques(): null {
 }
 
 /** The held request parts the fits of the unique-item job need (read when a run starts, see `uniqueContext`). */
-let uniqueEndgame: number | undefined;
+let uniquePenalty: number | undefined;
 
 const hashOf = async (text: string): Promise<string> =>
   (await sha256Hex(new TextEncoder().encode(text))).slice(0, 16);
@@ -649,7 +649,7 @@ async function uniqueContext(): Promise<{ context: UniqueContext } | { refused: 
       refused: "The build has no damage figure or no hit points, so there is nothing to compare with.",
     };
   await session.needsForMain();
-  uniqueEndgame = await session.endgamePenalty();
+  uniquePenalty = await session.penaltyAtLevel(state.level);
   const key = `${POB_MANIFEST.commit}:${await loadEngineId()}:${await hashOf(fingerprint)}`;
   return {
     context: {
@@ -678,7 +678,7 @@ const realUniqueSession = createUniqueSession({
     const pool = session.evaluationPool();
     const state = build.peek();
     if (!pool?.fitOnHelper || !state) return null;
-    const request = session.fitRequestFor(state, uniqueEndgame, { uniques: wear });
+    const request = session.fitRequestFor(state, uniquePenalty, { uniques: wear });
     return request ? pool.fitOnHelper(request) : null;
   },
   parallel: () => {

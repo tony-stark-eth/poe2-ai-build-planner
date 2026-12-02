@@ -3,6 +3,7 @@ import type { RulesData } from "../engine/rules-pack";
 import type { CampaignFact, CampaignFile } from "../rules/campaign";
 import {
   ASCENDANCY_STEP_LEVELS,
+  actOfLevel,
   checkpointLevels,
   mapsStart,
   pointsAtLevel,
@@ -104,7 +105,8 @@ describe("checkpointLevels", () => {
   });
 
   it("gives the level itself for a build below the first act end", () => {
-    expect(checkpointLevels(rules, campaign(), 4)).toEqual([{ level: 4, label: "Level 4" }]);
+    // inside the campaign the build's own level carries the act it lies in, for its resistance penalty
+    expect(checkpointLevels(rules, campaign(), 4)).toEqual([{ level: 4, label: "Level 4", act: 1 }]);
   });
 
   it("gives every full ten without campaign facts", () => {
@@ -229,5 +231,14 @@ describe("withSpanSteps", () => {
 
   it("writes a single level without 'to'", () => {
     expect(withSpanSteps(base, [{ from: 3, to: 3, name: "X" }])[0]?.label).toBe("Level 3: X");
+  });
+});
+
+describe("actOfLevel", () => {
+  it("is the first act whose last area level is not below the level; null after the last act and without facts", () => {
+    // acts end at 7, 18 and 26
+    expect([1, 7, 8, 18, 19, 26].map((l) => actOfLevel(campaign(), l))).toEqual([1, 1, 2, 2, 3, 3]);
+    expect(actOfLevel(campaign(), 27)).toBeNull();
+    expect(actOfLevel(null, 5)).toBeNull();
   });
 });

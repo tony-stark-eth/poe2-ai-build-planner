@@ -2654,6 +2654,24 @@ local function gearCheckJson()
   return "[" .. table.concat(out, ",") .. "]"
 end
 
+-- The values of PoB2's configuration list "Elemental Resistance penalty" (ConfigOptions.lua: var resistancePenalty).
+local function resistancePenaltyValues()
+  local control = build.configTab.varControls and build.configTab.varControls.resistancePenalty
+  local out = {}
+  for i, option in ipairs(control and control.list or {}) do out[i] = option.val end
+  return out
+end
+
+-- The request field `resistancePenalty` (createBuild, checkpoint): nil, or one of the values of PoB2's list; anything else is refused
+-- with the allowed values named.
+local function checkedPenalty(penalty)
+  if penalty == nil then return nil end
+  for _, value in ipairs(resistancePenaltyValues()) do
+    if value == penalty then return penalty end
+  end
+  error("resistancePenalty must be one of " .. table.concat(resistancePenaltyValues(), ", ") .. ": " .. tostring(penalty), 0)
+end
+
 -- What createBuild and setGearTier answer: the build as loadBuild says it plus what was assumed.
 -- What each piece of the planner's gear would bring one tier higher (the "Upgrade first" line of the guide), measured on the
 -- finished build (gear, Support Gems, helper skills and quests chosen) on the misc calculator, so it never changes the build:
@@ -2778,6 +2796,8 @@ function engine_api.createBuild(text)
   if skeleton and not tierName then error("a skeleton needs gear: the fit that follows takes the weapons away", 0) end
   local wantCompanions = companionsRequest(req.companions)
   local wantTrigger = needsRequest(req)
+  -- `resistancePenalty`: one of PoB2's list; absent, the build keeps PoB2's default (the endgame penalty)
+  local penalty = checkedPenalty(req.resistancePenalty)
   -- `uniques`: unique items to wear (U.parse), checked before the build is touched; a frame for the fit that follows wears none
   local wornList = U.parse(req.uniques, level, skillEffect, req.className, req.ascendancyName)
   if wornList and not tierName then error("uniques need gear: the unique items are worn inside the gear step", 0) end
@@ -2802,6 +2822,7 @@ function engine_api.createBuild(text)
 
   questSaved = nil
   newBuild()
+  if penalty ~= nil then build.configTab.input.resistancePenalty = penalty end
   local spec = build.spec
   spec.allocSubgraphNodes = {}
   spec:ImportFromNodeList(nil, classId, ascendClassId, 0, {}, {}, {}, {})
@@ -3145,14 +3166,6 @@ local function questChoicesJson(list)
   return "[" .. table.concat(items, ",") .. "]"
 end
 
--- The values of PoB2's configuration list "Elemental Resistance penalty" (ConfigOptions.lua: var resistancePenalty).
-local function resistancePenaltyValues()
-  local control = build.configTab.varControls and build.configTab.varControls.resistancePenalty
-  local out = {}
-  for i, option in ipairs(control and control.list or {}) do out[i] = option.val end
-  return out
-end
-
 -- {level, tree, tier, exclude = [gem id, ...], skill?} -> like createBuild: the build as it would be at the character level with the
 -- partial tree. The optional `skill` (a gem id of an active skill) is the main skill to calculate with instead of the build's
 -- own (a stand-in while the main skill cannot be used yet); a request without it calculates with the build's own skill again. `tree` is what setTree takes (its own `level` is overridden by `level`). The main skill's gem gets the gem
@@ -3187,13 +3200,7 @@ function engine_api.checkpoint(text)
   end
   local wantCompanions = companionsRequest(req.companions)
   local wantTrigger = needsRequest(req)
-  local penalty = req.resistancePenalty
-  if penalty ~= nil then
-    local allowed = resistancePenaltyValues()
-    local found = false
-    for _, value in ipairs(allowed) do if value == penalty then found = true end end
-    if not found then error("resistancePenalty must be one of " .. table.concat(allowed, ", ") .. ": " .. tostring(penalty), 0) end
-  end
+  local penalty = checkedPenalty(req.resistancePenalty)
   local questsUpTo = req.questsUpTo
   if questsUpTo ~= nil and (type(questsUpTo) ~= "number" or questsUpTo ~= math.floor(questsUpTo) or questsUpTo < 1) then
     error("questsUpTo must be a whole number of at least 1: " .. tostring(questsUpTo), 0)

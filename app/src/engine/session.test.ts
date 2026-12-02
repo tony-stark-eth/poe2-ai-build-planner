@@ -842,7 +842,7 @@ describe("new build", () => {
     await result.done;
     expect(t.session.making.value).toBe(false);
     // the engine makes the frame only: the fit chooses gear, gems and helper skills once
-    expect(t.pool.created).toEqual([{ ...request, skeleton: true }]);
+    expect(t.pool.created).toEqual([{ ...request, resistancePenalty: -60, skeleton: true }]);
     // the engine's build, then the same build with gear, gems and helper skills chosen again on its (empty) tree
     expect(t.pool.loads).toHaveLength(2);
     expect(t.pool.loads[0]).toBe(`<PathOfBuilding2><Build created="1"/></PathOfBuilding2>`);
@@ -857,6 +857,43 @@ describe("new build", () => {
       fitted: true,
     });
     expect(await t.store.get(LAST_IMPORT_KEY)).toMatchObject({ assumed: { level: 50, fitted: true } });
+  });
+
+  it("makes a build with the resistance penalty of the act its level lies in, the endgame penalty after the campaign", async () => {
+    const entries = [
+      { label: "Act 1 (0%)", penalty: 0 },
+      { label: "Act 2 (-10%)", penalty: -10 },
+      { label: "Act 3 (-20%)", penalty: -20 },
+      { label: "Act 4 (-30%)", penalty: -30 },
+      { label: "Endgame (-60%)", penalty: -60 },
+    ];
+    // level, penalty: act 1 ends at area level 15, act 2 at 31, act 3 at 45, act 4 at 53 (the campaign facts of the tree version)
+    for (const [level, penalty] of [
+      [10, 0],
+      [15, 0],
+      [25, -10],
+      [32, -20],
+      [50, -30],
+      [60, -60],
+    ] as const) {
+      const t = setup();
+      t.pool.rulesAnswer = JSON.stringify({
+        gameVersion: { latestTreeVersion: "0_5" },
+        resistancePenalty: { entries },
+      });
+      await (await t.session.createBuild({ ...request, level })).done;
+      expect(t.pool.created[0], `made at level ${level}`).toMatchObject({ resistancePenalty: penalty });
+    }
+    // the fit that follows uses the level of the build on screen (50 in this fake): act 4
+    const fit = setup();
+    fit.pool.rulesAnswer = JSON.stringify({
+      gameVersion: { latestTreeVersion: "0_5" },
+      resistancePenalty: { entries },
+    });
+    await (await fit.session.createBuild(request)).done;
+    expect(fit.pool.fitRequests.at(-1)).toMatchObject({ level: 50, resistancePenalty: -30 });
+    // the gear dialog names the penalty the numbers count
+    expect(fit.session.penaltyLabel.value).toBe("Act 4 (-30%)");
   });
 
   it("keeps the assumed gear over a resume, and a pasted import clears it", async () => {
@@ -882,7 +919,9 @@ describe("new build", () => {
   it("assumes the tier the request asked for, and keeps it over a resume", async () => {
     const first = setup();
     await (await first.session.createBuild({ ...request, gear: "strong" })).done;
-    expect(first.pool.created).toEqual([{ ...request, gear: "strong", skeleton: true }]);
+    expect(first.pool.created).toEqual([
+      { ...request, gear: "strong", resistancePenalty: -60, skeleton: true },
+    ]);
     expect(first.session.assumedGear.value).toMatchObject({ tier: "strong" });
     const next = setup();
     await next.store.put(LAST_IMPORT_KEY, await first.store.get(LAST_IMPORT_KEY));
@@ -1644,7 +1683,7 @@ describe("helper skills of a made build", () => {
     t.pool.rejectedAnswer = [{ id: "M1", name: "Mark", role: "mark", gain: 0.1, reason: "limit" }];
     await (await t.session.createBuild(request)).done;
     t.pool.fitRequests.length = 0;
-    expect(t.pool.created).toEqual([{ ...request, skeleton: true }]);
+    expect(t.pool.created).toEqual([{ ...request, resistancePenalty: -60, skeleton: true }]);
     expect(t.session.assumedGear.value).toEqual({
       level: 50,
       tier: "typical",
@@ -1702,7 +1741,10 @@ describe("helper skills of a made build", () => {
     const t = setup();
     t.pool.gearTierError = "boom";
     await (await t.session.createBuild(request)).done;
-    expect(t.pool.created).toEqual([{ ...request, skeleton: true }, request]);
+    expect(t.pool.created).toEqual([
+      { ...request, resistancePenalty: -60, skeleton: true },
+      { ...request, resistancePenalty: -60 },
+    ]);
     expect(t.pool.loads).toHaveLength(2);
     expect(t.session.hasBuild.value).toBe(true);
   });

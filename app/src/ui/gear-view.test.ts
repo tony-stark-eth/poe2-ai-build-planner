@@ -12,6 +12,13 @@ describe("the view of the assumed gear", () => {
     expect(view.how).toContain("Typical: five stats per piece");
   });
 
+  it("names the resistance penalty the numbers count, when it is known", () => {
+    // in the fold, so the intro stays one sentence
+    expect(gearViewOf("typical", plan(), [], "Act 2 (-10%)").how).toContain('the penalty "Act 2 (-10%)"');
+    expect(gearViewOf("typical", plan(), [], "Act 2 (-10%)").intro).not.toContain("penalty");
+    expect(gearViewOf("typical", plan()).how).not.toContain("penalty");
+  });
+
   it("has a block per slot with its requirements and the stats: look for first, then also assumed, each with tag and tier", () => {
     const view = gearViewOf("typical", plan());
     expect(view.slots.map((s) => s.slot)).toEqual(["Slot One", "Slot Two"]);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { endgamePenaltyOf, fitRequest } from "./fit";
+import type { CampaignFile } from "../rules/campaign";
+import { endgamePenaltyOf, fitRequest, penaltyAtLevel } from "./fit";
 import { checkpoints, input, order, points } from "./fixtures";
 import { guideRequests, inputIdOf, inputRequestOf } from "./guide";
 
@@ -146,5 +147,33 @@ describe("endgamePenaltyOf", () => {
     expect(endgamePenaltyOf("{}")).toBeUndefined();
     expect(endgamePenaltyOf(JSON.stringify({ resistancePenalty: { entries: [] } }))).toBeUndefined();
     expect(endgamePenaltyOf("not json")).toBeUndefined();
+  });
+});
+
+describe("penaltyAtLevel", () => {
+  const text = JSON.stringify({
+    resistancePenalty: {
+      entries: [
+        { label: "Act 1 (0%)", penalty: 0 },
+        { label: "Act 2 (-10%)", penalty: -10 },
+        { label: "Endgame (-60%)", penalty: -60 },
+      ],
+    },
+  });
+  const facts = (...ends: number[]) =>
+    ({
+      facts: ends.map((last, i) => ({ id: `acts.act${i + 1}`, values: { lastAreaLevel: last } })),
+    }) as unknown as CampaignFile;
+
+  it("is the entry of the act the level lies in, and the last entry after the campaign", () => {
+    expect([1, 10, 11, 20].map((l) => penaltyAtLevel(text, facts(10, 20), l))).toEqual([0, 0, -10, -10]);
+    expect(penaltyAtLevel(text, facts(10, 20), 21)).toBe(-60);
+  });
+
+  it("is the last entry without campaign facts, and undefined without a list or for an act the list lacks", () => {
+    expect(penaltyAtLevel(text, null, 5)).toBe(-60);
+    expect(penaltyAtLevel("{}", null, 5)).toBeUndefined();
+    expect(penaltyAtLevel("not json", null, 5)).toBeUndefined();
+    expect(penaltyAtLevel(text, facts(10, 20, 30), 25)).toBeUndefined();
   });
 });
