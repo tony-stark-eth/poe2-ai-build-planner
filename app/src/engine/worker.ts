@@ -185,7 +185,9 @@ async function handle(req: Request): Promise<Reply> {
         id: req.id,
         ok: true,
         type: "setSupports",
-        result: measured((p) => ({ build: p.setSupports(req.exclude, req.onlyIfBetter) })),
+        result: measured((p) => ({
+          build: p.setSupports(req.exclude, req.onlyIfBetter, req.supportsExcluded),
+        })),
       };
     case "setCompanions":
       return {

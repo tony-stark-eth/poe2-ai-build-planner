@@ -2878,6 +2878,16 @@ function engine_api.setSupports(text)
     if not effect.support then error("not a support gem: " .. tostring(id), 0) end
     excluded[id] = true
   end
+  -- Support Gem names the trigger skill never gets (a loaded build lost the ones createBuild stored); absent: the stored ones
+  local requestNames
+  if req.supportsExcluded ~= nil then
+    if type(req.supportsExcluded) ~= "table" then error("supportsExcluded must be a list of gem names", 0) end
+    requestNames = {}
+    for _, name in ipairs(req.supportsExcluded) do
+      if type(name) ~= "string" then error("supportsExcluded must be a list of gem names", 0) end
+      requestNames[name] = true
+    end
+  end
   local items, group = ownGear()
   local level = build.characterLevel
   -- the trigger skill's Support Gems go first, so that the main skill's choice never meets them; chosen again at the end
@@ -2922,7 +2932,7 @@ function engine_api.setSupports(text)
   end
   recalculate()
   if triggerGroup then
-    triggerGroup.plannerTrigger.guarded = chooseTriggerSupports(group, triggerGroup, level, supportSockets(level), excluded, triggerGroup.plannerTrigger.supportNames)
+    triggerGroup.plannerTrigger.guarded = chooseTriggerSupports(group, triggerGroup, level, supportSockets(level), excluded, requestNames or triggerGroup.plannerTrigger.supportNames)
   end
   local reply = madeReply(items, {}, chosen, nil)
   if req.onlyIfBetter then reply = reply:sub(1, -2) .. string.format(',"changed":%s}', tostring(changed)) end

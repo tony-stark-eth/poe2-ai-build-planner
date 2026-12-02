@@ -448,4 +448,38 @@ describe("the trigger skill", { skip: !clone && "POB2_CLONE is not set" }, () =>
     assert.ok(cp.trigger);
     noClash(gemsOf(cp.mainSkillGroup), gemsOf(cp.skillGroups.length));
   });
+
+  it("a loaded build keeps the planner's notes out of the trigger skill when the request names them", () => {
+    const held = ["Minion Pact I", "Minion Pact II"];
+    const made = JSON.parse(
+      call(
+        "createBuild",
+        spirits(90, { supports: undefined, needs: NEEDS, needsGate: GATE, needsSupportsExcluded: held }),
+      ),
+    );
+    assert.ok(made.trigger.supports.length > 0, "the trigger has Support Gems at level 90");
+    const xml = pob.engine.call("exportBuild");
+    const names = (r) => r.skillGroups.at(-1).supports.map((s) => s.name);
+    const answers = {};
+    for (const [label, extra] of [
+      ["without", {}],
+      ["with", { supportsExcluded: held }],
+    ]) {
+      pob.engine.call("loadBuild", xml);
+      const loaded = JSON.parse(pob.engine.call("loadBuild", xml));
+      assert.equal(loaded.skillGroups.at(-1).label, "Trigger skill", "recognised after the load");
+      const set = JSON.parse(call("setSupports", { exclude: [], ...extra }));
+      assert.equal(set.skillGroups.at(-1).label, "Trigger skill");
+      assert.equal(set.skillGroups.at(-1).skills[0], made.trigger.name, "the same trigger skill");
+      answers[label] = names(set);
+    }
+    console.log(
+      `after a load, setSupports without supportsExcluded chose [${answers.without}]; with: [${answers.with}]`,
+    );
+    for (const n of answers.with) assert.ok(!held.includes(n), `${n} chosen although the request names it`);
+    assert.ok(answers.with.length > 0);
+    // not a list: refused before anything changes
+    assert.throws(() => call("setSupports", { exclude: [], supportsExcluded: "Gem" }), /supportsExcluded/);
+    assert.throws(() => call("setSupports", { exclude: [], supportsExcluded: [1] }), /supportsExcluded/);
+  });
 });

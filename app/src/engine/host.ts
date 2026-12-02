@@ -254,7 +254,7 @@ export interface PobEngine {
   /** The made build at a character level with a partial tree (api.lua `checkpoint`); the build is changed. */
   checkpoint(request: CheckpointRequest): CheckpointInfo;
   /** Chooses the support gems again without the gems (ids) left out (api.lua `setSupports`); refuses a build with its own items. */
-  setSupports(exclude: string[], onlyIfBetter?: boolean): NewBuildInfo;
+  setSupports(exclude: string[], onlyIfBetter?: boolean, supportsExcluded?: string[]): NewBuildInfo;
   /** Chooses the helper skills again without the skills (ids) left out (api.lua `setCompanions`); refuses a build with its own items. */
   setCompanions(exclude: string[]): NewBuildInfo;
   /** Puts a passive tree into the loaded build and calculates. */
@@ -323,9 +323,16 @@ export function startPob(engine: LuaEngine): PobEngine {
     createBuild: (request) => JSON.parse(engine.call("createBuild", JSON.stringify(request))) as NewBuildInfo,
     setGearTier: (tier) => JSON.parse(engine.call("setGearTier", JSON.stringify({ tier }))) as NewBuildInfo,
     checkpoint: (request) => JSON.parse(engine.call("checkpoint", JSON.stringify(request))) as CheckpointInfo,
-    setSupports: (exclude, onlyIfBetter) =>
+    setSupports: (exclude, onlyIfBetter, supportsExcluded) =>
       JSON.parse(
-        engine.call("setSupports", JSON.stringify({ exclude, ...(onlyIfBetter && { onlyIfBetter }) })),
+        engine.call(
+          "setSupports",
+          JSON.stringify({
+            exclude,
+            ...(onlyIfBetter && { onlyIfBetter }),
+            ...(supportsExcluded?.length && { supportsExcluded }),
+          }),
+        ),
       ) as NewBuildInfo,
     setCompanions: (exclude) =>
       JSON.parse(engine.call("setCompanions", JSON.stringify({ exclude }))) as NewBuildInfo,
