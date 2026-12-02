@@ -185,6 +185,7 @@ Detailplan mit den Zusagen je Ereignis, den Aufgaben des Auftraggebers mit Datum
 
 ### M7 Android-Feinschliff (vor dem Start, bis 10. Dezember)
 
+- [x] UX-Welle 2 aus der UX-Prüfung (2. Dezember, Pull Request 138, Punkte 5 und 7): am Telefon vier Zahlen (Schaden, Leben, EHP, niedrigste Resistenz mit Element) und ein Knopf „All numbers“, der alle Werte in einem Blatt zeigt; Start und Stop im Optimise-Blatt sofort sichtbar; „Best so far“ nicht grün, wenn alles 0,0 % ist; schlichterer Text beim Umverteilen der Attributpunkte
 - [x] UX-Welle 1 aus der UX-Prüfung (2. Dezember, Pull Request 137): Knopf „Guide“ am Telefon neben Optimise, „New build“ als erster Knopf des leeren Starts mit einem Satz dazu, Text nirgends unter 12 px, Bedienelemente mindestens 44 px hoch, „Choose a skill first“ unter einem gesperrten „Create build“, „Build level“ im More-Blatt; der Hinweis im Fuß bricht am Telefon um, damit „Debug“ im Bild bleibt
 - [x] Leitfaden am Telefon leichter zu lesen (2. Dezember, Pull Request 136, UX-Prüfung Punkt 8): eine Leiste mit „Step N of M“ und Knöpfen für den vorigen und nächsten Schritt bleibt oben stehen; „Numbers“ und „Quest rewards“ sind in jedem Schritt eingeklappt, damit Knoten, Support Gems und Ausrüstung zuerst kommen. Nur Anzeige, Format unverändert
 - [ ] Baum mit Touch: Tooltips ohne Überfahren, große Trefferflächen, Aufteilung für schmale Bildschirme

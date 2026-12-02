@@ -110,6 +110,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
+- **2 Dec** · On a phone the build screen shows four numbers: damage, Life, effective hit points and the lowest resistance with its element. "All numbers" opens the rest. Optimise shows its Start button right away.
 - **2 Dec** · Easier on a phone. The first screen leads with "New build" and says in one line where to start. The build screen has a "Guide" button next to Optimise. No text is smaller than 12 pixels and every button is at least 44 pixels high, a size a thumb hits. A greyed-out "Create build" says why.
 - **2 Dec** · The leveling guide is easier to read on a phone. A bar at the top names the step you are reading, "Step 2 of 6", with buttons for the step before and after. Each step shows the nodes, Support Gems and gear first; its numbers and quest rewards are folded away until you open them.
 - **2 Dec** · Smaller fixes from a test of the owner's flow. The best-build table fits a phone screen, and its buttons stay in view on a desktop. The panel says which version the guide is made from. Making the guide says it takes a few minutes and that the app may stay open meanwhile. The guide explains "tier", "Gem level" and the small nodes on the way the first time they appear, and a stray line "Measuring unique items: 0 of 0" is gone.
