@@ -185,6 +185,7 @@ Detailplan mit den Zusagen je Ereignis, den Aufgaben des Auftraggebers mit Datum
 
 ### M7 Android-Feinschliff (vor dem Start, bis 10. Dezember)
 
+- [x] Leitfaden am Telefon leichter zu lesen (2. Dezember, Pull Request 136, UX-Prüfung Punkt 8): eine Leiste mit „Step N of M“ und Knöpfen für den vorigen und nächsten Schritt bleibt oben stehen; „Numbers“ und „Quest rewards“ sind in jedem Schritt eingeklappt, damit Knoten, Support Gems und Ausrüstung zuerst kommen. Nur Anzeige, Format unverändert
 - [ ] Baum mit Touch: Tooltips ohne Überfahren, große Trefferflächen, Aufteilung für schmale Bildschirme
 - [ ] Rechenlast ans Gerät anpassen: Zahl der Worker, Suchraum, Speichergrenze
 - [ ] Veröffentlichung: APK über GitHub Releases, Play Store prüfen
