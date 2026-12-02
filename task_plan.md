@@ -186,7 +186,8 @@ Detailplan mit den Zusagen je Ereignis, den Aufgaben des Auftraggebers mit Datum
 ### M7 Android-Feinschliff (vor dem Start, bis 10. Dezember)
 
 - [x] Design B, Welle B1: Grundlage (2. Dezember, Pull Request 140, Freigabe des Auftraggebers 2. Dezember): Schriften Cinzel (nur Überschriften, 20 px) und Source Sans 3 als Latin-Teilmenge im Paket, nie von einem CDN, mit OFL-Text in den Lizenzen; warme Farben als Tokens statt fest eingetragener Farben; eine Regel für „gewählt“ (Fläche, 2-px-Ring, Haken) und ein Fokusring; gesperrte Knöpfe flach mit gestricheltem Rand. Nur Anzeige
-- [ ] Design B, Welle B2: Baum zuerst am Telefon, hochziehbares Blatt für das Build, Knotenwert als Pille
+- [x] Design B, Welle B2: Baum zuerst am Telefon (2. Dezember, Pull Request 141): die Zahlen liegen in einem Blatt über dem unteren Rand des Baums; eingeklappt zeigt es vier Kacheln und eine Karte mit dem nächsten Schritt (Optimise, wenn Punkte frei sind, sonst Guide), hochgezogen alle Zahlen und die Zeilen des Builds. Die Kachel für den Pool zeigt den größeren von Leben und Energieschild, Schaden je Kreatur nennt „Up to N at once“ aus `minionLimit`. Sprünge und „Fit“ zielen auf den freien Bereich über dem Blatt. „Hide build“ und das Blatt „All numbers“ entfallen. Nur Anzeige
+- [ ] Höchstwert je Element aus PoB2 in die Widerstandskachel („15 % under its maximum of 75 %“, Design B)
 - [ ] Design B, Welle B3: Leitfaden-Schritt („You can take N of M“, „Step N of M“, eingeklappte Teile, „Reachable at level“)
 - [ ] Design B, Welle B4: New build, Karten im Optimise-Blatt, More-Blatt, leere und Fehlerzustände
 - [ ] Design B, Welle B5: Desktop
