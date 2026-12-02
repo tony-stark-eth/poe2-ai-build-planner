@@ -91,7 +91,7 @@ The Windows installer is not signed yet, so Windows may show a blue "Windows pro
 ## Progress
 
 <!-- status:start -->
-**First release (M0 to M5): 75 of 95 tasks done** `███████░░░`
+**First release (M0 to M5): 76 of 96 tasks done** `███████░░░`
 
 | | Milestone | Target (2026) | Tasks | State |
 |---|---|---|---|---|
@@ -100,7 +100,7 @@ The Windows installer is not signed yet, so Windows may show a blue "Windows pro
 | M2 | Calculation engine | 5 Dec | `██████████` 11/11 | ✅ done |
 | M3 | Optimizer: best build for a class from a given level | 8 Dec | `██████████` 12/12 | ✅ done |
 | M4 | 1.0 data and packaging | 10 Dec | `██████░░░░` 5/8 | 🚧 in progress |
-| M4b | Leveling guide and AI assistant | 10 Dec | `███████░░░` 35/45 | 🚧 in progress |
+| M4b | Leveling guide and AI assistant | 10 Dec | `███████░░░` 36/46 | 🚧 in progress |
 | M5 | Launch day, version 0.1 | 11 Dec | `░░░░░░░░░░` 0/6 | ⏳ planned |
 | M6 | After launch: plan backwards from a skill, chat in the app, faster engine | about 24 Dec | `░░░░░░░░░░` 0/6 | ⏳ planned |
 | M7 | Android polish | 10 Dec | `░░░░░░░░░░` 0/3 | ⏳ planned |
@@ -110,6 +110,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
+- **2 Dec** · Smaller fixes from a test of the owner's flow. The best-build table fits a phone screen, and its buttons stay in view on a desktop. The panel says which version the guide is made from. Making the guide says it takes a few minutes and that the app may stay open meanwhile. The guide explains "tier", "Gem level" and the small nodes on the way the first time they appear, and a stray line "Measuring unique items: 0 of 0" is gone.
 - **2 Dec** · The leveling guide starts at level 1. When your main skill comes later, the guide used to begin at the end of Act 1 and covered the first levels in one line each. Now every skill you play before it has a step of its own, such as "Levels 1 to 5: Spark", with the points to take, Support Gems and gear. The level you type in points at that step.
 - **2 Dec** · Each step of the leveling guide now says which gear slots to upgrade first. The planner makes every piece you wear one tier better, one at a time, and measures what it adds to your build. The line "Upgrade first" names the three slots that add most damage, and a slot that adds survival but no damage when there is one. Steps after the campaign have no such line, because their gear is already the best tier the planner assumes.
 - **2 Dec** · The spell that triggers your main skill gets its own Support Gems. Raging Spirits appear only when you cast a fire spell yourself; the guide named that spell but left its sockets empty. Now the planner chooses its Support Gems by calculation, never one the main skill already uses, never one that leaves an attribute missing, and never Minion Pact, which the calculation counts as free while in the game it drains one of your minions. The guide, the build screen and the assistant name them. The best builds calculated in advance are calculated again for this.
@@ -117,7 +118,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **1 Dec** · A quick tap can no longer start two gear changes at once. Right after a new build appeared, the gear tier buttons were free for a moment before the planner began to choose gear and gems; a tap in that moment started a second choice beside the first, and whichever ended last won. The buttons are now disabled from the first moment, and gear changes run one after another. The best builds calculated in advance are published again for all eight classes: on GitHub's slower machines the Witch now gets the same two unique items as on the development machine.
 - **1 Dec** · Trying unique items is faster. When a build wears a unique item it lacks attributes for, Optimise re-chooses attribute nodes and has the whole build calculated for every step; it asked for the same build again and again. Within one search each build is now calculated once. The part of "Best build for my class" that tries unique items takes about 11 minutes instead of 14 on the development machine, with the same result to the last digit.
 - **1 Dec** · The best build shows first, the unique items follow, and a slow device gets the same result as a fast one. "Best build for my class" now shows and keeps the winner as soon as it is found; the part that tries unique items runs after it with its own progress and a Stop button, and "Try unique items" starts it again later. Until now a ten-minute safety clock could end one of the rule's searches early on a slow machine: one class got two unique items on the development machine and none on GitHub's. No search of the rule ends by a clock any more. When the last search with the items does not hold, the version keeps the items that held before it, and the result file lists what was tried. The engine's Lua starts with a fixed hash seed, so two runs write the same bytes.
-- **1 Dec** · The guide shows each step on the passive tree. Every step of the leveling guide has a button "Show on the tree": the guide closes and the tree shows that step, with the points to take now bright, the points of earlier steps muted and everything else dimmed, framed so that the step fits the screen. A strip names the step and its number of points and goes to the step before or after, back to the guide at that step, or closes. On a phone the gear rows make room for the tree meanwhile. The view only shows: a tap on a node describes it and changes nothing. With your level typed in, the block "Where you are" has the button for the step you are in.
 
 ## For developers
 
