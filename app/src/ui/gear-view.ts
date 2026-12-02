@@ -53,11 +53,18 @@ export function gearViewOf(
   tier: GearTier,
   plan: AssumedGearPlan,
   worn: readonly WornUnique[] = [],
+  /** The label of the resistance penalty the numbers count ("Act 2 (-10%)"); null or left out: none is named. */
+  penalty: string | null = null,
 ): GearViewModel {
   const guideGear = { tier, pieces: plan.pieces, check: plan.check, facts: plan.facts };
   return {
     intro: `Every number of this build assumes this gear (tier ${tier}). Compare it with what you wear or can get.`,
-    how: tierMeaning(plan.facts, tier),
+    how: [
+      tierMeaning(plan.facts, tier),
+      penalty ? `Resistances are counted with the penalty "${penalty}", the one the guide uses for this level.` : "",
+    ]
+      .filter(Boolean)
+      .join(" "),
     slots: plan.pieces.map((piece) => {
       const ordered = [
         ...piece.mods.filter((m) => m.why !== "template"),

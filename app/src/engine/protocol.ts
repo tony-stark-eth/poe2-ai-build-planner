@@ -162,6 +162,8 @@ export interface CreateBuildRequest {
    * below the item's level requirement keeps the rare piece (the answer says so). Sorted by place by the caller.
    */
   uniques?: UniqueWear[];
+  /** One of the penalties of PoB2's list (`rules`) the build is calculated with; left out: PoB2's default, the endgame penalty. */
+  resistancePenalty?: number;
 }
 
 /** Which helper skills may not be chosen. */

@@ -8,6 +8,8 @@ import type {
   UniqueWear,
 } from "../engine/protocol";
 import { WEAR_SLOTS } from "../engine/protocol";
+import type { CampaignFile } from "../rules/campaign";
+import { actOfLevel } from "./checkpoints";
 
 /**
  * What the engine's `checkpoint` needs for one build at one level with one tree. A made build on screen and every step of the
@@ -116,4 +118,40 @@ export function endgamePenaltyOf(rulesText: string): number | undefined {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * The entry of PoB2's resistance penalty list a made build is calculated with at a level: the act the level lies in
+ * (`actOfLevel`), and the last entry (the endgame penalty) after the campaign or without campaign facts. It is the entry the
+ * guide's step of that level uses. Undefined when the rules text names no list or no entry for the act.
+ */
+export function penaltyEntryAtLevel(
+  rulesText: string,
+  campaign: CampaignFile | null,
+  level: number,
+): { label: string; penalty: number } | undefined {
+  try {
+    const parsed = JSON.parse(rulesText) as {
+      resistancePenalty?: { entries?: { label?: unknown; penalty?: unknown }[] };
+    };
+    const entries = parsed.resistancePenalty?.entries ?? [];
+    const act = actOfLevel(campaign, level);
+    const found =
+      act === null
+        ? entries[entries.length - 1]
+        : entries.find((e) => typeof e.label === "string" && new RegExp(`^Act ${act}\\b`, "i").test(e.label));
+    if (typeof found?.penalty !== "number") return undefined;
+    return { label: typeof found.label === "string" ? found.label : "", penalty: found.penalty };
+  } catch {
+    return undefined;
+  }
+}
+
+/** The penalty of `penaltyEntryAtLevel`; undefined when there is none. */
+export function penaltyAtLevel(
+  rulesText: string,
+  campaign: CampaignFile | null,
+  level: number,
+): number | undefined {
+  return penaltyEntryAtLevel(rulesText, campaign, level)?.penalty;
 }

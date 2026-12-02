@@ -5,7 +5,7 @@ import type { StandInSpan } from "./stand-in";
 export type Checkpoint = {
   level: number;
   label: string;
-  /** The act whose end this checkpoint is; absent for any other level. */
+  /** The act whose end this checkpoint is, or the act a build's own level lies in (`actOfLevel`); absent after the campaign. */
   act?: number;
   /** Set at the level where maps start (the first waystone tier of the campaign facts). */
   maps?: MapsStart;
@@ -58,6 +58,14 @@ function actEnds(campaign: CampaignFile | null): Array<{ act: number; level: num
   return out;
 }
 
+/**
+ * The act a character of this level plays in: the first act whose last area level is not below the level (a level between two acts
+ * belongs to the next one). Null above the last act the facts list, and without facts: the caller uses the endgame penalty then.
+ */
+export function actOfLevel(campaign: CampaignFile | null, level: number): number | null {
+  return actEnds(campaign).find((e) => e.level >= level)?.act ?? null;
+}
+
 /** Where maps start, from the facts' waystone tiers; null when the facts do not give all four numbers. */
 export function mapsStart(campaign: CampaignFile | null): MapsStart | null {
   const v = factOf(campaign, "endgame.waystonetier")?.values;
@@ -100,7 +108,9 @@ export function checkpointLevels(
   for (const c of found) if (c.level >= 1 && c.level < top && !byLevel.has(c.level)) byLevel.set(c.level, c);
   const out = [...byLevel.values()].sort((a, b) => a.level - b.level);
   const atTop = found.find((c) => c.level === top);
-  out.push(atTop ?? { level: top, label: `Level ${top}` });
+  // the build's own level inside the campaign is calculated with the penalty of the act it lies in, like every other step
+  const act = actOfLevel(campaign, top);
+  out.push(atTop ?? { level: top, label: `Level ${top}`, ...(act !== null && { act }) });
   return out;
 }
 

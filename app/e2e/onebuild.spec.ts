@@ -94,6 +94,8 @@ test.use({ viewport: { width: 1280, height: 800 } });
 interface Case {
   name: string;
   args: Json;
+  /** The resistance penalty of the guide's last step: the act of the level inside the campaign, the endgame penalty (-60) after it. */
+  penalty?: number;
 }
 
 const CASES: Case[] = [
@@ -108,6 +110,12 @@ const CASES: Case[] = [
     },
   },
   { name: "hit", args: { className: "Sorceress", level: 100, skill: "Arc", gearTier: "typical" } },
+  // inside the campaign: level 40 lies in act 3, whose penalty the screen and the guide's last step count
+  {
+    name: "act3",
+    args: { className: "Witch", level: 40, skill: "Fireball", gearTier: "typical" },
+    penalty: -20,
+  },
 ];
 
 for (const c of CASES) {
@@ -141,7 +149,9 @@ for (const c of CASES) {
     for (const k of keys) expect(build.numbers[k], `${k}: screen against guide`).toBe(last.answer.stats[k]);
     expect(supportsOf(build.mainSkillSupports)).toEqual(supportsOf(last.answer.supports));
     expect(helpersOf(build.helperSkills)).toEqual(helpersOf(last.answer.helpers));
-    expect(last.resistancePenalty.penalty).toBe(-60);
+    expect(last.resistancePenalty.penalty).toBe(c.penalty ?? -60);
+    // the screen counts the same penalty: the guide notes any difference from the engine's own
+    expect((last.notes as string[]).filter((n) => /resistance penalty/.test(n))).toEqual([]);
     // no "more than the rules give" note: the budget by level is the guide's
     expect((last.notes as string[]).filter((n) => /more than/.test(n))).toEqual([]);
 

@@ -3,7 +3,8 @@
 //
 // Every number comes from the engine (Path of Building 2); nothing is computed here.
 import { batch, computed, effect, type ReadonlySignal, type Signal, signal } from "@preact/signals";
-import { endgamePenaltyOf, fitRequest } from "../guide/fit";
+import { fitRequest, penaltyEntryAtLevel } from "../guide/fit";
+import { type CampaignFile, campaignPack } from "../rules/campaign";
 import { type SkillFactsFile, skillFactsPack } from "../rules/skill-facts";
 import {
   finishApply,
@@ -609,6 +610,8 @@ export function createSession(deps: SessionDeps) {
   const hasBuild = computed(() => stats.value !== null);
   /** True while gear, gems and helper skills are being chosen (a fit); the strip says so. */
   const fitting = signal(false);
+  /** The label of the resistance penalty (PoB2's list) the last make or fit counted, e.g. "Act 2 (-10%)"; null before one. */
+  const penaltyLabel = signal<string | null>(null);
   /**
    * How many builds are in the making: from the start of "New build" or a remake until the fit that follows has ended. The
    * numbers show before that (the frame's), so "has numbers" does not say that the build is the one to work on.
@@ -856,7 +859,7 @@ export function createSession(deps: SessionDeps) {
     const g = deps.graph.peek();
     if (!pool || !g || !assumedGear.peek() || !pool.fitOnHelper) return null;
     await needsForMain();
-    const request = fitRequestFor(state, await endgamePenalty());
+    const request = fitRequestFor(state, await penaltyAtLevel(state.level));
     if (!request) return null;
     const outcome = await pool.fitOnHelper(request);
     if (outcome.status !== "ok" || !outcome.value.stats) return null;
@@ -1034,7 +1037,10 @@ export function createSession(deps: SessionDeps) {
         return { error: "This engine cannot create builds." };
       }
       skeleton = fitsAfter && request.gear !== false && !!p.fitCode;
-      made = await p.createBuildCode(skeleton ? { ...request, skeleton: true } : request);
+      // a build at a level counts the resistance penalty of the act that level lies in, like the guide's step of that level
+      const penalty = request.resistancePenalty ?? (await penaltyAtLevel(request.level));
+      const asked = penalty === undefined ? request : { ...request, resistancePenalty: penalty };
+      made = await p.createBuildCode(skeleton ? { ...asked, skeleton: true } : asked);
     } catch (e) {
       settle();
       // the engine's errors carry a Lua stack trace; the first line is the reason
@@ -1382,11 +1388,32 @@ export function createSession(deps: SessionDeps) {
     return { error: null };
   }
 
-  /** The endgame resistance penalty of the engine's rules, read once; undefined when the rules cannot be read. */
-  let penalty: Promise<number | undefined> | null = null;
-  function endgamePenalty(): Promise<number | undefined> {
-    penalty ??= rulesText().then((answer) => ("text" in answer ? endgamePenaltyOf(answer.text) : undefined));
-    return penalty;
+  /** The campaign facts and the rules text the penalties come from, read once; null when the rules cannot be read. */
+  let penaltySources: Promise<{ text: string; campaign: CampaignFile | null } | null> | null = null;
+  /**
+   * The resistance penalty a made build is calculated with at a level: the act's entry of the engine's list, the endgame penalty
+   * after the campaign (the guide's step of that level uses the same number). Undefined when the rules cannot be read.
+   */
+  async function penaltyAtLevel(level: number): Promise<number | undefined> {
+    penaltySources ??= (async () => {
+      const answer = await rulesText();
+      if (!("text" in answer)) return null;
+      try {
+        const pack = await campaignPack(treeVersionOf(JSON.parse(answer.text)));
+        return { text: answer.text, campaign: pack?.campaign ?? null };
+      } catch {
+        return { text: answer.text, campaign: null };
+      }
+    })();
+    const sources = await penaltySources;
+    if (sources === null) {
+      penaltySources = null;
+      return undefined;
+    }
+    const entry = penaltyEntryAtLevel(sources.text, sources.campaign, level);
+    // the build on screen is made and fitted for this level: the gear dialog names the penalty its numbers count
+    if (entry) penaltyLabel.value = entry.label === "" ? null : entry.label;
+    return entry?.penalty;
   }
 
   /**
@@ -1395,7 +1422,7 @@ export function createSession(deps: SessionDeps) {
    */
   function fitRequestFor(
     state: BuildState,
-    endgame: number | undefined,
+    penalty: number | undefined,
     change: FitChange = {},
   ): CheckpointRequest | null {
     const g = deps.graph.peek();
@@ -1425,7 +1452,7 @@ export function createSession(deps: SessionDeps) {
         a.companions === undefined
           ? null
           : { exclude: change.companionsExclude ?? (a.companionsExcluded ?? []).map((x) => x.id) },
-      resistancePenalty: endgame,
+      resistancePenalty: penalty,
       weaponSetNodes: Object.fromEntries(
         Object.entries(sets).map(([key, ids]) => [key, ids.filter((id) => present.has(id))]),
       ),
@@ -1500,7 +1527,7 @@ export function createSession(deps: SessionDeps) {
 
   async function fitNow(change: FitChange, use?: NewBuildCode): Promise<{ error: string | null }> {
     if (!assumedGear.peek() || !imported) return { error: "This build has no assumed gear to change." };
-    const endgame = await endgamePenalty();
+    const penalty = await penaltyAtLevel(deps.history.peek()?.present.level ?? 0);
     await needsForMain();
     let key = "";
     let chose: string | null = null;
@@ -1515,7 +1542,7 @@ export function createSession(deps: SessionDeps) {
         p.fitCode &&
         (() => {
           const h = deps.history.peek();
-          const request = h && fitRequestFor(h.present, endgame, change);
+          const request = h && fitRequestFor(h.present, penalty, change);
           if (!request) throw new Error("There is no build to fit.");
           key = specKey.peek();
           // a fit calculated for a proposal is taken over without calculating again
@@ -1543,7 +1570,7 @@ export function createSession(deps: SessionDeps) {
     if (!assumedGear.peek()) return { error: null };
     const h = deps.history.peek();
     await needsForMain();
-    const request = h && fitRequestFor(h.present, await endgamePenalty());
+    const request = h && fitRequestFor(h.present, await penaltyAtLevel(h.present.level));
     const found = request ? fits.get(JSON.stringify(request)) : undefined;
     fits.clear();
     return fitBuild({}, found);
@@ -1836,13 +1863,14 @@ export function createSession(deps: SessionDeps) {
     setCompanions,
     fit: fitBuild,
     fitting,
+    penaltyLabel,
     making,
     step,
     applyFit,
     fitRequestFor,
     needsForMain,
     needsOfSkillName,
-    endgamePenalty,
+    penaltyAtLevel,
     notFitted,
     repickError,
     repickCompanionsError,

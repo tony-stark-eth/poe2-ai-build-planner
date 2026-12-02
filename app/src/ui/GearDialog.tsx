@@ -28,7 +28,7 @@ export function GearDialog(props: {
     if (props.open && !el.open) el.showModal();
     else if (!props.open && el.open) el.close();
   }, [props.open]);
-  const view = gearViewOf(props.tier, props.plan, props.worn ?? []);
+  const view = gearViewOf(props.tier, props.plan, props.worn ?? [], session.penaltyLabel.value);
   const fitting = session.fitting.value;
   const step = session.step.value;
   return (
