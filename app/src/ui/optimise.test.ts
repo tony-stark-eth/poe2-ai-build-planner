@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { makeTree } from "../../tests/helpers/make-tree";
 import type { NodePowerResult, Outcome } from "../engine/pool";
 import type { NodeChange, PowerStat, Stats } from "../engine/protocol";
+import { OPTIMISE_BUDGET } from "../optimizer/budget";
 import { statsOf } from "../optimizer/fake";
 import type { EvaluationPool } from "../optimizer/pool-evaluator";
 import type { SearchResult } from "../optimizer/search";
@@ -83,6 +84,9 @@ class FakePool implements EvaluationPool {
     return { status: "ok", value: [] };
   }
 }
+
+// a pool that answers every tree the same has no use for the filling of free points: it would take the cheapest nodes
+const NO_FILL = { ...OPTIMISE_BUDGET, fillEvaluations: 0 };
 
 function setup(
   options: {
@@ -261,7 +265,7 @@ describe("optimise controller", () => {
       value: c.map(() => statsOf({ TotalDPS: 100, CombinedDPS: 100 })),
     });
     const { optimise } = setup({ pool });
-    optimise.start();
+    optimise.start({ budget: NO_FILL });
     await reaches(optimise, "proposal");
     const p = optimise.proposal.value;
     expect(p?.empty).toBe(true);
@@ -376,7 +380,7 @@ describe("optimise controller", () => {
       value: c.map(() => statsOf({ TotalDPS: 100, CombinedDPS: 100 })),
     });
     const empty = setup({ pool });
-    empty.optimise.start();
+    empty.optimise.start({ budget: NO_FILL });
     await reaches(empty.optimise, "proposal");
     empty.optimise.applyProposal();
     expect(empty.afterApply).not.toHaveBeenCalled();
@@ -389,7 +393,7 @@ describe("optimise controller", () => {
       value: c.map(() => statsOf({ TotalDPS: 100, CombinedDPS: 100 })),
     });
     const empty = setup({ pool });
-    empty.optimise.start();
+    empty.optimise.start({ budget: NO_FILL });
     await reaches(empty.optimise, "proposal");
     empty.optimise.applyProposal();
     expect(empty.applied).toEqual([]);
@@ -493,7 +497,7 @@ describe("levelling order of a proposal", () => {
       value: c.map(() => statsOf({ TotalDPS: 100, CombinedDPS: 100 })),
     });
     const empty = setup({ pool });
-    empty.optimise.start();
+    empty.optimise.start({ budget: NO_FILL });
     await reaches(empty.optimise, "proposal");
     empty.optimise.showOrder();
     expect(empty.optimise.order.value.phase).toBe("idle");

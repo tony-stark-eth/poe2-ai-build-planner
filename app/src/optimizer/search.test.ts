@@ -647,14 +647,28 @@ describe("filling free points", () => {
     checkValid(r.state);
   });
 
-  it("does not take what lowers the goal's score, and leaves points free when nothing raises the other figure", async () => {
+  it("does not take what lowers the goal's score or the other figure", async () => {
     const model: FakeModel = { damage: { 602: -5, 702: -3, 102: -1 }, defence: { 102: 30, 202: 10 } };
     const r = await fillFrom(model);
-    expect(ids(r.state.allocated)).toEqual([201, 202, 601, 602, 701, 702]);
-    expect(r.fill?.spent).toBe(2);
-    const none = await fillFrom({ damage: { 602: -5, 702: -3 } });
-    expect(ids(none.state.allocated)).toEqual([601, 602, 701, 702]);
-    expect(none.fill?.spent).toBe(0);
+    // 102 raises defence but lowers damage; the arm of 202 raises defence; the rest is neutral and fills the other points
+    expect(ids(r.state.allocated)).not.toContain(102);
+    expect(ids(r.state.allocated)).toEqual(expect.arrayContaining([201, 202]));
+    // a take that lowers the other figure is left out, however many points stay free
+    const lowers = await fillFrom({ damage: { 602: -5, 702: -3 }, defence: { 302: -5 } });
+    expect(ids(lowers.state.allocated)).not.toContain(302);
+  });
+
+  it("spends every point when no take raises either figure: the cheapest take that lowers neither, ties by node", async () => {
+    const r = await fillFrom({ damage: { 602: -5, 702: -3 } });
+    const base = [601, 602, 701, 702];
+    expect(ids(r.state.allocated).length).toBe(base.length + 4);
+    expect(r.fill).toMatchObject({ spent: 4, gained: 0 });
+    // the same tree every time
+    const again = await fillFrom({ damage: { 602: -5, 702: -3 } });
+    expect(ids(again.state.allocated)).toEqual(ids(r.state.allocated));
+    // the figures did not fall
+    expect(r.stats.TotalDPS).toBe(92);
+    expect(r.stats.TotalEHP).toBe(100);
   });
 
   it("breaks a tie by node and does nothing for the balanced goal or without a budget", async () => {
@@ -716,6 +730,7 @@ describe("filling with a small node of the ascendancy", () => {
     const idsOf = (nodes: Iterable<number>) => [...nodes].map((i) => world.nodes[i]?.id).sort();
     expect(idsOf(r.state.allocated)).toContain(902);
     expect(r.stats.TotalDPS).toBe(110);
-    expect(r.fill).toMatchObject({ gained: 1, spent: 0 });
+    // the second point has nothing left that raises a figure: the notable that adds nothing takes it
+    expect(r.fill).toMatchObject({ gained: 1, spent: 1 });
   });
 });
