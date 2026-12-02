@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { createMemoryStore } from "../data/kv";
+import { chooseStandIn } from "../guide/stand-in";
+import type { SkillInfo } from "./protocol";
 import type { RankRow } from "./rank-session";
-import { type StandInAsk, StandInCache, type StandInKey } from "./stand-in-cache";
+import {
+  readStandIn,
+  type StandInAsk,
+  StandInCache,
+  type StandInKey,
+  type StandInRows,
+} from "./stand-in-cache";
 
 const key: StandInKey = { commit: "c1", engineId: "e1", rulesId: "r1", className: "Witch", tier: "typical" };
 
@@ -196,5 +204,130 @@ describe("StandInCache", () => {
       await new StandInCache(() => store).supports({ ...key, commit: "c2" }, 7, "x", {}, async () => gems);
       expect((await store.keys("standin:")).every((k) => k.includes(":c2:"))).toBe(true);
     });
+  });
+});
+
+describe("readStandIn", () => {
+  it("keeps well formed rows and drops the rest", () => {
+    const read = readStandIn({
+      rows: { "5": { x: row("x"), y: { id: "other" } }, bad: { z: row("z") }, "7": "no" },
+    });
+    expect(read).toEqual({ rows: { "5": { x: row("x") } } });
+  });
+
+  it("answers null for nothing usable", () => {
+    expect(readStandIn(null)).toBeNull();
+    expect(readStandIn({ rows: {} })).toBeNull();
+    expect(readStandIn({ rows: [] })).toBeNull();
+    expect(readStandIn({ rows: { "5": { x: { ...row("x"), error: "no" } } } })).toBeNull();
+  });
+});
+
+describe("StandInCache.seed", () => {
+  it("makes a later measure ask for nothing, and keeps what was there", async () => {
+    const cache = new StandInCache(() => null);
+    const a = asker();
+    await cache.measure(key, 5, ["x"], {}, a.ask);
+    const added = await cache.seed(key, {
+      rows: { "5": { x: row("x", 99), y: row("y") }, "9": { z: row("z") } },
+    });
+    expect(added).toBe(2);
+    const rows = await cache.measure(key, 5, ["x", "y"], {}, a.ask);
+    await cache.measure(key, 9, ["z"], {}, a.ask);
+    expect(a.asked).toEqual([["x"]]);
+    // the row measured here stays, the seeded one for x is not taken
+    expect(rows[0]?.figure).toBe(10);
+  });
+
+  it("survives a restart through the store", async () => {
+    const store = createMemoryStore();
+    await new StandInCache(() => store).seed(key, { rows: { "5": { x: row("x") } } });
+    const a = asker();
+    const rows = await new StandInCache(() => store).measure(key, 5, ["x"], {}, a.ask);
+    expect(rows.map((r) => r.id)).toEqual(["x"]);
+    expect(a.asked).toEqual([]);
+  });
+});
+
+describe("StandInCache.seed with Support Gems", () => {
+  const gems = [{ name: "G", tier: 2 }];
+
+  it("answers a later supports call without asking, also after a restart", async () => {
+    const store = createMemoryStore();
+    await new StandInCache(() => store).seed(key, { rows: {}, supports: { "7": { x: gems } } });
+    let asked = 0;
+    const answer = await new StandInCache(() => store).supports(key, 7, "x", {}, async () => {
+      asked++;
+      return null;
+    });
+    expect(answer).toEqual(gems);
+    expect(asked).toBe(0);
+  });
+
+  it("reads only well formed lists", () => {
+    const read = readStandIn({
+      rows: { "5": { x: row("x") } },
+      supports: { "7": { x: gems, y: [{ name: 1 }] }, bad: { x: gems } },
+    });
+    expect(read?.supports).toEqual({ "7": { x: gems } });
+  });
+});
+
+describe("a guide made from taken-over measurements", () => {
+  const info = (id: string, minLevel: number): SkillInfo => ({
+    id,
+    name: id.toUpperCase(),
+    gemType: "Spell",
+    tags: [],
+    weaponTypes: [],
+    minLevel,
+    attribute: "int",
+    attributes: ["int"],
+  });
+  const all = [info("a", 2), info("b", 5), info("c", 9), info("main", 20)];
+  const main = all[3] as SkillInfo;
+  const figures: Record<number, Record<string, number>> = {
+    2: { a: 10 },
+    5: { a: 12, b: 30 },
+    9: { b: 31, c: 90 },
+  };
+  const rowsAt = (level: number, ids: readonly string[]): RankRow[] =>
+    ids.map((id) => row(id, figures[level]?.[id] ?? 0));
+
+  it("chooses the same spans as a guide that measures, and asks the engine for nothing", async () => {
+    // the rule of the best build: measure through a cache while recording the rows
+    const measuring = new StandInCache(() => null);
+    const recorded: StandInRows = { rows: {} };
+    const spans = await chooseStandIn(
+      main,
+      all,
+      async (level, ids) => {
+        const rows = await measuring.measure(key, level, ids, {}, async (missing) => rowsAt(level, missing));
+        recorded.rows[String(level)] = {
+          ...recorded.rows[String(level)],
+          ...Object.fromEntries(rows.map((r) => [r.id, r])),
+        };
+        return rows;
+      },
+      null,
+    );
+    expect(spans.length).toBeGreaterThan(0);
+
+    // the guide on another device: seeded from the file, the engine is never asked
+    const taken = new StandInCache(() => null);
+    await taken.seed(key, readStandIn(JSON.parse(JSON.stringify(recorded))) as StandInRows);
+    let engineCalls = 0;
+    const again = await chooseStandIn(
+      main,
+      all,
+      (level, ids) =>
+        taken.measure(key, level, ids, {}, async () => {
+          engineCalls++;
+          return [];
+        }),
+      null,
+    );
+    expect(engineCalls).toBe(0);
+    expect(again).toEqual(spans);
   });
 });

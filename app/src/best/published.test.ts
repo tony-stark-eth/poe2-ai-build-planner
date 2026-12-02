@@ -55,6 +55,54 @@ const fileFor = (key = KEY): PublishedFile => ({
   publishedAt: "2026-12-01T00:00:00.000Z",
 });
 
+const standInRow = {
+  id: "s1",
+  name: "S1",
+  gemType: "Spell",
+  role: "damage",
+  figure: 5,
+  damageKind: "hit",
+  minionLimit: null,
+  castTime: 1,
+  reach: [],
+  needs: [],
+  description: null,
+  allMinions: null,
+  ehp: null,
+  weapon: null,
+};
+
+describe("the stand-in measurements of a published file", () => {
+  it("are kept when well formed", () => {
+    const file = fileFor();
+    const standIn = { rows: { "5": { s1: standInRow } } };
+    const read = readPublished({ ...file, result: { ...file.result, standIn } }, KEY, expectFor);
+    expect(read?.result.standIn).toEqual(standIn);
+  });
+
+  it("are left out when damaged, and the file stays valid", () => {
+    const file = fileFor();
+    const read = readPublished(
+      { ...file, result: { ...file.result, standIn: { rows: { "5": { s1: { id: "s1" } } } } } },
+      KEY,
+      expectFor,
+    );
+    expect(read).not.toBeNull();
+    expect(read?.result.standIn).toBeUndefined();
+  });
+
+  it("are kept in the store when the file is taken over", async () => {
+    const file = fileFor();
+    const standIn = { rows: { "5": { s1: standInRow } } };
+    const store = withPublished(kvBestStore(createMemoryStore()), async () => ({
+      ...file,
+      result: { ...file.result, standIn },
+    }));
+    const result = await store.result(KEY, expectFor);
+    expect(result?.standIn).toEqual(standIn);
+  });
+});
+
 describe("bestFileName", () => {
   it("uses only a-z 0-9 . _ - and ends in .json", () => {
     const name = bestFileName(KEY);

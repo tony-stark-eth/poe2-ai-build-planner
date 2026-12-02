@@ -58,10 +58,13 @@ case "$MODE" in
       OUT_ARGS=(-v "$(realpath "$E2E_OUT")":/e2e-out -e E2E_OUT=/e2e-out)
     fi
     CPU_ARGS=()
+    # BEST_FILE_DIR: a directory of published best-build files the guide mode answers the Pages address with (read only)
+    FILE_ARGS=()
+    if [ -n "${BEST_FILE_DIR:-}" ]; then FILE_ARGS=(-v "$(realpath "$BEST_FILE_DIR")":/best-files:ro -e BEST_FILE_DIR=/best-files); fi
     if [ -n "${E2E_CPUS:-}" ]; then CPU_ARGS=(--cpus "$E2E_CPUS"); fi
     E2E_CMD='npm run e2e && npm run e2e:live'
     if [ -n "${E2E_ONLY:-}" ]; then E2E_CMD='npx playwright test --grep @live --retries="${E2E_RETRIES:-2}" "$E2E_ONLY"'; fi
-    docker run --rm --ipc=host --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=1 -e E2E_ONLY="${E2E_ONLY:-}" -e BEST_EXPORT="${BEST_EXPORT:-}" -e BEST_CLASS="${BEST_CLASS:-}" -e BEST_STAGE_FILE="${BEST_STAGE_FILE:-}" -e E2E_RETRIES="${E2E_RETRIES:-2}" ${CPU_ARGS[@]+"${CPU_ARGS[@]}"} ${OUT_ARGS[@]+"${OUT_ARGS[@]}"} \
+    docker run --rm --ipc=host --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=1 -e E2E_ONLY="${E2E_ONLY:-}" -e BEST_EXPORT="${BEST_EXPORT:-}" -e BEST_CLASS="${BEST_CLASS:-}" -e BEST_STAGE_FILE="${BEST_STAGE_FILE:-}" -e E2E_RETRIES="${E2E_RETRIES:-2}" ${CPU_ARGS[@]+"${CPU_ARGS[@]}"} ${OUT_ARGS[@]+"${OUT_ARGS[@]}"} ${FILE_ARGS[@]+"${FILE_ARGS[@]}"} \
       -v "$PWD":/app -v "$PWD/../spikes/pob2-headless":/reference-builds:ro -e REFERENCE_BUILD=/reference-builds/sample-build-realistic.xml \
       -w /app "$PLAYWRIGHT_IMAGE" bash -euo pipefail -c "$E2E_CMD" ;;
   assistant-bridge)
