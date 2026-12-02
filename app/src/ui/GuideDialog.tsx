@@ -33,7 +33,41 @@ import { openEntryId, playerLevelOfOpen, storePlayerLevel } from "./player-level
 
 const PDF_FAILED = "The PDF could not be saved. Use Copy as text instead.";
 
-function Parts(props: { parts: readonly GuidePart[] }) {
+/** The lists of a step that are folded until the player asks for them: the first screen of a step is nodes, gems and gear. */
+const FOLDED_HEADINGS: readonly string[] = ["Numbers", "Quest rewards"];
+
+const isFolded = (part: GuidePart): boolean => part.kind === "h3" && FOLDED_HEADINGS.includes(part.text);
+
+function Parts(props: { parts: readonly GuidePart[]; fold?: boolean }) {
+  if (props.fold) {
+    // a folded heading takes the parts up to the next sub-heading; the text is the same, only closed
+    const out: preact.ComponentChildren[] = [];
+    const parts = props.parts;
+    let i = 0;
+    while (i < parts.length) {
+      const first = parts[i] as GuidePart;
+      let end = i + 1;
+      if (isFolded(first)) {
+        while (end < parts.length && (parts[end] as GuidePart).kind !== "h3") end++;
+        out.push(
+          <details
+            class="guide-fold"
+            data-testid="guide-fold"
+            data-fold={(first as { text: string }).text}
+            key={i}
+          >
+            <summary>{(first as { text: string }).text}</summary>
+            <Parts parts={parts.slice(i + 1, end)} />
+          </details>,
+        );
+      } else {
+        while (end < parts.length && !isFolded(parts[end] as GuidePart)) end++;
+        out.push(<Parts key={i} parts={parts.slice(i, end)} />);
+      }
+      i = end;
+    }
+    return <>{out}</>;
+  }
   return (
     <>
       {props.parts.map((part, i) => {
@@ -141,6 +175,21 @@ function Ready(props: { state: Extract<GuideState, { kind: "ready" }>; stale: bo
       if (Number.isInteger(n) && n >= 1 && n <= MAX_PLAYER_LEVEL) void storePlayerLevel(id, n);
     }
   };
+  // the step the bar names: the one the dialog opened at, then the one the player moved to or opened
+  const [cur, setCur] = useState(() => (focus !== null ? focus : Math.max(hereStep, 0)));
+  const steps = stepAt ? stepAt.length : 0;
+  const goStep = (to: number) => {
+    const el = scroller.current;
+    if (!el || to < 0 || to >= steps) return;
+    const all = el.querySelectorAll<HTMLDetailsElement>("details.guide-section[data-step]");
+    for (const d of all) if (d.open && d.dataset.step !== String(to)) d.open = false;
+    const target = el.querySelector<HTMLDetailsElement>(`details.guide-section[data-step="${to}"]`);
+    if (target) {
+      target.open = true;
+      target.scrollIntoView?.({ block: "start" });
+    }
+    setCur(to);
+  };
   const [copied, setCopied] = useState(false);
   const [pdfNote, setPdfNote] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -218,6 +267,36 @@ function Ready(props: { state: Extract<GuideState, { kind: "ready" }>; stale: bo
         </div>
       </div>
       <div class="guide-scroll" data-testid="guide-body" ref={scroller}>
+        {steps > 0 && (
+          <div class="guide-stepbar" data-testid="guide-stepbar" data-step={cur}>
+            <button
+              type="button"
+              class="secondary"
+              data-testid="guide-bar-prev"
+              aria-label="Previous step"
+              disabled={cur <= 0}
+              onClick={() => goStep(cur - 1)}
+            >
+              {"‹"}
+            </button>
+            <span class="guide-stepbar-text">
+              <strong data-testid="guide-bar-name">{guide.sections[cur]?.label}</strong>
+              <span class="guide-stepbar-count">
+                Step {cur + 1} of {steps}
+              </span>
+            </span>
+            <button
+              type="button"
+              class="secondary"
+              data-testid="guide-bar-next"
+              aria-label="Next step"
+              disabled={cur >= steps - 1}
+              onClick={() => goStep(cur + 1)}
+            >
+              {"›"}
+            </button>
+          </div>
+        )}
         <h3 class="guide-title" data-testid="guide-title">
           {layout.title}
         </h3>
@@ -229,6 +308,12 @@ function Ready(props: { state: Extract<GuideState, { kind: "ready" }>; stale: bo
               data-testid="guide-section"
               data-here={section.heading === hereHeading ? "true" : undefined}
               data-focus={section.heading === focusHeading ? "true" : undefined}
+              data-step={stepOfSection(i) >= 0 ? stepOfSection(i) : undefined}
+              onToggle={(e) => {
+                const d = e.currentTarget as HTMLDetailsElement;
+                const step = stepOfSection(i);
+                if (d.open && step >= 0) setCur(step);
+              }}
               open={
                 focusHeading !== null
                   ? section.heading === focusHeading
@@ -240,7 +325,7 @@ function Ready(props: { state: Extract<GuideState, { kind: "ready" }>; stale: bo
               <summary>{section.heading}</summary>
               {showButton(stepOfSection(i)) && <ShowOnTree step={stepOfSection(i)} />}
               {section.heading === WHERE_HEADING && showButton(hereStep) && <ShowOnTree step={hereStep} />}
-              <Parts parts={section.parts} />
+              <Parts parts={section.parts} fold={stepOfSection(i) >= 0} />
             </details>
           </Fragment>
         ))}

@@ -338,6 +338,8 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
     const withNumbers = sections.filter((s) => /Numbers/.test(s.textContent ?? ""));
     const el = withNumbers[withNumbers.length - 1] as HTMLElement;
     el.setAttribute("open", "");
+    // the lists of a step are folded: open them, so that the rendered text holds the rows
+    for (const fold of el.querySelectorAll("details.guide-fold")) fold.setAttribute("open", "");
     // biome-ignore lint/performance/useDomNodeTextContent: the rows are read as the lines of the rendered text
     return { heading: el.querySelector("summary")?.textContent ?? "", text: el.innerText };
   });
@@ -378,7 +380,7 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
     .filter((l) => /^[A-Z][A-Za-z0-9 ]+: /.test(l) && !/^(Look for|Also assumed): /.test(l));
   const checkLines = gearLines.slice(resistances + 1).filter((l) => /^(Fire|Cold|Lightning): /.test(l));
   if (out) {
-    await gearSection.locator("summary").evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await gearSection.locator("> summary").evaluate((el) => el.scrollIntoView({ block: "start" }));
     await page.screenshot({ path: join(out, "phoneflow-gear.png") });
   }
   expect(gearLines.some((l) => /^This is the gear of the last step, level \d+ /.test(l))).toBe(true);
@@ -398,7 +400,7 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
   await levelField.fill("34");
   const hereSection = page.locator('[data-testid="guide-section"][data-here="true"]');
   await expect(hereSection).toHaveCount(1);
-  await expect(hereSection.locator("summary")).toContainText(", you are here");
+  await expect(hereSection.locator("> summary")).toContainText(", you are here");
   const whereSection = page
     .getByTestId("guide-section")
     .filter({ has: page.locator("summary", { hasText: /^Where you are$/ }) });
@@ -410,7 +412,7 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
   expect(whereText).toMatch(/At level 34 a character has \d+ passive points/);
   // "Show on the tree": the step the player is in is drawn on the tree, named in a strip, and the guide comes back at that step
   // (a closed section hides its content: the button of "Where you are" stands in a section that is open at a level)
-  const hereHeading = ((await hereSection.locator("summary").textContent()) ?? "").trim();
+  const hereHeading = ((await hereSection.locator("> summary").textContent()) ?? "").trim();
   const showHere = whereSection.getByTestId("guide-step-show");
   await expect(showHere).toHaveCount(1);
   await whereSection.evaluate((el) => el.setAttribute("open", ""));
@@ -472,7 +474,7 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
   await page.getByTestId("guide-step-back").click();
   await expect(page.getByTestId("guide-dialog")).toBeVisible();
   await expect(stepStrip).toHaveCount(0);
-  await expect(page.locator('[data-testid="guide-section"][data-focus="true"] summary')).toHaveText(
+  await expect(page.locator('[data-testid="guide-section"][data-focus="true"] > summary')).toHaveText(
     hereHeading,
   );
   // without a level the marks are gone
