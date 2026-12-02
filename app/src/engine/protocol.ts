@@ -622,7 +622,7 @@ export interface RequestMap {
   /** Replaces the gear that createBuild made by the gear of another tier; tree, skills and support gems stay. */
   setGearTier: { tier: GearTier };
   /** Chooses the support gems of a made build again, without the gems (ids) left out. */
-  setSupports: { exclude: string[]; onlyIfBetter?: boolean };
+  setSupports: { exclude: string[]; onlyIfBetter?: boolean; supportsExcluded?: string[] };
   /** Chooses the helper skills again without the skills in `exclude`; the Support Gems of the main skill stay. */
   setCompanions: CompanionOptions;
   /** The made build at a character level with a partial tree; the worker's build is changed. */

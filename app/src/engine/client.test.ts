@@ -51,6 +51,24 @@ describe("EngineClient", () => {
     expect(() => reply({ id: 99, ok: false, type: "init", error: "x" })).not.toThrow();
   });
 
+  it("sends setSupports with the Support Gems the trigger skill never gets only when there are some", () => {
+    const { worker, sent } = fakeWorker();
+    const client = new EngineClient(worker);
+    void client.setSupports(["a"]);
+    void client.setSupports(["a"], false, []);
+    void client.setSupports(["a"], true, ["Minion Pact I", "Minion Pact II"]);
+    expect(sent.map(({ id: _id, ...m }) => m)).toEqual([
+      { type: "setSupports", exclude: ["a"] },
+      { type: "setSupports", exclude: ["a"] },
+      {
+        type: "setSupports",
+        exclude: ["a"],
+        onlyIfBetter: true,
+        supportsExcluded: ["Minion Pact I", "Minion Pact II"],
+      },
+    ]);
+  });
+
   it("sends evaluate, evaluateMany and nodePower with their bodies", async () => {
     const { worker, sent, reply } = fakeWorker();
     const client = new EngineClient(worker);

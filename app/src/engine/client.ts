@@ -141,8 +141,12 @@ export class EngineClient {
     return this.request("checkpoint", request);
   }
 
-  setSupports(exclude: string[], onlyIfBetter?: boolean) {
-    return this.request("setSupports", { exclude, ...(onlyIfBetter && { onlyIfBetter }) });
+  setSupports(exclude: string[], onlyIfBetter?: boolean, supportsExcluded?: string[]) {
+    return this.request("setSupports", {
+      exclude,
+      ...(onlyIfBetter && { onlyIfBetter }),
+      ...(supportsExcluded?.length && { supportsExcluded }),
+    });
   }
 
   setCompanions(exclude: string[]) {
