@@ -957,14 +957,11 @@ test.describe("optimise sheet and numbers on a 360 px phone", () => {
   test("a tapped allocated node offers Close first and Remove as the secondary button", async ({ page }) => {
     await open(page);
     await importBuild(page);
+    // the imported build holds the node; tapping it once must offer Remove (tapping Apply first would remove it, and
+    // the test then depended on when the import's own state came back)
+    await expect.poll(() => allocatedIds(page)).toContain(N.A1);
     const p = await nodePoint(page, N.A1);
     await page.touchscreen.tap(p.x, p.y);
-    await page.getByTestId("selection-apply").tap();
-    await page.getByTestId("selection-close").tap();
-    // the sheet must be gone before the node's place is read: the tree's room changes when it closes
-    await expect(page.getByTestId("selection-close")).toBeHidden();
-    const again = await nodePoint(page, N.A1);
-    await page.touchscreen.tap(again.x, again.y);
     await expect(page.getByTestId("selection-apply")).toHaveText("Remove");
     await expect(page.getByTestId("selection-apply")).toHaveClass(/secondary/);
     await expect(page.getByTestId("selection-apply")).not.toHaveClass(/(^|\s)danger(\s|$)/);
