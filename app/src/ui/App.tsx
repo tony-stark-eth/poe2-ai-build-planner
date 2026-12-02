@@ -11,7 +11,6 @@ import { Header } from "./Header";
 import { ImportDialog } from "./ImportDialog";
 import { NewBuildDialog } from "./NewBuildDialog";
 import { isPhone } from "./phone";
-import { buildHidden } from "./phone-fold";
 import { focusSearch } from "./Search";
 import { StatsBar } from "./StatsBar";
 import {
@@ -52,8 +51,10 @@ function Content() {
   return (
     <>
       <Header />
-      <StatsBar />
-      <TreeView />
+      <div class="build-area">
+        <StatsBar />
+        <TreeView />
+      </div>
       <ImportDialog />
       <BuildsDialog />
       <GuideDialog />
@@ -103,7 +104,7 @@ export function App() {
         "app",
         stepView.value && "step-view",
         // the build rows give the tree room while a node is selected (phone; the CSS only acts on narrow screens)
-        (buildHidden.value || selected.value >= 0) && "build-folded",
+        selected.value >= 0 && "build-folded",
       ]
         .filter(Boolean)
         .join(" ")}

@@ -95,9 +95,10 @@ test("Search, Undo and Redo float over the tree as 44 px round buttons", async (
     expect(box?.height).toBeGreaterThanOrEqual(44);
     // over the lower left corner of the tree, above the footer
     expect(box?.x ?? 999).toBeLessThan(180);
-    const area = await page.locator(".tree-area").boundingBox();
-    expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual((area?.y ?? 0) + (area?.height ?? 0));
-    expect((box?.y ?? 0) + (box?.height ?? 0)).toBeGreaterThan((area?.y ?? 0) + (area?.height ?? 0) - 80);
+    // and above the build sheet that peeks over the lower edge of the tree
+    const sheet = await page.getByTestId("build-sheet").boundingBox();
+    expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual((sheet?.y ?? 0) + 1);
+    expect((box?.y ?? 0) + (box?.height ?? 0)).toBeGreaterThan((sheet?.y ?? 0) - 80);
   }
   await expect(page.getByTestId("undo")).toBeDisabled();
   await expect(page.getByTestId("redo")).toBeDisabled();
@@ -172,17 +173,16 @@ test("the tree gets at least 60 percent of the height", async ({ page }) => {
   expect((area?.height ?? 0) / 740).toBeGreaterThanOrEqual(0.6);
 });
 
-test("the stats bar does not scroll sideways: four numbers in a grid, the buttons in their own row", async ({
+test("the numbers sit in a sheet over the tree: the handle pulls it up, the page does not scroll sideways", async ({
   page,
 }) => {
   await open(page);
-  const bar = page.getByTestId("stats-bar");
-  expect(await bar.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-  await expect(page.getByTestId("stats-all-open")).toBeVisible();
-  // the row of buttons is the one thing that scrolls; it is cut off at the edge, which shows that
-  expect(
-    await page.locator(".stats-buttons").evaluate((el) => getComputedStyle(el).overflowX === "auto"),
-  ).toBe(true);
+  const handle = page.getByTestId("sheet-handle");
+  await expect(handle).toBeVisible();
+  expect((await handle.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await handle.tap();
+  await expect(page.getByTestId("build-sheet")).toHaveAttribute("data-open", "true");
 });
 
 test("a wider screen keeps the toolbar with its buttons", async ({ page }) => {

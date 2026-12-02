@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import { expect, type Page, test } from "@playwright/test";
-import { action, closeMore, N, nodePoint, openMore, ready, serveFixture } from "./support";
+import { action, closeMore, N, nodePoint, openMore, openSheet, ready, serveFixture } from "./support";
 
 // Screenshots go to this directory when it is set (outside the repository).
 const out = process.env.E2E_OUT;
@@ -734,6 +734,7 @@ for (const size of [
 
       // the new build is fitted once on its own tree first
       await expect(page.getByTestId("gear-tier-starter")).toBeEnabled();
+      await openSheet(page);
       await page.getByTestId("gear-tier-starter").check({ force: true });
       // while the engine chooses, the buttons are disabled and a text says so
       // (read in one snapshot: the fit can end between two separate checks)
@@ -753,6 +754,7 @@ for (const size of [
       await expect(page.getByTestId("gear-tier-starter")).toBeChecked();
       await shot(page, `gear-switch-${size.width}.png`);
 
+      await openSheet(page);
       await page.getByTestId("gear-tier-strong").check({ force: true });
       await expect(damage(page)).toHaveText("20,000");
       expect(await page.evaluate(() => (window as unknown as { __fake: FakeHook }).__fake.tiers)).toEqual([
@@ -798,6 +800,7 @@ for (const size of [
 
       // the gear change shows the step instead of the fixed text
       await expect(page.getByTestId("gear-tier-starter")).toBeEnabled();
+      await openSheet(page);
       await page.getByTestId("gear-tier-starter").check({ force: true });
       await expect(page.getByTestId("gear-tier-busy")).toHaveText("Choosing gear (3 of 9)");
       await expect(page.getByTestId("gear-tier-busy")).toHaveText("Choosing Support Gems (2 of 5)");
@@ -836,6 +839,7 @@ for (const size of [
       expect(await page.evaluate(() => (window as unknown as { __gap: boolean }).__gap)).toBe(false);
       expect(await page.evaluate(() => (window as unknown as { __fake: FakeHook }).__fake.fits)).toBe(1);
       // the input itself takes no taps (its label does)
+      await openSheet(page);
       await page.getByTestId("gear-tier").locator("label").filter({ hasText: "Strong" }).click();
       await expect(page.getByTestId("gear-tier-strong")).toBeChecked();
       await expect(page.getByTestId("gear-tier-busy")).toHaveCount(0, { timeout: 10_000 });
@@ -853,6 +857,7 @@ for (const size of [
           "This build has its own items; only the gear that was assumed for a new build can be changed.";
       });
       await expect(page.getByTestId("gear-tier-strong")).toBeEnabled();
+      await openSheet(page);
       await page.getByTestId("gear-tier-strong").check({ force: true });
       await expect(page.getByTestId("gear-tier-error")).toContainText("has its own items");
       await expect(page.getByTestId("gear-tier-typical")).toBeChecked();
@@ -903,6 +908,7 @@ for (const size of [
       await page.getByTestId("newbuild-create").click();
       await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready");
       await expect(page.getByTestId("gear-view")).toBeHidden();
+      await openSheet(page);
       await page.getByTestId("gear-view-open").click();
       const view = page.getByTestId("gear-view");
       await expect(view).toBeVisible();
@@ -956,6 +962,7 @@ for (const size of [
       await page.evaluate(() => {
         (window as unknown as { __fake: FakeHook }).__fake.stepDelay = 500;
       });
+      await openSheet(page);
       await page.getByTestId("gear-tier-starter").check({ force: true });
       await expect(page.getByTestId("gear-tier-busy")).toBeVisible();
       await expect(page.getByTestId("gear-view-open")).toBeDisabled();
@@ -965,6 +972,7 @@ for (const size of [
       await page.reload();
       await ready(page);
       await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready");
+      await openSheet(page);
       await page.getByTestId("gear-view-open").click();
       await expect(page.getByTestId("gear-view-slot")).toHaveCount(2);
       await page.getByTestId("gear-view-close").click();
@@ -1055,6 +1063,7 @@ test.describe("gear row on a 360 px phone", () => {
     const line = await toggle.boundingBox();
     expect(line?.y ?? 0).toBeGreaterThan((await page.getByTestId("gear-tier").boundingBox())?.y ?? 0);
     expect((line?.y ?? 0) + (line?.height ?? 0)).toBeLessThanOrEqual((row?.y ?? 0) + (row?.height ?? 0));
+    await openSheet(page);
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     await expect(page.getByTestId("support-SupportAlpha")).toHaveText("Alpha Support");
@@ -1083,6 +1092,7 @@ test.describe("leaving out support gems", () => {
     await waitForFirstFit(page);
   };
   const openToggle = async (page: Page) => {
+    await openSheet(page);
     await page.getByTestId("supports-toggle").click();
     await expect(page.getByTestId("supports-toggle")).toHaveAttribute("aria-expanded", "true");
   };
@@ -1133,6 +1143,7 @@ test.describe("leaving out support gems", () => {
     await expect(toggle).toContainText("2 left out");
 
     // closed again: one line that says what is left out
+    await openSheet(page);
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await expect(page.getByTestId("gear-supports")).toHaveCount(0);
@@ -1217,6 +1228,7 @@ test.describe("leaving out support gems", () => {
     await noSidewaysScroll(page);
     await page.getByTestId("support-SupportA").click();
     await expect(page.getByTestId("support-back-SupportA")).toBeVisible();
+    await openSheet(page);
     await toggle.click();
     expect((await toggle.boundingBox())?.height ?? 999).toBeLessThan(48);
     await shot(page, "supports-360.png");
@@ -1335,6 +1347,9 @@ for (const size of [
       await expect(page.getByTestId("supports-toggle")).toContainText(
         "Support gems: Alpha Support, Beta Support and Gamma Support",
       );
+      // the optimiser opens once the build is stored (and lies over the sheet until it is closed)
+      await expect(page.getByTestId("optimise-panel")).toBeVisible();
+      await openSheet(page);
       await page.getByTestId("supports-toggle").click();
       await expect(page.getByTestId("gear-supports")).toContainText(
         "Picked by calculated damage. Some only pay off under conditions the calculation does not check. Tap one to leave it out.",
@@ -1350,10 +1365,10 @@ for (const size of [
       expect(request).toMatchObject({ skill: "SkillTestMinion", level: 20 });
       await shot(page, `supports-note-${size.width}.png`);
 
-      // the note survives a reload; the optimiser opens once the build is stored
-      await expect(page.getByTestId("optimise-panel")).toBeVisible();
+      // the note survives a reload
       await page.reload();
       await ready(page);
+      await openSheet(page);
       await page.getByTestId("supports-toggle").click();
       await expect(page.getByTestId("gear-supports").locator("button")).toHaveText([
         "Alpha Support",
@@ -1426,6 +1441,8 @@ for (const size of [
       await noSidewaysScroll(page);
       await shot(page, `helpers-closed-${size.name}.png`);
 
+      await openSheet(page);
+
       await toggle.click();
       await expect(toggle).toHaveAttribute("aria-expanded", "true");
       await expect(page.getByTestId("gear-helpers").locator("button")).toHaveText([
@@ -1454,6 +1471,7 @@ for (const size of [
       await setFake(page, { companions: [CURSE, BUFF] });
       await expect(page.getByTestId("helpers-toggle")).toContainText("Helper skills: Herald of Ash");
       await expect(page.getByTestId("helpers-toggle")).toContainText("1 left out");
+      await openSheet(page);
       await page.getByTestId("helpers-toggle").click();
       await page.getByTestId("helper-back-CurseVuln").click();
       await expect(page.getByTestId("helpers-toggle")).toContainText("Vulnerability and Herald of Ash");
@@ -1492,6 +1510,7 @@ for (const size of [
       await expect(page.getByTestId("helpers-toggle")).toContainText(
         "Helper skills: none · Herald of Ash: not enough Spirit",
       );
+      await openSheet(page);
       await page.getByTestId("helpers-toggle").click();
       await expect(page.getByTestId("gear-helpers").locator("button")).toHaveCount(0);
       await noSidewaysScroll(page);
@@ -1501,6 +1520,7 @@ for (const size of [
       await open(page);
       await setFake(page, { companions: [CURSE, BUFF] });
       await makeBuild(page);
+      await openSheet(page);
       await page.getByTestId("helpers-toggle").click();
       await page.evaluate(() => {
         (window as unknown as { __fake: FakeHook }).__fake.gearTierError = "The helper skills are missing";
@@ -1653,9 +1673,10 @@ test.describe("first screen, sizes and tap targets on a 360 px phone", () => {
     await expect(guide).toHaveText("Guide");
     const optimise = await page.getByTestId("optimise-open").boundingBox();
     const g = await guide.boundingBox();
-    // next to Optimise on the same row, inside the screen
-    expect(Math.abs((g?.y ?? 0) - (optimise?.y ?? 99))).toBeLessThanOrEqual(2);
+    // both in the next-action card, inside the screen, one above the other
     expect((g?.x ?? 999) + (g?.width ?? 999)).toBeLessThanOrEqual(360);
+    expect(Math.abs((g?.x ?? 0) - (optimise?.x ?? 99))).toBeLessThanOrEqual(2);
+    await openSheet(page);
     await page.getByTestId("supports-toggle").scrollIntoViewIfNeeded();
     const m = await measure(page, [
       "button",

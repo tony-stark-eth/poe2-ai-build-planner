@@ -7,7 +7,7 @@ import { BEST_RULE_VERSION } from "../src/best/rule";
 import { type BestResult, finalKey, type Snapshot } from "../src/best/run";
 import { isUniquesVersion, uniquesRowKey } from "../src/best/uniques";
 import { formatNumber } from "../src/ui/stat-pairs";
-import { action, damageFalls, guideSteps, openMore, PUBLISHED_URL, ready } from "./support";
+import { action, damageFalls, guideSteps, openMore, openSheet, PUBLISHED_URL, ready } from "./support";
 
 // The export of the best builds calculated in advance (plan docs/plan/M6-vorab.md), run by the workflow
 // `.github/workflows/best-builds.yml` and by hand. Live, on the real engine, and only when asked for by name:
@@ -349,6 +349,7 @@ test("the version with unique items is taken over by a fresh profile @live", asy
     const published = formatNumber(second.totalDps ?? second.figure);
     // the items: the assumed-gear dialog lists every worn unique item
     if ((await page.getByTestId("gear-view-open").count()) === 0) await openMore(page);
+    await openSheet(page);
     await page.getByTestId("gear-view-open").click();
     await expect(page.getByTestId("gear-view")).toBeVisible();
     const worn = await page.getByTestId("unique-worn").count();

@@ -719,10 +719,10 @@ test.describe("stats bar, phone", () => {
     expect((skill?.x ?? 999) + (skill?.width ?? 999)).toBeLessThanOrEqual(390);
     // every other number stays in the page, for the sheet
     await expect(page.getByTestId("stat-Mana-value")).toHaveCount(1);
-    await page.getByTestId("stats-all-open").tap();
+    await page.getByTestId("sheet-handle").tap();
     await expect(page.getByTestId("stat-Mana-value")).toBeVisible();
     expect((await page.getByTestId("stat-Mana").boundingBox())?.width ?? 0).toBeGreaterThan(40);
-    await page.getByTestId("stats-all-close").tap();
+    await page.getByTestId("sheet-handle").tap();
 
     // the action row is in the More sheet on a phone
     await page.getByTestId("more-toggle").tap();

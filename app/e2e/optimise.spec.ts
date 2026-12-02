@@ -869,30 +869,53 @@ test.describe("optimise sheet and numbers on a 360 px phone", () => {
     await shot(page, "ux2-optimise-360.png");
   });
 
-  test("four numbers fit in two rows; All numbers lists every number and closes", async ({ page }) => {
+  const sheetBox = async (page: Page) =>
+    (await page.getByTestId("build-sheet").boundingBox()) ?? { y: 0, height: 0 };
+  const hostHeight = async (page: Page) => (await page.getByTestId("canvas-host").boundingBox())?.height ?? 0;
+
+  test("the sheet peeks with four tiles and the next action; pulled up it lists every number and the rows", async ({
+    page,
+  }) => {
     await open(page);
     await importBuild(page);
-    await shot(page, "ux2-build-360.png");
-    const grid = page.getByTestId("stat-pairs");
-    for (const id of ["stat-TotalDPS", "stat-Life", "stat-TotalEHP", "lowest-resist"]) {
+    await shot(page, "b2-peek-360.png");
+    const handle = page.getByTestId("sheet-handle");
+    await expect(handle).toHaveAttribute("aria-expanded", "false");
+    const peek = await sheetBox(page);
+    const tree = await hostHeight(page);
+    const bottom = peek.y + peek.height;
+    // the four tiles and the next-action card lie inside the peek, inside the screen
+    for (const id of ["stat-TotalDPS", "stat-Life", "stat-TotalEHP", "lowest-resist", "next-action"]) {
       const box = await page.getByTestId(id).boundingBox();
       expect(box, id).not.toBeNull();
       expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
       expect((box?.x ?? 0) + (box?.width ?? 999)).toBeLessThanOrEqual(360);
-      expect(
-        await page
-          .getByTestId(id)
-          .evaluate((el) => [...el.querySelectorAll("span")].every((s) => s.scrollWidth <= s.clientWidth)),
-      ).toBe(true);
+      expect((box?.y ?? 0) + (box?.height ?? 0), `${id} inside the peek`).toBeLessThanOrEqual(bottom + 1);
+      expect(box?.y ?? 0, id).toBeGreaterThanOrEqual(peek.y);
     }
-    // the lowest resistance names its element (the fake engine: Lightning -10)
+    // the damage tile says which gear the numbers assume only for a made build; here an import: no such line
     await expect(page.getByTestId("lowest-resist-label")).toHaveText("Lightning resistance");
     await expect(page.getByTestId("lowest-resist-value")).toHaveText("-10%");
-    // the others are in the page but take no room
-    const mana = await page.getByTestId("stat-Mana").boundingBox();
-    expect((mana?.width ?? 99) <= 2).toBe(true);
+    await expect(page.getByTestId("stat-Life-note")).toHaveText("Energy Shield 150");
+    // the other numbers stay in the page, taking no room
+    expect(((await page.getByTestId("stat-Mana").boundingBox())?.width ?? 99) <= 2).toBe(true);
+    // the main skill select is below the peek
+    expect((await page.getByTestId("main-skill").boundingBox())?.y ?? 0).toBeGreaterThanOrEqual(bottom - 1);
+    // the floating buttons are above the sheet
+    for (const id of ["search-toggle", "fit", "undo", "redo"]) {
+      const box = await page.getByTestId(id).boundingBox();
+      expect((box?.y ?? 0) + (box?.height ?? 0), id).toBeLessThanOrEqual(peek.y + 1);
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    await page.getByTestId("stats-all-open").tap();
+
+    await handle.tap();
+    await expect(handle).toHaveAttribute("aria-expanded", "true");
+    await shot(page, "b2-open-360.png");
+    const pulled = await sheetBox(page);
+    expect(pulled.height).toBeGreaterThan(peek.height + 100);
+    expect(pulled.y + pulled.height).toBeLessThanOrEqual(780);
+    // the tree keeps its size: the sheet lies over it
+    expect(await hostHeight(page)).toBe(tree);
     for (const key of [
       "TotalDPS",
       "Life",
@@ -908,50 +931,37 @@ test.describe("optimise sheet and numbers on a 360 px phone", () => {
     ]) {
       const box = await page.getByTestId(`stat-${key}`).boundingBox();
       expect(box?.width ?? 0, key).toBeGreaterThan(40);
-      expect((box?.y ?? 0) + (box?.height ?? 0), key).toBeLessThanOrEqual(780);
       expect((box?.x ?? 0) + (box?.width ?? 0), key).toBeLessThanOrEqual(360);
     }
-    await shot(page, "ux2-all-numbers-360.png");
-    await page.getByTestId("stats-all-close").tap();
-    await expect(grid).toHaveAttribute("data-all", "false");
-    await page.getByTestId("stats-all-open").tap();
-    await page.getByTestId("stats-all-backdrop").tap({ position: { x: 10, y: 20 } });
-    await expect(grid).toHaveAttribute("data-all", "false");
+    await expect(page.getByTestId("main-skill")).toBeVisible();
+    await handle.tap();
+    await expect(handle).toHaveAttribute("aria-expanded", "false");
   });
 
-  const hostHeight = async (page: Page) => (await page.getByTestId("canvas-host").boundingBox())?.height ?? 0;
-
-  test("hiding the build rows, or selecting a node, gives the tree more room", async ({ page }) => {
+  test("with free points Optimise is the main action", async ({ page }) => {
     await open(page);
     await importBuild(page);
-    const shown = await hostHeight(page);
-    await shot(page, "tr-build-shown-360.png");
-    await expect(page.getByTestId("build-fold")).toHaveText("Hide build");
-    await page.getByTestId("build-fold").tap();
-    await expect(page.getByTestId("build-fold")).toHaveText("Show build");
-    await expect(page.getByTestId("main-skill")).toBeHidden();
-    await expect.poll(() => hostHeight(page)).toBeGreaterThan(shown + 40);
-    await shot(page, "tr-build-hidden-360.png");
-    // the choice is kept: the four numbers stay, the rows come back with one tap
-    await expect(page.getByTestId("stat-TotalDPS")).toBeVisible();
-    await page.getByTestId("build-fold").tap();
-    await expect(page.getByTestId("main-skill")).toBeVisible();
-    await expect.poll(() => hostHeight(page)).toBeLessThanOrEqual(shown + 1);
-    // a selected node folds the rows by itself and gives them back on Close
+    await expect(page.getByTestId("next-action")).toContainText("points not spent");
+    await expect(page.getByTestId("next-action")).toContainText("Optimise looks for where they help most.");
+    await expect(page.getByTestId("optimise-open")).not.toHaveClass(/secondary/);
+    await expect(page.getByTestId("guide-open")).toHaveClass(/secondary/);
+  });
+
+  test("a selected node takes the sheet away and Close brings it back", async ({ page }) => {
+    await open(page);
+    await importBuild(page);
     const p = await nodePoint(page, N.A1);
     await page.touchscreen.tap(p.x, p.y);
     await expect(page.getByTestId("selection-bar")).toBeVisible();
-    await expect(page.getByTestId("main-skill")).toBeHidden();
-    await expect.poll(() => hostHeight(page)).toBeGreaterThan(shown + 40);
-    await shot(page, "tr-node-selected-360.png");
-    // Close comes first and is not the red button; Remove is not the big one
+    await expect(page.getByTestId("build-sheet")).toBeHidden();
+    await shot(page, "b2-node-selected-360.png");
     const buttons = await page
       .getByTestId("selection-bar")
       .locator("button")
       .evaluateAll((els) => els.map((el) => el.getAttribute("data-testid")));
     expect(buttons[0]).toBe("selection-close");
     await page.getByTestId("selection-close").tap();
-    await expect(page.getByTestId("main-skill")).toBeVisible();
+    await expect(page.getByTestId("build-sheet")).toBeVisible();
   });
 
   test("a tapped allocated node offers Close first and Remove as the secondary button", async ({ page }) => {
