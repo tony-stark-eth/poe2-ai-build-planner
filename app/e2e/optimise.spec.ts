@@ -851,6 +851,59 @@ test.describe("support gems after an applied proposal, 360 px", () => {
   });
 });
 
+for (const size of [
+  { width: 1280, height: 800 },
+  { width: 1024, height: 768 },
+]) {
+  test.describe(`the build screen on a ${size.width} px desktop`, () => {
+    test.use({ viewport: size });
+
+    test("a left column with the tiles and the next action beside the tree; Builds and About in the top bar", async ({
+      page,
+    }) => {
+      await open(page);
+      await importBuild(page);
+      const column = await page.getByTestId("build-sheet").boundingBox();
+      const tree = await page.locator(".tree-area").boundingBox();
+      expect((column?.x ?? 1) + (column?.width ?? 0)).toBeLessThanOrEqual((tree?.x ?? 0) + 1);
+      expect(column?.width ?? 0).toBeLessThanOrEqual(421);
+      for (const id of [
+        "stat-TotalDPS",
+        "stat-Life",
+        "stat-TotalEHP",
+        "lowest-resist",
+        "next-action",
+        "main-skill",
+      ]) {
+        const box = await page.getByTestId(id).boundingBox();
+        expect(box, id).not.toBeNull();
+        expect((box?.x ?? -1) + (box?.width ?? 0), id).toBeLessThanOrEqual(
+          (column?.x ?? 0) + (column?.width ?? 0) + 1,
+        );
+      }
+      // Guide and Optimise side by side, Optimise first while points are free
+      const optimise = await page.getByTestId("optimise-open").boundingBox();
+      const guide = await page.getByTestId("guide-open").boundingBox();
+      expect(Math.abs((optimise?.y ?? 0) - (guide?.y ?? 99))).toBeLessThanOrEqual(2);
+      await expect(page.getByTestId("optimise-open")).not.toHaveClass(/secondary/);
+      // Builds and About sit in the top bar; Debug in the footer
+      const top = await page.locator("header.toolbar").boundingBox();
+      for (const id of ["builds-open", "about-open"]) {
+        const box = await page.getByTestId(id).boundingBox();
+        expect((box?.y ?? 99) + (box?.height ?? 0), id).toBeLessThanOrEqual(
+          (top?.y ?? 0) + (top?.height ?? 0) + 1,
+        );
+      }
+      // the numbers beyond the four tiles are behind "All numbers"
+      expect(((await page.getByTestId("stat-Mana").boundingBox())?.width ?? 99) <= 2).toBe(true);
+      await page.getByTestId("stats-all-toggle").click();
+      expect((await page.getByTestId("stat-Mana").boundingBox())?.width ?? 0).toBeGreaterThan(40);
+      await page.getByTestId("stats-all-toggle").click();
+      await shot(page, `b5-build-${size.width}.png`);
+    });
+  });
+}
+
 test.describe("optimise sheet and numbers on a 360 px phone", () => {
   test.use({ viewport: { width: 360, height: 780 }, hasTouch: true, isMobile: true });
 

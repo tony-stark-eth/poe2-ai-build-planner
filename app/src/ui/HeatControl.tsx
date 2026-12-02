@@ -1,7 +1,5 @@
-import { heat, heatAvailable, optimise, optimiseAvailable } from "../engine/app-session";
-import { openGuide } from "./guide-view";
+import { heat, heatAvailable } from "../engine/app-session";
 import type { HeatMode } from "./heat";
-import { isPhone } from "./phone";
 
 const CHOICES: readonly { mode: HeatMode; label: string }[] = [
   { mode: "off", label: "Off" },
@@ -19,8 +17,7 @@ export function progressText(done: number, total: number): string {
 /** Top left over the tree: switches the heat map of node value and says how far the calculation is. */
 export function HeatControl() {
   const heatOn = heatAvailable.value;
-  const canOptimise = optimiseAvailable.value;
-  if (!heatOn && !(canOptimise && !isPhone.value)) return null;
+  if (!heatOn) return null;
   const mode = heat.mode.value;
   const h = heat.heat.value;
   return (
@@ -47,28 +44,6 @@ export function HeatControl() {
             </button>
           ))}
         </div>
-      )}
-      {canOptimise && !isPhone.value && (
-        <button
-          type="button"
-          class="optimise-open"
-          data-testid="optimise-open"
-          aria-expanded={optimise.phase.value !== "closed"}
-          onClick={() => (optimise.phase.value === "closed" ? optimise.open() : optimise.close())}
-        >
-          Optimise
-        </button>
-      )}
-      {canOptimise && !isPhone.value && (
-        <button
-          type="button"
-          class="secondary guide-open"
-          data-testid="guide-open"
-          aria-haspopup="dialog"
-          onClick={openGuide}
-        >
-          Leveling guide
-        </button>
       )}
       {heatOn && mode !== "off" && heat.running.value && (
         <span class="heat-progress" role="status" data-testid="heat-progress">

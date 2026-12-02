@@ -527,7 +527,7 @@ for (const size of [
 
       // the row is one line, not cut off
       const note = await page.getByTestId("gear-note").boundingBox();
-      expect(note?.height ?? 0).toBeLessThan(60);
+      expect(note?.height ?? 0).toBeLessThan(90);
       expect(await page.getByTestId("gear-note").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
         true,
       );

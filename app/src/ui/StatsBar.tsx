@@ -13,7 +13,7 @@ import { HelperSkills } from "./HelperSkills";
 import { nextActionView } from "./next-action";
 import { keystoneNames, oddValueNotes } from "./odd-values";
 import { isPhone } from "./phone";
-import { sheetOpen } from "./phone-fold";
+import { allNumbers, sheetOpen } from "./phone-fold";
 import { startText, startTextWidth, stepText } from "./progress-text";
 import { missingAttributes, requirementText } from "./requirements";
 import { SupportGems } from "./SupportGems";
@@ -413,7 +413,7 @@ function NextAction() {
       aria-haspopup="dialog"
       onClick={openGuide}
     >
-      Guide
+      {isPhone.value ? "Guide" : "Leveling guide"}
     </button>
   );
   const view = nextActionView(free, points.value?.passive.max ?? null);
@@ -531,7 +531,7 @@ function StatsBarWithNumbers() {
         <div
           class="stat-pairs"
           data-testid="stat-pairs"
-          data-all={sheetOpen.value}
+          data-all={isPhone.value ? sheetOpen.value : allNumbers.value}
           aria-busy={busy}
           data-dimmed={busy || state.kind === "error"}
         >
@@ -549,6 +549,17 @@ function StatsBarWithNumbers() {
             ))}
           <LowestResist stats={stats} />
         </div>
+        <button
+          type="button"
+          class="secondary all-fold"
+          data-testid="stats-all-toggle"
+          aria-expanded={allNumbers.value}
+          onClick={() => {
+            allNumbers.value = !allNumbers.value;
+          }}
+        >
+          {allNumbers.value ? "Fewer numbers" : "All numbers"}
+        </button>
         {session.fitting.value && (
           <p class="stats-guess" role="status" data-testid="fit-guess">
             These numbers are a first guess and will change.
@@ -605,7 +616,7 @@ function StatsBarWithNumbers() {
           {body}
         </section>
       </div>
-      {phoneSheet && optimiseAvailable.value && <NextAction />}
+      {stats !== null && optimiseAvailable.value && <NextAction />}
       {uncountedCount > 0 && (
         <div class="uncounted-row">
           <button

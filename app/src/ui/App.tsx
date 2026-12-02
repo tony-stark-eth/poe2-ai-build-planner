@@ -1,6 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { session } from "../engine/app-session";
-import { AboutDialog, aboutOpen } from "./AboutDialog";
+import { AboutDialog } from "./AboutDialog";
 import { AssistantNotice } from "./AssistantNotice";
 import { BuildsDialog } from "./BuildsDialog";
 import { DataLine, DataVersion, VersionSetting } from "./DataLine";
@@ -123,16 +123,6 @@ export function App() {
             <DataLine />
             <VersionSetting />
           </>
-        )}
-        {!isPhone.value && (
-          <button
-            type="button"
-            class="link"
-            data-testid="about-open"
-            onClick={() => (aboutOpen.value = true)}
-          >
-            About
-          </button>
         )}
         {sceneSignal.value && (
           <button type="button" class="link" data-testid="debug-toggle" onClick={() => setDebug((d) => !d)}>

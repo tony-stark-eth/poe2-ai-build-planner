@@ -20,7 +20,8 @@ test.describe("tree with mouse", () => {
     await expect(page.locator("canvas")).toBeVisible();
     await expect.poll(() => page.evaluate(() => window.__planner?.atlas())).toBe("ready");
     const box = await page.locator("canvas").boundingBox();
-    expect(box?.width).toBeGreaterThan(1000);
+    // the tree lies beside the left column
+    expect(box?.width).toBeGreaterThan(700);
     expect(box?.height).toBeGreaterThan(500);
     await expect(page.getByTestId("disclaimer")).toBeVisible();
     await expect(page.getByTestId("data-state")).toBeVisible();
@@ -85,7 +86,9 @@ test.describe("tree with mouse", () => {
     await clickNode(page, N.T);
     await page.getByTestId("class-select").selectOption({ label: "Mocker" });
     expect(await allocatedIds(page)).toEqual([]);
-    await expect.poll(async () => (await nodePoint(page, N.R)).x).toBeCloseTo(600, -1);
+    const canvas = await page.locator("canvas").boundingBox();
+    const middle = (canvas?.x ?? 0) + (canvas?.width ?? 0) / 2;
+    await expect.poll(async () => (await nodePoint(page, N.R)).x).toBeCloseTo(middle, -1);
     const r = await nodePoint(page, N.R1);
     await page.mouse.click(r.x, r.y);
     expect(await allocatedIds(page)).toEqual([N.R1]);
