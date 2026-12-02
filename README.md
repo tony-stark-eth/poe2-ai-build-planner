@@ -103,13 +103,14 @@ The Windows installer is not signed yet, so Windows may show a blue "Windows pro
 | M4b | Leveling guide and AI assistant | 10 Dec | `███████░░░` 36/46 | 🚧 in progress |
 | M5 | Launch day, version 0.1 | 11 Dec | `░░░░░░░░░░` 0/6 | ⏳ planned |
 | M6 | After launch: plan backwards from a skill, chat in the app, faster engine | about 24 Dec | `░░░░░░░░░░` 0/6 | ⏳ planned |
-| M7 | Android polish | 10 Dec | `██████░░░░` 5/8 | 🚧 in progress |
+| M7 | Android polish | 10 Dec | `██████░░░░` 6/9 | 🚧 in progress |
 <!-- status:end -->
 
 The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (German). The full plan and the session log are in [`task_plan.md`](task_plan.md), [`docs/plan/`](docs/plan/) and [`progress.md`](progress.md).
 
 ### Recent changes
 
+- **2 Dec** · Each guide step shows its skills as cards: the main skill, every helper skill and the trigger skill, each with its Support Gems, and the ones new at that step are marked. The gear part starts with one plain sentence; how the gear is chosen is folded away.
 - **2 Dec** · "New build" starts with two choices: the best build for your class, or a skill you pick yourself. Level and gear are only asked on the second path.
 - **2 Dec** · More room for the tree on a phone. Copy code, Export, New build and Import moved into the More menu. "Hide build" folds the build rows away, and so does tapping a node. A new button fits the whole build on the screen.
 - **2 Dec** · On a phone the build screen shows four numbers: damage, Life, effective hit points and the lowest resistance with its element. "All numbers" opens the rest. Optimise shows its Start button right away.
@@ -118,7 +119,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **2 Dec** · Smaller fixes from a test of the owner's flow. The best-build table fits a phone screen, and its buttons stay in view on a desktop. The panel says which version the guide is made from. Making the guide says it takes a few minutes and that the app may stay open meanwhile. The guide explains "tier", "Gem level" and the small nodes on the way the first time they appear, and a stray line "Measuring unique items: 0 of 0" is gone.
 - **2 Dec** · The leveling guide starts at level 1. When your main skill comes later, the guide used to begin at the end of Act 1 and covered the first levels in one line each. Now every skill you play before it has a step of its own, such as "Levels 1 to 5: Spark", with the points to take, Support Gems and gear. The level you type in points at that step.
 - **2 Dec** · Each step of the leveling guide now says which gear slots to upgrade first. The planner makes every piece you wear one tier better, one at a time, and measures what it adds to your build. The line "Upgrade first" names the three slots that add most damage, and a slot that adds survival but no damage when there is one. Steps after the campaign have no such line, because their gear is already the best tier the planner assumes.
-- **2 Dec** · The spell that triggers your main skill gets its own Support Gems. Raging Spirits appear only when you cast a fire spell yourself; the guide named that spell but left its sockets empty. Now the planner chooses its Support Gems by calculation, never one the main skill already uses, never one that leaves an attribute missing, and never Minion Pact, which the calculation counts as free while in the game it drains one of your minions. The guide, the build screen and the assistant name them. The best builds calculated in advance are calculated again for this.
 
 ## For developers
 
