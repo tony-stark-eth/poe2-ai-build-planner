@@ -460,6 +460,7 @@ end
 -- Time spent so far in translating and in compiling (ms, summed over all files) and the number of files, for the
 -- start-up measurement (api.lua `start`, `compileTimes`). The clock is the host's; without one the times stay 0.
 local now = wasm_now or function() return 0 end
+local print_ = print -- one line per compiled file tells the page the start makes progress (host.ts PROGRESS_LINE)
 M.time = { translateMs = 0, compileMs = 0, files = 0, translated = 0, translatedBytes = 0 }
 
 function M.compile(text, chunkname)
@@ -478,6 +479,7 @@ function M.compile(text, chunkname)
   local f, err = load(out, chunkname)
   M.time.compileMs = M.time.compileMs + (now() - t1)
   M.time.files = M.time.files + 1
+  print_("@@progress@@")
   return f, err
 end
 

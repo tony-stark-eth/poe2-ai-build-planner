@@ -84,6 +84,12 @@ export interface LuaEngine {
  */
 export const ALIVE_LINE = "@@alive@@";
 
+/**
+ * The line our Lua prints for each file it compiled (dialect.lua). Unlike the alive line, which only says the engine runs, it
+ * says the start moved on; `onProgress` is called instead of keeping it in `log`.
+ */
+export const PROGRESS_LINE = "@@progress@@";
+
 /** The start of the line our Lua prints for a step of a running command (prelude.lua, section 10): `@@step@@ key done total`. */
 export const STEP_PREFIX = "@@step@@ ";
 
@@ -113,11 +119,16 @@ export async function createLuaEngine(
   onPrint?: (line: string) => void,
   onAlive?: () => void,
   onStep?: (step: { key: StepKey; done: number; total: number }) => void,
+  onProgress?: () => void,
 ): Promise<LuaEngine> {
   const log: string[] = [];
   const sink = (line: string) => {
     if (line === ALIVE_LINE) {
       onAlive?.();
+      return;
+    }
+    if (line === PROGRESS_LINE) {
+      onProgress?.();
       return;
     }
     if (line.startsWith(STEP_PREFIX)) {

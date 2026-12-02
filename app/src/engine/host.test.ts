@@ -25,6 +25,25 @@ describe("parseStepLine", () => {
 });
 
 describe("the printed lines of the engine", () => {
+  it("turns a progress line into a callback and keeps it out of the log", async () => {
+    let progress = 0;
+    const engine = await createLuaEngine(
+      async (options) => {
+        const print = options.print as (line: string) => void;
+        print("@@progress@@");
+        print("@@progress@@");
+        print("an ordinary line");
+        return { _engine_open: () => 0 } as unknown as LuaModule;
+      },
+      undefined,
+      undefined,
+      undefined,
+      () => progress++,
+    );
+    expect(progress).toBe(2);
+    expect(engine.log).toEqual(["an ordinary line"]);
+  });
+
   it("turns a step line into a callback and keeps it out of the log, like the alive line", async () => {
     const steps: unknown[] = [];
     let alive = 0;

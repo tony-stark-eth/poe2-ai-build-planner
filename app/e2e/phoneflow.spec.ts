@@ -94,9 +94,14 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
     if (out) writeFileSync(join(out, "phoneflow.json"), JSON.stringify(known, null, 2));
   };
 
+  // A phone has at most 8 cores; this machine has more, and the pool is sized by what the page sees. Before the app loads.
+  await page.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, "hardwareConcurrency", { get: () => 8, configurable: true });
+  });
   await page.goto("/");
   await ready(page);
   await recordStatusTexts(page);
+  expect(await page.evaluate(() => navigator.hardwareConcurrency)).toBe(8);
 
   // 1. New build: Witch, Infernalist, level 60, Raging Spirits; the optimiser opens by itself and fills the tree
   await page.getByTestId("newbuild-open").click();

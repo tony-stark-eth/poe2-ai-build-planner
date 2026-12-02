@@ -23,6 +23,11 @@ function alive(): void {
   self.postMessage({ type: "alive" } satisfies AliveMessage);
 }
 
+/** Tells the page the start moved on (an AliveMessage with `progress`). */
+function progress(): void {
+  self.postMessage({ type: "alive", progress: true } satisfies AliveMessage);
+}
+
 /** Tells the page which step of a running command the engine is at (see StepMessage). */
 function step(s: Omit<StepMessage, "type">): void {
   self.postMessage({ type: "step", ...s } satisfies StepMessage);
@@ -37,13 +42,13 @@ async function loadFactory(): Promise<LuaFactory> {
 
 async function init(req: RequestMap["init"]): Promise<ResultMap["init"]> {
   const t0 = performance.now();
-  const engine = await createLuaEngine(await loadFactory(), undefined, alive, step);
-  alive();
+  const engine = await createLuaEngine(await loadFactory(), undefined, alive, step, progress);
+  progress();
   const instantiateMs = performance.now() - t0;
   const t1 = performance.now();
   writeShims(engine, { api, dialect, prelude, report });
   writePobFiles(engine, req.files);
-  alive();
+  progress();
   const writeMs = performance.now() - t1;
   pob = startPob(engine);
   firstLoad = true;
