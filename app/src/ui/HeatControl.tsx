@@ -59,7 +59,7 @@ export function HeatControl() {
           Optimise
         </button>
       )}
-      {canOptimise && !isPhone.value && (
+      {canOptimise && (
         <button
           type="button"
           class="secondary guide-open"
@@ -67,7 +67,7 @@ export function HeatControl() {
           aria-haspopup="dialog"
           onClick={openGuide}
         >
-          Leveling guide
+          {isPhone.value ? "Guide" : "Leveling guide"}
         </button>
       )}
       {heatOn && mode !== "off" && heat.running.value && (

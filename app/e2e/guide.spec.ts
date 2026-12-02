@@ -755,7 +755,8 @@ test.describe("leveling guide, phone", () => {
 
   test("opens from the More sheet and reads on a narrow screen", async ({ page }) => {
     await openPage(page);
-    await expect(page.getByTestId("guide-open")).toHaveCount(0);
+    // the guide has its own button next to Optimise, and the More sheet keeps an entry
+    await expect(page.getByTestId("guide-open")).toBeVisible();
     await openMore(page);
     await expect(page.getByTestId("guide-more")).toBeVisible();
     await shot(page, "guide-more-phone.png");
