@@ -521,25 +521,23 @@ function ProposalView(props: { proposal: Proposal }) {
         </p>
       )}
       <CandidateChoice proposal={proposal} />
-      <table
+      <div
         class="optimise-table"
         data-testid="optimise-table"
         aria-busy={comp?.computing === true}
         data-dimmed={comp?.computing === true}
       >
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.key} data-testid={`optimise-row-${r.key}`}>
-              <th scope="row">{r.label}</th>
-              <td>
-                {r.before} <span aria-hidden="true">{"→"}</span>
-                <span class="sr-only"> to </span> {r.after}
-              </td>
-              <td class={`optimise-change ${r.direction}`}>{r.change ?? ""}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+        {rows.map((r) => (
+          <div class="optimise-row" key={r.key} data-testid={`optimise-row-${r.key}`}>
+            <span class="optimise-row-label">{r.label}</span>
+            <span class={`optimise-change ${r.direction}`}>{r.change ?? ""}</span>
+            <span class="optimise-row-values" data-testid="optimise-row-values">
+              {r.before} <span aria-hidden="true">{"→"}</span>
+              <span class="sr-only"> to </span> {r.after}
+            </span>
+          </div>
+        ))}
+      </div>
       {spentText && (
         <p class="optimise-help" data-testid="optimise-requirements">
           {spentText}

@@ -429,7 +429,7 @@ test.describe("optimiser, desktop", () => {
     const row = page.getByTestId("optimise-row-TotalDPS");
     await expect(row).toContainText("DPS");
     await expect(row).toContainText("10,000");
-    const after = ((await row.locator("td").first().textContent()) ?? "")
+    const after = ((await row.getByTestId("optimise-row-values").textContent()) ?? "")
       .split("→")
       .pop()
       ?.replace(/[^\d]/g, "");

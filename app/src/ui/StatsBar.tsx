@@ -391,12 +391,15 @@ function poolTile(stats: Stats): { key: StatKey; note: string | undefined } {
 function NextAction() {
   const free = freePassivePoints.value;
   const open = optimise.phase.value !== "closed";
+  // while the gear and gems are being chosen the numbers are not final: the button waits and says why
+  const choosing = session.making.value || session.fitting.value;
   const optimiseButton = (primary: boolean) => (
     <button
       type="button"
       class={`optimise-open${primary ? "" : " secondary"}`}
       data-testid="optimise-open"
       aria-expanded={open}
+      disabled={choosing}
       onClick={() => (open ? optimise.close() : optimise.open())}
     >
       Optimise
@@ -424,6 +427,11 @@ function NextAction() {
         {view.primary === "optimise" ? optimiseButton(true) : guideButton(true)}
         {view.primary === "optimise" ? guideButton(false) : optimiseButton(false)}
       </div>
+      {choosing && (
+        <p class="next-why" data-testid="optimise-why">
+          Gear and gems are being chosen. Optimise is free again in a moment.
+        </p>
+      )}
     </div>
   );
 }
@@ -450,6 +458,13 @@ function StatsBarWithNumbers() {
   if (state.kind === "idle") {
     body = (
       <>
+        <div class="start-intro">
+          <h2 class="start-title">Plan a build you can play</h2>
+          <p class="start-lead" data-testid="start-lead">
+            Pick a class and get a build with its passive tree, the gear to look for and a leveling guide.
+            Every number comes from Path of Building 2.
+          </p>
+        </div>
         <p class="stats-note" data-testid="stats-idle">
           Start here: New build picks a class and makes its build.
         </p>
@@ -463,7 +478,7 @@ function StatsBarWithNumbers() {
     body = (
       <>
         <p
-          class="stats-note"
+          class={state.kind === "error" ? "stats-note stats-error" : "stats-note"}
           data-testid="stats-progress"
           role="status"
           style={state.kind === "starting" ? { minWidth: `${startTextWidth(state)}ch` } : undefined}
@@ -474,10 +489,17 @@ function StatsBarWithNumbers() {
               ? "Could not calculate the build."
               : "Calculating the build"}
         </p>
+        {state.kind !== "error" && (
+          <div class="stat-skeleton" data-testid="stat-skeleton" aria-hidden="true">
+            {[0, 1, 2, 3].map((n) => (
+              <span class="stat-skeleton-tile" key={n} />
+            ))}
+          </div>
+        )}
         <div class="stats-buttons">
           {state.kind === "error" && (
             <button type="button" data-testid="stats-retry" onClick={() => session.retryLast()}>
-              Retry
+              Try again
             </button>
           )}
           {state.kind === "error" && <ImportButton label="Import" secondary />}
@@ -527,6 +549,11 @@ function StatsBarWithNumbers() {
             ))}
           <LowestResist stats={stats} />
         </div>
+        {session.fitting.value && (
+          <p class="stats-guess" role="status" data-testid="fit-guess">
+            These numbers are a first guess and will change.
+          </p>
+        )}
         <div class="stats-buttons">
           {state.kind === "error" && (
             <button type="button" data-testid="stats-retry" onClick={() => session.retryLast()}>
