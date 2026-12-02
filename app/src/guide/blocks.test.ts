@@ -155,7 +155,7 @@ Take these with the last checkpoint, in any order that stays connected.
 
 ## About this guide
 
-- Format: 25
+- Format: 26
 - Game version: 9.9.9
 - App version: 0.0.0-test
 - Path of Building 2 commit: pob0000
@@ -190,7 +190,7 @@ describe("guideBlocks", () => {
     expect(blocks[0]).toEqual({ kind: "title", text: "Leveling guide: Class X / Ascendancy Y, Skill Z" });
     expect(blocks.find((b) => b.kind === "item" && b.text.startsWith("Format:"))).toEqual({
       kind: "item",
-      text: "Format: 25",
+      text: "Format: 26",
       marker: "-",
       depth: 0,
     });
@@ -297,7 +297,7 @@ describe("a guide with a stand-in skill", () => {
     expect(blocks[at]?.kind).toBe("h2");
     expect(texts(blocks.slice(at + 1, at + 4))).toEqual([
       "Skill Z cannot be used before level 12. Until then the guide uses skills that are like it, chosen by calculation, and its numbers are for them.",
-      "Level 1 to 11: Stand In",
+      "Levels 1 to 11: Stand In",
       "From level 12: Skill Z (the main skill)",
     ]);
   });

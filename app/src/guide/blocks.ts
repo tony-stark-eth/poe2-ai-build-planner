@@ -1,6 +1,7 @@
 import { shownStat } from "../engine/figure";
 import type { StatKey, Stats } from "../engine/protocol";
 import type { UniqueFindings, UniqueRow } from "../engine/unique-find";
+import { spanStepLabel } from "./checkpoints";
 import {
   type GuideGear,
   gearCheckLines,
@@ -281,7 +282,7 @@ function skillsWhileLevelingBlocks(spans: readonly GuideSkillSpan[] | undefined)
       spans.map((x, i) =>
         i === spans.length - 1
           ? `From level ${x.from}: ${x.name} (the main skill)`
-          : `Level ${x.from} to ${x.to}: ${x.name}${spanSupportsText(x)}`,
+          : `${spanStepLabel(x.from, x.to, x.name)}${spanSupportsText(x)}`,
       ),
     ),
     ...(spans.some((x) => x.supports !== undefined) ? [paragraph(SPAN_SUPPORTS_SENTENCE)] : []),
