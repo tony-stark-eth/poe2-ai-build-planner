@@ -103,13 +103,14 @@ The Windows installer is not signed yet, so Windows may show a blue "Windows pro
 | M4b | Leveling guide and AI assistant | 10 Dec | `████████░░` 37/46 | 🚧 in progress |
 | M5 | Launch day, version 0.1 | 11 Dec | `░░░░░░░░░░` 0/6 | ⏳ planned |
 | M6 | After launch: plan backwards from a skill, chat in the app, faster engine | about 24 Dec | `░░░░░░░░░░` 0/6 | ⏳ planned |
-| M7 | Android polish | 10 Dec | `██████░░░░` 11/18 | 🚧 in progress |
+| M7 | Android polish | 10 Dec | `██████░░░░` 12/18 | 🚧 in progress |
 <!-- status:end -->
 
 The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (German). The full plan and the session log are in [`task_plan.md`](task_plan.md), [`docs/plan/`](docs/plan/) and [`progress.md`](progress.md).
 
 ### Recent changes
 
+- **2 Dec** · The new look reaches the desktop: numbers, the next step and the build's settings in a column beside the tree. Ctrl+Z and Ctrl+Y undo and redo.
 - **2 Dec** · New look for New build, the More menu and Optimise's proposal, which now shows cards instead of a table. While the engine starts or a build is being fitted, the app says so.
 - **2 Dec** · The search now spends every free point. A new build below the endgame counts the resistance penalty of its act. A guide made from a best build starts in about a minute instead of four.
 - **2 Dec** · Each guide step starts with where you are: your level, how many of the step's nodes you can take now, and which step this is.
@@ -118,7 +119,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **2 Dec** · Each guide step shows its skills as cards: the main skill, every helper skill and the trigger skill, each with its Support Gems, and the ones new at that step are marked. The gear part starts with one plain sentence; how the gear is chosen is folded away.
 - **2 Dec** · "New build" starts with two choices: the best build for your class, or a skill you pick yourself. Level and gear are only asked on the second path.
 - **2 Dec** · More room for the tree on a phone. Copy code, Export, New build and Import moved into the More menu. "Hide build" folds the build rows away, and so does tapping a node. A new button fits the whole build on the screen.
-- **2 Dec** · On a phone the build screen shows four numbers: damage, Life, effective hit points and the lowest resistance with its element. "All numbers" opens the rest. Optimise shows its Start button right away.
 
 ## For developers
 
