@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { exactAnswers, input } from "../guide/fixtures";
 import { assembleGuide } from "../guide/guide";
 import { guideText } from "../guide/text";
+import { GUIDE_WAIT_SENTENCE } from "../guide/wait";
 import { fakeDeps, fakeFindings, fakeGuide, fakeOptimise, fakeUniques } from "./fakes";
 import { GUIDE_WAIT_SECONDS } from "./get-guide";
 import { createTools } from "./index";
@@ -32,7 +33,7 @@ describe("get_guide", () => {
       "playerLevel",
       "page",
     ]);
-    expect(info?.description).toMatch(/about a minute/);
+    expect(info?.description).toMatch(/a few minutes/);
     expect(info?.description).toMatch(/45 seconds/);
     expect(info?.description).not.toMatch(/some wait in between/);
     expect(info?.description).toMatch(/Path of Building/);
@@ -43,13 +44,13 @@ describe("get_guide", () => {
     const deps = fakeDeps({ guide: fake.handle });
     expect(await guideTool(deps, { wait: false })).toEqual({
       ok: true,
-      result: { status: "running", phase: "order", done: 0, total: 0 },
+      result: { status: "running", phase: "order", done: 0, total: 0, note: GUIDE_WAIT_SENTENCE },
     });
     expect(fake.calls).toEqual(["make"]);
     fake.state.value = { kind: "running", phase: "checkpoints", done: 4, total: 9 };
     expect(await guideTool(deps, { wait: false })).toEqual({
       ok: true,
-      result: { status: "running", phase: "checkpoints", done: 4, total: 9 },
+      result: { status: "running", phase: "checkpoints", done: 4, total: 9, note: GUIDE_WAIT_SENTENCE },
     });
     expect(fake.calls).toEqual(["make"]);
   });
@@ -239,7 +240,7 @@ describe("get_guide", () => {
       });
       expect(await waiting(deps)).toEqual({
         ok: true,
-        result: { status: "running", phase: "checkpoints", done: 2, total: 9 },
+        result: { status: "running", phase: "checkpoints", done: 2, total: 9, note: GUIDE_WAIT_SENTENCE },
       });
       expect(waited).toEqual([GUIDE_WAIT_SECONDS * 1000]);
       expect(GUIDE_WAIT_SECONDS).toBe(45);
@@ -255,7 +256,7 @@ describe("get_guide", () => {
       try {
         expect(await pending).toEqual({
           ok: true,
-          result: { status: "running", phase: "checkpoints", done: 2, total: 9 },
+          result: { status: "running", phase: "checkpoints", done: 2, total: 9, note: GUIDE_WAIT_SENTENCE },
         });
       } finally {
         clearInterval(timer);

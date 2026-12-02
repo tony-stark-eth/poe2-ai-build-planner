@@ -14,17 +14,19 @@ const PINNED = `# Leveling guide: Class X / Ascendancy Y, Skill Z
 
 ## End of Act 1 (level 5)
 
-Points: 2 passive, 0 ascendancy. Gem level: 1.
+Points: 2 passive, 0 ascendancy. Gem level: 1 (how far your skill gem is levelled up by then).
 
 ### Take these nodes in this order
 
-Each numbered line is a bigger node to reach; "On the way" names the small nodes between it and what you already have. Search the tree in the planner for a node's name to see where it is. The points are for the finished build from the first level on: nothing has to be refunded when the skill changes.
+Each numbered line is a bigger node to reach; "On the way" names the small nodes between it and what you already have. A line that starts "Towards" lists small nodes that lead to a bigger node you take in a later step (Intelligence ×18 means 18 small Intelligence nodes). Search the tree in the planner for a node's name to see where it is. The points are for the finished build from the first level on: nothing has to be refunded when the skill changes.
 
 1. Towards Node 3 (you reach it in a later step): Node 1, Strength ×1
 
 ### Support Gems
 
 - Support A (tier 1)
+
+The tier is the version of the Support Gem: tier 1 is the plain one, a higher tier is a stronger version of the same gem.
 
 New: Support A
 

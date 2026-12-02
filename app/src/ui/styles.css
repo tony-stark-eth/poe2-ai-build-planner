@@ -1205,6 +1205,36 @@ button[data-testid="export-game"] {
   border-bottom: 1px solid var(--line);
   overflow-wrap: anywhere;
 }
+/* numbers and names of one word never break inside; only the skill name column may wrap, at spaces */
+.best-table td,
+.best-table th {
+  overflow-wrap: normal;
+}
+.best-table td:nth-child(n + 3),
+.best-table th:nth-child(n + 3) {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.best-table td:first-child {
+  overflow-wrap: break-word;
+}
+.best-asc-inline {
+  display: none;
+}
+@media (max-width: 640px) {
+  /* on a narrow screen the ascendancy goes under the skill name instead of taking a column */
+  .best-asc-col {
+    display: none;
+  }
+  .best-asc-inline {
+    display: inline;
+  }
+  .best-table td:nth-child(n + 3),
+  .best-table th:nth-child(n + 3) {
+    /* the figure cell holds "457,985 (hit)": a break between figure and kind is fine, inside the number is not */
+    white-space: normal;
+  }
+}
 .best-table tr[data-chosen="true"] {
   background: #ffe08a;
   color: #14161b;

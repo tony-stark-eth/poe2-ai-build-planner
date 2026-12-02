@@ -13,6 +13,10 @@ const CANNOT_KNOW =
 const PUBLISHED_SENTENCE =
   "Calculated in advance for this game data. Your device would get the same result; it would take about 20 minutes.";
 
+/** Which version the leveling guide is made from: the build that stays open, so a taken-over version gets its own guide. */
+export const UNIQUES_GUIDE_SENTENCE =
+  "The leveling guide is made from the build above, without these items, unless you take this version over first.";
+
 /** True while the second version is being made a build of the list; the sentence when that failed. */
 const taking = signal(false);
 const takeError = signal("");
@@ -55,6 +59,9 @@ function WithUniques(props: {
       </p>
       <p class="newbuild-hint" data-testid="best-uniques-note">
         You have to find or trade for these items. The build above needs none of them.
+      </p>
+      <p class="newbuild-hint" data-testid="best-uniques-guide-note">
+        {UNIQUES_GUIDE_SENTENCE}
       </p>
       <button
         type="button"
@@ -268,7 +275,7 @@ export function BestBuildPanel(props: { onClose: () => void }) {
           <thead>
             <tr>
               <th>Skill</th>
-              <th>Ascendancy</th>
+              <th class="best-asc-col">Ascendancy</th>
               <th>Damage</th>
               <th>EHP</th>
             </tr>
@@ -286,6 +293,10 @@ export function BestBuildPanel(props: { onClose: () => void }) {
                   <td>
                     {f.name}
                     {chosen ? " (chosen)" : ""}
+                    <small class="best-asc-inline newbuild-hint" data-testid="best-asc-inline">
+                      <br />
+                      {f.ascendancy || "no ascendancy"}
+                    </small>
                     {gainsSentence(f.gains) !== "" && (
                       <small class="newbuild-hint" data-testid="best-gains">
                         <br />
@@ -293,7 +304,7 @@ export function BestBuildPanel(props: { onClose: () => void }) {
                       </small>
                     )}
                   </td>
-                  <td>{f.ascendancy || "none"}</td>
+                  <td class="best-asc-col">{f.ascendancy || "none"}</td>
                   <td>{f.error ? f.error : `${formatNumber(f.figure)}${kindText(f.damageKind)}`}</td>
                   <td>{f.error || f.ehp === null ? "" : formatNumber(f.ehp)}</td>
                 </tr>

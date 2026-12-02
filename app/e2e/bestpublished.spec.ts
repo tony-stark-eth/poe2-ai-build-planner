@@ -221,6 +221,10 @@ test("the best build shows a second row with the unique items, the gain and a bu
   );
   await expect(page.getByTestId("best-uniques-take")).toBeVisible();
   await expect(page.getByTestId("best-uniques-take")).toHaveText("Take over this version");
+  // which version the leveling guide is made from stands next to the button
+  await expect(page.getByTestId("best-uniques-guide-note")).toHaveText(
+    "The leveling guide is made from the build above, without these items, unless you take this version over first.",
+  );
   await expect(page.getByTestId("best-uniques-none")).toHaveCount(0);
   const sideways = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -271,3 +275,79 @@ test("a result without the field offers the stage with unique items and shows no
   const box = await offer.boundingBox();
   expect(box && box.x >= 0 && box.x + box.width <= 390).toBe(true);
 });
+
+/** Words of the visible table cells that a line break cuts inside: a word is a run without a space. */
+async function brokenWords(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const out: string[] = [];
+    const cells = [
+      ...document.querySelectorAll('[data-testid="best-table"] th, [data-testid="best-table"] td'),
+    ];
+    for (const cell of cells) {
+      if ((cell as HTMLElement).offsetParent === null) continue;
+      const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const text = node.textContent ?? "";
+        const parent = node.parentElement;
+        if (parent && getComputedStyle(parent).display === "none") continue;
+        const tops: number[] = [];
+        for (let i = 0; i < text.length; i++) {
+          const r = document.createRange();
+          r.setStart(node, i);
+          r.setEnd(node, i + 1);
+          tops.push(r.getClientRects()[0]?.top ?? Number.NaN);
+        }
+        for (const m of text.matchAll(/\S+/g)) {
+          const at = tops.slice(m.index, m.index + m[0].length).filter((t) => !Number.isNaN(t));
+          if (new Set(at.map((t) => Math.round(t))).size > 1) out.push(m[0]);
+        }
+      }
+    }
+    return out;
+  });
+}
+
+for (const width of [360, 390]) {
+  test(`the table of the best build keeps its words and numbers whole at ${width} px, the ascendancy under the skill`, async ({
+    page,
+  }) => {
+    await scripted(page);
+    await serveFixture(page);
+    await page.route(PUBLISHED_URL, async (route) => {
+      const name = new URL(route.request().url()).pathname.split("/").pop() ?? "";
+      const file = publishedFile(keyOf(name)) as { result: { final: Record<string, unknown>[] } };
+      const row = file.result.final[0] as Record<string, unknown>;
+      file.result.final = [
+        { ...row, name: "Ember Fusillade", ascendancy: "Infernalist", figure: 457985, ehp: 13548 },
+        {
+          ...row,
+          id: "B",
+          name: "Essence Drain",
+          ascendancy: "Blood Mage",
+          figure: 98765,
+          ehp: 9876,
+          order: 1,
+        },
+      ];
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        headers: { "access-control-allow-origin": "*" },
+        body: JSON.stringify(file),
+      });
+    });
+    await page.setViewportSize({ width, height: 844 });
+    await openBest(page);
+    await expect(page.getByTestId("best-table")).toBeVisible({ timeout: 10_000 });
+    expect(await brokenWords(page)).toEqual([]);
+    // the ascendancy is in the cell of the skill name, and the column of its own is gone
+    const first = page.getByTestId("best-row").first();
+    await expect(first.getByTestId("best-asc-inline")).toBeVisible();
+    await expect(first.getByTestId("best-asc-inline")).toContainText("Infernalist");
+    await expect(page.getByRole("columnheader", { name: "Ascendancy" })).toBeHidden();
+    const sideways = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(sideways).toBe(0);
+  });
+}
