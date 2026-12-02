@@ -53,6 +53,7 @@ export class EngineClient {
   /** The measure of the first loadBuild after the start (it is the slow one: PoB2 loads its data on first use). */
   firstLoad?: Omit<ResultMap["loadBuild"], "build">;
   private readonly signListeners = new Set<() => void>();
+  private readonly progressListeners = new Set<() => void>();
   private readonly stepListeners = new Set<(step: StepInfo) => void>();
   private readonly pending = new Map<number, { resolve: (r: never) => void; reject: (e: Error) => void }>();
 
@@ -66,6 +67,12 @@ export class EngineClient {
   watch(listener: () => void): () => void {
     this.signListeners.add(listener);
     return () => this.signListeners.delete(listener);
+  }
+
+  /** Calls `listener` whenever the worker says it moved on in what it loads (an `alive` message with `progress`); returns a function that stops it. */
+  watchProgress(listener: () => void): () => void {
+    this.progressListeners.add(listener);
+    return () => this.progressListeners.delete(listener);
   }
 
   /** Calls `listener` at every step report of a running command; returns a function that stops it. */
@@ -204,7 +211,10 @@ export class EngineClient {
 
   private onReply(reply: WorkerMessage): void {
     for (const listener of [...this.signListeners]) listener();
-    if (reply.type === "alive") return;
+    if (reply.type === "alive") {
+      if (reply.progress) for (const listener of [...this.progressListeners]) listener();
+      return;
+    }
     if (reply.type === "step") {
       const { key, done, total } = reply;
       for (const listener of [...this.stepListeners]) listener({ key, done, total });

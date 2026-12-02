@@ -8,8 +8,9 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function setup(silenceMs: number, hardMs: number) {
+function setup(silenceMs: number, hardMs: number, stallMs?: number) {
   const signs = new Set<() => void>();
+  const progresses = new Set<() => void>();
   let visible = true;
   const listeners = new Set<() => void>();
   const visibility: Visibility = {
@@ -26,7 +27,15 @@ function setup(silenceMs: number, hardMs: number) {
   const result = withLimits(promise, {
     silenceMs,
     hardMs,
+    stallMs,
     visibility,
+    watchProgress:
+      stallMs === undefined
+        ? undefined
+        : (l) => {
+            progresses.add(l);
+            return () => progresses.delete(l);
+          },
     watch: (l) => {
       signs.add(l);
       return () => signs.delete(l);
@@ -46,7 +55,10 @@ function setup(silenceMs: number, hardMs: number) {
       visible = v;
       for (const l of [...listeners]) l();
     },
-    listeners: () => listeners.size + signs.size,
+    progress: () => {
+      for (const p of [...progresses]) p();
+    },
+    listeners: () => listeners.size + signs.size + progresses.size,
   };
 }
 
@@ -107,6 +119,39 @@ describe("withLimits", () => {
     t.sign();
     await vi.advanceTimersByTimeAsync(200);
     expect(await t.result).toBe("hard");
+  });
+
+  it("fails like the hard limit when the engine lives but makes no progress for the stall limit", async () => {
+    const t = setup(1_000, 1_000_000, 5_000);
+    for (let i = 0; i < 6; i++) {
+      await vi.advanceTimersByTimeAsync(900);
+      t.sign();
+    }
+    expect(await t.result).toBe("hard");
+    expect(t.listeners()).toBe(0);
+  });
+
+  it("restarts the stall limit at each progress, even with signs of life in between", async () => {
+    const t = setup(1_000, 1_000_000, 5_000);
+    for (let i = 1; i <= 80; i++) {
+      await vi.advanceTimersByTimeAsync(900);
+      t.sign();
+      if (i % 4 === 0) t.progress();
+    }
+    t.resolve("done");
+    expect(await t.result).toBe("done");
+    expect(t.listeners()).toBe(0);
+  });
+
+  it("does not count hidden time toward the stall limit", async () => {
+    const t = setup(100_000, 1_000_000, 5_000);
+    await vi.advanceTimersByTimeAsync(3_000);
+    t.setVisible(false);
+    await vi.advanceTimersByTimeAsync(60_000);
+    t.setVisible(true);
+    await vi.advanceTimersByTimeAsync(3_000);
+    t.resolve("done");
+    expect(await t.result).toBe("done");
   });
 
   it("passes an error of the call through", async () => {

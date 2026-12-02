@@ -739,6 +739,8 @@ export type Reply =
  */
 export interface AliveMessage {
   type: "alive";
+  /** The engine moved on in what it loads (a file compiled, a stage of the start done), not only that it runs. */
+  progress?: true;
 }
 
 /** The steps the engine reports (app/engine/lua/prelude.lua, section 10); a closed list, the texts live in the interface. */

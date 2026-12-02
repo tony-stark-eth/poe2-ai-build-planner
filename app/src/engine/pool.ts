@@ -221,6 +221,11 @@ export interface PoolOptions {
    * minute (measured at half a CPU for the whole browser on 2026-11-29: the start did not finish within 60 s).
    */
   startTimeoutMs?: number;
+  /**
+   * A start that signs of life but makes no progress (no file compiled, no stage done) for this long fails like the hard
+   * limit does. Default 180 000 ms.
+   */
+  startStallMs?: number;
   /** Time a calculation (setTree, setMainSkill, exportBuild, a part of a batch) may take, ms. Default 5 000. */
   calcTimeoutMs?: number;
   /** Time loading a build may take, ms. Default 30 000. */
@@ -381,6 +386,7 @@ export class EnginePool {
       createWorker: options.createWorker,
       files: options.files,
       startTimeoutMs: options.startTimeoutMs ?? 180_000,
+      startStallMs: options.startStallMs ?? 180_000,
       silenceMs: options.silenceMs ?? 30_000,
       hardFactor: options.hardFactor ?? 10,
       visibility: options.visibility ?? documentVisibility,
@@ -1486,12 +1492,15 @@ export class EnginePool {
     promise: Promise<T>,
     what: string,
     expectedMs: number,
+    stallMs?: number,
   ): Promise<T> {
     const o = this.opts;
     const hardMs = expectedMs * o.hardFactor;
     return withLimits(promise, {
       silenceMs: o.silenceMs,
       hardMs,
+      stallMs,
+      watchProgress: stallMs === undefined ? undefined : (onProgress) => client.watchProgress(onProgress),
       visibility: o.visibility,
       now: o.now,
       watch: (onSign) => client.watch(onSign),
@@ -1578,7 +1587,13 @@ export class EnginePool {
   private async startClient(): Promise<EngineClient> {
     const client = new EngineClient(this.opts.createWorker());
     try {
-      await this.limited(client, client.init(this.opts.files), "init", this.opts.startTimeoutMs);
+      await this.limited(
+        client,
+        client.init(this.opts.files),
+        "init",
+        this.opts.startTimeoutMs,
+        this.opts.startStallMs,
+      );
       return client;
     } catch (e) {
       client.terminate();

@@ -113,6 +113,22 @@ describe("EngineClient", () => {
     expect(signs).toBe(2);
   });
 
+  it("tells progress watchers only about an alive message that carries progress", () => {
+    const { worker } = fakeWorker();
+    const client = new EngineClient(worker);
+    let progress = 0;
+    let signs = 0;
+    client.watch(() => signs++);
+    const stop = client.watchProgress(() => progress++);
+    worker.onmessage?.({ data: { type: "alive" } } as MessageEvent<WorkerMessage>);
+    expect(progress).toBe(0);
+    worker.onmessage?.({ data: { type: "alive", progress: true } } as MessageEvent<WorkerMessage>);
+    expect([progress, signs]).toEqual([1, 2]);
+    stop();
+    worker.onmessage?.({ data: { type: "alive", progress: true } } as MessageEvent<WorkerMessage>);
+    expect(progress).toBe(1);
+  });
+
   it("hands a step report to its listeners, counts it as a sign of life, and stops after the listener is removed", () => {
     const { worker } = fakeWorker();
     const client = new EngineClient(worker);

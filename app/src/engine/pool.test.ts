@@ -88,6 +88,11 @@ class FakeWorker implements WorkerLike {
     this.onmessage?.({ data: { type: "alive" } } as MessageEvent<WorkerMessage>);
   }
 
+  /** A sign of progress of the start, as the worker posts it. */
+  progress(): void {
+    this.onmessage?.({ data: { type: "alive", progress: true } } as MessageEvent<WorkerMessage>);
+  }
+
   /** A step report, as the worker posts it from inside a running command. */
   step(key: "gear" | "supports" | "helpers" | "numbers", done: number, total: number): void {
     this.onmessage?.({ data: { type: "step", key, done, total } } as MessageEvent<WorkerMessage>);
@@ -816,6 +821,34 @@ describe("EnginePool", () => {
       await vi.advanceTimersByTimeAsync(180_001);
       expect(await result).toBeInstanceOf(EngineTimeoutError);
       expect((workers[0] as FakeWorker).terminated).toBe(true);
+    });
+
+    it("fails a start that lives but makes no progress for the stall limit, and not one that keeps progressing", async () => {
+      const { workers, start } = setup({ startStallMs: 60_000, silenceMs: 30_000 }, (w) => {
+        w.hang = true;
+      });
+      const result = start().catch((e) => e);
+      let error: unknown;
+      void result.then((e) => {
+        error = e;
+      });
+      await vi.advanceTimersByTimeAsync(1);
+      const w = workers[0] as FakeWorker;
+      // alive every 10 s, progress every 50 s: still starting after 4 minutes (the limit here is 60 s without progress)
+      for (let i = 1; i <= 24; i++) {
+        await vi.advanceTimersByTimeAsync(10_000);
+        w.alive();
+        if (i % 5 === 0) w.progress();
+      }
+      expect(error).toBeUndefined();
+      // no progress any more, but alive: fails after the stall limit
+      // (the last progress was at 200 s, now it is 240 s)
+      await vi.advanceTimersByTimeAsync(10_000);
+      w.alive();
+      expect(error).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(10_001);
+      expect(error).toBeInstanceOf(EngineTimeoutError);
+      expect(w.terminated).toBe(true);
     });
 
     it("fails the waiting requests when no new worker can be started, and tries again with the next request", async () => {
