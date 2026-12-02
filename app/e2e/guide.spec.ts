@@ -426,7 +426,7 @@ async function stepViewCourse(page: Page, width: number) {
   await expect(page.getByTestId("guide-step-show")).toHaveCount(3);
   await expect(sections.nth(0).getByTestId("guide-step-show")).toHaveCount(0);
   expect(await stepFacts(page)).toBeNull();
-  await sections.nth(1).locator("summary").click();
+  await sections.nth(1).locator("> summary").click();
   await sections.nth(1).getByTestId("guide-step-show").click();
   await expect(dialog(page)).toBeHidden();
   const strip = page.getByTestId("guide-step-strip");
@@ -486,7 +486,7 @@ async function stepViewCourse(page: Page, width: number) {
   expect(await stepFacts(page)).toBeNull();
   await expect(sections.nth(3)).toHaveAttribute("open", "");
   await expect(sections.nth(1)).not.toHaveAttribute("open", "");
-  await expect(sections.nth(3).locator("summary")).toHaveText("End of Act 3 (level 40)");
+  await expect(sections.nth(3).locator("> summary")).toHaveText("End of Act 3 (level 40)");
 
   // close gives the plain tree back
   await sections.nth(3).getByTestId("guide-step-show").click();
@@ -533,7 +533,7 @@ test.describe("leveling guide, desktop", () => {
     await expect(sections).toHaveCount(6);
     await expect(page.getByTestId("guide-title")).toHaveText("Leveling guide: Tester, Alpha Slash");
     // the block at the top comes first, is open, and answers what to play and how strong it gets
-    await expect(sections.nth(0).locator("summary")).toHaveText("At a glance");
+    await expect(sections.nth(0).locator("> summary")).toHaveText("At a glance");
     await expect(sections.nth(0)).toHaveAttribute("open", "");
     await expect(sections.nth(0)).toContainText("You play: Alpha Slash as Tester");
     await expect(sections.nth(0)).toContainText("effective hit points");
@@ -544,17 +544,17 @@ test.describe("leveling guide, desktop", () => {
     await expect(sections.nth(2)).toContainText("Helper skills: Invented Buff (buff, Spirit 100)");
     await expect(sections.nth(3)).toContainText("New here: Invented Curse (curse)");
     const howTo = sections.nth(5);
-    await expect(howTo.locator("summary")).toHaveText("How to play");
+    await expect(howTo.locator("> summary")).toHaveText("How to play");
     await expect(howTo).toContainText("This order follows from what each skill does");
     await expect(howTo).toContainText("Path of Building says: Invented description of the buff.");
     await expect(howTo).toContainText("Alpha Slash (main): Your main damage skill.");
-    await sections.nth(2).locator("summary").click();
+    await sections.nth(2).locator("> summary").click();
     await expect(sections.nth(2)).toHaveAttribute("open", "");
     await expect(sections.nth(2)).toContainText("A node with a very long name that must wrap");
     const about = page.getByTestId("guide-about");
     await expect(about).not.toHaveAttribute("open", "");
-    await expect(about.locator("summary")).toHaveText("About this guide");
-    await about.locator("summary").click();
+    await expect(about.locator("> summary")).toHaveText("About this guide");
+    await about.locator("> summary").click();
     await expect(about).toContainText("Rules id: aaaabbbbccccdddd");
     await expect(about).toContainText("Invented assumption.");
     // the technical part is last
@@ -562,7 +562,7 @@ test.describe("leveling guide, desktop", () => {
       "data-testid",
       "guide-about",
     );
-    await about.locator("summary").click();
+    await about.locator("> summary").click();
     await page.getByTestId("guide-body").evaluate((el) => {
       el.scrollTop = 0;
     });
@@ -588,8 +588,8 @@ test.describe("leveling guide, desktop", () => {
     await expect(page.getByTestId("guide-uniques-progress")).toHaveCount(0);
     const block = page.getByTestId("guide-section").filter({ hasText: "Unique items worth looking for" });
     await expect(block).toHaveCount(1);
-    await expect(block.locator("summary")).toHaveText("Unique items worth looking for");
-    await block.locator("summary").click();
+    await expect(block.locator("> summary")).toHaveText("Unique items worth looking for");
+    await block.locator("> summary").click();
     await expect(block).toContainText("This build does not need any of them.");
     await expect(block).toContainText("Better than the assumed piece");
     await expect(block).toContainText(
@@ -601,7 +601,7 @@ test.describe("leveling guide, desktop", () => {
       "Gloves: Item B, Invented Base (from level 10): +50 % damage, -20 % survival",
     );
     // it comes before "How to play", and neither the guide nor the build was made again
-    const headings = await page.getByTestId("guide-section").locator("summary").allTextContents();
+    const headings = await page.getByTestId("guide-section").locator("> summary").allTextContents();
     expect(headings.indexOf("Unique items worth looking for")).toBe(headings.indexOf("How to play") - 1);
     await expect(page.getByTestId("guide-stale")).toHaveCount(0);
     expect(await page.evaluate(() => (window as unknown as { __guideRuns: number }).__guideRuns)).toBe(1);
@@ -624,22 +624,22 @@ test.describe("leveling guide, desktop", () => {
     await expect(sections).toHaveCount(6);
     await expect(level).toHaveValue("");
     // no level: no marks, the first section open
-    await expect(sections.nth(0).locator("summary")).toHaveText("At a glance");
-    await expect(sections.nth(1).locator("summary")).toHaveText("End of Act 1 (level 12)");
+    await expect(sections.nth(0).locator("> summary")).toHaveText("At a glance");
+    await expect(sections.nth(1).locator("> summary")).toHaveText("End of Act 1 (level 12)");
     await level.fill("30");
     await expect(sections).toHaveCount(7);
-    await expect(sections.nth(1).locator("summary")).toHaveText("Where you are");
+    await expect(sections.nth(1).locator("> summary")).toHaveText("Where you are");
     await expect(sections.nth(1)).toHaveAttribute("open", "");
     await expect(sections.nth(1)).toContainText("You are level 30.");
     await expect(sections.nth(1)).toContainText("step 3 of 3 of this guide: level 25 to 40");
-    await expect(sections.nth(2).locator("summary")).toHaveText("End of Act 1 (level 12), behind you");
+    await expect(sections.nth(2).locator("> summary")).toHaveText("End of Act 1 (level 12), behind you");
     await expect(sections.nth(2)).not.toHaveAttribute("open", "");
-    await expect(sections.nth(3).locator("summary")).toHaveText("End of Act 2 (level 24), behind you");
+    await expect(sections.nth(3).locator("> summary")).toHaveText("End of Act 2 (level 24), behind you");
     await expect(sections.nth(3)).not.toHaveAttribute("open", "");
-    await expect(sections.nth(4).locator("summary")).toHaveText("End of Act 3 (level 40), you are here");
+    await expect(sections.nth(4).locator("> summary")).toHaveText("End of Act 3 (level 40), you are here");
     await expect(sections.nth(4)).toHaveAttribute("open", "");
     // a tap opens an earlier step
-    await sections.nth(2).locator("summary").click();
+    await sections.nth(2).locator("> summary").click();
     await expect(sections.nth(2)).toHaveAttribute("open", "");
     await shot(dialog(page), "guide-you-are-here-desktop.png");
     // the level is kept with the build
@@ -650,13 +650,13 @@ test.describe("leveling guide, desktop", () => {
     await showGuide(page);
     await page.getByTestId("guide-make").click();
     await expect(page.getByTestId("guide-player-level")).toHaveValue("30");
-    await expect(page.getByTestId("guide-section").nth(4).locator("summary")).toHaveText(
+    await expect(page.getByTestId("guide-section").nth(4).locator("> summary")).toHaveText(
       "End of Act 3 (level 40), you are here",
     );
     // emptying the field takes the marks away
     await page.getByTestId("guide-player-level").fill("");
     await expect(page.getByTestId("guide-section")).toHaveCount(6);
-    await expect(page.getByTestId("guide-section").nth(1).locator("summary")).toHaveText(
+    await expect(page.getByTestId("guide-section").nth(1).locator("> summary")).toHaveText(
       "End of Act 1 (level 12)",
     );
   });
@@ -688,7 +688,7 @@ test.describe("leveling guide, desktop", () => {
     await stepViewCourse(page, 1280);
     // another level is another build: the view ends and the plain tree is back
     await showGuide(page);
-    await page.getByTestId("guide-section").nth(1).locator("summary").click();
+    await page.getByTestId("guide-section").nth(1).locator("> summary").click();
     await page.getByTestId("guide-section").nth(1).getByTestId("guide-step-show").click();
     await expect(page.getByTestId("guide-step-strip")).toBeVisible();
     // the dialog closes a moment after the strip shows and takes the focus back with it: type only once it is gone
@@ -773,11 +773,11 @@ test.describe("leveling guide, phone", () => {
       .getByTestId("guide-body")
       .evaluate((el) => el.scrollWidth - el.clientWidth);
     expect(scrollWidth).toBeLessThanOrEqual(0);
-    await page.getByTestId("guide-section").nth(2).locator("summary").click();
+    await page.getByTestId("guide-section").nth(2).locator("> summary").click();
     await expect(page.getByTestId("guide-section").nth(2)).toContainText(
       "Helper skills: Invented Buff (buff, Spirit 100)",
     );
-    await page.getByTestId("guide-section").nth(5).locator("summary").click();
+    await page.getByTestId("guide-section").nth(5).locator("> summary").click();
     await expect(page.getByTestId("guide-section").nth(5)).toContainText("Path of Building says");
     const wide = await page.getByTestId("guide-body").evaluate((el) => el.scrollWidth - el.clientWidth);
     expect(wide).toBeLessThanOrEqual(0);
@@ -792,5 +792,102 @@ test.describe("leveling guide step view, narrow", () => {
 
   test("shows a step on the tree at 390 pixels", async ({ page }) => {
     await stepViewCourse(page, 390);
+  });
+});
+
+/** The step bar and the folds of a step: the same course on a wide and on a narrow screen. */
+async function stepBarCourse(page: Page, shotName: string) {
+  await openPage(page);
+  await showGuide(page);
+  await page.getByTestId("guide-make").click();
+  const sections = page.getByTestId("guide-section");
+  await expect(sections).toHaveCount(6);
+  const bar = page.getByTestId("guide-stepbar");
+  const name = page.getByTestId("guide-bar-name");
+  const prev = page.getByTestId("guide-bar-prev");
+  const next = page.getByTestId("guide-bar-next");
+  const stepSection = (n: number) => page.locator(`details.guide-section[data-step="${n}"]`);
+  await expect(bar).toBeVisible();
+  // the buttons are big enough to tap
+  for (const b of [prev, next]) {
+    const box = await b.boundingBox();
+    expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+  }
+  await expect(name).toHaveText("End of Act 1");
+  await expect(prev).toBeDisabled();
+  await expect(next).toBeEnabled();
+  // the steps are the sections with a step number; the bar names the step whose section is open
+  const count = await page.locator("details.guide-section[data-step]").count();
+  expect(count).toBeGreaterThanOrEqual(3);
+  const nameIs = async (n: number) => {
+    await expect(page.getByTestId("guide-stepbar")).toHaveAttribute("data-step", String(n));
+    const shown = (await name.textContent()) ?? "";
+    await expect(stepSection(n).locator("> summary")).toContainText(shown);
+    await expect(stepSection(n)).toHaveAttribute("open", "");
+    // only that step is open
+    await expect(page.locator("details.guide-section[data-step][open]")).toHaveCount(1);
+  };
+  await next.click();
+  await nameIs(1);
+  await expect(name).toHaveText("End of Act 2");
+  await expect(prev).toBeEnabled();
+  for (let n = 2; n < count; n++) {
+    await next.click();
+    await nameIs(n);
+  }
+  await expect(next).toBeDisabled();
+  await prev.click();
+  await nameIs(count - 2);
+  while ((await page.getByTestId("guide-stepbar").getAttribute("data-step")) !== "1") await prev.click();
+  await nameIs(1);
+  // the bar stays in view while the body scrolls
+  await page.getByTestId("guide-body").evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  await expect(bar).toBeInViewport();
+  const body = await page.getByTestId("guide-body").boundingBox();
+  const barBox = await bar.boundingBox();
+  expect(Math.abs((barBox?.y ?? 0) - (body?.y ?? 0))).toBeLessThanOrEqual(2);
+  // a section the player opens by hand becomes the step of the bar
+  await stepSection(0).locator("> summary").click();
+  await expect(name).toHaveText("End of Act 1");
+  await expect(stepSection(0)).toHaveAttribute("open", "");
+
+  // "Numbers" is folded: closed at first, the text is there, one tap opens it
+  const fold = stepSection(0).locator('details.guide-fold[data-fold="Numbers"]');
+  await expect(fold).toHaveCount(1);
+  await expect(fold).not.toHaveAttribute("open", "");
+  const summary = fold.locator("summary");
+  await expect(summary).toHaveText("Numbers");
+  const foldBox = await summary.boundingBox();
+  expect(foldBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+  await expect(fold.locator(".guide-item").first()).toBeHidden();
+  for (const f of await stepSection(0).locator("details.guide-fold").all())
+    await expect(f).not.toHaveAttribute("open", "");
+  await summary.click();
+  await expect(fold).toHaveAttribute("open", "");
+  await expect(fold.locator(".guide-item").first()).toBeVisible();
+  await summary.click();
+  await expect(fold).not.toHaveAttribute("open", "");
+  // the first screen of the step does not run out of the screen sideways
+  const wide = await page.getByTestId("guide-body").evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(wide).toBeLessThanOrEqual(0);
+  await next.click();
+  await nameIs(1);
+  await shot(page, shotName);
+}
+
+test.describe("leveling guide step bar, 360 pixels", () => {
+  test.use({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });
+
+  test("moves between steps, folds Numbers and Quest rewards", async ({ page }) => {
+    await stepBarCourse(page, "guide-stepbar-360.png");
+  });
+});
+
+test.describe("leveling guide step bar, desktop", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test("moves between steps, folds Numbers and Quest rewards", async ({ page }) => {
+    await stepBarCourse(page, "guide-stepbar-desktop.png");
   });
 });

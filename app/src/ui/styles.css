@@ -1971,6 +1971,36 @@ button.about-close {
   overflow-y: auto;
   overflow-wrap: anywhere;
 }
+/* the bar stays at the top of the scrolling body: where you are in the steps, and the way to the next and the one before */
+.guide-stepbar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.4rem;
+  padding: 0.25rem 0.4rem;
+  background: var(--panel, var(--bg, #101217));
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.guide-stepbar button {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+}
+.guide-stepbar-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: center;
+}
+.guide-stepbar-count {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
 .guide-title {
   margin: 0 0 0.5rem;
   font-size: 1rem;
@@ -2075,6 +2105,36 @@ button.about-close {
 }
 .guide-item-text {
   min-width: 0;
+}
+.guide-section[data-step] {
+  scroll-margin-top: 3.8rem;
+}
+.guide-section .guide-fold > summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+  list-style: none;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+.guide-section .guide-fold > summary::-webkit-details-marker {
+  display: none;
+}
+.guide-section .guide-fold > summary::before {
+  content: "";
+  flex: none;
+  width: 0.4rem;
+  height: 0.4rem;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+.guide-section .guide-fold[open] > summary::before {
+  transform: rotate(45deg);
 }
 @media (pointer: coarse), (max-width: 640px) {
   .guide-section summary,
