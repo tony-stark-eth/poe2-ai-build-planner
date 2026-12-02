@@ -128,7 +128,7 @@ test("the search field is a row under the header", async ({ page }) => {
   await expect(input).toHaveCount(0);
 });
 
-test("the footer is one row with the disclaimer, the data version and Debug, all on the screen", async ({ page }) => {
+test("the footer holds the disclaimer, data version and Debug, all on the screen", async ({ page }) => {
   await open(page);
   const footer = await page.locator("footer").boundingBox();
   // the disclaimer wraps to two lines of 12 px text (about 41 px), no higher than one tap target
