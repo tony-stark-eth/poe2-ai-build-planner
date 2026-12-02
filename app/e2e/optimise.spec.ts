@@ -961,6 +961,8 @@ test.describe("optimise sheet and numbers on a 360 px phone", () => {
     await page.touchscreen.tap(p.x, p.y);
     await page.getByTestId("selection-apply").tap();
     await page.getByTestId("selection-close").tap();
+    // the sheet must be gone before the node's place is read: the tree's room changes when it closes
+    await expect(page.getByTestId("selection-close")).toBeHidden();
     const again = await nodePoint(page, N.A1);
     await page.touchscreen.tap(again.x, again.y);
     await expect(page.getByTestId("selection-apply")).toHaveText("Remove");
