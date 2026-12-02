@@ -161,7 +161,15 @@ test("one Optimise spends the ascendancy points, Apply lands on the checked numb
   for (const k of Object.keys(applied.numbers))
     expect(applied.numbers[k], `${k}: proposal against Apply`).toBe(first.after[k]);
 
-  // a second run right after finds at most 1 % more
+  // a second run right after finds at most 1 % more. The player sets "May move" to None first: once the first run has spent every
+  // point, `defaultMovable` gives 10, and moving points is a different search (it finds more on the same tree, +6.5 % here). The
+  // tool starts the search with the sheet's choice when the sheet is open.
+  // the Debug panel (opened to read the first run) lies over the buttons
+  if (await page.getByTestId("debug-panel").isVisible()) await page.getByTestId("debug-toggle").click();
+  await expect(page.getByTestId("debug-panel")).toHaveCount(0);
+  await page.getByTestId("optimise-open").click();
+  await page.getByTestId("optimise-move-0").click();
+  await expect(page.getByTestId("optimise-move-0")).toHaveAttribute("aria-checked", "true");
   t0 = Date.now();
   const second = await optimiseUntilDone();
   seconds.secondOptimise = since(t0);

@@ -671,6 +671,19 @@ describe("filling free points", () => {
     expect(r.stats.TotalEHP).toBe(100);
   });
 
+  it("leaves the points free that only a node without an effect could use when neutralFill is false", async () => {
+    const model: FakeModel = { damage: { 602: -5, 702: -3 } };
+    const off = await fillFrom(model, { neutralFill: false });
+    expect(ids(off.state.allocated)).toEqual([601, 602, 701, 702]);
+    expect(off.fill?.spent).toBe(0);
+    // a node that raises the other figure is still taken
+    const other = await fillFrom(
+      { damage: { 602: -5, 702: -3 }, defence: { 102: 30 } },
+      { neutralFill: false },
+    );
+    expect(ids(other.state.allocated)).toContain(102);
+  });
+
   it("breaks a tie by node and does nothing for the balanced goal or without a budget", async () => {
     const tie: FakeModel = { damage: { 602: -5, 702: -3 }, defence: { 102: 10, 202: 10, 302: 10 } };
     const r = await fillFrom(tie, {}, 6);

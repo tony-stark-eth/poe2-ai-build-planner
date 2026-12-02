@@ -221,7 +221,8 @@ describe("optimise in rounds", () => {
     begin(t);
     await reaches(t.optimise, "proposal");
     expect(t.fit).toHaveBeenCalledTimes(3);
-    expect(t.pool.frames).toEqual(["fit-1", "fit-2", null]);
+    // the last pass (it fills the free points) takes the fit of the third round, the best one
+    expect(t.pool.frames).toEqual(["fit-1", "fit-2", "fit-3", null]);
     expect(timings.value.search?.rounds?.map((r) => r.next)).toEqual([
       "next round",
       "next round",
