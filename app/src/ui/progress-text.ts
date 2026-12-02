@@ -52,6 +52,12 @@ export function bestText(
   return `Best so far: ${GOAL_NAME[goal]} ${signed(gain)}`;
 }
 
+/** Whether every figure of a `Best so far` line is 0.0 %: no gain to show in the colour of a gain. */
+export function bestIsZero(text: string): boolean {
+  const figures = text.match(/[+-]\d+\.\d %/g) ?? [];
+  return figures.length > 0 && figures.every((f) => /^[+-]0\.0 %$/.test(f));
+}
+
 /** The steps in the order a command takes them; the bar of a command counts them. */
 const STEP_ORDER: readonly StepKey[] = ["gear", "supports", "helpers", "quests", "numbers"];
 
@@ -114,7 +120,7 @@ export function checkingText(checking: { at: number; of: number } | null): strin
  * the number of steps is not known beforehand.
  */
 export function rechooseText(done: number): string {
-  return `Re-choosing attribute nodes for the unique item: calculation ${done + 1}`;
+  return `Moving attribute points so you can wear the item, step ${done + 1}`;
 }
 
 /** The round a run is in (`at` of up to `of`); a run that cannot go in rounds has none. */

@@ -172,14 +172,17 @@ test("the tree gets at least 60 percent of the height", async ({ page }) => {
   expect((area?.height ?? 0) / 740).toBeGreaterThanOrEqual(0.6);
 });
 
-test("a fade shows that the stats bar scrolls, and goes at the end", async ({ page }) => {
+test("the stats bar does not scroll sideways: four numbers in a grid, the buttons in their own row", async ({
+  page,
+}) => {
   await open(page);
-  const wrap = page.locator(".stats-wrap");
-  await expect(wrap).toHaveAttribute("data-more", "true");
-  await page.getByTestId("stats-bar").evaluate((el) => {
-    el.scrollLeft = el.scrollWidth;
-  });
-  await expect(wrap).toHaveAttribute("data-more", "false");
+  const bar = page.getByTestId("stats-bar");
+  expect(await bar.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await expect(page.getByTestId("stats-all-open")).toBeVisible();
+  // the row of buttons is the one thing that scrolls; it is cut off at the edge, which shows that
+  expect(
+    await page.locator(".stats-buttons").evaluate((el) => getComputedStyle(el).overflowX === "auto"),
+  ).toBe(true);
 });
 
 test("a wider screen keeps the toolbar with its buttons", async ({ page }) => {

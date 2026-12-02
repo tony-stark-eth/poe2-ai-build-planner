@@ -123,10 +123,10 @@ describe("the round in front of a line of the panel", () => {
 
 describe("the attribute pass line", () => {
   it("names the pass and the calculation under way, with no total and no time", () => {
-    expect(rechooseText(0)).toBe("Re-choosing attribute nodes for the unique item: calculation 1");
-    expect(rechooseText(3)).toBe("Re-choosing attribute nodes for the unique item: calculation 4");
+    expect(rechooseText(0)).toBe("Moving attribute points so you can wear the item, step 1");
+    expect(rechooseText(3)).toBe("Moving attribute points so you can wear the item, step 4");
     expect(roundText({ at: 2, of: 3 }, rechooseText(3))).toBe(
-      "Round 2 of up to 3: Re-choosing attribute nodes for the unique item: calculation 4",
+      "Round 2 of up to 3: Moving attribute points so you can wear the item, step 4",
     );
   });
 });

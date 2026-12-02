@@ -695,46 +695,34 @@ test.describe("stats bar, narrow phone (448 px)", () => {
 test.describe("stats bar, phone", () => {
   test.use({ viewport: { width: 390, height: 780 }, hasTouch: true });
 
-  test("one row that scrolls sideways, a fade while more is hidden, buttons 44 px high", async ({ page }) => {
+  test("four numbers in a grid that fits, All numbers for the rest, buttons 44 px high", async ({ page }) => {
     await open(page);
     const idle = await page.getByTestId("import-open").boundingBox();
     expect(idle?.height).toBeGreaterThanOrEqual(44);
     await importCode(page);
 
     const bar = page.getByTestId("stats-bar");
-    const m = await bar.evaluate((el) => ({
-      scroll: el.scrollWidth,
-      client: el.clientWidth,
-      overflowX: getComputedStyle(el).overflowX,
-      wrap: getComputedStyle(el).flexWrap,
-      pairsWrap: getComputedStyle(el.querySelector("[data-testid=stat-pairs]") as Element).flexWrap,
-    }));
-    expect(m.overflowX).toBe("auto");
-    expect(m.wrap).toBe("nowrap");
-    expect(m.pairsWrap).toBe("nowrap");
-    expect(m.scroll).toBeGreaterThan(m.client);
-
-    // everything sits in one row
-    const tops = await page.evaluate(() =>
-      [
-        ...document.querySelectorAll("[data-testid=main-skill], [data-testid^=stat-][data-testid$=-value]"),
-      ].map((el) => Math.round(el.getBoundingClientRect().top)),
-    );
-    expect(new Set(tops.slice(1)).size).toBe(1);
-    // skill select first, DPS next
-    const skill = await page.getByTestId("main-skill").boundingBox();
+    expect(await bar.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    // damage, life, EHP and the lowest resistance lie inside the screen
+    for (const id of ["stat-TotalDPS", "stat-Life", "stat-TotalEHP", "lowest-resist"]) {
+      const box = await page.getByTestId(id).boundingBox();
+      expect(box, id).not.toBeNull();
+      expect((box?.x ?? -1) >= 0 && (box?.x ?? 0) + (box?.width ?? 999) <= 390, id).toBe(true);
+    }
+    // two columns: damage and life on one row, EHP and the resistance on the next
     const dps = await page.getByTestId("stat-TotalDPS").boundingBox();
     const life = await page.getByTestId("stat-Life").boundingBox();
-    expect(skill?.x).toBeLessThan(dps?.x ?? 0);
-    expect(dps?.x).toBeLessThan(life?.x ?? 0);
-    expect((dps?.x ?? 999) + (dps?.width ?? 0)).toBeLessThanOrEqual(390);
-
-    const wrap = page.locator(".stats-wrap");
-    await expect(wrap).toHaveAttribute("data-more", "true");
-    await bar.evaluate((el) => {
-      el.scrollLeft = el.scrollWidth;
-    });
-    await expect(wrap).toHaveAttribute("data-more", "false");
+    const ehp = await page.getByTestId("stat-TotalEHP").boundingBox();
+    expect(Math.round(dps?.y ?? 0)).toBe(Math.round(life?.y ?? -1));
+    expect(ehp?.y ?? 0).toBeGreaterThan(dps?.y ?? 0);
+    const skill = await page.getByTestId("main-skill").boundingBox();
+    expect((skill?.x ?? 999) + (skill?.width ?? 999)).toBeLessThanOrEqual(390);
+    // every other number stays in the page, for the sheet
+    await expect(page.getByTestId("stat-Mana-value")).toHaveCount(1);
+    await page.getByTestId("stats-all-open").tap();
+    await expect(page.getByTestId("stat-Mana-value")).toBeVisible();
+    expect((await page.getByTestId("stat-Mana").boundingBox())?.width ?? 0).toBeGreaterThan(40);
+    await page.getByTestId("stats-all-close").tap();
 
     for (const id of ["copy-code", "import-open"]) {
       const box = await page.getByTestId(id).boundingBox();
@@ -742,9 +730,6 @@ test.describe("stats bar, phone", () => {
     }
     // the page itself does not scroll sideways
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    await bar.evaluate((el) => {
-      el.scrollLeft = 0;
-    });
     if (out) {
       mkdirSync(out, { recursive: true });
       await page.screenshot({ path: join(out, "stats-bar-fake-390.png") });

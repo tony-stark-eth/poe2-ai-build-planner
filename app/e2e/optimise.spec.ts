@@ -697,8 +697,8 @@ for (const size of [
       await toProposal(page);
       await page.getByTestId("optimise-order").click();
       await expect(page.getByTestId("optimise-order-list")).toBeVisible();
-      // a low window, so that the panel scrolls; a safe area below, as a phone with a gesture bar has
-      await page.setViewportSize({ width: size.width, height: 420 });
+      // a low window (the numbers above take 260 px of it), so that the panel scrolls; a safe area below, as a phone with a gesture bar has
+      await page.setViewportSize({ width: size.width, height: 520 });
       await page.evaluate(() => document.documentElement.style.setProperty("--safe-bottom", "24px"));
       const edges = await page.getByTestId("optimise-panel").evaluate((panel) => {
         panel.scrollTop = 0;
@@ -847,5 +847,74 @@ test.describe("support gems after an applied proposal, 360 px", () => {
     await applyProposal(page);
     expect(await repicks(page)).toEqual([]);
     await expect(page.getByTestId("supports-toggle")).toHaveCount(0);
+  });
+});
+
+test.describe("optimise sheet and numbers on a 360 px phone", () => {
+  test.use({ viewport: { width: 360, height: 780 }, hasTouch: true, isMobile: true });
+
+  test("Start is inside the screen when the sheet opens, with the settings scrolling above it", async ({
+    page,
+  }) => {
+    await open(page);
+    await importBuild(page);
+    await page.getByTestId("optimise-open").tap();
+    await expect(page.getByTestId("optimise-panel")).toBeVisible();
+    const start = await page.getByTestId("optimise-start").boundingBox();
+    expect(start).not.toBeNull();
+    expect((start?.y ?? -1) + (start?.height ?? 0)).toBeLessThanOrEqual(780);
+    expect(start?.y ?? -1).toBeGreaterThanOrEqual(0);
+    expect(start?.height ?? 0).toBeGreaterThanOrEqual(44);
+    await shot(page, "ux2-optimise-360.png");
+  });
+
+  test("four numbers fit in two rows; All numbers lists every number and closes", async ({ page }) => {
+    await open(page);
+    await importBuild(page);
+    await shot(page, "ux2-build-360.png");
+    const grid = page.getByTestId("stat-pairs");
+    for (const id of ["stat-TotalDPS", "stat-Life", "stat-TotalEHP", "lowest-resist"]) {
+      const box = await page.getByTestId(id).boundingBox();
+      expect(box, id).not.toBeNull();
+      expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
+      expect((box?.x ?? 0) + (box?.width ?? 999)).toBeLessThanOrEqual(360);
+      expect(
+        await page
+          .getByTestId(id)
+          .evaluate((el) => [...el.querySelectorAll("span")].every((s) => s.scrollWidth <= s.clientWidth)),
+      ).toBe(true);
+    }
+    // the lowest resistance names its element (the fake engine: Lightning -10)
+    await expect(page.getByTestId("lowest-resist-label")).toHaveText("Lightning resistance");
+    await expect(page.getByTestId("lowest-resist-value")).toHaveText("-10%");
+    // the others are in the page but take no room
+    const mana = await page.getByTestId("stat-Mana").boundingBox();
+    expect((mana?.width ?? 99) <= 2).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.getByTestId("stats-all-open").tap();
+    for (const key of [
+      "TotalDPS",
+      "Life",
+      "Mana",
+      "Spirit",
+      "TotalEHP",
+      "Armour",
+      "Evasion",
+      "FireResist",
+      "ColdResist",
+      "LightningResist",
+      "ChaosResist",
+    ]) {
+      const box = await page.getByTestId(`stat-${key}`).boundingBox();
+      expect(box?.width ?? 0, key).toBeGreaterThan(40);
+      expect((box?.y ?? 0) + (box?.height ?? 0), key).toBeLessThanOrEqual(780);
+      expect((box?.x ?? 0) + (box?.width ?? 0), key).toBeLessThanOrEqual(360);
+    }
+    await shot(page, "ux2-all-numbers-360.png");
+    await page.getByTestId("stats-all-close").tap();
+    await expect(grid).toHaveAttribute("data-all", "false");
+    await page.getByTestId("stats-all-open").tap();
+    await page.getByTestId("stats-all-backdrop").tap({ position: { x: 10, y: 20 } });
+    await expect(grid).toHaveAttribute("data-all", "false");
   });
 });
