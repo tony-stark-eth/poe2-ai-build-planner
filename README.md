@@ -103,13 +103,14 @@ The Windows installer is not signed yet, so Windows may show a blue "Windows pro
 | M4b | Leveling guide and AI assistant | 10 Dec | `███████░░░` 36/46 | 🚧 in progress |
 | M5 | Launch day, version 0.1 | 11 Dec | `░░░░░░░░░░` 0/6 | ⏳ planned |
 | M6 | After launch: plan backwards from a skill, chat in the app, faster engine | about 24 Dec | `░░░░░░░░░░` 0/6 | ⏳ planned |
-| M7 | Android polish | 10 Dec | `░░░░░░░░░░` 0/3 | ⏳ planned |
+| M7 | Android polish | 10 Dec | `██░░░░░░░░` 1/4 | 🚧 in progress |
 <!-- status:end -->
 
 The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (German). The full plan and the session log are in [`task_plan.md`](task_plan.md), [`docs/plan/`](docs/plan/) and [`progress.md`](progress.md).
 
 ### Recent changes
 
+- **2 Dec** · The leveling guide is easier to read on a phone. A bar at the top names the step you are reading, "Step 2 of 6", with buttons for the step before and after. Each step shows the nodes, Support Gems and gear first; its numbers and quest rewards are folded away until you open them.
 - **2 Dec** · Smaller fixes from a test of the owner's flow. The best-build table fits a phone screen, and its buttons stay in view on a desktop. The panel says which version the guide is made from. Making the guide says it takes a few minutes and that the app may stay open meanwhile. The guide explains "tier", "Gem level" and the small nodes on the way the first time they appear, and a stray line "Measuring unique items: 0 of 0" is gone.
 - **2 Dec** · The leveling guide starts at level 1. When your main skill comes later, the guide used to begin at the end of Act 1 and covered the first levels in one line each. Now every skill you play before it has a step of its own, such as "Levels 1 to 5: Spark", with the points to take, Support Gems and gear. The level you type in points at that step.
 - **2 Dec** · Each step of the leveling guide now says which gear slots to upgrade first. The planner makes every piece you wear one tier better, one at a time, and measures what it adds to your build. The line "Upgrade first" names the three slots that add most damage, and a slot that adds survival but no damage when there is one. Steps after the campaign have no such line, because their gear is already the best tier the planner assumes.
@@ -117,7 +118,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **1 Dec** · Optimise no longer ends a long search that is still working. For a build that wears a unique item it lacks attributes for, one round takes four to eight minutes on a desktop and longer on a phone, and the ten-minute safety clock used to end it as "Stopped early", so a phone got another proposal than a desktop. The clock now counts only time in which nothing happens, and the panel says what the search is doing meanwhile ("Re-choosing attribute nodes for the unique item: calculation 4").
 - **1 Dec** · A quick tap can no longer start two gear changes at once. Right after a new build appeared, the gear tier buttons were free for a moment before the planner began to choose gear and gems; a tap in that moment started a second choice beside the first, and whichever ended last won. The buttons are now disabled from the first moment, and gear changes run one after another. The best builds calculated in advance are published again for all eight classes: on GitHub's slower machines the Witch now gets the same two unique items as on the development machine.
 - **1 Dec** · Trying unique items is faster. When a build wears a unique item it lacks attributes for, Optimise re-chooses attribute nodes and has the whole build calculated for every step; it asked for the same build again and again. Within one search each build is now calculated once. The part of "Best build for my class" that tries unique items takes about 11 minutes instead of 14 on the development machine, with the same result to the last digit.
-- **1 Dec** · The best build shows first, the unique items follow, and a slow device gets the same result as a fast one. "Best build for my class" now shows and keeps the winner as soon as it is found; the part that tries unique items runs after it with its own progress and a Stop button, and "Try unique items" starts it again later. Until now a ten-minute safety clock could end one of the rule's searches early on a slow machine: one class got two unique items on the development machine and none on GitHub's. No search of the rule ends by a clock any more. When the last search with the items does not hold, the version keeps the items that held before it, and the result file lists what was tried. The engine's Lua starts with a fixed hash seed, so two runs write the same bytes.
 
 ## For developers
 
