@@ -351,3 +351,39 @@ for (const width of [360, 390]) {
     expect(sideways).toBe(0);
   });
 }
+
+test("on a desktop screen the buttons stay in view, and the kind of figure stands in the header", async ({
+  page,
+}) => {
+  await scripted(page);
+  await serveFixture(page);
+  await page.route(PUBLISHED_URL, async (route) => {
+    const name = new URL(route.request().url()).pathname.split("/").pop() ?? "";
+    const file = publishedFile(keyOf(name), INVENTED_ITEMS) as {
+      result: { final: Record<string, unknown>[] };
+    };
+    const row = file.result.final[0] as Record<string, unknown>;
+    file.result.final = Array.from({ length: 12 }, (_, i) => ({
+      ...row,
+      id: `S${i}`,
+      name: `Invented Skill ${i}`,
+      ascendancy: "Infernalist",
+      order: i,
+    }));
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      headers: { "access-control-allow-origin": "*" },
+      body: JSON.stringify(file),
+    });
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openBest(page);
+  await expect(page.getByTestId("best-table")).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator("th", { hasText: "Damage (hit)" })).toBeVisible();
+  await expect(page.getByTestId("best-row").first()).not.toContainText("(hit)");
+  for (const id of ["best-guide", "best-close"]) {
+    const box = await page.getByTestId(id).boundingBox();
+    expect(box && box.y >= 0 && box.y + box.height <= 800).toBe(true);
+  }
+});

@@ -1180,6 +1180,17 @@ button[data-testid="export-game"] {
   flex-direction: column;
   gap: 0.6rem;
 }
+/* the buttons stay in view when the result is taller than the screen */
+.best-panel {
+  max-height: calc(100vh - 4rem);
+  overflow-y: auto;
+}
+.best-panel > .dialog-buttons {
+  position: sticky;
+  bottom: 0;
+  padding: 0.4rem 0;
+  background: var(--panel);
+}
 .best-panel h2 {
   margin: 0;
 }
