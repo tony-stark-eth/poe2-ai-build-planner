@@ -52,48 +52,52 @@ export function SearchField() {
       <span class="search-count" data-testid="search-count" aria-live="polite">
         {result ? countText(count, hitCursor.value) : ""}
       </span>
-      <button
-        type="button"
-        class="secondary"
-        data-testid="search-prev"
-        aria-label="Previous hit"
-        title="Previous hit (Shift+Enter)"
-        disabled={count === 0}
-        onClick={() => stepHit(-1)}
-      >
-        <span class="long">Prev</span>
-        <span class="short" aria-hidden="true">
-          ‹
-        </span>
-      </button>
-      <button
-        type="button"
-        class="secondary"
-        data-testid="search-next"
-        aria-label="Next hit"
-        title="Next hit (Enter)"
-        disabled={count === 0}
-        onClick={() => stepHit(1)}
-      >
-        <span class="long">Next</span>
-        <span class="short" aria-hidden="true">
-          ›
-        </span>
-      </button>
-      <button
-        type="button"
-        class="secondary"
-        data-testid="search-clear"
-        aria-label="Clear search"
-        title="Clear (Escape)"
-        disabled={query === ""}
-        onClick={clearSearch}
-      >
-        <span class="long">Clear</span>
-        <span class="short" aria-hidden="true">
-          ✕
-        </span>
-      </button>
+      {query !== "" && (
+        <>
+          <button
+            type="button"
+            class="secondary"
+            data-testid="search-prev"
+            aria-label="Previous hit"
+            title="Previous hit (Shift+Enter)"
+            disabled={count === 0}
+            onClick={() => stepHit(-1)}
+          >
+            <span class="long">Prev</span>
+            <span class="short" aria-hidden="true">
+              ‹
+            </span>
+          </button>
+          <button
+            type="button"
+            class="secondary"
+            data-testid="search-next"
+            aria-label="Next hit"
+            title="Next hit (Enter)"
+            disabled={count === 0}
+            onClick={() => stepHit(1)}
+          >
+            <span class="long">Next</span>
+            <span class="short" aria-hidden="true">
+              ›
+            </span>
+          </button>
+          <button
+            type="button"
+            class="secondary"
+            data-testid="search-clear"
+            aria-label="Clear search"
+            title="Clear (Escape)"
+            disabled={query === ""}
+            onClick={clearSearch}
+          >
+            <span class="long">Clear</span>
+            <span class="short" aria-hidden="true">
+              ✕
+            </span>
+          </button>
+        </>
+      )}
     </div>
   );
 }

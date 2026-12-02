@@ -192,6 +192,9 @@ input {
   font-size: 0.8rem;
   white-space: nowrap;
 }
+.search-count:empty {
+  display: none;
+}
 .search .short {
   display: none;
 }
@@ -3118,7 +3121,9 @@ button.secondary.danger-text {
     min-width: 0;
   }
   .build-sheet .next-buttons {
+    display: flex;
     flex-direction: row;
+    gap: 0.4rem;
   }
   .build-sheet .next-text b,
   .build-sheet .next-text span {

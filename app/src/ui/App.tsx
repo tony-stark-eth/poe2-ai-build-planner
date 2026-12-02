@@ -18,11 +18,13 @@ import {
   engineOn,
   focusNode,
   load,
+  redoBuild,
   searchQuery,
   selected,
   status,
   togglePin,
   toggleTarget,
+  undoBuild,
 } from "./state";
 import { sceneSignal, TreeView } from "./TreeView";
 import { UncountedSheet } from "./UncountedSheet";
@@ -89,6 +91,23 @@ export function App() {
       } else if (e.key.toLowerCase() === "k" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
         const node = focusNode.peek();
         if (node >= 0) togglePin(node);
+      } else if (
+        (e.ctrlKey || e.metaKey) &&
+        !e.altKey &&
+        !typing &&
+        e.key.toLowerCase() === "z" &&
+        !e.shiftKey
+      ) {
+        e.preventDefault();
+        undoBuild();
+      } else if (
+        (e.ctrlKey || e.metaKey) &&
+        !e.altKey &&
+        !typing &&
+        (e.key.toLowerCase() === "y" || (e.key.toLowerCase() === "z" && e.shiftKey))
+      ) {
+        e.preventDefault();
+        redoBuild();
       } else if ((e.key === "/" || (e.key === "f" && (e.ctrlKey || e.metaKey))) && !typing) {
         e.preventDefault();
         focusSearch();
