@@ -100,7 +100,8 @@ export function reachGroups(
     push(level, [node.name], small);
     small = 0;
   }
-  if (small > 0) push(smallLevel, [], small);
+  // Small nodes after the last big one stay their own group, so the card never says they come before it.
+  if (small > 0) groups.push({ level: smallLevel, names: [], small });
   if (groups.length <= max) return { groups, unreachable };
   const rest = groups.slice(max);
   const count = rest.reduce((n, g) => n + g.names.length + g.small, 0);
