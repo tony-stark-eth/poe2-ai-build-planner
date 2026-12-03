@@ -1,0 +1,304 @@
+name: Pin PoB2
+
+# Does the mechanical part of moving the app to a newer Path of Building 2 commit (plan: docs/plan/M6-neuer-pob2-stand.md).
+# It runs after "Sync PoB2 fork" (only when the repository variable POB2_AUTO_PIN is "on") and by hand.
+#
+# What it does, for the head of the fork's planner branch (or the commit given by hand):
+#   1. makes the manifest (app/src/engine/pob-manifest.json) and the expected numbers of the reference builds
+#      (app/engine/reference), the same commands as docs/plan/M5-ablauf-versionswechsel.md; a mismatch between LuaJIT and
+#      WebAssembly stops the run and opens or extends the issue "Moving the PoB2 pin failed",
+#   2. writes the report (scripts/pin-report.mjs),
+#   3. tags the commit in the fork (pin-<12 characters>, so that installed apps can always load their files),
+#   4. pushes the branch auto/pob2-pin with exactly those files, and opens or updates ONE issue "PoB2 pin can move" with the
+#      report and a link that lets a person open the pull request.
+# It opens no pull request: a pull request made with GITHUB_TOKEN starts no checks, and a person who opens it gets them.
+# It never overwrites the branch when a commit on it was not made by github-actions[bot]; it then only comments the report.
+# It never touches dev or planner of the fork, never merges and never makes a release.
+#
+# A pull request that changes this workflow, the report script or compare.sh runs the same steps on the pinned commit
+# without secrets and without any push, and fails when the files come out different from the committed ones. dry_run does
+# the same for any commit and stops after the report.
+
+on:
+  workflow_run:
+    workflows: ["Sync PoB2 fork"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Commit of the fork to pin (empty - the head of planner)
+        type: string
+        default: ""
+      data_note:
+        description: Note about the data (empty - keep the one in the manifest, "-" - remove it, else this sentence)
+        type: string
+        default: ""
+      dry_run:
+        description: Only print the report, push nothing
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - .github/workflows/pin-pob2.yml
+      - scripts/pin-report.mjs
+      - scripts/pin-report.test.mjs
+      - app/engine/compare.sh
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: pin-pob2
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  FORK_URL: git@github.com:tony-stark-eth/PathOfBuilding-PoE2.git
+  FORK_HTTPS_URL: https://github.com/tony-stark-eth/PathOfBuilding-PoE2.git
+  LUAJIT_IMAGE: ghcr.io/pathofbuildingcommunity/pathofbuilding-tests:latest
+  BRANCH: auto/pob2-pin
+  PIN_TITLE: PoB2 pin can move
+  FAIL_TITLE: Moving the PoB2 pin failed
+  # the files this workflow may change
+  PIN_FILES: app/src/engine/pob-manifest.json app/engine/reference
+
+jobs:
+  pin:
+    # After the sync only when the switch is on and the sync was not itself a trial run in a pull request.
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (vars.POB2_AUTO_PIN == 'on' && github.event.workflow_run.event != 'pull_request' &&
+      github.event.workflow_run.conclusion != 'cancelled')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      EVENT: ${{ github.event_name }}
+      INPUT_COMMIT: ${{ inputs.commit }}
+      INPUT_NOTE: ${{ inputs.data_note }}
+      DRY_RUN: ${{ inputs.dry_run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: The report script passes its own test
+        run: node --test scripts/pin-report.test.mjs
+
+      - name: Clone the fork and read the old and the new commit
+        id: decide
+        run: |
+          echo "clone the fork" > "$RUNNER_TEMP/step"
+          git clone -q "$FORK_HTTPS_URL" "$RUNNER_TEMP/pob2"
+          old=$(node -p "require('./app/src/engine/pob-manifest.json').commit")
+          oldbase=$(node -p "require('./app/src/engine/pob-manifest.json').upstream.commit")
+          oldnote=$(node -p "require('./app/src/engine/pob-manifest.json').dataNote ?? ''")
+          if [ "$EVENT" = pull_request ]; then
+            # a trial: the pinned commit again, so that the files must come out as they are
+            head=$old; base=$oldbase; note=$oldnote; mode="keep"
+          else
+            if [ -n "$INPUT_COMMIT" ]; then head=$INPUT_COMMIT; else head=$(git -C "$RUNNER_TEMP/pob2" rev-parse origin/planner); fi
+            git -C "$RUNNER_TEMP/pob2" cat-file -e "$head^{commit}" 2>/dev/null || git -C "$RUNNER_TEMP/pob2" fetch -q origin "$head"
+            head=$(git -C "$RUNNER_TEMP/pob2" rev-parse "$head^{commit}")
+            base=$(git -C "$RUNNER_TEMP/pob2" merge-base "$head" origin/dev)
+            case "$INPUT_NOTE" in
+              "") note=$oldnote; mode="keep" ;;
+              "-") note=""; mode="remove" ;;
+              *) note=$INPUT_NOTE; mode="set" ;;
+            esac
+          fi
+          git -C "$RUNNER_TEMP/pob2" checkout -q --detach "$head"
+          echo "pinned $old, head $head, upstream base $base"
+          {
+            echo "OLD_COMMIT=$old"; echo "HEAD_COMMIT=$head"; echo "UPSTREAM_BASE=$base"
+            echo "DATA_NOTE=$note"; echo "NOTE_MODE=$mode"
+          } >> "$GITHUB_ENV"
+          # reasons to do nothing, each with one sentence in the log
+          if [ "$EVENT" != pull_request ] && [ "$head" = "$old" ] && [ "$mode" = keep ]; then
+            echo "Nothing to do: the head of the fork is the commit the app pins."
+            echo "SKIP=1" >> "$GITHUB_ENV"; exit 0
+          fi
+          if [ "$EVENT" = workflow_run ]; then
+            open=$(gh issue list --state open --search 'in:title "The engine does not run on"' --json number --jq 'length')
+            if [ "$open" != 0 ]; then
+              echo "Nothing to do: the issue about the engine on PoB2's head is open."
+              echo "SKIP=1" >> "$GITHUB_ENV"; exit 0
+            fi
+          fi
+          if [ "$EVENT" != pull_request ] && git ls-remote --exit-code --heads origin "$BRANCH" > /dev/null 2>&1; then
+            git fetch -q origin "$BRANCH"
+            carried=$(git show "origin/$BRANCH:app/src/engine/pob-manifest.json" | node -p "JSON.parse(require('fs').readFileSync(0,'utf8')).commit")
+            carriednote=$(git show "origin/$BRANCH:app/src/engine/pob-manifest.json" | node -p "JSON.parse(require('fs').readFileSync(0,'utf8')).dataNote ?? ''")
+            if [ "$carried" = "$head" ] && [ "$carriednote" = "$note" ]; then
+              echo "Nothing to do: the branch $BRANCH already carries $head."
+              echo "SKIP=1" >> "$GITHUB_ENV"; exit 0
+            fi
+          fi
+
+      - name: Keep the old files for the report
+        if: env.SKIP != '1'
+        run: |
+          mkdir -p "$RUNNER_TEMP/old"
+          cp app/src/engine/pob-manifest.json "$RUNNER_TEMP/old/"
+          cp app/engine/reference/*.json "$RUNNER_TEMP/old/"
+
+      - name: Install the app's packages (for Biome)
+        if: env.SKIP != '1'
+        working-directory: app
+        run: |
+          echo "npm ci" > "$RUNNER_TEMP/step"
+          npm ci --no-audit --no-fund 2>&1 | tee "$RUNNER_TEMP/step.log"
+
+      - name: Make the manifest
+        if: env.SKIP != '1'
+        run: |
+          echo "manifest (app/engine/make-manifest.sh)" > "$RUNNER_TEMP/step"
+          ENGINE_NODE=host UPSTREAM_BASE="$UPSTREAM_BASE" bash app/engine/make-manifest.sh "$RUNNER_TEMP/pob2" 2>&1 | tee "$RUNNER_TEMP/step.log"
+
+      - name: Calculate the expected numbers (LuaJIT against WebAssembly)
+        if: env.SKIP != '1'
+        run: |
+          echo "expected numbers (app/engine/compare.sh)" > "$RUNNER_TEMP/step"
+          docker pull -q "$LUAJIT_IMAGE" > /dev/null
+          ENGINE_NODE=host WRITE_EXPECTED=1 bash app/engine/compare.sh "$RUNNER_TEMP/pob2" 2>&1 | tee "$RUNNER_TEMP/step.log"
+
+      - name: Write the node lists
+        if: env.SKIP != '1'
+        working-directory: app
+        run: |
+          echo "node lists (app/engine/node/ids.mjs)" > "$RUNNER_TEMP/step"
+          { ENGINE_NODE=host bash engine/node.sh "$RUNNER_TEMP/pob2" -- ids.mjs /app/src/engine/pob-manifest.json
+            # the committed lists are formatted by Biome
+            node_modules/.bin/biome format --write engine/reference; } 2>&1 | tee "$RUNNER_TEMP/step.log"
+
+      - name: Write the report
+        if: env.SKIP != '1'
+        run: |
+          echo "report (scripts/pin-report.mjs)" > "$RUNNER_TEMP/step"
+          mkdir -p "$RUNNER_TEMP/new"
+          cp app/src/engine/pob-manifest.json app/engine/reference/*.json "$RUNNER_TEMP/new/"
+          git -C "$RUNNER_TEMP/pob2" log --oneline "$UPSTREAM_BASE..$HEAD_COMMIT" > "$RUNNER_TEMP/own-commits.txt"
+          node scripts/pin-report.mjs --old-dir "$RUNNER_TEMP/old" --new-dir "$RUNNER_TEMP/new" \
+            --own-commits "$RUNNER_TEMP/own-commits.txt" --data-note-mode "$NOTE_MODE" > "$RUNNER_TEMP/report.md"
+          cat "$RUNNER_TEMP/report.md"
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Trial run - the files must come out as they are
+        if: env.SKIP != '1' && github.event_name == 'pull_request'
+        run: |
+          echo "the trial: git diff over the files" > "$RUNNER_TEMP/step"
+          # shellcheck disable=SC2086
+          git diff --exit-code -- $PIN_FILES
+          echo "The steps give the same bytes at the pinned commit."
+
+      # The only step with a secret. Never in a pull request, and not in a dry run.
+      - name: Tag the commit in the fork
+        if: env.SKIP != '1' && github.event_name != 'pull_request' && inputs.dry_run != true
+        env:
+          DEPLOY_KEY: ${{ secrets.POB2_FORK_DEPLOY_KEY }}
+        run: |
+          echo "tag in the fork" > "$RUNNER_TEMP/step"
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > ~/.ssh/known_hosts
+          tag="pin-${HEAD_COMMIT:0:12}"
+          cd "$RUNNER_TEMP/pob2"
+          git remote set-url --push origin "$FORK_URL"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null 2>&1; then
+            echo "The tag $tag exists already."
+          else
+            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              tag -a "$tag" -m "Pinned by the planner app" "$HEAD_COMMIT"
+            git push origin "refs/tags/$tag"
+          fi
+          rm -f ~/.ssh/id_ed25519
+
+      - name: Push the branch and tell the issue
+        if: env.SKIP != '1' && github.event_name != 'pull_request' && inputs.dry_run != true
+        run: |
+          echo "push the branch and write the issue" > "$RUNNER_TEMP/step"
+          short=${HEAD_COMMIT:0:12}
+          repo_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          run="$repo_url/actions/runs/$GITHUB_RUN_ID"
+          held=0
+          lease=""
+          if git ls-remote --exit-code --heads origin "$BRANCH" > /dev/null 2>&1; then
+            git fetch -q origin "$BRANCH"
+            lease=$(git rev-parse "origin/$BRANCH")
+            # a commit on the branch that the workflow did not make belongs to a person
+            others=$(git log --format=%cn "origin/main..origin/$BRANCH" | grep -c -v -x 'github-actions\[bot\]' || true)
+            [ "$others" = 0 ] || held=1
+          fi
+          pulls=$(gh pr list --head "$BRANCH" --state open --json number --jq 'length')
+          if [ "$held" = 0 ]; then
+            git switch -q -C "$BRANCH"
+            # shellcheck disable=SC2086
+            git add -- $PIN_FILES
+            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -q -m "Pin PoB2 $short" -m "Made by .github/workflows/pin-pob2.yml. Run: $run"
+            git push -q --force-with-lease="$BRANCH:$lease" origin "$BRANCH"
+          fi
+          {
+            cat "$RUNNER_TEMP/report.md"
+            echo
+            if [ "$held" = 1 ]; then
+              echo "The branch \`$BRANCH\` holds a commit that a person made, so this run did not change it. This report is for the commit \`$HEAD_COMMIT\`."
+            else
+              echo "The branch \`$BRANCH\` now holds the files for this pin. A person opens the pull request here, so that CI starts as for any pull request:"
+              echo
+              echo "$repo_url/compare/main...$BRANCH?expand=1"
+            fi
+            echo
+            echo "Run: $run"
+          } > "$RUNNER_TEMP/issue.md"
+          number=$(gh issue list --state open --search "in:title \"$PIN_TITLE\"" --json number --jq '.[0].number // empty')
+          if [ -z "$number" ]; then
+            gh issue create --title "$PIN_TITLE" --body-file "$RUNNER_TEMP/issue.md"
+          elif [ "$held" = 1 ] || [ "$pulls" != 0 ]; then
+            gh issue comment "$number" --body-file "$RUNNER_TEMP/issue.md"
+          else
+            gh issue edit "$number" --body-file "$RUNNER_TEMP/issue.md"
+          fi
+          # a good run closes the failure issue
+          fail=$(gh issue list --state open --search "in:title \"$FAIL_TITLE\"" --json number --jq '.[0].number // empty')
+          if [ -n "$fail" ]; then
+            gh issue comment "$fail" --body "The pin moved on this run: $run"
+            gh issue close "$fail"
+          fi
+
+      - name: Open or extend the issue about the failure
+        if: failure() && github.event_name != 'pull_request'
+        run: |
+          step=$(cat "$RUNNER_TEMP/step" 2>/dev/null || echo unknown)
+          run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          {
+            echo "Moving the PoB2 pin failed at the step: $step."
+            echo
+            echo "Commit: \`${HEAD_COMMIT:-unknown}\`"
+            echo
+            echo "Last lines:"
+            echo '```'
+            if [ -f "$RUNNER_TEMP/step.log" ]; then tail -n 15 "$RUNNER_TEMP/step.log" | cut -c1-300; fi
+            echo '```'
+            echo
+            echo "No branch was pushed. A mismatch between LuaJIT and WebAssembly is a fault of the translator (\`app/engine/lua/dialect.lua\`); steps by hand: \`docs/plan/M5-ablauf-versionswechsel.md\`."
+            echo
+            echo "Run: $run"
+          } > "$RUNNER_TEMP/failure.md"
+          number=$(gh issue list --state open --search "in:title \"$FAIL_TITLE\"" --json number --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body-file "$RUNNER_TEMP/failure.md"
+          else
+            gh issue create --title "$FAIL_TITLE" --body-file "$RUNNER_TEMP/failure.md"
+          fi
