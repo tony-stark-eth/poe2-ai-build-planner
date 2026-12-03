@@ -330,7 +330,12 @@ jobs:
             printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/preview.p12"
             export ANDROID_PREVIEW_KEYSTORE="$RUNNER_TEMP/preview.p12"
           fi
-          npx tauri android build --debug --apk --target aarch64 --ci
+          # Maven Central sometimes answers 429 to GitHub's runners; one more try after a wait gets through.
+          npx tauri android build --debug --apk --target aarch64 --ci || {
+            echo "::warning::Android build failed, trying once more in 90 seconds"
+            sleep 90
+            npx tauri android build --debug --apk --target aarch64 --ci
+          }
       - name: Show signing certificate
         run: |
           apk=$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | head -1)
