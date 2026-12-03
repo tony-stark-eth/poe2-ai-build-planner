@@ -326,6 +326,21 @@ class FakeWorker implements WorkerLike {
         });
         break;
       }
+      case "checkItem":
+        reply({
+          id: m.id,
+          ok: true,
+          type: "checkItem",
+          result: {
+            ...measure,
+            check: {
+              item: { name: "Tester's Find", base: "Test Ring", rarity: "RARE" },
+              ownItems: false,
+              slots: [],
+            },
+          },
+        });
+        break;
       case "measureWorn":
         reply({
           id: m.id,
@@ -1301,6 +1316,55 @@ describe("EnginePool", () => {
         const helper = workers[1] as FakeWorker;
         helper.hold = true;
         const running = pool.verifyTree(tree(6));
+        await settle();
+        await pool.setMainSkill(2);
+        helper.release();
+        await expect(running).resolves.toEqual({ status: "superseded" });
+        pool.dispose();
+      });
+    });
+
+    describe("checkItem", () => {
+      it("runs on a helper, not on worker 0, and answers the engine's check", async () => {
+        const { workers, start } = setup({ size: 2 });
+        const pool = await start();
+        await pool.loadBuild("<screen/>");
+        const checked = ok(await pool.checkItem("some text", "Ring 1"));
+        expect(checked.item.name).toBe("Tester's Find");
+        expect(workers[0]?.types()).not.toContain("checkItem");
+        const helper = workers[1] as FakeWorker;
+        expect(helper.types()).toContain("checkItem");
+        expect(helper.received.find((r) => r.type === "checkItem")).toMatchObject({
+          text: "some text",
+          slot: "Ring 1",
+        });
+        pool.dispose();
+      });
+
+      it("refuses with a sentence while a frame is set, and without a build", async () => {
+        const { workers, start } = setup({ size: 2 });
+        const pool = await start();
+        await expect(pool.checkItem("x")).rejects.toThrow("Make or import a build first.");
+        await pool.loadBuild("<screen/>");
+        await pool.setFrame(await encodePobCode("<framed/>"));
+        await expect(pool.checkItem("x")).rejects.toThrow(
+          "Wait until Optimise has finished, then check the item.",
+        );
+        expect((workers[1] as FakeWorker).types()).not.toContain("checkItem");
+        await pool.setFrame(null);
+        ok(await pool.checkItem("x"));
+        pool.dispose();
+      });
+
+      it("is superseded when the build changes meanwhile", async () => {
+        const { workers, start } = setup({ size: 2 });
+        const pool = await start();
+        await pool.loadBuild("<screen/>");
+        ok(await pool.checkItem("x")); // the helper has the build
+        await settle();
+        const helper = workers[1] as FakeWorker;
+        helper.hold = true;
+        const running = pool.checkItem("x");
         await settle();
         await pool.setMainSkill(2);
         helper.release();

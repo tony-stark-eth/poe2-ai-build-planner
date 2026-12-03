@@ -2,7 +2,7 @@ import type { ReadonlySignal } from "@preact/signals";
 import type { BestRequest } from "../best/run";
 import type { BestState } from "../best/session";
 import type { GuideState } from "../engine/guide-session";
-import type { GearTier, SkillUse, Stats, UniqueWear, WearSlot } from "../engine/protocol";
+import type { GearTier, ItemCheck, SkillUse, Stats, UniqueWear, WearSlot } from "../engine/protocol";
 import type { RankRequest, RankState } from "../engine/rank-session";
 import type { RulesPack, SkillRulesPack } from "../engine/rules-pack";
 import type { UniqueSession, UniqueState } from "../engine/unique-session";
@@ -250,6 +250,11 @@ export interface ToolDeps {
    * false when that took longer than a tool may wait. Absent: nothing to wait for.
    */
   buildSettled?(): Promise<boolean>;
+  /**
+   * What an item the player pasted does for the build on screen (`session.checkItem`): null when the build changed meanwhile;
+   * rejects with the engine's own sentence when it cannot be measured. Absent: nothing can be checked.
+   */
+  checkItem?(text: string, slot?: WearSlot): Promise<ItemCheck | null>;
   optimise: OptimiseHandle;
   guide: GuideHandle;
   rank: RankHandle;

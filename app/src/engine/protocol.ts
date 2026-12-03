@@ -568,6 +568,41 @@ export interface WornMeasure {
   resistances: GearCheckElement[];
 }
 
+/** One elemental resistance as a calculation has it: what counts, and the cap. */
+export interface ItemCheckResistance {
+  element: "Fire" | "Cold" | "Lightning";
+  total: number;
+  cap: number;
+}
+
+/** What a pasted item does in one place (api.lua `checkItem`): the build as it is, and with the item there instead. */
+export interface ItemCheckSlot {
+  slot: WearSlot;
+  /** What the place holds now; null for an empty place. `assumed` is true only for the planner's own rare piece. */
+  replaces: { name: string; assumed: boolean } | null;
+  before: Stats;
+  after: Stats;
+  resistancesBefore: ItemCheckResistance[];
+  resistancesAfter: ItemCheckResistance[];
+  levelRequirement: number;
+  characterLevel: number;
+  unmetAttributes: Array<{ attribute: "str" | "dex" | "int"; required: number; have: number }>;
+  /** The text of each line PoB2 does not calculate. */
+  notCalculated: string[];
+  /** A skill the item grants that the item in the place does not, or null. */
+  grantsSkill: string | null;
+  /** A two-handed weapon in Weapon 1: the item in Weapon 2 comes off. */
+  twoHandedOffhand: boolean;
+}
+
+/** The answer of `checkItem`: blocks by damage change descending, then the fixed order of the places. */
+export interface ItemCheck {
+  item: { name: string; base: string; rarity: string };
+  /** False when the build wears only the planner's own pieces. */
+  ownItems: boolean;
+  slots: ItemCheckSlot[];
+}
+
 /** How many unique items fit each place of the build the worker holds (api.lua `listUniques`); nothing is calculated. */
 export interface UniqueCounts {
   total: number;
@@ -625,6 +660,8 @@ export interface RequestMap {
   rankUniques: { slots?: UniqueSlot[]; offset?: number; limit?: number };
   /** Unique items worn in the build as held, with the other pieces taking over their resistances (api.lua `measureWorn`); the build is not changed. */
   measureWorn: { candidates: UniqueWear[]; tier?: GearTier };
+  /** An item as the game copies it, measured in each place it fits (api.lua `checkItem`); the build is not changed. */
+  checkItem: { text: string; slot?: WearSlot };
   /** The rules PoB2 holds, as JSON text (api.lua `rules`); the same text every time. No change to the build. */
   rules: Record<string, never>;
   /** The ids of the passive nodes with stat lines of one PoB2 tree (api.lua `treeNodeIds`; `version` is a folder name like "0_5", default the newest). No change to the build. */
@@ -695,6 +732,7 @@ export interface ResultMap {
   listUniques: Measure & UniqueCounts;
   rankUniques: Measure & UniqueChunk;
   measureWorn: Measure & { candidates: WornMeasure[] };
+  checkItem: Measure & { check: ItemCheck };
   rules: Measure & { text: string };
   /** JSON text: version, ids (sorted numerically). */
   treeNodeIds: Measure & { text: string };

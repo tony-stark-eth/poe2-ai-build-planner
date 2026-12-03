@@ -1,6 +1,6 @@
 // The input rules of a tool, as JSON Schema (draft 2020-12) object literals, and a hand-written check of an input against
 // them. Only the keywords the tools use are understood: type, properties, required, additionalProperties, enum, minimum,
-// maximum, minItems, maxItems, items, minLength.
+// maximum, minItems, maxItems, items, minLength, maxLength.
 
 export type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
 
@@ -17,6 +17,7 @@ export interface JsonSchema {
   minimum?: number;
   maximum?: number;
   minLength?: number;
+  maxLength?: number;
   minItems?: number;
   maxItems?: number;
   items?: JsonSchema;
@@ -113,6 +114,8 @@ export function checkInput(schema: JsonSchema, value: unknown, where = "The inpu
       if (typeof value !== "string") return `${where} must be a string, not ${kindOf(value)}.`;
       if (schema.minLength !== undefined && value.trim().length < schema.minLength)
         return `${where} must not be empty.`;
+      if (schema.maxLength !== undefined && value.length > schema.maxLength)
+        return `${where} is too long: at most ${schema.maxLength} characters.`;
       return enumProblem(schema, value, where);
     }
     case "integer":

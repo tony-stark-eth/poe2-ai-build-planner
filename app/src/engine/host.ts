@@ -9,6 +9,7 @@ import type {
   EvaluationError,
   GameFile,
   GearTier,
+  ItemCheck,
   NewBuildInfo,
   NodeChange,
   PowerStat,
@@ -22,6 +23,7 @@ import type {
   UniqueCounts,
   UniqueSlot,
   UniqueWear,
+  WearSlot,
   WornMeasure,
 } from "./protocol";
 
@@ -252,6 +254,8 @@ export interface PobEngine {
   measureWorn(request: { candidates: UniqueWear[]; tier?: GearTier | undefined }): {
     candidates: WornMeasure[];
   };
+  /** An item as the game copies it, measured in each place it fits (api.lua `checkItem`); the build is not touched. */
+  checkItem(request: { text: string; slot?: WearSlot | undefined }): ItemCheck;
   /** The rules PoB2 holds as JSON text, the same text every time (api.lua `rules`); the build is not touched. */
   rules(): string;
   /** The ids of the passive nodes with stat lines of one tree as JSON text (api.lua `treeNodeIds`); the build is not touched. */
@@ -328,6 +332,7 @@ export function startPob(engine: LuaEngine): PobEngine {
       JSON.parse(engine.call("rankUniques", JSON.stringify(request ?? {}))) as UniqueChunk,
     measureWorn: (request) =>
       JSON.parse(engine.call("measureWorn", JSON.stringify(request))) as { candidates: WornMeasure[] },
+    checkItem: (request) => JSON.parse(engine.call("checkItem", JSON.stringify(request))) as ItemCheck,
     rules: () => engine.call("rules"),
     treeNodeIds: (version) => engine.call("treeNodeIds", JSON.stringify(version ? { version } : {})),
     skillRules: (skill) => engine.call("skillRules", JSON.stringify({ skill })),

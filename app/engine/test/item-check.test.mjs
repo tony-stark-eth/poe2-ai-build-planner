@@ -146,8 +146,12 @@ describe("checkItem", { skip: !clone && "POB2_CLONE is not set" }, () => {
   const state = () => run("return stateText()");
   const check = (text, slot) => call("checkItem", { text, ...(slot && { slot }) });
   const refusal = (request, sentence) =>
-    assert.throws(() => pob.engine.call("checkItem", JSON.stringify(request)), (e) => String(e?.message ?? e).includes(sentence));
-  const clipboard = (slot, title, change) => run(`return clipboardOf(${JSON.stringify(slot)}, ${JSON.stringify(title)}, ${change ?? "nil"})`);
+    assert.throws(
+      () => pob.engine.call("checkItem", JSON.stringify(request)),
+      (e) => String(e?.message ?? e).includes(sentence),
+    );
+  const clipboard = (slot, title, change) =>
+    run(`return clipboardOf(${JSON.stringify(slot)}, ${JSON.stringify(title)}, ${change ?? "nil"})`);
 
   const builds = [];
   const makeBuild = (cls, gemType, withWeapon) => {
@@ -160,7 +164,9 @@ describe("checkItem", { skip: !clone && "POB2_CLONE is not set" }, () => {
           (withWeapon ? s.weaponTypes.some((w) => w !== "None") : s.weaponTypes.length === 0),
       )
       .sort((a, b) => a.name.localeCompare(b.name));
-    const fits = plain.filter((s) => s.attribute === null || cls[s.attribute] === Math.max(cls.str, cls.dex, cls.int));
+    const fits = plain.filter(
+      (s) => s.attribute === null || cls[s.attribute] === Math.max(cls.str, cls.dex, cls.int),
+    );
     for (const skill of (fits.length > 0 ? fits : plain).slice(0, 12)) {
       const request = { className: cls.name, level: LEVEL, skill: skill.id, supports: 0, gear: true };
       const b = call("createBuild", request);
@@ -212,7 +218,9 @@ describe("checkItem", { skip: !clone && "POB2_CLONE is not set" }, () => {
       hold(entry);
       const text = clipboard("Ring 1", "Tester's Find", 7);
       const block = check(text, "Ring 1").slots[0];
-      const full = run(`return wearText("Ring 1", ${JSON.stringify(text)})`).split("|").map(Number);
+      const full = run(`return wearText("Ring 1", ${JSON.stringify(text)})`)
+        .split("|")
+        .map(Number);
       assert.equal(damageOf(block.after), full[0], `damage ${entry.label}`);
       assert.equal(block.after.TotalEHP, full[1], `survival ${entry.label}`);
     }
@@ -224,7 +232,9 @@ describe("checkItem", { skip: !clone && "POB2_CLONE is not set" }, () => {
       const before = state();
       check(clipboard("Ring 1", "Tester's Find", 3));
       assert.equal(state(), before, `after a check ${entry.label}`);
-      assert.throws(() => pob.engine.call("checkItem", JSON.stringify({ text: "Rarity: Rare\nTester's Find\nNo Such Base" })));
+      assert.throws(() =>
+        pob.engine.call("checkItem", JSON.stringify({ text: "Rarity: Rare\nTester's Find\nNo Such Base" })),
+      );
       assert.equal(state(), before, `after a refusal ${entry.label}`);
       const granting = run('return grantingText("Weapon 1")');
       if (granting === "") continue;
@@ -232,7 +242,9 @@ describe("checkItem", { skip: !clone && "POB2_CLONE is not set" }, () => {
       assert.equal(state(), before, `after a full calculation ${entry.label}`);
       const block = answer.slots[0];
       assert.equal(typeof block.grantsSkill, "string", "the weapon grants a skill");
-      const full = run(`return wearText("Weapon 1", ${JSON.stringify(granting)}, ${block.twoHandedOffhand})`).split("|").map(Number);
+      const full = run(`return wearText("Weapon 1", ${JSON.stringify(granting)}, ${block.twoHandedOffhand})`)
+        .split("|")
+        .map(Number);
       assert.equal(damageOf(block.after), full[0], `full damage ${entry.label}`);
       assert.equal(state(), before, `after the helper ${entry.label}`);
     }
@@ -244,11 +256,20 @@ describe("checkItem", { skip: !clone && "POB2_CLONE is not set" }, () => {
     refusal({ text: "" }, "Paste the text of an item first.");
     refusal({ text: "   \n " }, "Paste the text of an item first.");
     refusal({ text: "x".repeat(10001) }, "This text is too long for one item.");
-    refusal({ text: "Rarity: Rare\nTester's Find\nNo Such Base" }, "Path of Building 2 does not recognise this item. Copy it in the game with Ctrl+C");
+    refusal(
+      { text: "Rarity: Rare\nTester's Find\nNo Such Base" },
+      "Path of Building 2 does not recognise this item. Copy it in the game with Ctrl+C",
+    );
     const ring = clipboard("Ring 1", "Tester's Find");
-    refusal({ text: `${ring}\n--------\nUnidentified` }, "Identify this item first: an unidentified item has no lines to measure.");
+    refusal(
+      { text: `${ring}\n--------\nUnidentified` },
+      "Identify this item first: an unidentified item has no lines to measure.",
+    );
     const flask = run("return flaskBaseName()");
-    refusal({ text: `Item Class: Flasks\nRarity: Rare\nTester's Flask\n${flask}\n--------\nItem Level: 40` }, "Flasks, charms and jewels cannot be checked yet.");
+    refusal(
+      { text: `Item Class: Flasks\nRarity: Rare\nTester's Flask\n${flask}\n--------\nItem Level: 40` },
+      "Flasks, charms and jewels cannot be checked yet.",
+    );
     refusal({ text: ring, slot: "Helmet" }, "This build has no place for this item.");
   });
 
@@ -256,7 +277,10 @@ describe("checkItem", { skip: !clone && "POB2_CLONE is not set" }, () => {
     hold(builds[0]);
     const text = `${clipboard("Ring 1", "Tester's Find")}\nTester's whimsy grants nothing at all`;
     const block = check(text, "Ring 1").slots[0];
-    assert.ok(block.notCalculated.includes("Tester's whimsy grants nothing at all"), JSON.stringify(block.notCalculated));
+    assert.ok(
+      block.notCalculated.includes("Tester's whimsy grants nothing at all"),
+      JSON.stringify(block.notCalculated),
+    );
   });
 
   it("reports the level the item asks for and the build's level", () => {

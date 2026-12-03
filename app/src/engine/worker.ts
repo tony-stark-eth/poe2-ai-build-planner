@@ -144,6 +144,13 @@ async function handle(req: Request): Promise<Reply> {
         type: "measureWorn",
         result: measured((p) => p.measureWorn({ candidates: req.candidates, tier: req.tier })),
       };
+    case "checkItem":
+      return {
+        id: req.id,
+        ok: true,
+        type: "checkItem",
+        result: measured((p) => ({ check: p.checkItem({ text: req.text, slot: req.slot }) })),
+      };
     case "rules":
       return { id: req.id, ok: true, type: "rules", result: measured((p) => ({ text: p.rules() })) };
     case "treeNodeIds":

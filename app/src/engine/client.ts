@@ -12,6 +12,7 @@ import type {
   TreeSpec,
   UniqueSlot,
   UniqueWear,
+  WearSlot,
   WorkerMessage,
 } from "./protocol";
 
@@ -122,6 +123,10 @@ export class EngineClient {
 
   measureWorn(request: { candidates: UniqueWear[]; tier?: GearTier }) {
     return this.request("measureWorn", request);
+  }
+
+  checkItem(request: { text: string; slot?: WearSlot }) {
+    return this.request("checkItem", request);
   }
 
   rules() {

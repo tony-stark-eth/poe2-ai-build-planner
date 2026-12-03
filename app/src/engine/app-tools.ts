@@ -46,6 +46,7 @@ import {
 import { bestSession } from "./best-wiring";
 import { engineIdNow } from "./engine-id";
 import { POB_MANIFEST } from "./manifest";
+import { OPTIMISE_RUNNING } from "./pool";
 import { rulesPack, skillRulesPack } from "./rules-pack";
 
 /**
@@ -291,6 +292,11 @@ export const tools = createTools({
       () => !session.making.peek() && !session.fitting.peek() && session.engine.peek().kind !== "calculating",
       BUILD_SETTLED_MS,
     ),
+  checkItem: async (text, slot) => {
+    if (optimise.busy.peek()) throw new Error(OPTIMISE_RUNNING);
+    const outcome = await session.checkItem(text, slot);
+    return outcome.status === "ok" ? outcome.value : null;
+  },
   optimise,
   assistant,
   guide: {
