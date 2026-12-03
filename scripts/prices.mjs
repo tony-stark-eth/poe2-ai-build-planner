@@ -1,0 +1,200 @@
+// Unique item prices for the app (plan docs/plan/M6-preise.md). A workflow runs this every three hours; the app never asks the
+// price site itself. Four requests per run, one after the other: the league list and three item overviews (weapons, armour,
+// accessories), the last three conditional on what the last published file recorded. Nothing is retried and nothing is worked
+// around: any answer other than 200 and 304 ends the run without a file.
+//
+// The published file stays small: per item its name, its base, one price and nothing else, plus the league, the currency the prices
+// are quoted in and the time of the data. Items of one overview are kept together and `sources` says how many each one has, so a
+// 304 for one overview can take its items from the previous file.
+//
+//   node scripts/prices.mjs --previous <file> --out <file>   prints changed=true or changed=false
+//   node scripts/prices.mjs --probe                          prints only the shape of the answers (no item names)
+import { readFileSync, writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+
+export const USER_AGENT =
+  "poe2-ai-build-planner (+https://github.com/tony-stark-eth/poe2-ai-build-planner)";
+export const BASE = "https://poe.ninja/poe2/api/economy";
+export const TYPES = ["UniqueWeapons", "UniqueArmours", "UniqueAccessories"];
+/** A row with fewer current listings is dropped: its price says little. */
+export const MIN_LISTINGS = 5;
+
+const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** The rows of one overview as `[name, base, price]`, sorted by name and base: corrupted rows dropped, the most listings win per name and base, a tie goes to the smaller price. */
+export function pickItems(lines) {
+  const best = new Map();
+  for (const line of lines) {
+    if (!isObject(line) || line.corrupted === true) continue;
+    const { name, baseType, primaryValue, listingCount } = line;
+    if (typeof name !== "string" || name === "") continue;
+    if (typeof primaryValue !== "number" || !Number.isFinite(primaryValue) || primaryValue <= 0) continue;
+    if (typeof listingCount !== "number" || listingCount < MIN_LISTINGS) continue;
+    const base = typeof baseType === "string" ? baseType : "";
+    const key = `${name}\u0000${base}`;
+    const have = best.get(key);
+    if (
+      !have ||
+      listingCount > have.listings ||
+      (listingCount === have.listings && primaryValue < have.price)
+    )
+      best.set(key, { name, base, price: primaryValue, listings: listingCount });
+  }
+  return [...best.values()]
+    .sort((a, b) => (a.name + a.base < b.name + b.base ? -1 : a.name + a.base > b.name + b.base ? 1 : 0))
+    .map((r) => [r.name, r.base, r.price]);
+}
+
+/** The name of the currency prices are quoted in, from the answer's `core`; null when the answer does not say. */
+export function currencyOf(body) {
+  const core = isObject(body) ? body.core : null;
+  if (!isObject(core) || typeof core.primary !== "string" || !Array.isArray(core.items)) return null;
+  const hit = core.items.find((c) => isObject(c) && c.id === core.primary);
+  if (!hit || typeof hit.name !== "string" || hit.name === "") return null;
+  return { id: core.primary, name: hit.name };
+}
+
+function previousSlice(previous, type) {
+  const sources = previous?.sources;
+  if (!isObject(sources) || !Array.isArray(previous.items)) return null;
+  let at = 0;
+  for (const t of TYPES) {
+    const s = sources[t];
+    if (!isObject(s) || !Number.isInteger(s.count) || s.count < 0) return null;
+    if (t === type) return previous.items.slice(at, at + s.count);
+    at += s.count;
+  }
+  return null;
+}
+
+/**
+ * One run. `fetch` takes (url, { headers }) and answers { status, headers: { get }, json() }. Answers `{ result: "unchanged" }`,
+ * `{ result: "changed", file }` or `{ result: "failed", error }`. After a failure no further request is made.
+ */
+export async function fetchPrices({ fetch, previous = null, userAgent = USER_AGENT, now = () => new Date() }) {
+  const headers = { "user-agent": userAgent, accept: "application/json" };
+  const failed = (error) => ({ result: "failed", error });
+
+  const leaguesResponse = await fetch(`${BASE}/leagues`, { headers });
+  if (leaguesResponse.status !== 200) return failed(`leagues: HTTP ${leaguesResponse.status}`);
+  const leagues = await leaguesResponse.json();
+  const first = Array.isArray(leagues) ? leagues[0] : null;
+  if (!isObject(first) || typeof first.id !== "string" || typeof first.name !== "string")
+    return failed("leagues: no league in the answer");
+  const league = { id: first.id, name: first.name };
+
+  // the recorded validators only hold for the league they were asked for
+  const sameLeague = isObject(previous) && isObject(previous.league) && previous.league.id === league.id;
+  const sources = {};
+  const parts = {};
+  let currency = null;
+  let stamp = null;
+  let anyNew = false;
+  for (const type of TYPES) {
+    const known = sameLeague && isObject(previous.sources) ? previous.sources[type] : null;
+    const kept = sameLeague ? previousSlice(previous, type) : null;
+    const conditional = {};
+    if (kept && isObject(known)) {
+      if (typeof known.etag === "string" && known.etag !== "") conditional["if-none-match"] = known.etag;
+      if (typeof known.lastModified === "string" && known.lastModified !== "")
+        conditional["if-modified-since"] = known.lastModified;
+    }
+    const url = `${BASE}/stash/current/item/overview?league=${encodeURIComponent(league.id)}&type=${type}`;
+    const response = await fetch(url, { headers: { ...headers, ...conditional } });
+    if (response.status === 304 && kept && Object.keys(conditional).length > 0) {
+      parts[type] = kept;
+      sources[type] = { ...known, count: kept.length };
+      continue;
+    }
+    if (response.status !== 200) return failed(`${type}: HTTP ${response.status}`);
+    const body = await response.json();
+    const here = currencyOf(body);
+    if (!here) return failed(`${type}: the answer does not name its currency`);
+    if (currency && currency.id !== here.id) return failed(`${type}: another currency than the other overviews`);
+    currency = here;
+    if (!isObject(body) || !Array.isArray(body.lines)) return failed(`${type}: no lines in the answer`);
+    parts[type] = pickItems(body.lines);
+    const etag = response.headers.get("etag") ?? "";
+    const lastModified = response.headers.get("last-modified") ?? "";
+    sources[type] = { etag, lastModified, count: parts[type].length };
+    const modified = Date.parse(lastModified);
+    if (Number.isFinite(modified) && (stamp === null || modified > stamp)) stamp = modified;
+    anyNew = true;
+  }
+  if (!anyNew) return { result: "unchanged" };
+  if (!currency) {
+    // every overview came from the previous file: its currency stands
+    currency = previous?.currency ?? null;
+    if (!currency) return failed("no currency");
+  }
+  const file = {
+    format: 1,
+    source: "poe.ninja",
+    league,
+    currency,
+    dataTime: (stamp === null ? now() : new Date(stamp)).toISOString().replace(/\.\d{3}Z$/, "Z"),
+    sources,
+    items: TYPES.flatMap((t) => parts[t]),
+  };
+  return { result: "changed", file };
+}
+
+/** What the answers look like, without any item name: keys of `core`, field names of one line, line counts. */
+export async function probe({ fetch, userAgent = USER_AGENT }) {
+  const headers = { "user-agent": userAgent, accept: "application/json" };
+  const out = [];
+  const leagues = await fetch(`${BASE}/leagues`, { headers });
+  out.push(`leagues: HTTP ${leagues.status}`);
+  if (leagues.status !== 200) return out;
+  const list = await leagues.json();
+  out.push(`leagues: ${Array.isArray(list) ? list.length : "not a list"} entries`);
+  const first = Array.isArray(list) ? list[0] : null;
+  if (!isObject(first) || typeof first.id !== "string") return out;
+  for (const type of TYPES) {
+    const url = `${BASE}/stash/current/item/overview?league=${encodeURIComponent(first.id)}&type=${type}`;
+    const response = await fetch(url, { headers });
+    out.push(`${type}: HTTP ${response.status}`);
+    if (response.status !== 200) return out;
+    const body = await response.json();
+    const core = isObject(body) ? body.core : null;
+    out.push(`${type}: core keys ${isObject(core) ? Object.keys(core).join(",") : "none"}`);
+    out.push(`${type}: core.primary ${isObject(core) && typeof core.primary === "string" ? "present" : "missing"}`);
+    out.push(`${type}: currency name ${currencyOf(body) ? "found" : "not found"}`);
+    const lines = isObject(body) && Array.isArray(body.lines) ? body.lines : [];
+    out.push(`${type}: ${lines.length} lines; fields ${isObject(lines[0]) ? Object.keys(lines[0]).join(",") : "none"}`);
+  }
+  return out;
+}
+
+function arg(name) {
+  const at = process.argv.indexOf(name);
+  return at < 0 ? null : (process.argv[at + 1] ?? null);
+}
+
+async function main() {
+  if (process.argv.includes("--probe")) {
+    for (const line of await probe({ fetch })) console.log(line);
+    return;
+  }
+  const out = arg("--out");
+  if (!out) throw new Error("usage: node scripts/prices.mjs --previous <file> --out <file>");
+  let previous = null;
+  const previousPath = arg("--previous");
+  if (previousPath) {
+    try {
+      previous = JSON.parse(readFileSync(previousPath, "utf8"));
+    } catch {
+      previous = null;
+    }
+  }
+  const answer = await fetchPrices({ fetch, previous });
+  if (answer.result === "failed") {
+    console.error(`No prices: ${answer.error}`);
+    process.exitCode = 1;
+    return;
+  }
+  if (answer.result === "changed") writeFileSync(out, `${JSON.stringify(answer.file)}\n`);
+  console.log(`changed=${answer.result === "changed"}`);
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) await main();

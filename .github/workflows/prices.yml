@@ -1,0 +1,172 @@
+# Prices of unique items, collected from poe.ninja and published on GitHub Pages (plan docs/plan/M6-preise.md).
+#
+# One part per workflow. A Pages deployment always replaces the whole site, and two workflows publish on this site:
+#   best/    belongs to best-builds.yml
+#   prices/  belongs to this workflow
+# Each one carries the other's part over unchanged from the live site. This one never builds best/; it takes
+# best/index.json and every file the index names from the live site and aborts when one is missing, because a deployment
+# without them would delete every best build for every player.
+#
+# gate:    has no concurrency group. It runs the script's tests, stops when best-builds.yml runs or waits (its publish job is in
+#          the group "pages", and a job that enters the group would push a waiting publish out, so this one must not be
+#          queued at all then), takes the price file Pages holds now, runs scripts/prices.mjs (four requests, conditional on
+#          the last published file) and says go=true only when the prices changed.
+# deploy:  only after go=true, in the group "pages" (the one best-builds.yml's publish job is in), one at a time. It puts the
+#          new price file next to the best builds taken from the live site, checks the folder before uploading, deploys, and
+#          checks best/index.json on the live site afterwards (with a query parameter: Pages caches for up to ten minutes).
+#
+# Every three hours and by hand. poe.ninja allows the economy endpoints only, wants conditional requests and a descriptive
+# User-Agent, and blocks clients that misbehave: the script never retries after 403, 429 or a server error and never works
+# around a block. A red run means no new prices; the app says how old the prices are.
+# Pages must be set to "GitHub Actions" as its source (repository settings).
+name: Prices
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "25 */3 * * *"
+
+permissions:
+  contents: read
+  actions: read
+
+# two price runs never overlap (a later one waits); this is not the Pages group
+concurrency:
+  group: prices
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: "24"
+  SITE_URL: https://tony-stark-eth.github.io/poe2-ai-build-planner
+
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      go: ${{ steps.fetch.outputs.go }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Tests of the price script
+        run: node --test scripts/prices.test.mjs
+      - name: Is best-builds.yml running or waiting?
+        id: busy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          busy=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow best-builds.yml --limit 30 --json status \
+            --jq '[.[] | select(.status != "completed")] | length')
+          echo "Runs of best-builds.yml that are not completed: $busy"
+          if [ "$busy" != "0" ]; then echo "busy=true" >> "$GITHUB_OUTPUT"; else echo "busy=false" >> "$GITHUB_OUTPUT"; fi
+      - name: The price file Pages holds now
+        id: previous
+        if: steps.busy.outputs.busy == 'false'
+        run: |
+          mkdir -p "$RUNNER_TEMP/work"
+          # 404 is the first run; the query parameter keeps an old copy of the Pages cache away
+          code=$(curl -sS -o "$RUNNER_TEMP/work/previous.json" -w '%{http_code}' --retry 3 \
+            "$SITE_URL/prices/uniques.json?run=$GITHUB_RUN_ID")
+          echo "Pages answered $code"
+          if [ "$code" = "200" ]; then echo "have=true" >> "$GITHUB_OUTPUT"; else
+            rm -f "$RUNNER_TEMP/work/previous.json"; echo "have=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Ask poe.ninja (four requests)
+        id: fetch
+        run: |
+          if [ "${{ steps.busy.outputs.busy }}" = "true" ]; then
+            echo "best-builds.yml is busy: no prices this time"
+            echo "go=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          previous=()
+          if [ "${{ steps.previous.outputs.have }}" = "true" ]; then previous=(--previous "$RUNNER_TEMP/work/previous.json"); fi
+          result=$(node scripts/prices.mjs "${previous[@]}" --out "$RUNNER_TEMP/work/uniques.json")
+          echo "$result"
+          echo "go=${result#changed=}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: steps.fetch.outputs.go == 'true'
+        with:
+          name: prices-file
+          path: ${{ runner.temp }}/work/uniques.json
+          if-no-files-found: error
+          retention-days: 3
+
+  deploy:
+    needs: gate
+    if: needs.gate.outputs.go == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # the same group as the publish job of best-builds.yml: one Pages deployment at a time
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: prices-file
+          path: ${{ runner.temp }}/new
+      - name: The best builds, taken over unchanged from the live site
+        run: |
+          set -euo pipefail
+          site="$RUNNER_TEMP/site"
+          mkdir -p "$site/best" "$site/prices"
+          # a failed request aborts the run: deploying without best/ would delete every best build
+          curl -fsSL --retry 3 -o "$site/best/index.json" "$SITE_URL/best/index.json?run=$GITHUB_RUN_ID"
+          for file in $(node -e 'const i=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));for(const e of i.files??[])console.log(e.file)' "$site/best/index.json"); do
+            curl -fsSL --retry 3 -o "$site/best/$file" "$SITE_URL/best/$file?run=$GITHUB_RUN_ID"
+          done
+          cp "$RUNNER_TEMP/new/uniques.json" "$site/prices/uniques.json"
+          find "$site" -type f | wc -l
+      - name: Check the folder before uploading
+        run: |
+          set -euo pipefail
+          site="$RUNNER_TEMP/site"
+          test -s "$site/best/index.json"
+          test -s "$site/prices/uniques.json"
+          count=0
+          for file in $(node -e 'const i=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));for(const e of i.files??[])console.log(e.file)' "$site/best/index.json"); do
+            test -s "$site/best/$file" || { echo "::error::best/$file is missing"; exit 1; }
+            count=$((count + 1))
+          done
+          echo "best/index.json and its $count files are in the folder"
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/site
+      # the deployment looks the uploaded artifact up in the run's list, which has lagged behind the upload before (as in
+      # best-builds.yml), so a failed deployment is tried once more after a minute
+      - id: deploy
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+      - name: Wait before the second try
+        if: steps.deploy.outcome == 'failure'
+        run: sleep 60
+      - id: deploy-again
+        if: steps.deploy.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+      - name: The best builds are still there, and the prices are new
+        run: |
+          set -euo pipefail
+          # the query parameter: without it the Pages cache answers with the old file for up to ten minutes
+          for try in 1 2 3 4 5; do
+            if curl -fsSL -o "$RUNNER_TEMP/live-index.json" "$SITE_URL/best/index.json?run=$GITHUB_RUN_ID-$try" \
+              && cmp -s "$RUNNER_TEMP/live-index.json" "$RUNNER_TEMP/site/best/index.json" \
+              && curl -fsSL -o "$RUNNER_TEMP/live-prices.json" "$SITE_URL/prices/uniques.json?run=$GITHUB_RUN_ID-$try" \
+              && cmp -s "$RUNNER_TEMP/live-prices.json" "$RUNNER_TEMP/site/prices/uniques.json"; then
+              echo "best/index.json and prices/uniques.json on the live site are as deployed"
+              exit 0
+            fi
+            echo "Not yet (try $try)"; sleep 20
+          done
+          echo "::error::the live site does not show best/index.json and prices/uniques.json as deployed"
+          exit 1
