@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { MaxHit } from "../engine/protocol";
 import { guideBlocks } from "./blocks";
 import { exactAnswers, gearCheck, gearFacts, gearPlan, input } from "./fixtures";
 import {
@@ -6,6 +7,8 @@ import {
   gearIntro,
   gearOf,
   gearPriorities,
+  maxHitAssumptions,
+  maxHitLine,
   requirementLine,
   runeLine,
   STEP_PRIORITY_MAX,
@@ -13,6 +16,7 @@ import {
   tierMeaning,
   tierText,
   upgradeLine,
+  weakElementSentence,
 } from "./gear";
 import { assembleGuide } from "./guide";
 import { guideSummary } from "./summary";
@@ -282,5 +286,67 @@ describe("the line 'Upgrade first'", () => {
 
   it("leaves a guide without measured upgrades as it was", () => {
     expect(guideText(withGear())).not.toContain("Upgrade first");
+  });
+});
+
+describe("the largest hit survived", () => {
+  const hit = (over: Partial<MaxHit> = {}): MaxHit => ({
+    physical: 1234,
+    fire: 2345,
+    cold: 2345,
+    lightning: 2345,
+    chaos: 987,
+    enemy: "Test Enemy",
+    ...over,
+  });
+
+  it("says elemental when the three elements are equal, and ends with a full stop", () => {
+    expect(maxHitLine(hit())).toBe(
+      "Largest hit you survive at full life: physical 1,234, elemental 2,345, chaos 987.",
+    );
+  });
+
+  it("names the three elements otherwise, with thousands separated", () => {
+    expect(maxHitLine(hit({ cold: 1980, fire: 12345 }))).toBe(
+      "Largest hit you survive at full life: physical 1,234, fire 12,345, cold 1,980, lightning 2,345, chaos 987.",
+    );
+  });
+
+  it("leaves out a missing value, and gives no line when all are missing or there is no field", () => {
+    expect(maxHitLine(hit({ physical: null, chaos: null }))).toBe(
+      "Largest hit you survive at full life: elemental 2,345.",
+    );
+    expect(maxHitLine(hit({ fire: null }))).toContain("cold 2,345, lightning 2,345");
+    expect(
+      maxHitLine({ physical: null, fire: null, cold: null, lightning: null, chaos: null, enemy: null }),
+    ).toBeNull();
+    expect(maxHitLine(undefined)).toBeNull();
+  });
+
+  it("gives no sentence under a gap of 5 %, and one at the gap", () => {
+    expect(weakElementSentence(hit())).toBeNull();
+    expect(weakElementSentence(hit({ cold: 2300 }))).toBeNull();
+    expect(weakElementSentence(hit({ cold: 2000 }))).toBe(
+      "Your weakest element is cold: a cold hit above 2,000 is more than you survive at full life.",
+    );
+    expect(weakElementSentence(undefined)).toBeNull();
+  });
+
+  it("names two weak elements in one sentence", () => {
+    expect(weakElementSentence(hit({ fire: 2010, cold: 1980, lightning: 3000 }))).toBe(
+      "Your weakest elements are fire and cold: a fire hit above 2,010 or a cold hit above 1,980 is more than you survive at full life.",
+    );
+  });
+
+  it("never names physical or chaos", () => {
+    expect(weakElementSentence(hit({ physical: 1, chaos: 1 }))).toBeNull();
+  });
+
+  it("takes the enemy from the answer for the assumption", () => {
+    expect(maxHitAssumptions("Test Enemy")[0]).toContain(
+      'its enemy setting "Test Enemy" with the resistance penalty',
+    );
+    expect(maxHitAssumptions(null)[0]).toContain("calculated against its enemy setting with");
+    expect(maxHitAssumptions("X")[1]).toContain("does not know which damage a given boss deals");
   });
 });

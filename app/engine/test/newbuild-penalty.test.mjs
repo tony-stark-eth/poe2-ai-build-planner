@@ -64,4 +64,31 @@ describe("createBuild with a resistance penalty", { skip: !clone && "POB2_CLONE 
     made({ resistancePenalty: 0 });
     assert.deepEqual(made().stats, first.stats);
   });
+
+  it("the answer names the largest hit survived per damage type: finite or null, repeatable, ordered by resistance", () => {
+    for (const penalty of [0, -60]) {
+      const answer = made({ resistancePenalty: penalty });
+      const hit = answer.maxHit;
+      assert.ok(hit, `maxHit at ${penalty}`);
+      for (const key of ["physical", "fire", "cold", "lightning", "chaos"])
+        assert.ok(
+          hit[key] === null || (typeof hit[key] === "number" && Number.isFinite(hit[key])),
+          `${key} at ${penalty}`,
+        );
+      assert.ok(typeof hit.enemy === "string" && hit.enemy.length > 0, "the enemy setting is named");
+      assert.deepEqual(
+        made({ resistancePenalty: penalty }).maxHit,
+        hit,
+        "the same request gives the same maxHit",
+      );
+      const rows = answer.gearCheck.filter((c) => typeof hit[c.element] === "number");
+      for (const a of rows)
+        for (const b of rows)
+          if (a.resist < b.resist)
+            assert.ok(
+              hit[a.element] <= hit[b.element],
+              `${a.element} (${a.resist}) is not above ${b.element} (${b.resist}) at ${penalty}`,
+            );
+    }
+  });
 });

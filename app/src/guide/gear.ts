@@ -6,9 +6,11 @@ import type {
   GearPlanPiece,
   GearRequirements,
   GearTier,
+  MaxHit,
   SlotUpgrade,
   WornUnique,
 } from "../engine/protocol";
+import { formatWholeNumber } from "./blocks";
 
 /** The assumed gear of the guide's last step: what the numbers of the guide were calculated with. */
 export type GuideGear = {
@@ -410,3 +412,64 @@ export const GEAR_HOW_HEADING = "How this gear is chosen";
 
 /** What the gear tier assumes and what a tier of a stat means, built from the engine's facts. */
 export const gearHow = (tier: GearTier, facts: GearFacts | null): string => tierMeaning(facts, tier);
+
+/** A hit this share below the strongest element's counts as clearly weaker. */
+export const WEAK_ELEMENT_GAP = 0.05;
+
+const ELEMENTS = ["fire", "cold", "lightning"] as const;
+
+const finiteOf = (v: number | null | undefined): v is number => typeof v === "number" && Number.isFinite(v);
+
+/**
+ * The line under "Numbers": the largest hit survived at full life per damage type. The three elements read "elemental" when
+ * they are equal; a value that is missing is left out; null when none is there. Ends with a full stop on purpose: the
+ * phone flow reads lines of the numbers list as "Name: number".
+ */
+export function maxHitLine(maxHit: MaxHit | undefined): string | null {
+  if (!maxHit) return null;
+  const parts: string[] = [];
+  const add = (name: string, v: number | null) => {
+    if (finiteOf(v)) parts.push(`${name} ${formatWholeNumber(v)}`);
+  };
+  add("physical", maxHit.physical);
+  const [fire, cold, lightning] = [maxHit.fire, maxHit.cold, maxHit.lightning];
+  if (finiteOf(fire) && finiteOf(cold) && finiteOf(lightning) && fire === cold && cold === lightning)
+    add("elemental", fire);
+  else {
+    add("fire", fire);
+    add("cold", cold);
+    add("lightning", lightning);
+  }
+  add("chaos", maxHit.chaos);
+  return parts.length === 0 ? null : `Largest hit you survive at full life: ${parts.join(", ")}.`;
+}
+
+/**
+ * The sentence for the elements that are clearly weaker (at least WEAK_ELEMENT_GAP below the strongest element); null when none
+ * is. Physical and chaos are never named: the penalty of the act hits only the elements.
+ */
+export function weakElementSentence(maxHit: MaxHit | undefined): string | null {
+  if (!maxHit) return null;
+  const known = ELEMENTS.map((name) => ({ name, value: maxHit[name] })).filter(
+    (e): e is { name: (typeof ELEMENTS)[number]; value: number } => finiteOf(e.value),
+  );
+  if (known.length < 2) return null;
+  const top = Math.max(...known.map((e) => e.value));
+  const weak = known.filter((e) => e.value <= top * (1 - WEAK_ELEMENT_GAP));
+  if (weak.length === 0) return null;
+  const hit = (e: { name: string; value: number }) => `a ${e.name} hit above ${formatWholeNumber(e.value)}`;
+  const [only] = weak;
+  return only && weak.length === 1
+    ? `Your weakest element is ${only.name}: ${hit(only)} is more than you survive at full life.`
+    : `Your weakest elements are ${weak.map((e) => e.name).join(" and ")}: ${weak.map(hit).join(" or ")} is more than you survive at full life.`;
+}
+
+/** The two sentences of "Assumptions" for the largest hit; the name of the enemy setting comes from the engine's answer. */
+export function maxHitAssumptions(enemy: string | null | undefined): string[] {
+  return [
+    `"Largest hit you survive" is Path of Building 2's maximum hit taken, calculated against ${
+      enemy ? `its enemy setting "${enemy}"` : "its enemy setting"
+    } with the resistance penalty of each step; it is not a boss of the campaign.`,
+    "The planner does not know which damage a given boss deals: Path of Building 2 holds no boss data for the campaign, and the planner adds none.",
+  ];
+}

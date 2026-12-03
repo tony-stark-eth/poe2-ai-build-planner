@@ -85,6 +85,7 @@ describe("createBuild skeleton", { skip: !clone && "POB2_CLONE is not set" }, ()
         supports: answer.supports,
         companions: answer.companions,
         gearCheck: answer.gearCheck,
+        maxHit: answer.maxHit,
       }),
     };
   };

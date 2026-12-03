@@ -2671,6 +2671,23 @@ local function gearCheckJson()
   return "[" .. table.concat(out, ",") .. "]"
 end
 
+-- The "maxHit" of an answer: the largest hit of each damage type the character survives at full life, as PoB2's calculation has it
+-- (CalcDefence.lua: <Type>MaximumHitTaken, which can be math.huge), and the label of the enemy setting PoB2 calculated against
+-- (ConfigOptions.lua: var enemyIsBoss, the row at selIndex). A value that is no finite number is null; so is a missing enemy.
+local function maxHitJson()
+  local output = build.calcsTab and build.calcsTab.mainOutput or {}
+  local function finite(v) return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge end
+  local parts = {}
+  for _, kind in ipairs({ "physical", "fire", "cold", "lightning", "chaos" }) do
+    local v = output[kind:sub(1, 1):upper() .. kind:sub(2) .. "MaximumHitTaken"]
+    parts[#parts + 1] = string.format('"%s":%s', kind, finite(v) and jnum(v) or "null")
+  end
+  local control = build.configTab and build.configTab.varControls and build.configTab.varControls.enemyIsBoss
+  local row = control and control.list and control.list[control.selIndex]
+  parts[#parts + 1] = '"enemy":' .. ((row and type(row.label) == "string") and jstr(row.label) or "null")
+  return "{" .. table.concat(parts, ",") .. "}"
+end
+
 -- The values of PoB2's configuration list "Elemental Resistance penalty" (ConfigOptions.lua: var resistancePenalty).
 local function resistancePenaltyValues()
   local control = build.configTab.varControls and build.configTab.varControls.resistancePenalty
@@ -2763,7 +2780,7 @@ local function madeReply(items, untemplated, chosen, tierName)
   local used = tierName and GEAR_TIERS[tierName]
   reply = reply:sub(1, -2) .. ',"gearFacts":' .. (used and string.format('{"prefixes":%d,"suffixes":%d,"roll":%s,"below":%d,"belowPicked":%d,"resists":%d,"picks":%d,"sockets":%d,"socketsBody":%d,"runeBelow":%d}', used.prefixes, used.suffixes,
     jnum(tonumber(used.range)), used.below, used.belowPicked, used.resists, used.picks, used.sockets, used.socketsBody, used.runeBelow) or "null") .. "}"
-  reply = reply:sub(1, -2) .. ',"gearCheck":' .. gearCheckJson() .. "}"
+  reply = reply:sub(1, -2) .. ',"gearCheck":' .. gearCheckJson() .. ',"maxHit":' .. maxHitJson() .. "}"
   plannerStep("numbers", 1, 1)
   return companionFields(reply)
 end

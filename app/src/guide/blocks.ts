@@ -12,10 +12,12 @@ import {
   gearIntro,
   gearPriorities,
   gearSlotLines,
+  maxHitLine,
   pieceName,
   requirementLine,
   runeLine,
   uniqueSlotLines,
+  weakElementSentence,
 } from "./gear";
 import type {
   FreeAscendancy,
@@ -718,7 +720,11 @@ function sectionBlocks(
       }
       rows.push(`${rowLabel(row, a.stats)}: ${formatWholeNumber(v)}${v === null ? "" : (row.unit ?? "")}`);
     }
+    const hitLine = maxHitLine(a.maxHit);
+    if (hitLine !== null) rows.push(hitLine);
     out.push(...bullets(rows));
+    const hitSentence = weakElementSentence(a.maxHit);
+    if (hitSentence !== null) out.push(paragraph(hitSentence));
     const lower = lowerNames(s, ctx.before);
     if (lower.length > 0)
       out.push(

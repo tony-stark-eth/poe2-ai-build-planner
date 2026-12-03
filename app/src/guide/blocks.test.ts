@@ -154,7 +154,7 @@ Take these with the last checkpoint, in any order that stays connected.
 
 ## About this guide
 
-- Format: 30
+- Format: 31
 - Game version: 9.9.9
 - App version: 0.0.0-test
 - Path of Building 2 commit: pob0000
@@ -189,7 +189,7 @@ describe("guideBlocks", () => {
     expect(blocks[0]).toEqual({ kind: "title", text: "Leveling guide: Class X / Ascendancy Y, Skill Z" });
     expect(blocks.find((b) => b.kind === "item" && b.text.startsWith("Format:"))).toEqual({
       kind: "item",
-      text: "Format: 30",
+      text: "Format: 31",
       marker: "-",
       depth: 0,
     });
@@ -462,5 +462,37 @@ describe("the number of a new Support Gem", () => {
         (b) => b.kind === "group" && b.supports?.some((g) => "note" in g),
       ),
     ).toBe(false);
+  });
+});
+
+describe("the largest hit line", () => {
+  const withHit = (hit: Record<string, unknown>) => {
+    const answers = (input().answers ?? []).map((a, i) => (i === 2 ? { ...a, maxHit: hit } : a)) as never;
+    return assembleGuide(input({ answers }));
+  };
+  const hit = { physical: 1234, fire: 2345, cold: 1980, lightning: 2345, chaos: 987, enemy: "Test Enemy" };
+
+  it("is the last line under Numbers, followed by the sentence of the weakest element", () => {
+    const text = guideText(withHit(hit));
+    const from = text.lastIndexOf("### Numbers");
+    const section = text.slice(from, text.indexOf("\n###", from + 1));
+    const list = section.split("\n").filter((l) => l.startsWith("- "));
+    expect(list.at(-1)).toBe(
+      "- Largest hit you survive at full life: physical 1,234, fire 2,345, cold 1,980, lightning 2,345, chaos 987.",
+    );
+    expect(section).toContain("Your weakest element is cold: a cold hit above 1,980");
+  });
+
+  it("is missing in a step without the field", () => {
+    const text = guideText(assembleGuide(input()));
+    expect(text).not.toContain("Largest hit you survive at full life");
+    expect(text).not.toContain("does not know which damage");
+  });
+
+  it("puts the two assumptions once, with the enemy of the answer", () => {
+    const text = guideText(withHit(hit));
+    const assumptions = text.slice(text.indexOf("## Assumptions"));
+    expect(assumptions.split("does not know which damage a given boss deals").length).toBe(2);
+    expect(assumptions).toContain('its enemy setting "Test Enemy"');
   });
 });
