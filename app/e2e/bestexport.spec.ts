@@ -688,7 +688,13 @@ test("the best build, then the leveling guide, for every class @live", async ({ 
       await context.grantPermissions(["clipboard-read", "clipboard-write"]);
       const page = context.pages()[0] ?? (await context.newPage());
       page.on("console", (m) => {
-        if (m.type() === "error" && !m.location().url.includes("api.github.com"))
+        // GitHub Pages answers 404 while no price file is published: the app then shows no prices
+        const url = m.location().url;
+        if (
+          m.type() === "error" &&
+          !url.includes("api.github.com") &&
+          !url.includes("github.io/poe2-ai-build-planner/prices/")
+        )
           errors.push(`console.error: ${m.text()}`);
       });
       page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
