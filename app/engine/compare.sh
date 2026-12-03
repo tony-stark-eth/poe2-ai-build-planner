@@ -34,6 +34,14 @@ for xml in "$@"; do
     elif [ -f "$exp" ] && [ "$(sed -n '/"numbers"/,$p' "$exp")" != "$(printf '%s\n' "$json" | sed -n '/"numbers"/,$p')" ]; then
       echo "  => LuaJIT numbers differ from $(basename "$exp")"; FAILED=1
     fi ;;
+  "$ROOT"/spikes/pob2-headless/sample-build-realistic.xml)
+    # The example build's numbers (read by e2e/engine.spec.ts) go into reference/expected.json: line 2 (the note) stays
+    # as it is, the numbers are the text of the CHECK lines, never parsed (parsing would shorten 998.96666666666681).
+    exp="$HERE/reference/expected.json"
+    if [ -n "${WRITE_EXPECTED:-}" ]; then
+      { sed -n 1,2p "$exp"; printf '  "%s": {\n%s\n  }\n}\n' "$name" "$nums"; } > "$T/expected.json" && cat "$T/expected.json" > "$exp"
+      echo "  wrote $(basename "$exp")"
+    fi ;;
   esac
   if [ "$(wc -l < "$T/lj.txt")" -ne 10 ] || ! cmp -s "$T/lj.txt" "$T/wasm.txt"; then
     echo "  => MISMATCH for $name"; FAILED=1
