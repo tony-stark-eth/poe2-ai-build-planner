@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { freePassivePoints, optimise, optimiseAvailable, session } from "../engine/app-session";
+import { bestRunning } from "../engine/best-state";
 import { damageFigure, damageLabel, shownStat } from "../engine/figure";
 import type { GearTier, StatKey, Stats, WearSlot, WornUnique } from "../engine/protocol";
 import type { AssumedGearPlan } from "../engine/session";
@@ -10,6 +11,7 @@ import { GEAR_BUSY_TEXT, GEAR_LABEL, gearLevelText, NOT_FITTED_TEXT } from "./ge
 import { endStepView } from "./guide-step-view";
 import { openGuide } from "./guide-view";
 import { HelperSkills } from "./HelperSkills";
+import { itemCheckOpen } from "./ItemCheckDialog";
 import { nextActionView } from "./next-action";
 import { keystoneNames, oddValueNotes } from "./odd-values";
 import { isPhone } from "./phone";
@@ -128,9 +130,34 @@ export function BuildActions(props: { onDone?: () => void }) {
       >
         Export for the game
       </button>
+      <CheckItemButton onAfter={done} />
       <NewBuildButton secondary onAfter={done} />
       <ImportButton label="Import" secondary onAfter={done} />
     </>
+  );
+}
+
+/** Opens "Check an item": off while no build has numbers, while a build is made or fitted, and while Optimise or the best-build rule runs. */
+function CheckItemButton(props: { onAfter?: () => void }) {
+  const off =
+    session.stats.value === null ||
+    session.making.value ||
+    session.fitting.value ||
+    optimise.busy.value ||
+    bestRunning.value;
+  return (
+    <button
+      type="button"
+      class="secondary"
+      data-testid="item-check-open"
+      disabled={off}
+      onClick={() => {
+        itemCheckOpen.value = true;
+        props.onAfter?.();
+      }}
+    >
+      Check an item
+    </button>
   );
 }
 

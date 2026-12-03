@@ -1748,6 +1748,83 @@ div.optimise-step {
   }
 }
 
+/* ---- check an item ---- */
+.item-check-dialog {
+  max-height: calc(100dvh - 1.5rem);
+  box-sizing: border-box;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+.item-check-intro {
+  margin: 0 0 0.6rem;
+  color: var(--muted);
+}
+.item-check-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+.item-check-label {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.item-check-card {
+  margin: 0.4rem 0 0.8rem;
+}
+.item-check-name {
+  margin: 0;
+  font-size: 1.1rem;
+}
+.item-check-base {
+  margin: 0 0 0.4rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.item-check-block {
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--line);
+}
+.item-check-block h4 {
+  margin: 0 0 0.2rem;
+  font-size: 0.95rem;
+}
+.item-check-verdict {
+  margin: 0 0 0.3rem;
+  font-weight: 600;
+}
+.item-check-card ul {
+  margin: 0.2rem 0;
+  padding-left: 1.1rem;
+  font-size: 0.85rem;
+}
+.item-check-card ul.item-check-numbers {
+  list-style: none;
+  padding-left: 0;
+}
+.item-check-note,
+.item-check-foot {
+  margin: 0.3rem 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+@media (max-width: 640px) {
+  .item-check-dialog {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    border-radius: 0;
+  }
+  .item-check-dialog textarea {
+    font-size: 0.8rem;
+  }
+  .item-check-dialog .dialog-buttons button {
+    min-height: 44px;
+  }
+}
+
 /* ---- about dialog and update notice ---- */
 .about-dialog {
   width: min(36rem, calc(100vw - 1.5rem));

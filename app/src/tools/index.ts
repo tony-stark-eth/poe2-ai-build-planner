@@ -4,6 +4,7 @@
 // The model never calculates: every number a tool gives comes from the engine through the functions the interface calls.
 
 import { bestBuildTool } from "./best-build";
+import { checkItemTool } from "./check-item";
 import { sentenceOf } from "./common";
 import { evaluateNodesTool } from "./evaluate-nodes";
 import { getBuildTool } from "./get-build";
@@ -63,9 +64,10 @@ const appTools = (deps: ToolDeps): Tool[] => [
   getUniquesTool(deps),
   setUniqueTool(deps),
   bestBuildTool(deps),
+  checkItemTool(deps),
 ];
 
-/** The tools over these dependencies. `make` is for tests of the frame; the app uses the seventeen tools. */
+/** The tools over these dependencies. `make` is for tests of the frame; the app uses the eighteen tools. */
 export function createTools(deps: ToolDeps, make: (deps: ToolDeps) => Tool[] = appTools): Tools {
   const tools = make(deps);
   const byName = new Map(tools.map((t) => [t.name, t]));

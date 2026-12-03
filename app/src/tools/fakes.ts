@@ -4,7 +4,7 @@ import { makeTree } from "../../tests/helpers/make-tree";
 import type { BestRequest } from "../best/run";
 import type { BestState } from "../best/session";
 import type { GuideState } from "../engine/guide-session";
-import type { SkillUse, Stats, UniqueWear } from "../engine/protocol";
+import type { ItemCheck, ItemCheckSlot, SkillUse, Stats, UniqueWear } from "../engine/protocol";
 import { type RankRequest, type RankState, rankKey } from "../engine/rank-session";
 import type { RulesPack } from "../engine/rules-pack";
 import type { UniqueFindings } from "../engine/unique-find";
@@ -70,6 +70,31 @@ export const idx = (g: TreeGraph, id: number): number => {
 export const baseNumbers = (): Stats =>
   statsOf({ TotalDPS: 1000, Life: 500, Mana: 100, TotalEHP: 2000, Armour: 300, FireResist: 75 });
 
+/** One block of a checked item with invented names: the build as it is, and with the item there instead. */
+export const fakeCheckSlot = (over: Partial<ItemCheckSlot> = {}): ItemCheckSlot => ({
+  slot: "Ring 1",
+  replaces: { name: "Tester's Band", assumed: false },
+  before: statsOf({ TotalDPS: 1000, TotalEHP: 2000 }),
+  after: statsOf({ TotalDPS: 1100, TotalEHP: 2000 }),
+  resistancesBefore: [{ element: "Fire", total: 75, cap: 75 }],
+  resistancesAfter: [{ element: "Fire", total: 75, cap: 75 }],
+  levelRequirement: 30,
+  characterLevel: 40,
+  unmetAttributes: [],
+  notCalculated: [],
+  grantsSkill: null,
+  twoHandedOffhand: false,
+  ...over,
+});
+
+/** The answer of the engine for a checked item, with invented names. */
+export const fakeItemCheck = (over: Partial<ItemCheck> = {}): ItemCheck => ({
+  item: { name: "Tester's Find", base: "Test Ring", rarity: "RARE" },
+  ownItems: false,
+  slots: [fakeCheckSlot(), fakeCheckSlot({ slot: "Ring 2" })],
+  ...over,
+});
+
 export interface FakeSetup {
   graph?: TreeGraph;
   build?: BuildState;
@@ -85,6 +110,7 @@ export interface FakeSetup {
   best?: BestHandle;
   optimiseAvailable?: boolean;
   buildSettled?: ToolDeps["buildSettled"];
+  checkItem?: ToolDeps["checkItem"];
   searchWaitMs?: number;
   sleep?: ToolDeps["sleep"];
   rules?: ToolDeps["rules"];
@@ -165,6 +191,7 @@ export function fakeDeps(setup: FakeSetup = {}): ToolDeps {
           : null),
     optimiseAvailable: () => setup.optimiseAvailable ?? true,
     ...(setup.buildSettled && { buildSettled: setup.buildSettled }),
+    ...(setup.checkItem && { checkItem: setup.checkItem }),
     optimise: setup.optimise ?? fakeOptimise().handle,
     guide: setup.guide ?? fakeGuide().handle,
     rank: setup.rank ?? fakeRank().handle,

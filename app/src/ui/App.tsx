@@ -9,6 +9,7 @@ import { GuideDialog } from "./GuideDialog";
 import { stepView } from "./guide-step-view";
 import { Header } from "./Header";
 import { ImportDialog } from "./ImportDialog";
+import { ItemCheckDialog } from "./ItemCheckDialog";
 import { NewBuildDialog } from "./NewBuildDialog";
 import { isPhone } from "./phone";
 import { focusSearch } from "./Search";
@@ -61,6 +62,7 @@ function Content() {
       <BuildsDialog />
       <GuideDialog />
       <UncountedSheet />
+      <ItemCheckDialog />
       <NewBuildDialog />
     </>
   );

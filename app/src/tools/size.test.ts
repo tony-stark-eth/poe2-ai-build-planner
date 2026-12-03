@@ -2,7 +2,15 @@ import { describe, expect, it } from "vitest";
 import { bigInput } from "../guide/big-fixture";
 import { assembleGuide } from "../guide/guide";
 import { guideText } from "../guide/text";
-import { fakeAssistant, fakeDeps, fakeFindings, fakeGuide, fakeUniques } from "./fakes";
+import {
+  fakeAssistant,
+  fakeCheckSlot,
+  fakeDeps,
+  fakeFindings,
+  fakeGuide,
+  fakeItemCheck,
+  fakeUniques,
+} from "./fakes";
 import { createTools, MAX_ANSWER_CHARS } from "./index";
 import type { Tool } from "./types";
 
@@ -24,6 +32,7 @@ const INPUTS: Record<string, unknown> = {
   get_uniques: { all: true },
   set_unique: { slot: "Helmet", name: "Item A" },
   best_build: { className: "Tester", wait: false },
+  check_item: { text: "x".repeat(10000) },
 };
 
 describe("the size of answers", () => {
@@ -58,6 +67,16 @@ describe("the size of answers", () => {
       guide: fake.handle,
       uniques: uniques.handle,
       searchWaitMs: 10,
+      checkItem: async () =>
+        fakeItemCheck({
+          slots: [
+            fakeCheckSlot({ notCalculated: Array.from({ length: 40 }, () => "z".repeat(600)) }),
+            fakeCheckSlot({
+              slot: "Ring 2",
+              notCalculated: Array.from({ length: 40 }, () => "z".repeat(600)),
+            }),
+          ],
+        }),
       assistant: fakeAssistant(),
       evaluate: async () => ({ ...fakeDeps().stats() }) as never,
     });
@@ -78,7 +97,8 @@ describe("the size of answers", () => {
       const size = JSON.stringify(answer.ok ? answer.result : answer.error).length;
       expect(size, `${name} ${JSON.stringify(input)}`).toBeLessThanOrEqual(MAX_ANSWER_CHARS);
       // an answer over the limit is an error sentence, which is short: the two new tools must really answer
-      if (name === "get_uniques") expect(answer.ok, JSON.stringify(answer)).toBe(true);
+      if (name === "get_uniques" || name === "check_item")
+        expect(answer.ok, JSON.stringify(answer)).toBe(true);
     }
     const whole = await tools.callTool("get_guide", {});
     expect(whole.ok).toBe(true);

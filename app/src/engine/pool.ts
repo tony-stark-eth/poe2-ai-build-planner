@@ -21,6 +21,7 @@ import type {
   GearItem,
   GearPlanPiece,
   GearTier,
+  ItemCheck,
   NewBuildInfo,
   NodeChange,
   PowerStat,
@@ -35,6 +36,7 @@ import type {
   UncountedLine,
   UniqueCandidate,
   UniqueSlot,
+  WearSlot,
   WornUnique,
 } from "./protocol";
 import { UNIQUE_SLOTS } from "./protocol";
@@ -330,6 +332,9 @@ const USABLE_CHUNK = 25;
 
 /** Builds per `rankSkills` job (about ten seconds of work on a desktop), so that other queued work goes between two chunks. */
 const RANK_CHUNK = 4;
+
+/** The sentence for a check that comes while Optimise calculates on a frame. */
+export const OPTIMISE_RUNNING = "Wait until Optimise has finished, then check the item.";
 
 /** Unique items per `rankUniques` request (about a third of a second of work on a desktop). */
 const UNIQUE_CHUNK = 100;
@@ -1238,6 +1243,34 @@ export class EnginePool {
     // set back behind the answer
     void this.exclusive(slot, () => this.syncForEvaluation(slot)).catch(() => {});
     return version === this.desired.version ? { status: "ok", value: stats } : SUPERSEDED;
+  }
+
+  /**
+   * An item as the game copies it, measured in each place it fits in the build on screen (api.lua `checkItem`), on a helper
+   * brought to the current state; nothing is kept and no build is changed. Refused with a sentence while a frame is set
+   * (Optimise calculates in rounds then, and a helper would measure the frame, not the build on screen). Superseded when
+   * the build, the display tree or the main skill changed meanwhile. The engine's own sentences (what it does not
+   * recognise, and so on) come as an `EngineError`.
+   */
+  async checkItem(text: string, slotName?: WearSlot): Promise<Outcome<ItemCheck>> {
+    this.assertOpen();
+    if (this.desired.loadToken === null) throw new EngineError("Make or import a build first.");
+    if (this.frame) throw new EngineError(OPTIMISE_RUNNING);
+    const version = this.desired.version;
+    const slot = this.evaluationSlots().reduce((best, x) => (x.load < best.load ? x : best));
+    const check = await this.exclusive(slot, async () => {
+      if (this.frame) throw new EngineError(OPTIMISE_RUNNING);
+      await this.syncForEvaluation(slot);
+      const answer = await this.call(
+        slot,
+        "checkItem",
+        { text, ...(slotName && { slot: slotName }) },
+        this.opts.calcTimeoutMs + this.opts.perItemTimeoutMs * 40,
+        40,
+      );
+      return answer.check;
+    });
+    return version === this.desired.version ? { status: "ok", value: check } : SUPERSEDED;
   }
 
   /** Marks the tree a worker holds as not the one on screen, so that the next `sync` sets the right one. */

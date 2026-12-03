@@ -29,7 +29,7 @@ import type { TreeGraph } from "../tree/model";
 import { type ExtraPoints, extraPointsOf, NO_EXTRA_POINTS } from "../tree/rules";
 import { type SaveWays, saveGameFile } from "../ui/game-file";
 import { skillGroupName } from "../ui/skill-name";
-import type { StepInfo } from "./client";
+import { EngineError, type StepInfo } from "./client";
 import { type HeldNeeds, needsOf } from "./needs";
 import { decodePobCode, encodePobCode } from "./pob-code";
 import type { NewBuildCode, Outcome, RankMeasure, RankMeasureRequest, UniqueRanking } from "./pool";
@@ -45,6 +45,7 @@ import type {
   GearFacts,
   GearPlanPiece,
   GearTier,
+  ItemCheck,
   PointsInfo,
   QuestChoice,
   RejectedCompanion,
@@ -56,6 +57,7 @@ import type {
   TreeSpec,
   UncountedLine,
   UniqueWear,
+  WearSlot,
   WornUnique,
 } from "./protocol";
 import { WEAR_SLOTS } from "./protocol";
@@ -73,6 +75,8 @@ export interface PoolLike {
   listSkills?(): Promise<SkillInfo[]>;
   /** The numbers `setTree` gives for a tree, calculated beside the display (a helper); the display tree stays. */
   verifyTree?(tree: TreeSpec): Promise<Outcome<Stats>>;
+  /** An item as the game copies it, measured in each place it fits in the build on screen; nothing is kept (`EnginePool.checkItem`). */
+  checkItem?(text: string, slot?: WearSlot): Promise<Outcome<ItemCheck>>;
   /** The ids of the skills that give a damage figure. */
   usableSkills?(): Promise<string[]>;
   /** Calls `listener` with the step of the command the player waits for (create, gear change, fit), null when it ends. */
@@ -867,6 +871,12 @@ export function createSession(deps: SessionDeps) {
     // the proposals of up to three rounds are held, a few each
     if (fits.size > 12) fits.delete(fits.keys().next().value as string);
     return { stats: outcome.value.stats, choice: outcome.value.choice ?? "", code: outcome.value.code };
+  }
+
+  /** What a pasted item does for the build on screen. Reads only: no write, no revision. Refused without a build. */
+  async function checkItem(text: string, slotName?: WearSlot): Promise<Outcome<ItemCheck>> {
+    if (!pool?.checkItem || stats.peek() === null) throw new EngineError("Make or import a build first.");
+    return await pool.checkItem(text, slotName);
   }
 
   async function verify(state: BuildState): Promise<Stats | null> {
@@ -1884,6 +1894,7 @@ export function createSession(deps: SessionDeps) {
     /** The started pool, null before the engine has started; for work beside the display (node power). */
     evaluationPool: (): PoolLike | null => pool,
     verify,
+    checkItem,
     fitProposal,
     /** What the fit that made the gear, gems and helper skills on screen chose; null when that is not known. */
     screenChoice: (): string | null => (assumedGear.peek() ? heldChoice : null),
