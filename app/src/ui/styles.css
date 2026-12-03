@@ -2294,6 +2294,16 @@ button.about-close {
   color: var(--muted);
   font-size: 0.85rem;
 }
+.guide-where-later-box {
+  flex-basis: 100%;
+}
+.guide-where-later {
+  margin: 0.2rem 0 0;
+  padding-left: 1.1rem;
+  font-size: 0.85rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
 .guide-actions {
   display: flex;
   flex-wrap: wrap;

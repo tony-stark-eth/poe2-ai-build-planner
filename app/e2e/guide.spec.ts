@@ -265,6 +265,11 @@ async function fakeEngine(page: Page): Promise<void> {
         section("End of Act 3", 40, 20, [node(106, "Target Notable")], 2),
       ],
       notOrdered: [node(107, "Odd Keystone")],
+      // what a character has at each level 1 to 40: 0 to level 9, then 1, 2, 3, 4 and 5 points from levels 10, 12, 20, 24 and 40
+      pointsByLevel: Array.from({ length: 40 }, (_, i) => ({
+        passive: [10, 12, 20, 24, 40].filter((from) => i + 1 >= from).length,
+        ascendancy: 0,
+      })),
       howToPlay: [
         {
           id: "HelperBuff",
@@ -643,12 +648,20 @@ test.describe("leveling guide, desktop", () => {
     await expect(sections.nth(1)).toHaveAttribute("open", "");
     await expect(sections.nth(1)).toContainText("You are at level 30.");
     await expect(sections.nth(1)).toContainText("This is step 3 of 3.");
+    await expect(sections.nth(1)).toContainText("none of this step's 1 passive node");
+    const later = page.getByTestId("guide-where-later");
+    await expect(later).toContainText("Level 40: Target Notable");
     await expect(sections.nth(2).locator("> summary")).toHaveText("End of Act 1 (level 12), behind you");
     await expect(sections.nth(2)).not.toHaveAttribute("open", "");
     await expect(sections.nth(3).locator("> summary")).toHaveText("End of Act 2 (level 24), behind you");
     await expect(sections.nth(3)).not.toHaveAttribute("open", "");
     await expect(sections.nth(4).locator("> summary")).toHaveText("End of Act 3 (level 40), you are here");
     await expect(sections.nth(4)).toHaveAttribute("open", "");
+    await shot(dialog(page), "guide-where-later-desktop.png");
+    await level.fill("20");
+    await expect(later).toContainText("Level 24: A node with a very long name that must wrap");
+    await level.fill("30");
+    await expect(later).toContainText("Level 40: Target Notable");
     // a tap opens an earlier step
     await sections.nth(2).locator("> summary").click();
     await expect(sections.nth(2)).toHaveAttribute("open", "");
@@ -670,6 +683,7 @@ test.describe("leveling guide, desktop", () => {
     await expect(page.getByTestId("guide-section").nth(1).locator("> summary")).toHaveText(
       "End of Act 1 (level 12)",
     );
+    await expect(page.getByTestId("guide-where-later")).toHaveCount(0);
   });
 
   test("copies the text and saves a PDF", async ({ page, context }) => {
@@ -798,6 +812,30 @@ test.describe("leveling guide, phone", () => {
     await expect(dialog(page)).toBeHidden();
   });
 });
+
+for (const width of [390, 1280]) {
+  test.describe(`leveling guide, where card at ${width} px`, () => {
+    test.use({ viewport: { width, height: 900 }, hasTouch: width < 600, isMobile: width < 600 });
+
+    test("lists what is still ahead without scrolling sideways", async ({ page }) => {
+      await openPage(page);
+      await showGuide(page);
+      await page.getByTestId("guide-make").click();
+      await page.getByTestId("guide-player-level").fill("20");
+      await expect(page.getByTestId("guide-where-later")).toContainText(
+        "Level 24: A node with a very long name that must wrap",
+      );
+      const card = page.getByTestId("guide-where-card");
+      const fontSize = await page
+        .getByTestId("guide-where-later")
+        .evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize));
+      expect(fontSize).toBeGreaterThanOrEqual(12);
+      const wide = await page.getByTestId("guide-body").evaluate((el) => el.scrollWidth - el.clientWidth);
+      expect(wide).toBeLessThanOrEqual(0);
+      await shot(card, `guide-where-card-${width}.png`);
+    });
+  });
+}
 
 test.describe("leveling guide step view, narrow", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });

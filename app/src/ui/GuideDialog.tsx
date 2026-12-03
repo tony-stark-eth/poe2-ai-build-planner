@@ -18,6 +18,7 @@ import {
 import { GEAR_HOW_HEADING } from "../guide/gear";
 import type { Guide } from "../guide/guide";
 import { guidePdf } from "../guide/pdf";
+import { reachGroups, reachLevels } from "../guide/reach";
 import { guideText } from "../guide/text";
 import { GUIDE_WAIT_SENTENCE } from "../guide/wait";
 import { browserBytesWays, saveBytesFile } from "./game-file";
@@ -36,6 +37,7 @@ import {
   uniquesProgressText,
 } from "./guide-view";
 import { openEntryId, playerLevelOfOpen, storePlayerLevel } from "./player-level";
+import { laterLines } from "./where-view";
 
 const PDF_FAILED = "The PDF could not be saved. Use Copy as text instead.";
 
@@ -164,13 +166,21 @@ function WhereCard(props: {
     p.of === 0
       ? ""
       : p.taken === 0
-        ? `none of this step's ${p.of} ${word} nodes`
+        ? `none of this step's ${p.of} ${word} ${p.of === 1 ? "node" : "nodes"}`
         : p.taken >= p.of
-          ? `all ${p.of} ${word} nodes of this step`
-          : `the first ${p.taken} of this step's ${p.of} ${word} nodes`;
+          ? `all ${p.of} ${word} ${p.of === 1 ? "node" : "nodes"} of this step`
+          : `the first ${p.taken} of this step's ${p.of} ${word} ${p.of === 1 ? "node" : "nodes"}`;
   const at = w.have.atLevel;
   const parts = at
     ? [nodes("passive", at.passive), nodes("ascendancy", at.ascendancy)].filter((x) => x !== "")
+    : [];
+  const reach = reachLevels(props.guide, props.level);
+  const buildLevel = props.guide.pointsByLevel?.length ?? 0;
+  const later = reach
+    ? [
+        ...laterLines(reachGroups(reach.passive), "passive", buildLevel),
+        ...laterLines(reachGroups(reach.ascendancy), "ascendancy", buildLevel),
+      ]
     : [];
   return (
     <div class="guide-where" data-testid="guide-where-card">
@@ -182,6 +192,16 @@ function WhereCard(props: {
           <span class="guide-where-step">{`This is step ${props.step + 1} of ${props.steps}.`}</span>
         )}
       </p>
+      {later.length > 0 && (
+        <div class="guide-where-later-box">
+          <p class="guide-where-step">Still ahead in this step:</p>
+          <ul class="guide-where-later" data-testid="guide-where-later">
+            {later.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       {props.show && <ShowOnTree step={props.step} />}
     </div>
   );
