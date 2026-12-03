@@ -259,9 +259,10 @@ jobs:
           if-no-files-found: error
 
   # Unsigned: without an Apple developer account the package is only ad-hoc signed, so macOS asks before the first start.
+  # Not on pull requests: GitHub's macOS runners are scarce, and a job that gets none after 15 minutes is cancelled.
   build-macos:
     needs: changes
-    if: needs.changes.outputs.app == 'true'
+    if: needs.changes.outputs.app == 'true' && (inputs.release || github.event_name != 'pull_request')
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4

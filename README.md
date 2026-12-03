@@ -112,7 +112,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
-- **3 Dec** · A macOS package (one file for Apple Silicon and Intel) is built with every change. It is unsigned and not yet tried on a real Mac.
+- **3 Dec** · A macOS package (one file for Apple Silicon and Intel) is built from `main` and for every release. It is unsigned and not yet tried on a real Mac.
 - **2 Dec** · The new look reaches the desktop: numbers, the next step and the build's settings in a column beside the tree. Ctrl+Z and Ctrl+Y undo and redo.
 - **2 Dec** · New look for New build, the More menu and Optimise's proposal, which now shows cards instead of a table. While the engine starts or a build is being fitted, the app says so.
 - **2 Dec** · The search now spends every free point. A new build below the endgame counts the resistance penalty of its act. A guide made from a best build starts in about a minute instead of four.
