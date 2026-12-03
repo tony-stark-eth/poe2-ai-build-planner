@@ -12,16 +12,19 @@ import {
 
 // every name here is invented
 const good = {
-  format: 1,
+  format: 2,
   source: "poe.ninja",
   league: { id: "test-league", name: "Test league" },
-  currency: { id: "test-orb", name: "Test Orb" },
+  currencies: [
+    { id: "test-orb", name: "Test Orb" },
+    { id: "small-coin", name: "Small Coin" },
+  ],
   dataTime: "2026-12-11T12:00:00Z",
   items: [
-    ["Testblade", "Invented Sword", 12.5],
-    ["Twin Name", "Invented Crown", 1],
-    ["Twin Name", "Invented Boots", 2],
-    ["Lone Name", "Invented Ring", 0.35],
+    ["Testblade", "Invented Sword", 12.5, 0],
+    ["Twin Name", "Invented Crown", 1, 0],
+    ["Twin Name", "Invented Boots", 2, 1],
+    ["Lone Name", "Invented Ring", 0.35, 1],
   ],
 };
 const file = readPrices(good) as PricesFile;
@@ -31,20 +34,36 @@ const HOUR = 3_600_000;
 describe("readPrices", () => {
   it("reads a sound file", () => {
     expect(file.league.name).toBe("Test league");
-    expect(file.currency).toBe("Test Orb");
+    expect(file.items[2]?.[3]).toBe("Small Coin");
     expect(file.items).toHaveLength(4);
   });
   it.each([
-    ["format", { ...good, format: 2 }],
+    ["format", { ...good, format: 3 }],
+    [
+      "old shape",
+      {
+        format: 1,
+        league: good.league,
+        currency: { id: "x", name: "Test Orb" },
+        dataTime: good.dataTime,
+        items: [["A", "B", 3]],
+      },
+    ],
+    ["old format with the new rows", { ...good, format: 1 }],
+    ["unit index out of range", { ...good, items: [["A", "B", 3, 2]] }],
+    ["unit index not a number", { ...good, items: [["A", "B", 3, "0"]] }],
+    ["unit index negative", { ...good, items: [["A", "B", 3, -1]] }],
+    ["currency without name", { ...good, currencies: [{ id: "x" }] }],
+    ["empty currencies", { ...good, currencies: [] }],
     ["no league", { ...good, league: undefined }],
     ["league without name", { ...good, league: { id: "x" } }],
-    ["no currency", { ...good, currency: undefined }],
+    ["no currencies", { ...good, currencies: undefined }],
     ["bad time", { ...good, dataTime: "yesterday" }],
     ["items not an array", { ...good, items: {} }],
-    ["value zero", { ...good, items: [["A", "B", 0]] }],
-    ["value negative", { ...good, items: [["A", "B", -1]] }],
-    ["value not finite", { ...good, items: [["A", "B", Number.POSITIVE_INFINITY]] }],
-    ["value text", { ...good, items: [["A", "B", "3"]] }],
+    ["value zero", { ...good, items: [["A", "B", 0, 0]] }],
+    ["value negative", { ...good, items: [["A", "B", -1, 0]] }],
+    ["value not finite", { ...good, items: [["A", "B", Number.POSITIVE_INFINITY, 0]] }],
+    ["value text", { ...good, items: [["A", "B", "3", 0]] }],
     ["row too short", { ...good, items: [["A", 3]] }],
     ["not an object", null],
     ["a list", []],
@@ -116,11 +135,13 @@ describe("sentences", () => {
   });
   it("the line of a row", () => {
     expect(priceLine(file, "Testblade", "Invented Sword")).toBe("About 13 Test Orb on poe.ninja");
+    expect(priceLine(file, "Twin Name", "Invented Boots")).toBe("About 2 Small Coin on poe.ninja");
+    expect(priceLine(file, "Lone Name", "Another Base")).toBe("About 0.35 Small Coin on poe.ninja");
     expect(priceLine(file, "Nothing", "Invented Sword")).toBe("No price on poe.ninja");
   });
   it("the line of a row that rounds to zero", () => {
-    const cheap: PricesFile = { ...file, items: [["Testblade", "Invented Sword", 0.004]] };
-    expect(priceLine(cheap, "Testblade", "Invented Sword")).toBe("Under 0.01 Test Orb on poe.ninja");
+    const cheap: PricesFile = { ...file, items: [["Testblade", "Invented Sword", 0.004, "Small Coin"]] };
+    expect(priceLine(cheap, "Testblade", "Invented Sword")).toBe("Under 0.01 Small Coin on poe.ninja");
   });
 });
 

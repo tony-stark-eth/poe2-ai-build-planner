@@ -3,8 +3,8 @@
 // accessories), the last three conditional on what the last published file recorded. Nothing is retried and nothing is worked
 // around: any answer other than 200 and 304 ends the run without a file.
 //
-// The published file stays small: per item its name, its base, one price and nothing else, plus the league, the currency the prices
-// are quoted in and the time of the data. Items of one overview are kept together and `sources` says how many each one has, so a
+// The published file stays small: per item its name, its base, one price and the index of its unit, plus the league, the list of units
+// (chosen per item from the rates of the answers, so that the price is at least 1 where possible) and the time of the data. Items of one overview are kept together and `sources` says how many each one has, so a
 // 304 for one overview can take its items from the previous file.
 //
 //   node scripts/prices.mjs --previous <file> --out <file>   prints changed=true or changed=false
@@ -21,7 +21,7 @@ export const MIN_LISTINGS = 5;
 
 const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** The rows of one overview as `[name, base, price]`, sorted by name and base: corrupted rows dropped, the most listings win per name and base, a tie goes to the smaller price. */
+/** The rows of one overview as `[name, base, price]`, sorted by name and base (the price is in the primary currency here): corrupted rows dropped, the most listings win per name and base, a tie goes to the smaller price. */
 export function pickItems(lines) {
   const best = new Map();
   for (const line of lines) {
@@ -54,14 +54,51 @@ export function currencyOf(body) {
   return { id: core.primary, name: hit.name };
 }
 
+/** Format of the file written here; a previous file of another format is never reused. */
+export const FORMAT = 2;
+
+/** The primary currency and the others the answer gives a rate and a name for, from `core`; null when the answer does not say. */
+export function unitsOf(body) {
+  const here = currencyOf(body);
+  if (!here) return null;
+  const { rates, items } = body.core;
+  const names = new Map();
+  for (const c of items) if (isObject(c) && typeof c.id === "string" && typeof c.name === "string" && c.name !== "") names.set(c.id, c.name);
+  const others = [];
+  if (isObject(rates))
+    for (const [id, rate] of Object.entries(rates))
+      if (id !== here.id && names.has(id) && typeof rate === "number" && Number.isFinite(rate) && rate > 0)
+        others.push({ id, name: names.get(id), rate });
+  others.sort((a, b) => a.rate - b.rate);
+  return { primary: here, others };
+}
+
+/** The unit of one price and the price in it, rounded to four significant digits. */
+export function chooseUnit(primaryValue, units) {
+  const round = (x) => Number(x.toPrecision(4));
+  if (primaryValue >= 1 || units.others.length === 0) return { unit: units.primary, price: round(primaryValue) };
+  const hit = units.others.find((u) => primaryValue * u.rate >= 1) ?? units.others[units.others.length - 1];
+  return { unit: { id: hit.id, name: hit.name }, price: round(primaryValue * hit.rate) };
+}
+
+/** The rows of a slice of the previous file as `[name, base, price, { id, name }]`; null when the previous file is not of this format. */
 function previousSlice(previous, type) {
   const sources = previous?.sources;
+  if (!isObject(previous) || previous.format !== FORMAT || !Array.isArray(previous.currencies)) return null;
   if (!isObject(sources) || !Array.isArray(previous.items)) return null;
   let at = 0;
   for (const t of TYPES) {
     const s = sources[t];
     if (!isObject(s) || !Number.isInteger(s.count) || s.count < 0) return null;
-    if (t === type) return previous.items.slice(at, at + s.count);
+    if (t === type) {
+      const rows = [];
+      for (const row of previous.items.slice(at, at + s.count)) {
+        const unit = Array.isArray(row) && row.length === 4 ? previous.currencies[row[3]] : null;
+        if (!isObject(unit) || typeof unit.id !== "string" || typeof unit.name !== "string") return null;
+        rows.push([row[0], row[1], row[2], { id: unit.id, name: unit.name }]);
+      }
+      return rows;
+    }
     at += s.count;
   }
   return null;
@@ -108,12 +145,16 @@ export async function fetchPrices({ fetch, previous = null, userAgent = USER_AGE
     }
     if (response.status !== 200) return failed(`${type}: HTTP ${response.status}`);
     const body = await response.json();
-    const here = currencyOf(body);
+    const units = unitsOf(body);
+    const here = units?.primary;
     if (!here) return failed(`${type}: the answer does not name its currency`);
     if (currency && currency.id !== here.id) return failed(`${type}: another currency than the other overviews`);
     currency = here;
     if (!isObject(body) || !Array.isArray(body.lines)) return failed(`${type}: no lines in the answer`);
-    parts[type] = pickItems(body.lines);
+    parts[type] = pickItems(body.lines).map(([name, base, value]) => {
+      const { unit, price } = chooseUnit(value, units);
+      return [name, base, price, unit];
+    });
     const etag = response.headers.get("etag") ?? "";
     const lastModified = response.headers.get("last-modified") ?? "";
     sources[type] = { etag, lastModified, count: parts[type].length };
@@ -122,19 +163,20 @@ export async function fetchPrices({ fetch, previous = null, userAgent = USER_AGE
     anyNew = true;
   }
   if (!anyNew) return { result: "unchanged" };
-  if (!currency) {
-    // every overview came from the previous file: its currency stands
-    currency = previous?.currency ?? null;
-    if (!currency) return failed("no currency");
-  }
+  // at least one overview was new, so the run knows its primary currency; the units are the ones some item uses, the primary first
+  const rows = TYPES.flatMap((t) => parts[t]);
+  const used = new Map();
+  for (const row of rows) if (!used.has(row[3].id)) used.set(row[3].id, row[3]);
+  const currencies = [...used.values()].sort((a, b) => (b.id === currency.id) - (a.id === currency.id));
+  const index = new Map(currencies.map((c, i) => [c.id, i]));
   const file = {
-    format: 1,
+    format: FORMAT,
     source: "poe.ninja",
     league,
-    currency,
+    currencies,
     dataTime: (stamp === null ? now() : new Date(stamp)).toISOString().replace(/\.\d{3}Z$/, "Z"),
     sources,
-    items: TYPES.flatMap((t) => parts[t]),
+    items: rows.map(([name, base, price, unit]) => [name, base, price, index.get(unit.id)]),
   };
   return { result: "changed", file };
 }

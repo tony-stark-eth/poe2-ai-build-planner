@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { BASE, currencyOf, fetchPrices, MIN_LISTINGS, pickItems, probe, TYPES, USER_AGENT } from "./prices.mjs";
+import { BASE, chooseUnit, currencyOf, fetchPrices, MIN_LISTINGS, pickItems, probe, TYPES, unitsOf, USER_AGENT } from "./prices.mjs";
 
 // every league, item and currency here is invented
 const line = (name, base, price, listingCount, corrupted = false) => ({
@@ -10,7 +10,11 @@ const line = (name, base, price, listingCount, corrupted = false) => ({
   listingCount,
   corrupted,
 });
-const core = (name = "Test Orb") => ({ primary: "test-orb", items: [{ id: "test-orb", name }, { id: "other", name: "Other" }] });
+const core = (name = "Test Orb", rates = {}) => ({
+  primary: "test-orb",
+  items: [{ id: "test-orb", name }, { id: "other", name: "Other" }, { id: "small", name: "Small Coin" }, { id: "tiny", name: "Tiny Coin" }],
+  rates,
+});
 const overview = (lines, c = core()) => ({ core: c, lines });
 
 /** A fake fetch: `plan` maps a type (or "leagues") to a response; every call is recorded. */
@@ -47,7 +51,9 @@ test("the league is the first entry, and there are four requests with the user a
   assert.equal(answer.result, "changed");
   assert.equal(answer.file.league.id, "first-id");
   assert.equal(answer.file.league.name, "First league");
-  assert.equal(answer.file.currency.name, "Test Orb");
+  assert.deepEqual(answer.file.currencies, [{ id: "test-orb", name: "Test Orb" }]);
+  assert.equal(answer.file.format, 2);
+  assert.ok(answer.file.items.every((r) => r.length === 4 && r[3] === 0));
   assert.equal(answer.file.dataTime, "2026-12-11T12:00:00Z");
   assert.equal(calls.length, 4);
   assert.ok(calls.every((c) => c.headers["user-agent"] === USER_AGENT));
@@ -168,4 +174,107 @@ test("the probe prints shapes and no item name", async () => {
   const text = lines.join("\n");
   assert.ok(text.includes("core.primary present"));
   assert.ok(!text.includes("Testblade"));
+});
+
+const units = (rates, items) =>
+  unitsOf({ core: { primary: "p", items: items ?? [{ id: "p", name: "P" }, { id: "a", name: "Coin A" }, { id: "b", name: "Coin B" }, { id: "c", name: "Coin C" }], rates }, lines: [] });
+
+test("unit choice: exactly 1 stays in the primary", () => {
+  assert.deepEqual(chooseUnit(1, units({ a: 13, b: 400 })), { unit: { id: "p", name: "P" }, price: 1 });
+  assert.equal(chooseUnit(12.34567, units({ a: 13 })).price, 12.35);
+});
+
+test("unit choice: the smallest rate that reaches 1", () => {
+  assert.deepEqual(chooseUnit(0.5, units({ a: 13, b: 400 })), { unit: { id: "a", name: "Coin A" }, price: 6.5 });
+  assert.deepEqual(chooseUnit(0.05, units({ b: 400, a: 13 })), { unit: { id: "b", name: "Coin B" }, price: 20 });
+  assert.equal(chooseUnit(1 / 13, units({ a: 13, b: 400 })).unit.id, "a");
+});
+
+test("unit choice: nothing reaches 1, the largest rate", () => {
+  assert.deepEqual(chooseUnit(0.001, units({ a: 13, b: 400 })), { unit: { id: "b", name: "Coin B" }, price: 0.4 });
+});
+
+test("unit choice: a rate without a name in core.items is skipped, and so is the primary and a bad rate", () => {
+  const u = units({ a: 13, ghost: 9000, p: 1, b: -3, c: "x" });
+  assert.deepEqual(u.others.map((o) => o.id), ["a"]);
+  assert.equal(chooseUnit(0.001, u).unit.id, "a");
+  assert.equal(chooseUnit(0.001, units({})).unit.id, "p");
+});
+
+test("the price has four significant digits", () => {
+  assert.equal(chooseUnit(0.123456, units({ a: 13 })).price, 1.605);
+});
+
+test("the file lists only the units in use, the primary first, and every row points at its unit", async () => {
+  const rates = { small: 13, tiny: 400 };
+  const plan = {
+    ...plain,
+    UniqueWeapons: ok(overview([line("Testblade", "Invented Sword", 0.5, 9)], core("Test Orb", rates))),
+    UniqueArmours: ok(overview([line("Testcrown", "Invented Crown", 0.001, 7)], core("Test Orb", rates))),
+    UniqueAccessories: ok(overview([line("Testring", "Invented Ring", 3, 6)], core("Test Orb", rates))),
+  };
+  const { file } = await fetchPrices({ fetch: fake(plan).fetch, now: fixedNow });
+  assert.deepEqual(file.currencies.map((c) => c.name), ["Test Orb", "Small Coin", "Tiny Coin"]);
+  assert.deepEqual(file.items, [
+    ["Testblade", "Invented Sword", 6.5, 1],
+    ["Testcrown", "Invented Crown", 0.4, 2],
+    ["Testring", "Invented Ring", 3, 0],
+  ]);
+});
+
+test("each overview uses its own rates", async () => {
+  const plan = {
+    ...plain,
+    UniqueWeapons: ok(overview([line("Testblade", "Invented Sword", 0.5, 9)], core("Test Orb", { small: 10 }))),
+    UniqueArmours: ok(overview([line("Testcrown", "Invented Crown", 0.5, 7)], core("Test Orb", { small: 20 }))),
+  };
+  const { file } = await fetchPrices({ fetch: fake(plan).fetch, now: fixedNow });
+  assert.deepEqual(file.items.filter((r) => r[3] === 1).map((r) => r[2]), [5, 10]);
+});
+
+test("a mixed 304 and 200 run keeps the units of the kept rows", async () => {
+  const rates = { small: 13, tiny: 400 };
+  const first = await fetchPrices({
+    fetch: fake({
+      ...plain,
+      UniqueArmours: ok(overview([line("Testcrown", "Invented Crown", 0.001, 7)], core("Test Orb", rates)), { etag: "a1" }),
+    }).fetch,
+    now: fixedNow,
+  });
+  const notModified = { status: 304, headers: {}, body: null };
+  const { file } = (
+    await fetchPrices({
+      fetch: fake({
+        leagues: leaguesOk,
+        UniqueWeapons: ok(overview([line("Testblade", "Invented Sword", 0.5, 9)], core("Test Orb", { small: 13 })), { etag: "w2" }),
+        UniqueArmours: notModified,
+        UniqueAccessories: notModified,
+      }).fetch,
+      previous: first.file,
+      now: fixedNow,
+    })
+  );
+  assert.deepEqual(file.currencies.map((c) => c.name), ["Test Orb", "Small Coin", "Tiny Coin"]);
+  const named = Object.fromEntries(file.items.map((r) => [r[0], [r[2], file.currencies[r[3]].name]]));
+  assert.deepEqual(named, {
+    Testblade: [6.5, "Small Coin"],
+    Testcrown: [0.4, "Tiny Coin"],
+    Testring: [0.5, "Test Orb"],
+  });
+});
+
+test("a previous file of the old shape cannot serve a 304: no validators are sent, and a 304 fails the run", async () => {
+  const first = await fetchPrices({ fetch: fake(plain).fetch, now: fixedNow });
+  const old = {
+    format: 1,
+    league: first.file.league,
+    currency: { id: "test-orb", name: "Test Orb" },
+    sources: first.file.sources,
+    items: first.file.items.map((r) => r.slice(0, 3)),
+  };
+  const notModified = { status: 304, headers: {}, body: null };
+  const { fetch, calls } = fake({ leagues: leaguesOk, UniqueWeapons: notModified, UniqueArmours: notModified, UniqueAccessories: notModified });
+  const answer = await fetchPrices({ fetch, previous: old, now: fixedNow });
+  assert.equal(answer.result, "failed");
+  assert.equal(calls[1].headers["if-none-match"], undefined);
 });

@@ -4,6 +4,8 @@ Stand: 3. Dezember 2026, nach der Gegenprüfung (letzter Abschnitt). Rang 5 der 
 
 Probelauf (3. Dezember): `core.primary` ist da (`divine`), es gibt keinen `Last-Modified`-Kopf und nur einen schwachen ETag, rund 660 Stücke, rund 31 KB. Offene Fragen 1 und 2 sind damit beantwortet. Preise sind in Divine Orb; etwa ein Drittel der Stücke liegt unter 0.01, die Zeile sagt dann „Under 0.01 <Währung> on poe.ninja“. Das Listenfeld aus Entscheidung 5 ist nicht in der Datei (nur Name, Base, Preis); die Zahl der Angebote nutzt die App nicht. Der User-Agent ist „poe2-ai-build-planner (+https://github.com/tony-stark-eth/poe2-ai-build-planner)“. Der Merge braucht das Ja des Auftraggebers (Offen, Frage 1); die Texte in README und `CLAUDE.md` schreibt der Lead.
 
+Einheit je Stück (Entscheidung des Leads, 3. Dezember): Die Einheit wird je Stück aus den Kursen von poe.ninja gewählt, weil die meisten Stücke weit weniger als eine Einheit der primären Währung kosten (rund 85 Prozent unter 1, ein Drittel bis die Hälfte unter 0.01). Die Datei hat dafür das Format 2 (siehe „Die Datei“).
+
 ## Problem
 
 Die App misst Uniques am Build und listet die, die helfen (`docs/plan/M6-uniques.md`). Ein Gelegenheitsspieler fragt dann zwei Dinge: Kann ich mir das leisten? Wo bekomme ich es? Heute sagt die App nur „Fund oder Handel“.
@@ -80,19 +82,21 @@ poe.ninja erlaubt nur die Economy-Endpunkte und will keine Anfragen von Spielerg
 
 ```json
 {
-  "format": 1,
+  "format": 2,
   "source": "poe.ninja",
   "league": { "id": "…", "name": "…" },
-  "currency": { "id": "…", "name": "…" },
+  "currencies": [{ "id": "…", "name": "…" }, { "id": "…", "name": "…" }],
   "dataTime": "2026-12-11T14:05:00Z",
   "sources": { "UniqueWeapons": { "etag": "…", "lastModified": "…" } },
-  "items": [["<Name>", "<Base>", 12.5]]
+  "items": [["<Name>", "<Base>", 12.5, 0]]
 }
 ```
 
-- `currency`: die primäre Bezugswährung. Die Doku beschreibt `core.primary` nur für den Exchange-Endpunkt. Das Skript liest `core.primary` und den Namen aus `core.items` der Stash-Antwort; fehlt das, veröffentlicht es nicht (keine Zahl ohne Einheit). Ob das Feld da ist, klärt der Probelauf (Schritt 1) vor dem Pull Request.
+- `currencies`: nur die Einheiten, die mindestens ein Stück nutzt, die primäre Bezugswährung (`core.primary`) zuerst. Das Skript liest `core.primary`, `core.rates` (Währungs-Id → wie viel dieser Währung eine Einheit der primären wert ist) und die Namen aus `core.items` der Stash-Antwort; fehlt `core.primary` oder ihr Name, veröffentlicht es nicht (keine Zahl ohne Einheit). Nie steht ein Kurs oder ein Währungsname als Konstante im Code.
+- Einheit je Stück: die primäre, wenn `primaryValue >= 1`; sonst unter den Währungen aus `core.rates`, die in `core.items` einen Namen haben, nach Kurs aufsteigend die erste, bei der `primaryValue * Kurs >= 1`; erreicht keine die 1, die mit dem größten Kurs. Der Preis in der Datei ist `primaryValue * Kurs` (Kurs 1 für die primäre), auf vier gültige Stellen gerundet. Jede Antwort eines Laufs rechnet mit ihren eigenen Kursen; die primäre Währung muss in allen drei gleich sein.
 - `dataTime`: das neueste `Last-Modified` der drei Antworten, sonst die Zeit der Anfrage.
-- `items`: je Name und Base eine Zahl. Verdorbene Zeilen (`corrupted`) fallen weg; von den übrigen gewinnt die mit den meisten `listingCount`, bei Gleichstand der kleinere Preis; unter 5 Angeboten (`MIN_LISTINGS`) fällt die Zeile weg. Keine Mods, keine Bilder, kein Verlauf. Rund 400 Stücke, etwa 25 KB.
+- `items`: je Name und Base eine Zeile `[Name, Base, Preis, Index in currencies]`. Verdorbene Zeilen (`corrupted`) fallen weg; von den übrigen gewinnt die mit den meisten `listingCount`, bei Gleichstand der kleinere Preis; unter 5 Angeboten (`MIN_LISTINGS`) fällt die Zeile weg. Keine Mods, keine Bilder, kein Verlauf. Rund 400 Stücke, etwa 25 KB.
+- `sources` und 304: eine unveränderte Antwort übernimmt ihre Zeilen samt Einheit aus der vorigen Datei (die Indizes werden auf die neue Liste umgelegt). Hat die vorige Datei die alte Form (`format` 1), gilt sie nicht; eine 304 ist dann in diesem Lauf ein Fehler dieser Antwort, kein Raten.
 
 ### In der App
 

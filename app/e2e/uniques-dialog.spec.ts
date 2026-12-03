@@ -427,14 +427,17 @@ async function priceFile(page: Page, hoursOld = 3) {
       contentType: "application/json",
       headers: { "access-control-allow-origin": "*" },
       body: JSON.stringify({
-        format: 1,
+        format: 2,
         source: "poe.ninja",
         league: { id: "test-league", name: "Test league" },
-        currency: { id: "test-orb", name: "Test Orb" },
+        currencies: [
+          { id: "test-orb", name: "Test Orb" },
+          { id: "small-coin", name: "Small Coin" },
+        ],
         dataTime,
         items: [
-          ["Item A", "Invented Helm", 12.5],
-          ["Item C With A Very Long Name That Has To Wrap On A Narrow Screen", "Invented Ring", 0.35],
+          ["Item A", "Invented Helm", 12.5, 0],
+          ["Item C With A Very Long Name That Has To Wrap On A Narrow Screen", "Invented Ring", 0.35, 1],
         ],
       }),
     }),
@@ -450,7 +453,7 @@ test("prices, the trade link and the source line", async ({ page }) => {
   await expect(prices).toHaveText([
     "About 13 Test Orb on poe.ninja",
     "No price on poe.ninja",
-    "About 0.35 Test Orb on poe.ninja",
+    "About 0.35 Small Coin on poe.ninja",
   ]);
   await expect(page.getByTestId("uniques-prices-note")).toHaveText(
     "Prices from poe.ninja for the Test league league, 3 hours old. The trade site shows what is offered now.",
