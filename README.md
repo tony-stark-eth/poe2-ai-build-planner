@@ -46,6 +46,7 @@ Every number comes from the calculation engine of [Path of Building 2](https://g
 
 - **New build from nothing.** Pick a class, a level and a skill; the planner creates the character with gear and support gems and fills the passive tree. You choose how good the gear is: starter (what drops while leveling), typical (solid gear after some weeks) or strong (what characters at the top of the ladder wear); all three carry elemental resistances, and the other stats on each piece are the ones that help your skill most, measured in Path of Building. A support gem you do not want can be left out; the planner then picks again. After Optimise it picks the support gems again for the new tree. Minions and totems work as the main skill too.
 - **Best build for my class.** One tap in "New build": the planner measures every skill, builds the strongest candidates with every ascendancy and opens the best one. It lists the skills it set aside and why. For typical gear the result is calculated in advance and opens after about 20 seconds; otherwise your device calculates it, which takes about 20 minutes the first time. The result is the same on every device.
+- **Reasons with numbers.** Each Support Gem says what it adds to your damage with the others in place, and each stat of the assumed gear says what it is worth. The guide names the number for every new Support Gem.
 - **Helper skills.** A new build also gets the curses, marks and buffs that add most to its damage, within the limits of the game. You see what each one is worth and can leave one out.
 - **Optimise.** One tap proposes a better tree for damage, defence or both. It never trades away more than a tenth of the other side, and it sets Strength, Dexterity and Intelligence so you can use your skill and gear. It searches in up to three rounds, because a better tree deserves other Support Gems. The same build gets the same proposal on every device.
 - **Choose the parts.** A proposal lists its branches, each with what it is worth. Switch one off, or keep an old branch, and the numbers follow.
@@ -108,7 +109,7 @@ The macOS package is new and has not been started on a real Mac yet. It is not s
 | M4 | 1.0 data and packaging | 10 Dec | `██████░░░░` 5/8 | 🚧 in progress |
 | M4b | Leveling guide and AI assistant | 10 Dec | `████████░░` 37/46 | 🚧 in progress |
 | M5 | Launch day, version 0.1 | 11 Dec | `░░░░░░░░░░` 0/7 | ⏳ planned |
-| M6 | After launch: plan backwards from a skill, chat in the app, faster engine | about 24 Dec | `██░░░░░░░░` 4/19 | 🚧 in progress |
+| M6 | After launch: plan backwards from a skill, chat in the app, faster engine | about 24 Dec | `██░░░░░░░░` 5/19 | 🚧 in progress |
 | M7 | Android polish | 10 Dec | `███████░░░` 13/18 | 🚧 in progress |
 <!-- status:end -->
 
@@ -116,6 +117,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
+- **3 Dec** · Every Support Gem now says what it adds ("about 18 % more damage with it"), and so does each stat in "Assumed gear". The guide names the number when a gem is new. The percentages do not add up, and the app says so.
 - **3 Dec** · Ready for launch day: when Path of Building gets the data of a new game version, a workflow prepares the update of the planner by itself, and a person only checks and releases it. The app now looks for a newer version every six hours.
 - **3 Dec** · "Check an item": paste an item copied in the game (Ctrl+C, game set to English) and see what it does for your build in every place it fits. It only measures; your build stays as it is. Flasks, charms and jewels come later; not yet tried with a real item from the game.
 - **3 Dec** · The top of this page links the latest test build for Android, Windows, macOS and Linux. The macOS package is new (one file for Apple Silicon and Intel), unsigned and not yet tried on a real Mac.
@@ -124,7 +126,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **2 Dec** · The search now spends every free point. A new build below the endgame counts the resistance penalty of its act. A guide made from a best build starts in about a minute instead of four.
 - **2 Dec** · Each guide step starts with where you are: your level, how many of the step's nodes you can take now, and which step this is.
 - **2 Dec** · On a phone the tree now comes first. The numbers sit in a sheet at the bottom: four tiles and one suggested next step. Pull the sheet up for every number and the build's settings.
-- **2 Dec** · A new look, first part: warm colours, a title font, and one clear sign for what is selected (a filled box with a ring and a check mark). The fonts ship with the app.
 
 ## For developers
 
