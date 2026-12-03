@@ -12,6 +12,9 @@ Every number comes from the calculation engine of [Path of Building 2](https://g
 ![Platforms: Windows, macOS, Linux, Android](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-informational)
 ![First release planned for 8 December 2026](https://img.shields.io/badge/first%20release-8%20Dec%202026-orange)
 
+**Latest preview build:** [Android](https://github.com/tony-stark-eth/poe2-ai-build-planner/releases/download/preview/poe2-planner-preview-android.apk) · [Windows](https://github.com/tony-stark-eth/poe2-ai-build-planner/releases/download/preview/poe2-planner-preview-windows-setup.exe) · [macOS](https://github.com/tony-stark-eth/poe2-ai-build-planner/releases/download/preview/poe2-planner-preview-macos.dmg) · [Linux AppImage](https://github.com/tony-stark-eth/poe2-ai-build-planner/releases/download/preview/poe2-planner-preview-linux.AppImage) · [Linux .deb](https://github.com/tony-stark-eth/poe2-ai-build-planner/releases/download/preview/poe2-planner-preview-linux.deb)<br/>
+Test builds of the newest change, not a release. [What to expect](#try-it)
+
 *A fan project. Not affiliated with or endorsed by Grinding Gear Games.*
 
 [For players](#for-players) · [Progress](#progress) · [For developers](#for-developers) · [Credits](#credits)
@@ -84,7 +87,7 @@ What to expect around the launch of Path of Exile 2 1.0 on 11 December: every nu
 
 ### Try it
 
-There is no release yet. If you are curious, every build of `main` produces preview packages: open the [latest CI run](https://github.com/tony-stark-eth/poe2-ai-build-planner/actions/workflows/ci.yml?query=branch%3Amain) and download `android-apk`, `windows-installer`, `macos-dmg` or `linux-packages` under "Artifacts" (GitHub asks you to log in). These are test builds. The Android package is signed with a preview key, so it will have to be uninstalled once before the first real release.
+There is no release yet. If you are curious, the links at the top of this page always give the packages of the newest change on `main` (the pre-release ["Preview builds"](https://github.com/tony-stark-eth/poe2-ai-build-planner/releases/tag/preview)). These are test builds. The Android package is signed with a preview key, so it will have to be uninstalled once before the first real release.
 
 The Windows installer is not signed yet, so Windows may show a blue "Windows protected your PC" window the first time you run it. Click "More info", then "Run anyway".
 
@@ -93,11 +96,11 @@ The macOS package is new and has not been started on a real Mac yet. It is not s
 ## Progress
 
 <!-- status:start -->
-**First release (M0 to M5): 78 of 97 tasks done** `████████░░`
+**First release (M0 to M5): 79 of 98 tasks done** `████████░░`
 
 | | Milestone | Target (2026) | Tasks | State |
 |---|---|---|---|---|
-| M0 | Foundation | 29 Nov | `████████░░` 7/8 | 🚧 in progress |
+| M0 | Foundation | 29 Nov | `████████░░` 8/9 | 🚧 in progress |
 | M1 | Passive tree | 2 Dec | `██████████` 6/6 | ✅ done |
 | M2 | Calculation engine | 5 Dec | `██████████` 11/11 | ✅ done |
 | M3 | Optimizer: best build for a class from a given level | 8 Dec | `██████████` 12/12 | ✅ done |
@@ -112,7 +115,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
-- **3 Dec** · A macOS package (one file for Apple Silicon and Intel) is built from `main` and for every release. It is unsigned and not yet tried on a real Mac.
+- **3 Dec** · The top of this page links the latest test build for Android, Windows, macOS and Linux. The macOS package is new (one file for Apple Silicon and Intel), unsigned and not yet tried on a real Mac.
 - **2 Dec** · The new look reaches the desktop: numbers, the next step and the build's settings in a column beside the tree. Ctrl+Z and Ctrl+Y undo and redo.
 - **2 Dec** · New look for New build, the More menu and Optimise's proposal, which now shows cards instead of a table. While the engine starts or a build is being fitted, the app says so.
 - **2 Dec** · The search now spends every free point. A new build below the endgame counts the resistance penalty of its act. A guide made from a best build starts in about a minute instead of four.

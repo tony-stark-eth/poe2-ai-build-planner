@@ -1,0 +1,115 @@
+name: Preview builds
+
+# After every CI run on main, the packages it built go into the pre-release "preview" under fixed names, so the links at
+# the top of the README always give the latest build. A run that built no package (only documents changed) changes
+# nothing; a package the run did not build keeps its older file. A pull request that changes this file is a dry run: it
+# collects the files of the newest main run with packages and stops before publishing.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  pull_request:
+    paths:
+      - ".github/workflows/preview.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    if: github.event_name == 'pull_request' || github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Find the CI run
+        id: run
+        env:
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          id=$RUN_ID
+          sha=$RUN_SHA
+          if [ -z "$id" ]; then
+            # dry run: the newest main run that built packages
+            for candidate in $(gh run list --repo "$REPO" --workflow ci.yml --branch main --event push --limit 30 \
+                --json databaseId -q '.[].databaseId'); do
+              if gh api "repos/$REPO/actions/runs/$candidate/artifacts" -q '.artifacts[].name' | grep -qx android-apk; then
+                id=$candidate
+                break
+              fi
+            done
+            if [ -z "$id" ]; then
+              echo "No main run with packages found" >&2
+              exit 1
+            fi
+            sha=$(gh api "repos/$REPO/actions/runs/$id" -q .head_sha)
+          fi
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - name: Collect the packages under fixed names
+        id: collect
+        env:
+          RUN: ${{ steps.run.outputs.id }}
+        run: |
+          mkdir packages files
+          for name in android-apk windows-installer macos-dmg linux-packages; do
+            gh run download "$RUN" --repo "$REPO" --name "$name" --dir "packages/$name" || echo "The run has no $name"
+          done
+          pick() { # pick <find pattern> <target name>
+            local found
+            found=$(find packages -type f -name "$1" | sort | head -1)
+            if [ -n "$found" ]; then
+              cp "$found" "files/poe2-planner-preview-$2"
+            fi
+          }
+          pick '*.apk' android.apk
+          pick '*.exe' windows-setup.exe
+          pick '*.dmg' macos.dmg
+          pick '*.AppImage' linux.AppImage
+          pick '*.deb' linux.deb
+          ls -l files
+          echo "count=$(find files -type f | wc -l)" >> "$GITHUB_OUTPUT"
+      # Dry runs end here.
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request'
+        with:
+          name: preview-files
+          path: files
+          if-no-files-found: error
+      - name: Publish to the pre-release "preview"
+        if: github.event_name != 'pull_request' && steps.collect.outputs.count != '0'
+        env:
+          SHA: ${{ steps.run.outputs.sha }}
+        run: |
+          # the tag follows the commit the files were built from
+          gh api -X PATCH "repos/$REPO/git/refs/tags/preview" -f sha="$SHA" -F force=true > /dev/null 2>&1 \
+            || gh api -X POST "repos/$REPO/git/refs" -f ref=refs/tags/preview -f sha="$SHA" > /dev/null
+          {
+            echo "Test builds of the newest change on \`main\`, replaced with every build. This is not a release."
+            echo
+            echo "Files of the latest build (commit \`${SHA:0:7}\`):"
+            echo
+            (cd files && for f in *; do echo "- \`$f\`"; done)
+            echo
+            echo "A file that is not in this list is from an earlier build."
+            echo
+            echo "The Android package is signed with a preview key and has to be uninstalled once before the first real release. The Windows and macOS packages are not signed, so both systems ask before the first start. The macOS package has not been tried on a real Mac yet."
+            echo
+            echo "Not affiliated with or endorsed by Grinding Gear Games."
+          } > notes.md
+          if gh release view preview --repo "$REPO" > /dev/null 2>&1; then
+            gh release edit preview --repo "$REPO" --prerelease --latest=false --title "Preview builds" --notes-file notes.md
+          else
+            gh release create preview --repo "$REPO" --prerelease --latest=false --title "Preview builds" --notes-file notes.md
+          fi
+          gh release upload preview files/* --repo "$REPO" --clobber
