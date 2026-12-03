@@ -76,7 +76,7 @@ describe("checkDue", () => {
     expect(checkDue("yesterday", now)).toBe(true);
     expect(checkDue(Number.NaN, now)).toBe(true);
   });
-  it("is due after 24 hours, not before", () => {
+  it("is due after six hours, not before", () => {
     expect(checkDue(now - CHECK_EVERY_MS + 1, now)).toBe(false);
     expect(checkDue(now - CHECK_EVERY_MS, now)).toBe(true);
     expect(checkDue(now - 1000, now)).toBe(false);
@@ -103,7 +103,7 @@ describe("checkForUpdate", () => {
     return { deps, store, asked: () => asked, advance: (ms: number) => (time += ms) };
   }
 
-  it("shows a newer release and asks GitHub once a day only", async () => {
+  it("shows a newer release and asks GitHub every six hours only", async () => {
     const t = setup(async () => release("v0.2.0"));
     expect((await checkForUpdate(t.deps))?.version).toBe("0.2.0");
     t.advance(60_000);
@@ -114,7 +114,7 @@ describe("checkForUpdate", () => {
     expect(t.asked()).toBe(2);
   });
 
-  it("shows nothing when there is no release, and still asks only once a day", async () => {
+  it("shows nothing when there is no release, and still asks only every six hours", async () => {
     const t = setup(async () => null);
     expect(await checkForUpdate(t.deps)).toBeNull();
     expect(await checkForUpdate(t.deps)).toBeNull();

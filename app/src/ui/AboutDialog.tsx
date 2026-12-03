@@ -164,8 +164,8 @@ export function AboutDialog() {
           </dl>
           <p data-testid="about-disclaimer">Not affiliated with or endorsed by Grinding Gear Games.</p>
           <p>
-            Once a day the app asks GitHub whether a newer version exists. Nothing about you or your build is
-            sent.
+            Every six hours the app asks GitHub whether a newer version exists. Nothing about you or your
+            build is sent.
           </p>
           <McpSettings open={open} />
           <p class="about-links">

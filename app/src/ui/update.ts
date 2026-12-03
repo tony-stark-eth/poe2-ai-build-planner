@@ -2,13 +2,13 @@ import { signal } from "@preact/signals";
 import { appStore, type KeyValueStore } from "../data/kv";
 import { APP_VERSION, PROJECT_URL } from "../version";
 
-// "Is there a newer version": once a day the app asks GitHub for the latest release and shows a quiet notice with a
+// "Is there a newer version": every six hours the app asks GitHub for the latest release and shows a quiet notice with a
 // link. It downloads and installs nothing. Every failure (offline, no release yet, rate limit, odd answer) shows nothing.
 
 export const LATEST_RELEASE_URL =
   "https://api.github.com/repos/tony-stark-eth/poe2-ai-build-planner/releases/latest";
 
-export const CHECK_EVERY_MS = 24 * 60 * 60 * 1000;
+export const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
 
 const LAST_CHECK = "update:last-check";
 const AVAILABLE = "update:available";
@@ -52,7 +52,7 @@ export function newerRelease(json: unknown, current: string = APP_VERSION): Upda
   return { version: latest.join("."), url };
 }
 
-/** True when there was no check yet, the last one is a day old, or its time lies in the future (a clock that was set back). */
+/** True when there was no check yet, the last one is six hours old, or its time lies in the future (a clock that was set back). */
 export function checkDue(lastCheckMs: unknown, nowMs: number): boolean {
   if (typeof lastCheckMs !== "number" || !Number.isFinite(lastCheckMs)) return true;
   return lastCheckMs > nowMs || nowMs - lastCheckMs >= CHECK_EVERY_MS;
@@ -67,7 +67,7 @@ export interface CheckDeps {
 }
 
 /**
- * The update to tell the player about, or null. Asks GitHub at most once a day; between the asks it repeats the last
+ * The update to tell the player about, or null. Asks GitHub at most every six hours; between the asks it repeats the last
  * answer, so the notice stays until the player dismisses it or installs the new version. A version the player
  * dismissed does not come back.
  */
