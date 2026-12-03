@@ -80,7 +80,8 @@ test("the best build for the Witch, cancelled and continued, then asked again @l
     if (
       m.type() === "error" &&
       !url.includes("api.github.com") &&
-      !url.includes("github.io/poe2-ai-build-planner/best/")
+      !url.includes("github.io/poe2-ai-build-planner/best/") &&
+      !url.includes("github.io/poe2-ai-build-planner/prices/")
     )
       consoleErrors.push(m.text());
   });

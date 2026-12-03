@@ -82,8 +82,15 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
   const problems: string[] = [];
   const consoleErrors: string[] = [];
   page.on("console", (m) => {
-    // the update check is blocked by the test configuration (api.github.com goes nowhere): its refusal is not the app's
-    if (m.type() === "error" && !m.location().url.includes("api.github.com")) consoleErrors.push(m.text());
+    // the update check is blocked by the test configuration (api.github.com goes nowhere): its refusal is not the app's.
+    // GitHub Pages answers 404 while no price file is published: the app then shows no prices, as it should
+    const url = m.location().url;
+    if (
+      m.type() === "error" &&
+      !url.includes("api.github.com") &&
+      !url.includes("github.io/poe2-ai-build-planner/prices/")
+    )
+      consoleErrors.push(m.text());
   });
   page.on("pageerror", (e) => consoleErrors.push(`pageerror: ${e.message}`));
   const seconds: Record<string, number> = {};
