@@ -99,10 +99,13 @@ export function pricesNote(file: PricesFile | null, now: number): string {
     : `Prices from poe.ninja for the ${file.league.name} league, ${age}. ${tail}`;
 }
 
-/** The line of one row: "About 12 <currency> on poe.ninja", or "No price on poe.ninja". */
+/** The line of one row: "About 12 <currency> on poe.ninja", "Under 0.01 <currency> on poe.ninja", or "No price on poe.ninja". */
 export function priceLine(file: PricesFile, name: string, base: string): string {
   const price = priceOf(file, name, base);
-  return price === null ? "No price on poe.ninja" : `About ${priceText(price)} ${file.currency} on poe.ninja`;
+  if (price === null) return "No price on poe.ninja";
+  const text = priceText(price);
+  const tail = `${file.currency} on poe.ninja`;
+  return text === "under 0.01" ? `Under 0.01 ${tail}` : `About ${text} ${tail}`;
 }
 
 async function collect(stream: ReadableStream<Uint8Array>): Promise<Uint8Array> {

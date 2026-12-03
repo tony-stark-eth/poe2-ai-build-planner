@@ -118,6 +118,10 @@ describe("sentences", () => {
     expect(priceLine(file, "Testblade", "Invented Sword")).toBe("About 13 Test Orb on poe.ninja");
     expect(priceLine(file, "Nothing", "Invented Sword")).toBe("No price on poe.ninja");
   });
+  it("the line of a row that rounds to zero", () => {
+    const cheap: PricesFile = { ...file, items: [["Testblade", "Invented Sword", 0.004]] };
+    expect(priceLine(cheap, "Testblade", "Invented Sword")).toBe("Under 0.01 Test Orb on poe.ninja");
+  });
 });
 
 async function gunzip(bytes: Uint8Array): Promise<string> {
