@@ -97,11 +97,11 @@ The macOS package is new and has not been started on a real Mac yet. It is not s
 ## Progress
 
 <!-- status:start -->
-**First release (M0 to M5): 79 of 98 tasks done** `████████░░`
+**First release (M0 to M5): 80 of 99 tasks done** `████████░░`
 
 | | Milestone | Target (2026) | Tasks | State |
 |---|---|---|---|---|
-| M0 | Foundation | 29 Nov | `████████░░` 8/9 | 🚧 in progress |
+| M0 | Foundation | 29 Nov | `█████████░` 9/10 | 🚧 in progress |
 | M1 | Passive tree | 2 Dec | `██████████` 6/6 | ✅ done |
 | M2 | Calculation engine | 5 Dec | `██████████` 11/11 | ✅ done |
 | M3 | Optimizer: best build for a class from a given level | 8 Dec | `██████████` 12/12 | ✅ done |
