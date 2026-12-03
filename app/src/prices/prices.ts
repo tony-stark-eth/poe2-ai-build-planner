@@ -9,13 +9,13 @@ export interface PriceLeague {
 
 export interface PricesFile {
   league: PriceLeague;
-  /** The currency every price is quoted in, as the file names it. */
-  currency: string;
   /** ISO time of the data. */
   dataTime: string;
-  /** Name, base and price. */
-  items: ReadonlyArray<readonly [string, string, number]>;
+  /** Name, base, price and the name of the currency the price is quoted in, as the file names it. */
+  items: ReadonlyArray<PriceRow>;
 }
+
+export type PriceRow = readonly [name: string, base: string, price: number, currency: string];
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
@@ -25,23 +25,29 @@ const isText = (v: unknown): v is string => typeof v === "string" && v !== "";
 /** The file when it is sound, else null. Every doubt means "no file". Never throws. */
 export function readPrices(value: unknown): PricesFile | null {
   try {
-    if (!isObject(value) || value.format !== 1) return null;
-    const { league, currency, dataTime, items } = value;
+    if (!isObject(value) || value.format !== 2) return null;
+    const { league, currencies, dataTime, items } = value;
     if (!isObject(league) || !isText(league.id) || !isText(league.name)) return null;
-    if (!isObject(currency) || !isText(currency.name)) return null;
+    if (!Array.isArray(currencies) || currencies.length === 0) return null;
+    const names: string[] = [];
+    for (const c of currencies) {
+      if (!isObject(c) || !isText(c.name)) return null;
+      names.push(c.name);
+    }
     if (!isText(dataTime) || !Number.isFinite(Date.parse(dataTime))) return null;
     if (!Array.isArray(items)) return null;
-    const rows: Array<readonly [string, string, number]> = [];
+    const rows: PriceRow[] = [];
     for (const row of items) {
-      if (!Array.isArray(row) || row.length !== 3) return null;
-      const [name, base, price] = row as unknown[];
+      if (!Array.isArray(row) || row.length !== 4) return null;
+      const [name, base, price, unit] = row as unknown[];
       if (typeof name !== "string" || name === "" || typeof base !== "string") return null;
       if (typeof price !== "number" || !Number.isFinite(price) || price <= 0) return null;
-      rows.push([name, base, price]);
+      if (typeof unit !== "number" || !Number.isInteger(unit) || unit < 0 || unit >= names.length)
+        return null;
+      rows.push([name, base, price, names[unit] as string]);
     }
     return {
       league: { id: league.id, name: league.name },
-      currency: currency.name,
       dataTime,
       items: rows,
     };
@@ -50,12 +56,17 @@ export function readPrices(value: unknown): PricesFile | null {
   }
 }
 
-/** The price of an item: name and base first; else the name alone when exactly one entry carries it; else null. */
-export function priceOf(file: PricesFile, name: string, base: string): number | null {
+/** The row of an item: name and base first; else the name alone when exactly one entry carries it; else null. */
+export function rowOf(file: PricesFile, name: string, base: string): PriceRow | null {
   const exact = file.items.find((r) => r[0] === name && r[1] === base);
-  if (exact) return exact[2];
+  if (exact) return exact;
   const named = file.items.filter((r) => r[0] === name);
-  return named.length === 1 ? (named[0] as readonly [string, string, number])[2] : null;
+  return named.length === 1 ? (named[0] as PriceRow) : null;
+}
+
+/** The price of an item, in the currency of its row (see `rowOf`). */
+export function priceOf(file: PricesFile, name: string, base: string): number | null {
+  return rowOf(file, name, base)?.[2] ?? null;
 }
 
 /** A price as text: round first, then choose the form by the rounded value. */
@@ -101,10 +112,10 @@ export function pricesNote(file: PricesFile | null, now: number): string {
 
 /** The line of one row: "About 12 <currency> on poe.ninja", "Under 0.01 <currency> on poe.ninja", or "No price on poe.ninja". */
 export function priceLine(file: PricesFile, name: string, base: string): string {
-  const price = priceOf(file, name, base);
-  if (price === null) return "No price on poe.ninja";
-  const text = priceText(price);
-  const tail = `${file.currency} on poe.ninja`;
+  const row = rowOf(file, name, base);
+  if (row === null) return "No price on poe.ninja";
+  const text = priceText(row[2]);
+  const tail = `${row[3]} on poe.ninja`;
   return text === "under 0.01" ? `Under 0.01 ${tail}` : `About ${text} ${tail}`;
 }
 

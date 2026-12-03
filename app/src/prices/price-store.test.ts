@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import { createPriceStore } from "./price-store";
 
 const good = {
-  format: 1,
+  format: 2,
   league: { id: "t", name: "Test league" },
-  currency: { id: "o", name: "Test Orb" },
+  currencies: [{ id: "o", name: "Test Orb" }],
   dataTime: "2026-12-11T12:00:00Z",
-  items: [["Testblade", "Invented Sword", 3]],
+  items: [["Testblade", "Invented Sword", 3, 0]],
 };
 
 describe("price store", () => {
