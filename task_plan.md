@@ -176,6 +176,17 @@ Detailplan mit den Zusagen je Ereignis, den Aufgaben des Auftraggebers mit Datum
 
 ### M6 Nach dem Start (bis etwa 24. Dezember)
 
+- [ ] Entscheidung des Auftraggebers nach der Gegenprüfung vom 3. Dezember (`reports/wettbewerb-2026-12/`, Projekt seit 2. Dezember pausiert): weitermachen und veröffentlichen? Empfehlung der Gegenprüfung: ja, die App bleibt das Zentrum („ein Tipp, bestes Build, Leitfaden“), der Assistent ist eine Zugabe und spricht Standard-MCP, nicht nur Claude
+- [ ] Nachfrage belegen, bevor mehr gebaut wird: fünf Gelegenheitsspieler bekommen ein bestes Build mit Leitfaden und einen bekannten Guide und sagen, was sie lieber spielen (stärkstes Gegenargument: Guides gibt es hundertfach, seit Juni per Abo direkt im Spiel)
+- [ ] Begründung mit Zahlen für jede Wahl (Knoten, Support Gem, Ausrüstung) in App, Leitfaden und Assistent; die Daten liefert die Suche schon (Rang 1)
+- [ ] Eigenes Item im Spiel mit Strg+C kopieren, einfügen und im Slot messen lassen; PoB2 liest den Text (Rang 2, ersetzt den Charakter-Import)
+- [ ] Export ins Spiel mit Begründung: nach dem Test im Spiel die Felder `level_interval` und `additional_text` des `.build`-Formats füllen (Rang 3)
+- [ ] Beste Builds automatisch neu rechnen, sobald der Fork-Abgleich einen PoB2-Stand mit neuen Gems bringt (Rang 4)
+- [ ] Uniques aus PoB2 im Slot durchrechnen, mit Link auf die Handelsseite; nie selbst abfragen (Rang 5)
+- [ ] Schadensart je Boss in die Kampagnen-Fakten; die App warnt, wenn die passende Resistenz fehlt (Rang 6)
+- [ ] Klären (Auftraggeber, nach außen): ob GGG OAuth-Anwendungen annimmt (die Entwicklerseite widerspricht sich), und wie eine Guide-Seite den Abo-Knopf für den Planer im Spiel bekommt. Ladder-Daten von poe.ninja nur mit schriftlicher Erlaubnis, sonst nur Links
+- [ ] Mitbewerber beobachten: Savecraft (gehostet, Claude und ChatGPT, Charakter-Import; PoB2-Rechnung angekündigt) und die MCP-Server mit PoB2 (pob4agents, pob-mcp)
+- [ ] Offene Lücken aus der Gegenprüfung bewerten: Auffindbarkeit und signierter Windows-Installer, Konsole, Endgame (Atlas, Karten), Sprachen
 - [ ] Knoten ohne Verbindung (Juwelen mit Wirkung im Umkreis) bearbeitbar machen; bisher nur angezeigt und mitgerechnet (am 29. November aus M2 hierher verschoben: geringer Nutzen vor dem Start, die Regeln können sich mit 1.0 ändern)
 - [ ] „Skill Z spielbar machen": Rückwärtsplanung vom Skill aus. Detailplan: `docs/plan/M6-skill-z.md`. Was davon für den Leitfaden nötig war, steht seit dem 29. November in M4b (Ausrüstungsstufen, Support Gems, Regelpaket, Leitfaden). Hier bleibt: Klassen zum Skill vergleichen (gemessen und vorerst nicht gebaut: Abstände an der Spitze kleiner als die Streuung und als die Wirkung des Aufstiegs; Zahlen im Detailplan), ein bestimmtes Support Gem von Hand wählen, Level-Zeitstrahl
 - [ ] Bestes Build je Klasse ganz ohne Vorgaben: Skills und Supports automatisch wählen und vergleichen (PoB2 hat die 1.0-Gems erst um den 17. Dezember); errechneter Level-Zeitstrahl
