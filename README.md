@@ -57,6 +57,7 @@ Every number comes from the calculation engine of [Path of Building 2](https://g
 - **Several builds.** The planner keeps a list of your builds: open, rename, copy and delete them; a new build or an import never replaces another.
 - **Import and export.** Paste a Path of Building 2 code, see damage, life and defences, change the tree, copy the build back out.
 - **Into the game.** "Export for the game" saves your build as a file for the build planner inside Path of Exile 2 (not yet tested in the game).
+- **Check an item.** In the game, hover over an item and press Ctrl+C, then paste it into "Check an item". The planner says whether it is better than what your build wears, with damage and survival before and after. The game must be set to English.
 - **Warnings that matter in the game.** The app says when skill and gear need more Strength, Dexterity or Intelligence than you have.
 - **The whole passive tree, smooth on a phone.** Search, shortest paths to far-away nodes, undo and redo.
 - **Ready for a new game version.** When Path of Building does not know a new passive tree yet, the app is a tree planner without numbers and says so. When the game's tree and Path of Building's tree differ, the app says that too.
@@ -107,7 +108,7 @@ The macOS package is new and has not been started on a real Mac yet. It is not s
 | M4 | 1.0 data and packaging | 10 Dec | `██████░░░░` 5/8 | 🚧 in progress |
 | M4b | Leveling guide and AI assistant | 10 Dec | `████████░░` 37/46 | 🚧 in progress |
 | M5 | Launch day, version 0.1 | 11 Dec | `░░░░░░░░░░` 0/6 | ⏳ planned |
-| M6 | After launch: plan backwards from a skill, chat in the app, faster engine | about 24 Dec | `░░░░░░░░░░` 0/18 | ⏳ planned |
+| M6 | After launch: plan backwards from a skill, chat in the app, faster engine | about 24 Dec | `█░░░░░░░░░` 3/19 | 🚧 in progress |
 | M7 | Android polish | 10 Dec | `███████░░░` 13/18 | 🚧 in progress |
 <!-- status:end -->
 
@@ -115,6 +116,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
+- **3 Dec** · "Check an item": paste an item copied in the game (Ctrl+C, game set to English) and see what it does for your build in every place it fits. It only measures; your build stays as it is. Flasks, charms and jewels come later; not yet tried with a real item from the game.
 - **3 Dec** · The top of this page links the latest test build for Android, Windows, macOS and Linux. The macOS package is new (one file for Apple Silicon and Intel), unsigned and not yet tried on a real Mac.
 - **2 Dec** · The new look reaches the desktop: numbers, the next step and the build's settings in a column beside the tree. Ctrl+Z and Ctrl+Y undo and redo.
 - **2 Dec** · New look for New build, the More menu and Optimise's proposal, which now shows cards instead of a table. While the engine starts or a build is being fitted, the app says so.
@@ -123,7 +125,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **2 Dec** · On a phone the tree now comes first. The numbers sit in a sheet at the bottom: four tiles and one suggested next step. Pull the sheet up for every number and the build's settings.
 - **2 Dec** · A new look, first part: warm colours, a title font, and one clear sign for what is selected (a filled box with a ring and a check mark). The fonts ship with the app.
 - **2 Dec** · Each guide step shows its skills as cards: the main skill, every helper skill and the trigger skill, each with its Support Gems, and the ones new at that step are marked. The gear part starts with one plain sentence; how the gear is chosen is folded away.
-- **2 Dec** · "New build" starts with two choices: the best build for your class, or a skill you pick yourself. Level and gear are only asked on the second path.
 
 ## For developers
 
