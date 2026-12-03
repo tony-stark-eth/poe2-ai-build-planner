@@ -64,7 +64,7 @@ Every number comes from the calculation engine of [Path of Building 2](https://g
 - **See the assumed gear.** "View" next to the gear tier shows every piece the numbers assume, with each stat's tier and item level and the runes in its sockets, so you can compare it with what you wear.
 - **Unique items.** In "Assumed gear", one tap measures the unique items Path of Building knows on your build and lists the ones that help, with the damage and survival your build shows when you wear one. "Wear it" calculates the whole build again around the item, and the guide names the items worth looking for. "Best build for my class" shows its winner first and then tries unique items on it: a second version that wears the items that help the winner most. You can stop that part and start it again later with "Try unique items".
 - **Honest about gaps.** When Path of Building cannot calculate an effect of your build yet, the app says so and lists it.
-- **About and updates.** "About" shows the app version and where its data comes from; once a day the app looks for a newer version and shows a link. "Third-party licences" lists the licences of the code the app ships.
+- **About and updates.** "About" shows the app version and where its data comes from; every six hours the app looks for a newer version and shows a link. "Third-party licences" lists the licences of the code the app ships.
 - **Ask an AI assistant (desktop).** Switch it on under "About", and an assistant on the same computer, such as Claude, can read your build, look up nodes, ask what a change is worth, start Optimise, read the rules of the game instead of guessing them and ask for a leveling guide of your build. It can ask the planner to measure every skill of the game for your class and level, so that it chooses from numbers and not from memory. It can also make a new build and change one of yours: the app says what it changed, "Undo" takes it back, and it cannot delete a build.
 - **Numbers you can trust.** All of them come from the Path of Building 2 engine, equal to the last digit on three ladder builds.
 
@@ -97,7 +97,7 @@ The macOS package is new and has not been started on a real Mac yet. It is not s
 ## Progress
 
 <!-- status:start -->
-**First release (M0 to M5): 80 of 99 tasks done** `████████░░`
+**First release (M0 to M5): 80 of 100 tasks done** `████████░░`
 
 | | Milestone | Target (2026) | Tasks | State |
 |---|---|---|---|---|
@@ -107,8 +107,8 @@ The macOS package is new and has not been started on a real Mac yet. It is not s
 | M3 | Optimizer: best build for a class from a given level | 8 Dec | `██████████` 12/12 | ✅ done |
 | M4 | 1.0 data and packaging | 10 Dec | `██████░░░░` 5/8 | 🚧 in progress |
 | M4b | Leveling guide and AI assistant | 10 Dec | `████████░░` 37/46 | 🚧 in progress |
-| M5 | Launch day, version 0.1 | 11 Dec | `░░░░░░░░░░` 0/6 | ⏳ planned |
-| M6 | After launch: plan backwards from a skill, chat in the app, faster engine | about 24 Dec | `█░░░░░░░░░` 3/19 | 🚧 in progress |
+| M5 | Launch day, version 0.1 | 11 Dec | `░░░░░░░░░░` 0/7 | ⏳ planned |
+| M6 | After launch: plan backwards from a skill, chat in the app, faster engine | about 24 Dec | `██░░░░░░░░` 4/19 | 🚧 in progress |
 | M7 | Android polish | 10 Dec | `███████░░░` 13/18 | 🚧 in progress |
 <!-- status:end -->
 
@@ -116,6 +116,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
+- **3 Dec** · Ready for launch day: when Path of Building gets the data of a new game version, a workflow prepares the update of the planner by itself, and a person only checks and releases it. The app now looks for a newer version every six hours.
 - **3 Dec** · "Check an item": paste an item copied in the game (Ctrl+C, game set to English) and see what it does for your build in every place it fits. It only measures; your build stays as it is. Flasks, charms and jewels come later; not yet tried with a real item from the game.
 - **3 Dec** · The top of this page links the latest test build for Android, Windows, macOS and Linux. The macOS package is new (one file for Apple Silicon and Intel), unsigned and not yet tried on a real Mac.
 - **2 Dec** · The new look reaches the desktop: numbers, the next step and the build's settings in a column beside the tree. Ctrl+Z and Ctrl+Y undo and redo.
@@ -124,7 +125,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **2 Dec** · Each guide step starts with where you are: your level, how many of the step's nodes you can take now, and which step this is.
 - **2 Dec** · On a phone the tree now comes first. The numbers sit in a sheet at the bottom: four tiles and one suggested next step. Pull the sheet up for every number and the build's settings.
 - **2 Dec** · A new look, first part: warm colours, a title font, and one clear sign for what is selected (a filled box with a ring and a check mark). The fonts ship with the app.
-- **2 Dec** · Each guide step shows its skills as cards: the main skill, every helper skill and the trigger skill, each with its Support Gems, and the ones new at that step are marked. The gear part starts with one plain sentence; how the gear is chosen is folded away.
 
 ## For developers
 
