@@ -39,6 +39,7 @@ Folge (unabhängige Durchsicht vom 29. November, `docs/plan/M5-starttag.md`): Am
 - [x] Lizenz entschieden: MIT (28. November)
 - [x] Gerüst: Tauri 2, Vite, TypeScript, PixiJS 8; Tests und Lint
 - [x] GitHub Actions baut für Linux, Windows und Android
+- [x] macOS-Paket (3. Dezember, Pull Request 147, Wunsch des Auftraggebers): Job `build-macos` baut eine `.dmg` für Apple Silicon und Intel, nur ad hoc signiert (kein Apple-Entwicklerkonto), und legt sie in den Release-Entwurf. Auf einem echten Mac noch nicht gestartet
 - [x] Datenlader: Baum-Export 0.5.5 von GitHub laden, lokal ablegen, Datenstand anzeigen
 - [x] Test der Oberfläche im Browser ohne Bildschirm (dieser Rechner hat keinen)
 - [ ] Pakete auf echten Geräten starten: Android erledigt am 28. November (Startbildschirm mit 5.153 Knoten, aus dem Netz geladen), Windows steht aus

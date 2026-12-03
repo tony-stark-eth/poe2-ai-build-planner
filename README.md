@@ -4,12 +4,12 @@
 
 **Pick a class. Get a build that is calculated, not guessed. Start playing.**
 
-An automatic build planner for Path of Exile 2, for Windows, Linux and Android.<br/>
+An automatic build planner for Path of Exile 2, for Windows, macOS, Linux and Android.<br/>
 Every number comes from the calculation engine of [Path of Building 2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2).
 
 [![CI](https://github.com/tony-stark-eth/poe2-ai-build-planner/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tony-stark-eth/poe2-ai-build-planner/actions/workflows/ci.yml?query=branch%3Amain)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
-![Platforms: Windows, Linux, Android](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20Android-informational)
+![Platforms: Windows, macOS, Linux, Android](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-informational)
 ![First release planned for 8 December 2026](https://img.shields.io/badge/first%20release-8%20Dec%202026-orange)
 
 *A fan project. Not affiliated with or endorsed by Grinding Gear Games.*
@@ -84,18 +84,20 @@ What to expect around the launch of Path of Exile 2 1.0 on 11 December: every nu
 
 ### Try it
 
-There is no release yet. If you are curious, every build of `main` produces preview packages: open the [latest CI run](https://github.com/tony-stark-eth/poe2-ai-build-planner/actions/workflows/ci.yml?query=branch%3Amain) and download `android-apk`, `windows-installer` or `linux-packages` under "Artifacts" (GitHub asks you to log in). These are test builds. The Android package is signed with a preview key, so it will have to be uninstalled once before the first real release.
+There is no release yet. If you are curious, every build of `main` produces preview packages: open the [latest CI run](https://github.com/tony-stark-eth/poe2-ai-build-planner/actions/workflows/ci.yml?query=branch%3Amain) and download `android-apk`, `windows-installer`, `macos-dmg` or `linux-packages` under "Artifacts" (GitHub asks you to log in). These are test builds. The Android package is signed with a preview key, so it will have to be uninstalled once before the first real release.
 
 The Windows installer is not signed yet, so Windows may show a blue "Windows protected your PC" window the first time you run it. Click "More info", then "Run anyway".
+
+The macOS package is new and has not been started on a real Mac yet. It is not signed with an Apple developer certificate, so macOS refuses the first start: open System Settings, "Privacy & Security", and click "Open Anyway".
 
 ## Progress
 
 <!-- status:start -->
-**First release (M0 to M5): 77 of 96 tasks done** `████████░░`
+**First release (M0 to M5): 78 of 97 tasks done** `████████░░`
 
 | | Milestone | Target (2026) | Tasks | State |
 |---|---|---|---|---|
-| M0 | Foundation | 29 Nov | `████████░░` 6/7 | 🚧 in progress |
+| M0 | Foundation | 29 Nov | `████████░░` 7/8 | 🚧 in progress |
 | M1 | Passive tree | 2 Dec | `██████████` 6/6 | ✅ done |
 | M2 | Calculation engine | 5 Dec | `██████████` 11/11 | ✅ done |
 | M3 | Optimizer: best build for a class from a given level | 8 Dec | `██████████` 12/12 | ✅ done |
@@ -110,6 +112,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
+- **3 Dec** · A macOS package (one file for Apple Silicon and Intel) is built with every change. It is unsigned and not yet tried on a real Mac.
 - **2 Dec** · The new look reaches the desktop: numbers, the next step and the build's settings in a column beside the tree. Ctrl+Z and Ctrl+Y undo and redo.
 - **2 Dec** · New look for New build, the More menu and Optimise's proposal, which now shows cards instead of a table. While the engine starts or a build is being fitted, the app says so.
 - **2 Dec** · The search now spends every free point. A new build below the endgame counts the resistance penalty of its act. A guide made from a best build starts in about a minute instead of four.
@@ -118,7 +121,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **2 Dec** · A new look, first part: warm colours, a title font, and one clear sign for what is selected (a filled box with a ring and a check mark). The fonts ship with the app.
 - **2 Dec** · Each guide step shows its skills as cards: the main skill, every helper skill and the trigger skill, each with its Support Gems, and the ones new at that step are marked. The gear part starts with one plain sentence; how the gear is chosen is folded away.
 - **2 Dec** · "New build" starts with two choices: the best build for your class, or a skill you pick yourself. Level and gear are only asked on the second path.
-- **2 Dec** · More room for the tree on a phone. Copy code, Export, New build and Import moved into the More menu. "Hide build" folds the build rows away, and so does tapping a node. A new button fits the whole build on the screen.
 
 ## For developers
 
@@ -126,7 +128,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ```mermaid
 flowchart LR
-  subgraph app["App: Tauri 2 on Windows, Linux and Android"]
+  subgraph app["App: Tauri 2 on Windows, macOS, Linux and Android"]
     ui["Interface<br/>Preact, signals"]
     tree["Passive tree<br/>PixiJS 8 on WebGL"]
     pool["Engine pool<br/>latest request wins,<br/>time limits, restarts"]
