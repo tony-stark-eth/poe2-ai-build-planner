@@ -36,6 +36,32 @@ function pathFromStart(length)
 end
 `;
 
+// The item a slot holds, in the game's copy format, made from what the build holds (no name and no line is written here).
+const CLIPBOARD = `
+function clipboardOf(slotName, title)
+  local control = build.itemsTab.slots[slotName]
+  local item = build.itemsTab.items[control.selItemId]
+  local function ranged(modLine)
+    local scalar = modLine.displayValueScalar and (modLine.valueScalar or 1) * modLine.displayValueScalar or modLine.valueScalar
+    return itemLib.applyRange(modLine.line, modLine.range or main.defaultItemAffixQuality, scalar, modLine.corruptedRange) or modLine.line
+  end
+  local out = { "Item Class: " .. item.base.type, "Rarity: Rare", title, item.baseName, "--------" }
+  if (item.quality or 0) > 0 then out[#out + 1] = "Quality: +" .. item.quality .. "%"; out[#out + 1] = "--------" end
+  out[#out + 1] = "Requires: Level " .. (item.requirements.level or 1)
+  out[#out + 1] = "--------"
+  out[#out + 1] = "Item Level: " .. (item.itemLevel or 1)
+  out[#out + 1] = "--------"
+  for _, modLine in ipairs(item.implicitModLines or {}) do
+    if item:CheckModLineVariant(modLine) then out[#out + 1] = ranged(modLine) .. " (implicit)" end
+  end
+  out[#out + 1] = "--------"
+  for _, modLine in ipairs(item.explicitModLines or {}) do
+    if item:CheckModLineVariant(modLine) then out[#out + 1] = ranged(modLine) end
+  end
+  return table.concat(out, "\\n")
+end
+`;
+
 const LEVEL = 20;
 const TRIES = 5; // skills tried per class before createBuild counts as broken
 const CHUNK = 40; // skills asked of usableSkills
@@ -71,6 +97,7 @@ describe("our engine on the PoB2 clone", { skip: !clone && "POB2_CLONE is not se
       const manifest = JSON.parse(readFileSync(join(app, "src", "engine", "pob-manifest.json"), "utf8"));
       ({ pob } = await pobEngine({ clone, manifest }));
       pob.engine.run(HELPERS, "=helpers");
+      pob.engine.run(CLIPBOARD, "=clipboard");
     });
 
     it("rules answers and names classes", () => {
@@ -172,6 +199,29 @@ describe("our engine on the PoB2 clone", { skip: !clone && "POB2_CLONE is not se
           assert.ok(use.castTime === null || isNumber(use.castTime), "skillUse.castTime");
           assert.ok(use.cooldown === null || isNumber(use.cooldown), "skillUse.cooldown");
           assert.ok(use.description === null || typeof use.description === "string", "skillUse.description");
+        });
+
+        await step("checkItem", (_t, s) => {
+          call("createBuild", {
+            className: cls.name,
+            ascendancyName: s.ascendancyName,
+            level: LEVEL,
+            skill: s.skill.id,
+            supports: 0,
+            gear: true,
+          });
+          const text = pob.engine.run('return clipboardOf("Ring 1", "Tester")', "=clip");
+          const answer = call("checkItem", { text, slot: "Ring 1" });
+          assert.equal(typeof answer.item?.name, "string");
+          assert.equal(typeof answer.ownItems, "boolean");
+          assert.ok(Array.isArray(answer.slots) && answer.slots.length === 1, "no block for Ring 1");
+          const block = answer.slots[0];
+          assert.equal(block.slot, "Ring 1");
+          assert.ok(isNumber(block.before?.Life) && isNumber(block.after?.Life), "no life in a block");
+          assert.ok(Array.isArray(block.resistancesBefore) && Array.isArray(block.resistancesAfter));
+          assert.ok(isNumber(block.levelRequirement) && isNumber(block.characterLevel));
+          assert.ok(Array.isArray(block.unmetAttributes) && Array.isArray(block.notCalculated));
+          assert.equal(typeof block.twoHandedOffhand, "boolean");
         });
 
         await step("checkpoint", (_t, s) => {
