@@ -19,6 +19,7 @@ describe("fitRequest", () => {
   it("sorts the nodes and the left-out gems, counts the quests up to the level and carries the level into the tree", () => {
     expect(fitRequest(base)).toEqual({
       level: 60,
+      reasons: true,
       tree: {
         className: "Class X",
         ascendancyName: "Ascendancy Y",

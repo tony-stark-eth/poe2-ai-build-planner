@@ -26,10 +26,14 @@ describe("the view of the assumed gear", () => {
     expect(view.slots[1]?.requires).toBe("");
     expect(view.slots[0]?.stats).toEqual([
       { text: "+10% to Invented Resistance", tag: "resistance", tier: "" },
-      { text: "Invented damage stat 25", tag: "damage", tier: "tier 1 of 5, item level 81" },
+      { text: "Invented damage stat 25", tag: "about 25 % more damage", tier: "tier 1 of 5, item level 81" },
     ]);
     expect(view.slots[1]?.stats).toEqual([
-      { text: "Invented life stat 30", tag: "hit points", tier: "tier 2 of 4, item level 45" },
+      {
+        text: "Invented life stat 30",
+        tag: "about 30 % more hit points",
+        tier: "tier 2 of 4, item level 45",
+      },
       { text: "Invented template stat", tag: "extra", tier: "tier 3 of 4, item level 30" },
     ]);
   });
@@ -57,7 +61,35 @@ describe("the view of the assumed gear", () => {
     const [piece] = pieces;
     if (piece) piece.mods.reverse();
     const view = gearViewOf("typical", { pieces, check: [], facts: null });
-    expect(view.slots[0]?.stats.map((s) => s.tag)).toEqual(["hit points", "extra"]);
+    expect(view.slots[0]?.stats.map((s) => s.tag)).toEqual(["about 30 % more hit points", "extra"]);
+  });
+
+  it("shows the number of the reason for damage and defence, the word for resistance, template and a stat without a measure", () => {
+    const view = gearViewOf("typical", plan());
+    expect(view.how).toContain(
+      "A percentage is what the stat adds with the other stats of the piece in place",
+    );
+    expect(view.slots[0]?.stats.map((s) => s.tag)).toEqual(["resistance", "about 25 % more damage"]);
+    expect(view.slots[1]?.stats.map((s) => s.tag)).toEqual(["about 30 % more hit points", "extra"]);
+    const small = gearPlan().map((p) => ({
+      ...p,
+      mods: p.mods.map((m) => (m.why === "damage" ? { ...m, damage: 0.004 } : m)),
+    }));
+    expect(gearViewOf("typical", { pieces: small, check: [], facts: null }).slots[0]?.stats[1]?.tag).toBe(
+      "under 1 % more damage",
+    );
+    const bare = gearPlan().map((p) => ({
+      ...p,
+      mods: p.mods.map((m) => ({ ...m, damage: null, ehp: null })),
+    }));
+    const none = gearViewOf("typical", { pieces: bare, check: [], facts: null });
+    expect(none.slots.flatMap((s) => s.stats.map((x) => x.tag))).toEqual([
+      "resistance",
+      "damage",
+      "hit points",
+      "extra",
+    ]);
+    expect(none.how).not.toContain("A percentage");
   });
 
   it("lists the resistances, and works for a build saved before the facts and tiers were kept", () => {

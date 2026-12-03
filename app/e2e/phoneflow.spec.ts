@@ -184,6 +184,19 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
     JSON.stringify(first),
   ).toBe(true);
 
+  // 2a. every Support Gem of the fitted build says what it adds with the others in place
+  await openSheet(page);
+  await page.getByTestId("supports-toggle").click();
+  const whys = await page.locator('[data-testid^="support-why-"]').allTextContents();
+  known.supportReasons = whys;
+  dump();
+  expect(whys.length, "the opened list shows no reason line").toBeGreaterThan(0);
+  expect(
+    whys.some((t) => /more damage with it\./.test(t)),
+    JSON.stringify(whys),
+  ).toBe(true);
+  await page.getByTestId("supports-toggle").click();
+
   // 2b. the view of the assumed gear: a block per equipped slot, a tier on every stat; its text is kept for whoever reads the run
   await openSheet(page);
   await page.getByTestId("gear-view-open").click();
@@ -330,6 +343,13 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
         ),
       );
   }, triggerName);
+  // a new Support Gem of the main skill carries its number in the guide
+  const gemNotes = await page.getByTestId("guide-group-gem-note").allTextContents();
+  known.guideGemNotes = [...new Set(gemNotes)];
+  expect(
+    gemNotes.some((t) => /more damage/.test(t)),
+    JSON.stringify(known.guideGemNotes),
+  ).toBe(true);
   known.triggerGemLines = cardGems.map((g) => (g.length === 0 ? "none yet" : g.join(", ")));
   dump();
   expect(cardGems, `the guide's steps hold no card for the trigger skill ${triggerName}`).not.toEqual([]);

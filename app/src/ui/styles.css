@@ -1051,6 +1051,11 @@ button[data-testid="export-game"] {
 .gear-supports-text {
   flex-basis: 100%;
 }
+.gear-supports-why {
+  flex-basis: 100%;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
 .support-button {
   min-height: 30px;
   padding: 0.2rem 0.6rem;
@@ -2445,6 +2450,11 @@ button.about-close {
 .guide-group-gem-tier {
   color: var(--muted);
   font-size: 0.8rem;
+}
+.guide-group-gem-note {
+  color: var(--muted);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
 }
 .guide-group-none {
   margin: 0.3rem 0 0;

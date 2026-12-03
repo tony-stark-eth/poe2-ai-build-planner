@@ -21,7 +21,7 @@ interface FakeHook {
   /** Ids the engine says give a figure; null: the engine cannot say. */
   usable: string[] | null;
   /** The support gems createBuild answers with. */
-  supports: { id: string; name: string; tier: number }[];
+  supports: { id: string; name: string; tier: number; adds?: number }[];
   /** The next setGearTier and setSupports fail with this text. */
   gearTierError: string | null;
   /** The ids setSupports was asked to leave out, one list per call. */
@@ -54,7 +54,7 @@ async function fakeEngine(page: Page): Promise<void> {
       requests: unknown[];
       figures: Record<string, number>;
       usable: string[] | null;
-      supports: { id: string; name: string; tier: number }[];
+      supports: { id: string; name: string; tier: number; adds?: number }[];
       gearTierError: string | null;
       tiers: string[];
       excludes: string[][];
@@ -932,7 +932,8 @@ for (const size of [
       const stats = slots.nth(0).getByTestId("gear-view-stat");
       await expect(stats).toHaveCount(2);
       await expect(stats.nth(0)).toContainText("Invented spell stat 20");
-      await expect(stats.nth(0)).toContainText("damage");
+      await expect(stats.nth(0)).toContainText("about 20 % more damage");
+      await expect(how).toContainText("A percentage is what the stat adds");
       await expect(stats.nth(0)).toContainText("tier 2 of 6, item level 60");
       await expect(stats.nth(1)).toContainText("extra");
       await expect(stats.nth(1)).toContainText("tier 3 of 5, item level 40");
@@ -1071,8 +1072,8 @@ test.describe("gear row on a 360 px phone", () => {
     await open(page);
     await setFake(page, {
       supports: [
-        { id: "SupportAlpha", name: "Alpha Support", tier: 1 },
-        { id: "SupportBeta", name: "Beta Support", tier: 2 },
+        { id: "SupportAlpha", name: "Alpha Support", tier: 1, adds: 0.18 },
+        { id: "SupportBeta", name: "Beta Support", tier: 2, adds: 0 },
       ],
     });
     await makeBuild(page, "Zeta Bolt");
@@ -1090,6 +1091,11 @@ test.describe("gear row on a 360 px phone", () => {
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     await expect(page.getByTestId("support-SupportAlpha")).toHaveText("Alpha Support");
     await expect(page.getByTestId("support-SupportBeta")).toHaveText("Beta Support");
+    await expect(page.getByTestId("support-why-SupportAlpha")).toHaveText(
+      "Alpha Support: about 18 % more damage with it.",
+    );
+    await expect(page.getByTestId("support-why-SupportBeta")).toHaveText("Beta Support: almost nothing now.");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await shot(page, "gear-row-supports-360.png");
   });
 });
@@ -1291,7 +1297,7 @@ const setFake = (
   page: Page,
   patch: {
     usable?: string[] | null;
-    supports?: { id: string; name: string; tier: number }[];
+    supports?: { id: string; name: string; tier: number; adds?: number }[];
     companions?: FakeHook["companions"];
     rejected?: FakeHook["rejected"];
     rulesTree?: string | null;
@@ -1330,9 +1336,9 @@ for (const size of [
           "SkillTestMinion",
         ],
         supports: [
-          { id: "SupportAlpha", name: "Alpha Support", tier: 1 },
-          { id: "SupportBeta", name: "Beta Support", tier: 2 },
-          { id: "SupportGamma", name: "Gamma Support", tier: 1 },
+          { id: "SupportAlpha", name: "Alpha Support", tier: 1, adds: 0.12 },
+          { id: "SupportBeta", name: "Beta Support", tier: 2, adds: 0.05 },
+          { id: "SupportGamma", name: "Gamma Support", tier: 1, adds: 0.004 },
         ],
       });
       await (await action(page, "newbuild-open")).click();
@@ -1374,13 +1380,19 @@ for (const size of [
       await openSheet(page);
       await page.getByTestId("supports-toggle").click();
       await expect(page.getByTestId("gear-supports")).toContainText(
-        "Picked by calculated damage. Some only pay off under conditions the calculation does not check. Tap one to leave it out.",
+        "Picked by calculated damage, one at a time. Each percentage is what the gem adds with the others in place, measured before helper skills; they do not add up to the numbers at the top. Some only pay off under conditions the calculation does not check. Tap one to leave it out: the planner then picks another in its place, so you lose less than the percentage.",
       );
       await expect(page.getByTestId("gear-supports").locator("button")).toHaveText([
         "Alpha Support",
         "Beta Support",
         "Gamma Support",
       ]);
+      await expect(page.getByTestId("support-why-SupportAlpha")).toContainText(
+        "about 12 % more damage with it",
+      );
+      await expect(page.getByTestId("support-why-SupportGamma")).toContainText(
+        "under 1 % more damage with it",
+      );
       const request = await page.evaluate(
         () => (window as unknown as { __fake: FakeHook }).__fake.requests[0],
       );

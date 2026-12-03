@@ -1,6 +1,7 @@
 import { useState } from "preact/hooks";
 import { session } from "../engine/app-session";
 import { listNames } from "./list-names";
+import { SUPPORT_REASONS_TEXT, supportReason } from "./support-reasons";
 
 /**
  * The support gems the planner chose for a made build, one button each to leave it out, and the gems left out, one button each
@@ -79,10 +80,15 @@ export function SupportGems() {
                   {s.name}
                 </button>
               ))}
-              <span class="gear-supports-text">
-                Picked by calculated damage. Some only pay off under conditions the calculation does not
-                check. Tap one to leave it out.
-              </span>
+              {supports.map((s) => {
+                const why = supportReason(s);
+                return why === undefined ? null : (
+                  <span key={`why-${s.id}`} class="gear-supports-why" data-testid={`support-why-${s.id}`}>
+                    {why}
+                  </span>
+                );
+              })}
+              <span class="gear-supports-text">{SUPPORT_REASONS_TEXT}</span>
             </div>
           )}
           {excluded.length > 0 && (

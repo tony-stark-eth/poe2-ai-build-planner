@@ -140,6 +140,32 @@ describe("get_build", () => {
     });
   });
 
+  it("passes the number of each support gem on (`adds`), and the description says what it is", async () => {
+    const made = {
+      gearTier: "typical",
+      gemLevel: 12,
+      supports: [
+        { name: "Alpha Support", tier: 1, adds: 0.18 },
+        { name: "Beta Support", tier: 2 },
+      ],
+      companions: [],
+      companionsRejected: [],
+      companionsExcluded: [],
+    };
+    const answer = await call(fakeDeps({ made }));
+    expect(answer.ok && answer.result).toMatchObject({
+      mainSkillSupports: [
+        { name: "Alpha Support", tier: 1, adds: 0.18 },
+        { name: "Beta Support", tier: 2 },
+      ],
+    });
+    expect(
+      createTools(fakeDeps({ made }))
+        .listTools()
+        .find((t) => t.name === "get_build")?.description,
+    ).toContain("`adds` is the fraction");
+  });
+
   it("gives the gems, the gear tier and the helper skills of a made build", async () => {
     const made = {
       gearTier: "typical",

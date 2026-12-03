@@ -3,6 +3,7 @@ import type { StatKey, Stats } from "../engine/protocol";
 import type { UniqueFindings, UniqueRow } from "../engine/unique-find";
 import { spanStepLabel } from "./checkpoints";
 import {
+  aboutPercent,
   GEAR_HOW_HEADING,
   type GuideGear,
   gearCheckLines,
@@ -43,6 +44,8 @@ export interface GroupGem {
   name: string;
   tier: number;
   isNew: boolean;
+  /** Finished text for a new gem that carries a measured number ("about 18 % more damage"); absent otherwise. */
+  note?: string;
 }
 
 /**
@@ -58,6 +61,16 @@ export interface GroupBlock {
   /** The skill joined at this step (a trigger or helper skill that was not there before). */
   isNew: boolean;
   supports?: GroupGem[];
+}
+
+/** The sentence under the assumptions when a gem of the guide carries a number. */
+export const SUPPORT_ADDS_SENTENCE =
+  "A percentage next to a new Support Gem is what it adds with the step's other gems in place, measured before helper skills; it explains the choice and does not add up to the step's numbers.";
+
+/** What a new Support Gem adds, as the words after its name: "about 18 % more damage", "under 1 % more damage" or "almost nothing now". */
+export function supportAddsNote(adds: number): string {
+  const percent = aboutPercent(adds);
+  return percent === undefined ? "almost nothing now" : `${percent} more damage`;
 }
 
 /** The word shown for a gem that joined at this step. */
@@ -76,7 +89,7 @@ export function groupItems(g: GroupBlock): PrintBlock[] {
   for (const gem of g.supports)
     out.push({
       kind: "item",
-      text: `${gem.name} (tier ${gem.tier})${gem.isNew ? `, ${NEW_MARK}` : ""}`,
+      text: `${gem.name} (tier ${gem.tier})${gem.isNew ? `, ${NEW_MARK}` : ""}${gem.note === undefined ? "" : `, ${gem.note}`}`,
       marker: "-",
       depth: 1,
     });
@@ -669,7 +682,15 @@ function sectionBlocks(
       text: s.standIn?.name ?? main ?? "Main skill",
       role: s.standIn ? "skill for these levels" : "main skill",
       isNew: false,
-      supports: a.supports.map((g) => ({ name: g.name, tier: g.tier, isNew: added.has(g.id) })),
+      supports: a.supports.map((g) => {
+        const isNew = added.has(g.id);
+        return {
+          name: g.name,
+          tier: g.tier,
+          isNew,
+          ...(isNew && typeof g.adds === "number" && { note: supportAddsNote(g.adds) }),
+        };
+      }),
     });
     if (a.supports.length > 0 && ctx.tierNote) out.push(paragraph(SUPPORT_TIER_SENTENCE));
     if (a.supportsRemoved.length > 0)
@@ -1204,6 +1225,9 @@ export function guideBlocks(guide: Guide, options?: GuideBlocksOptions): GuideBl
         : []),
     ]),
   );
-  if (guide.assumptions.length > 0) out.push(h2(ASSUMPTIONS_HEADING), ...bullets(guide.assumptions));
+  const saysAdds = out.some((b) => b.kind === "group" && b.supports?.some((g) => g.note !== undefined));
+  if (guide.assumptions.length > 0 || saysAdds) out.push(h2(ASSUMPTIONS_HEADING));
+  if (guide.assumptions.length > 0) out.push(...bullets(guide.assumptions));
+  if (saysAdds) out.push(paragraph(SUPPORT_ADDS_SENTENCE));
   return out;
 }

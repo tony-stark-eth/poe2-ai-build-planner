@@ -331,6 +331,21 @@ const slotRank = (slot: string): number => {
   return i < 0 ? UPGRADE_SLOT_ORDER.length : i;
 };
 
+/** A fraction as a whole percent, the one rounding every reason uses (`Math.round(ratio * 100)`). */
+export function wholePercent(ratio: number): number {
+  return Math.round(ratio * 100);
+}
+
+/**
+ * "about 18 %" for a gain that rounds to 1 % or more, "under 1 %" for a small one above 0; undefined for 0 or less (the callers
+ * say what that means for them).
+ */
+export function aboutPercent(ratio: number): string | undefined {
+  if (!(ratio > 0)) return undefined;
+  const whole = wholePercent(ratio);
+  return whole >= 1 ? `about ${whole} %` : "under 1 %";
+}
+
 /**
  * The line "Upgrade first: Body Armour (about 12 % more damage), Gloves (about 8 %), Boots (about 5 % more effective hit
  * points)" from the engine's measured gain of each slot one gear tier higher: the three slots with the largest damage gain

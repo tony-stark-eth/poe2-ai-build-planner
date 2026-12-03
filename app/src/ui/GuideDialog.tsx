@@ -78,6 +78,11 @@ function GroupCard(props: { group: GroupBlock }) {
                 <span class="guide-group-gem-name">{gem.name}</span>
                 <span class="guide-group-gem-tier">tier {gem.tier}</span>
                 {gem.isNew && <span class="guide-new">{NEW_MARK}</span>}
+                {gem.note !== undefined && (
+                  <span class="guide-group-gem-note" data-testid="guide-group-gem-note">
+                    {gem.note}
+                  </span>
+                )}
               </li>
             ))}
           </ul>

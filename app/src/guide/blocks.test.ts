@@ -154,7 +154,7 @@ Take these with the last checkpoint, in any order that stays connected.
 
 ## About this guide
 
-- Format: 29
+- Format: 30
 - Game version: 9.9.9
 - App version: 0.0.0-test
 - Path of Building 2 commit: pob0000
@@ -189,7 +189,7 @@ describe("guideBlocks", () => {
     expect(blocks[0]).toEqual({ kind: "title", text: "Leveling guide: Class X / Ascendancy Y, Skill Z" });
     expect(blocks.find((b) => b.kind === "item" && b.text.startsWith("Format:"))).toEqual({
       kind: "item",
-      text: "Format: 29",
+      text: "Format: 30",
       marker: "-",
       depth: 0,
     });
@@ -425,5 +425,42 @@ describe("quest choice line", () => {
     expect(plain[0]).toContain("choose one");
     expect(plain[1]).toBe("1:Choice 1");
     expect(lines(withChoice({ option: null, why: null }))).toEqual(plain);
+  });
+});
+
+describe("the number of a new Support Gem", () => {
+  const withAdds = () => {
+    const answers = (input().answers ?? []).map((a) => ({
+      ...a,
+      supports: a.supports.map((g) => ({
+        ...g,
+        adds: g.id === "sup.a" ? 0.18 : g.id === "sup.b" ? 0 : 0.004,
+      })),
+    }));
+    return assembleGuide(input({ answers }));
+  };
+
+  it("puts the finished text on a new gem only, and the fixed sentence once under the assumptions", () => {
+    const blocks = guideBlocks(withAdds());
+    const gems = blocks.flatMap((b) => (b.kind === "group" ? (b.supports ?? []) : []));
+    expect(gems.find((g) => g.name === "Support A" && g.isNew)?.note).toBe("about 18 % more damage");
+    expect(gems.find((g) => g.name === "Support B" && g.isNew)?.note).toBe("almost nothing now");
+    expect(gems.find((g) => g.name === "Support C" && g.isNew)?.note).toBe("under 1 % more damage");
+    expect(gems.filter((g) => !g.isNew).every((g) => g.note === undefined)).toBe(true);
+    const text = guideText(withAdds());
+    expect(text).toContain("- Support A (tier 1), new, about 18 % more damage");
+    expect(text.split("A percentage next to a new Support Gem").length).toBe(2);
+    expect(text.indexOf("A percentage next to")).toBeGreaterThan(text.indexOf("## Assumptions"));
+  });
+
+  it("is byte for byte the guide as before without the field", () => {
+    const text = guideText(assembleGuide(input()));
+    expect(text).not.toContain("more damage");
+    expect(text).not.toContain("A percentage next to");
+    expect(
+      guideBlocks(assembleGuide(input())).some(
+        (b) => b.kind === "group" && b.supports?.some((g) => "note" in g),
+      ),
+    ).toBe(false);
   });
 });

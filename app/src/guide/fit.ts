@@ -61,6 +61,7 @@ export interface FitInput {
 export function fitRequest(input: FitInput): CheckpointRequest {
   return {
     level: input.level,
+    reasons: true,
     tree: {
       className: input.className,
       ascendancyName: input.ascendancyName,

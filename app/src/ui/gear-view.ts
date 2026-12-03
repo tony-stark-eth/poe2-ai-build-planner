@@ -1,6 +1,7 @@
 import type { GearTier, WornUnique } from "../engine/protocol";
 import type { AssumedGearPlan } from "../engine/session";
 import {
+  aboutPercent,
   gearCheckLines,
   gearCheckSentences,
   requirementLine,
@@ -41,6 +42,20 @@ export interface GearViewModel {
   resistances: string[];
 }
 
+/** The sentence under "How this gear is chosen" when a stat shows a percentage. */
+export const GEAR_PERCENT_SENTENCE =
+  "A percentage is what the stat adds with the other stats of the piece in place, measured on the main skill without Support Gems. It shows why the stat was chosen; the percentages do not add up to the numbers at the top.";
+
+/** The tag of a stat: the number that belongs to its reason ("about 6 % more damage"), else the reason's word. */
+function tagOf(mod: AssumedGearPlan["pieces"][number]["mods"][number]): string {
+  const word = TAG[mod.why] ?? mod.why;
+  if (mod.why === "damage" || mod.why === "defence") {
+    const percent = aboutPercent((mod.why === "damage" ? mod.damage : mod.ehp) ?? 0);
+    if (percent !== undefined) return `${percent} more ${mod.why === "damage" ? "damage" : "hit points"}`;
+  }
+  return word;
+}
+
 const TAG: Record<string, string> = {
   resistance: "resistance",
   damage: "damage",
@@ -57,6 +72,9 @@ export function gearViewOf(
   penalty: string | null = null,
 ): GearViewModel {
   const guideGear = { tier, pieces: plan.pieces, check: plan.check, facts: plan.facts };
+  const hasPercent = plan.pieces.some(
+    (piece) => piece.unique !== true && piece.mods.some((m) => tagOf(m) !== (TAG[m.why] ?? m.why)),
+  );
   return {
     intro: `Every number of this build assumes this gear (tier ${tier}). Compare it with what you wear or can get.`,
     how: [
@@ -64,6 +82,7 @@ export function gearViewOf(
       penalty
         ? `Resistances are counted with the penalty "${penalty}", the one the guide uses for this level.`
         : "",
+      hasPercent ? GEAR_PERCENT_SENTENCE : "",
     ]
       .filter(Boolean)
       .join(" "),
@@ -83,7 +102,7 @@ export function gearViewOf(
         pending: !wearing && chosen && !chosen.worn ? wornView(chosen) : null,
         stats: (piece.unique === true ? [] : ordered).map((m) => ({
           text: m.text,
-          tag: TAG[m.why] ?? m.why,
+          tag: tagOf(m),
           tier: tierText(m),
         })),
       };
