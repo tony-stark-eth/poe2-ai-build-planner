@@ -1510,8 +1510,8 @@ end
 -- element {element, total, cap}. PoB2 keeps no output for the cap itself: the resistance it counts (capped) plus what is missing
 -- to the cap is the cap. gearCheckJson and fillRunes both read them here.
 local RESISTANCE_ELEMENTS = { "Fire", "Cold", "Lightning" }
-local function resistanceState()
-  local o = build.calcsTab.mainOutput
+local function resistanceState(o)
+  o = o or build.calcsTab.mainOutput
   local out = {}
   for i, element in ipairs(RESISTANCE_ELEMENTS) do
     out[i] = { element = element, total = tonumber(o[element .. "ResistTotal"]) or 0,
@@ -3924,21 +3924,25 @@ function U.addTo(reply, entries)
 end
 
 -- The full calculation of the held build with a unique in a slot (and its figures), the build put back as it was.
--- Returns the damage figure and TotalEHP.
-function U.fullWith(slotName, dbItem)
+-- Returns the damage figure and TotalEHP. `make` (optional) is a function that makes the item instead of U.make(dbItem), and
+-- `read` (optional) is called with the main output while the item is worn; its answer is the third return value.
+function U.fullWith(slotName, dbItem, make, read)
   local control = build.itemsTab.slots[slotName]
   local old = control.selItemId
-  local item = U.make(dbItem)
+  local item = make and make() or U.make(dbItem)
   build.itemsTab:AddItem(item, true)
   control:SetSelItemId(item.id)
   local ok, err = pcall(recalculate)
-  local figure, ehp
-  if ok then figure, ehp = report.figure(build.calcsTab.mainOutput), tonumber(build.calcsTab.mainOutput.TotalEHP) or 0 end
+  local figure, ehp, extra
+  if ok then
+    figure, ehp = report.figure(build.calcsTab.mainOutput), tonumber(build.calcsTab.mainOutput.TotalEHP) or 0
+    if read then ok, err = pcall(function() extra = read(build.calcsTab.mainOutput) end) end
+  end
   control:SetSelItemId(old)
   build.itemsTab:DeleteItem(item, true)
   recalculate()
   if not ok then error(err, 0) end
-  return figure, ehp
+  return figure, ehp, extra
 end
 
 local function uniqueRequestSlots(req)
@@ -4175,6 +4179,161 @@ function engine_api.measureWorn(text)
       jnum(gainOf(figure, figure0)), jnum(gainOf(ehp, ehp0)), resistances)
   end
   return '{"candidates":[' .. table.concat(out, ",") .. "]}"
+end
+
+-- ---- an item the player pastes: checkItem ----
+
+local ITEM_TEXT_MAX = 10000
+-- The places a pasted item is tried in, in this order (never a loop over itemsTab.slots: that holds swap, jewel and flask places).
+local CHECK_SLOTS = { "Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2", "Belt", "Weapon 1", "Weapon 2" }
+local NO_PLACE = "This build has no place for this item."
+
+-- The item as the game's text says it, read by PoB2 (no rarity and no quality given: the text decides); nil when it fails.
+local function parsePasted(text)
+  local ok, item = pcall(function() return new("Item"):Item(text) end)
+  if ok and type(item) == "table" then return item end
+end
+
+local function resistancesText(list)
+  local out = {}
+  for i, r in ipairs(list) do
+    out[i] = string.format('{"element":%s,"total":%s,"cap":%s}', jstr(r.element), jnum(r.total), jnum(r.cap))
+  end
+  return "[" .. table.concat(out, ",") .. "]"
+end
+
+-- {"text": the item, "slot": one place?} -> what the item does for the build in each place it fits (or in `slot` only): the
+-- numbers of the build as it is and with the item in that place instead of what is there. The build is left unchanged.
+-- Answer: {"item":{name,base,rarity},"ownItems":bool,"slots":[{slot, replaces:{name,assumed}|null, before, after,
+-- resistancesBefore, resistancesAfter, levelRequirement, characterLevel, unmetAttributes, notCalculated, grantsSkill,
+-- twoHandedOffhand}]}, by damage change descending, then the fixed list of places.
+function engine_api.checkItem(text)
+  checkHealthy()
+  json = json or require("dkjson")
+  local req = assert(json.decode(text))
+  local raw = type(req.text) == "string" and req.text or ""
+  if raw:match("^%s*$") then error("Paste the text of an item first.", 0) end
+  if #raw > ITEM_TEXT_MAX then error("This text is too long for one item.", 0) end
+  local NOT_KNOWN = "Path of Building 2 does not recognise this item. Copy it in the game with Ctrl+C (with the game set to English) and paste the whole text."
+  local probe = parsePasted(raw)
+  if not probe or not probe.base then error(NOT_KNOWN, 0) end
+  for line in (raw .. "\n"):gmatch("([^\n]*)\n") do
+    if line:gsub("^%s+", ""):gsub("%s+$", "") == "Unidentified" then
+      error("Identify this item first: an unidentified item has no lines to measure.", 0)
+    end
+  end
+  if probe.base.flask or probe.base.charm or probe.type == "Jewel" or probe.type == "Flask" then
+    error("Flasks, charms and jewels cannot be checked yet.", 0)
+  end
+  local wanted = {}
+  local places = {}
+  if req.slot ~= nil then
+    local known = false
+    for _, slot in ipairs(CHECK_SLOTS) do if slot == req.slot then known = true end end
+    if not known then error(NO_PLACE, 0) end
+    wanted[req.slot] = true
+  end
+  for _, slot in ipairs(CHECK_SLOTS) do
+    if (req.slot == nil or wanted[slot]) and build.itemsTab:IsItemValidForSlot(probe, slot) then places[#places + 1] = slot end
+  end
+  if #places == 0 then error(NO_PLACE, 0) end
+
+  local slots = build.itemsTab.slots
+  local function held(slot)
+    local control = slots[slot]
+    return control and build.itemsTab.items[control.selItemId]
+  end
+  local twoHanded = not uniqueOneHanded(probe.base.type)
+  local _, newGrants = uniqueLines(probe)
+  local results, order = {}, {}
+  for i, slot in ipairs(CHECK_SLOTS) do order[slot] = i end
+  recalculate()
+  local fullStats = report.json(build.calcsTab.mainOutput, report.stats)
+  local fullFigure0, fullEhp0 = report.figure(build.calcsTab.mainOutput), tonumber(build.calcsTab.mainOutput.TotalEHP) or 0
+  local fullResistances = resistanceState()
+  local pending = {}
+  withCalcsView(function()
+    local calcFunc = calculator()
+    local base = calcFunc({}, false)
+    local baseStats, baseResistances = report.json(base, report.stats), resistanceState(base)
+    local figure0, ehp0 = report.figure(base), tonumber(base.TotalEHP) or 0
+    for _, slot in ipairs(places) do
+      local item = parsePasted(raw)
+      local current = held(slot)
+      local heldGrants = {}
+      if current then for _, name in ipairs(select(2, uniqueLines(current))) do heldGrants[name] = true end end
+      local grants
+      for _, name in ipairs(newGrants) do
+        if not heldGrants[name] then grants = name break end
+      end
+      local w2 = held("Weapon 2")
+      local offhand = twoHanded and slot == "Weapon 1" and w2 ~= nil and not (probe.base.type == "Bow" and w2.base.type == "Quiver")
+      local p = { slot = slot, item = item, current = current, grants = grants, offhand = offhand }
+      if not grants then
+        local o = calcFunc({ repSlotName = slot, repItem = item }, false)
+        p.before, p.beforeResistances = baseStats, baseResistances
+        p.after, p.afterResistances = report.json(o, report.stats), resistanceState(o)
+        p.o = o
+        p.figure, p.figure0, p.ehp, p.ehp0 = report.figure(o), figure0, tonumber(o.TotalEHP) or 0, ehp0
+      end
+      pending[#pending + 1] = p
+    end
+  end)
+  -- what the item asks for, read from the calculation that had it
+  local function requirementsOf(item, slot, o)
+    local unmet = {}
+    for _, a in ipairs(ATTRIBUTE_ORDER) do
+      local required = tonumber(o[a:sub(1, 1):upper() .. a:sub(2) .. "RequirementsOn" .. slot])
+        or item.requirements[a .. "Mod"] or item.requirements[a] or 0
+      local have = tonumber(o[a:sub(1, 1):upper() .. a:sub(2)]) or 0
+      if required > have then unmet[#unmet + 1] = string.format('{"attribute":%s,"required":%s,"have":%s}', jstr(a), jnum(required), jnum(have)) end
+    end
+    return unmet
+  end
+  local fullPending = {}
+  for _, p in ipairs(pending) do
+    if p.grants then
+      local w2control, w2id = slots["Weapon 2"], slots["Weapon 2"].selItemId
+      if p.offhand then w2control:SetSelItemId(0) end
+      local ok, err = pcall(function()
+        local figure, ehp, extra = U.fullWith(p.slot, nil, function() return parsePasted(raw) end, function(o)
+          return { stats = report.json(o, report.stats), resistances = resistanceState(o), unmet = requirementsOf(p.item, p.slot, o) }
+        end)
+        p.figure, p.ehp, p.after, p.afterResistances, p.unmet = figure, ehp, extra.stats, extra.resistances, extra.unmet
+      end)
+      if p.offhand then w2control:SetSelItemId(w2id) end
+      if not ok then recalculate() error(err, 0) end
+      p.before, p.beforeResistances, p.figure0, p.ehp0 = fullStats, fullResistances, fullFigure0, fullEhp0
+    else
+      p.unmet = requirementsOf(p.item, p.slot, p.o)
+    end
+    fullPending[#fullPending + 1] = p
+  end
+  recalculate()
+  for _, p in ipairs(fullPending) do
+    local lines, grants = uniqueLines(p.item)
+    local current = p.current
+    local replaces = "null"
+    if current then
+      replaces = string.format('{"name":%s,"assumed":%s}', jstr(current.title or current.name or p.slot),
+        tostring(current.crafted == true and current.title == "Gear " .. p.slot))
+    end
+    results[#results + 1] = { slot = p.slot, damage = gainOf(p.figure, p.figure0), row = string.format(
+      '{"slot":%s,"replaces":%s,"before":%s,"after":%s,"resistancesBefore":%s,"resistancesAfter":%s,"levelRequirement":%s,'
+        .. '"characterLevel":%s,"unmetAttributes":[%s],"notCalculated":%s,"grantsSkill":%s,"twoHandedOffhand":%s}',
+      jstr(p.slot), replaces, p.before, p.after, resistancesText(p.beforeResistances), resistancesText(p.afterResistances),
+      jnum(U.levelRequirement(p.item)), jnum(build.characterLevel or 0), table.concat(p.unmet, ","), jlist(lines),
+      p.grants and jstr(p.grants) or "null", tostring(p.offhand)) }
+  end
+  table.sort(results, function(a, b)
+    if a.damage ~= b.damage then return a.damage > b.damage end
+    return order[a.slot] < order[b.slot]
+  end)
+  local rows = {}
+  for i, r in ipairs(results) do rows[i] = r.row end
+  return string.format('{"item":{"name":%s,"base":%s,"rarity":%s},"ownItems":%s,"slots":[%s]}',
+    jstr(probe.title or probe.name or ""), jstr(probe.baseName or ""), jstr(probe.rarity or ""), tostring(not plannerGear()),
+    table.concat(rows, ","))
 end
 
 -- ---- the build as a file for the game's build planner ----

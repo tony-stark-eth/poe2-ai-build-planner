@@ -1,0 +1,276 @@
+// Tests of `checkItem` (api.lua): an item as the game's text writes it, measured in each place it fits, on the WebAssembly
+// engine under Node. No item text, base name or mod line is written down here: the text is made at run time from what the
+// build holds (`clipboardOf`) and from PoB2's own base list, and classes and skills are found by their properties.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { before, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { pobEngine } from "../node/load.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const app = join(here, "..", "..");
+const clone = process.env.POB2_CLONE;
+const LEVEL = 90;
+const UTILITY = [
+  "buff",
+  "minion",
+  "totem",
+  "curse",
+  "trigger",
+  "payoff",
+  "meta",
+  "aura",
+  "mark",
+  "duration",
+  "persistent",
+  "travel",
+  "warcry",
+];
+
+const HELPERS = `
+local report = dofile("/engine/report.lua")
+function classList()
+  local out = {}
+  for id, c in pairs(build.spec.tree.classes) do
+    out[#out + 1] = string.format("%s,%d,%d,%d", c.name, c.base_str or 0, c.base_dex or 0, c.base_int or 0)
+  end
+  table.sort(out)
+  return table.concat(out, "\\n")
+end
+function stateText()
+  local o = build.calcsTab.mainOutput
+  local keys = {}
+  for key, v in pairs(o) do if type(v) == "number" then keys[#keys + 1] = key end end
+  table.sort(keys)
+  local parts = {}
+  for _, key in ipairs(keys) do parts[#parts + 1] = key .. "=" .. string.format("%.17g", o[key]) end
+  local items = {}
+  for name, control in pairs(build.itemsTab.slots) do items[#items + 1] = name .. "=" .. tostring(control.selItemId) end
+  table.sort(items)
+  local all = {}
+  for id, item in pairs(build.itemsTab.items) do all[#all + 1] = tostring(id) end
+  table.sort(all)
+  local groups = {}
+  for i, g in ipairs(build.skillsTab.socketGroupList) do groups[#groups + 1] = i .. ":" .. #g.gemList end
+  return table.concat(parts, ",") .. "|" .. table.concat(items, ",") .. "|" .. table.concat(all, ",") .. "|" .. table.concat(groups, ",") .. "|" .. tostring(build.mainSocketGroup)
+end
+function fullNow()
+  build.buildFlag = true
+  runCallback("OnFrame")
+  local o = build.calcsTab.mainOutput
+  return string.format("%.17g|%.17g", report.figure(o), tonumber(o.TotalEHP) or 0)
+end
+-- the item a slot holds, written in the game's format; \`change\` (a number) is added to the first number of the first
+-- explicit line that has one
+function clipboardOf(slotName, title, change)
+  local control = build.itemsTab.slots[slotName]
+  local item = build.itemsTab.items[control.selItemId]
+  local function ranged(modLine)
+    local line = modLine.line
+    local scalar = modLine.displayValueScalar and (modLine.valueScalar or 1) * modLine.displayValueScalar or modLine.valueScalar
+    return itemLib.applyRange(line, modLine.range or main.defaultItemAffixQuality, scalar, modLine.corruptedRange) or line
+  end
+  local out = { "Item Class: " .. item.base.type, "Rarity: Rare", title, item.baseName, "--------" }
+  if (item.quality or 0) > 0 then out[#out + 1] = "Quality: +" .. item.quality .. "%"; out[#out + 1] = "--------" end
+  out[#out + 1] = "Requires: Level " .. (item.requirements.level or 1)
+  out[#out + 1] = "--------"
+  out[#out + 1] = "Item Level: " .. (item.itemLevel or 1)
+  out[#out + 1] = "--------"
+  for _, modLine in ipairs(item.implicitModLines or {}) do
+    if item:CheckModLineVariant(modLine) then out[#out + 1] = ranged(modLine) .. " (implicit)" end
+  end
+  out[#out + 1] = "--------"
+  local changed = false
+  for _, modLine in ipairs(item.explicitModLines or {}) do
+    if item:CheckModLineVariant(modLine) then
+      local line = ranged(modLine)
+      if change and not changed then
+        local n = line:gsub("%d+%.?%d*", function(d) return tostring(tonumber(d) + change) end, 1)
+        if n ~= line then line = n; changed = true end
+      end
+      out[#out + 1] = line
+    end
+  end
+  return table.concat(out, "\\n")
+end
+-- the first base (by name) of a type that grants a skill the held weapon's base does not, as an identified rare's text
+function grantingText(slotName)
+  local control = build.itemsTab.slots[slotName]
+  local item = build.itemsTab.items[control.selItemId]
+  if not item then return "" end
+  local names = {}
+  for name, base in pairs(data.itemBases) do
+    if base.type == item.base.type and type(base.implicit) == "string" and base.implicit:find("Grants Skill") and base.implicit ~= item.base.implicit then
+      names[#names + 1] = name
+    end
+  end
+  table.sort(names)
+  if #names == 0 then return "" end
+  local implicit = data.itemBases[names[1]].implicit:gsub("%(%d+%-%d+%)", "20")
+  return table.concat({ "Item Class: " .. item.base.type, "Rarity: Rare", "Tester's Pick", names[1], "--------", "Item Level: 80", "--------", implicit .. " (implicit)" }, "\\n")
+end
+-- the full numbers with the text worn in a slot and the old item put back
+function wearText(slot, text, offhandOff)
+  local control = build.itemsTab.slots[slot]
+  local old = control.selItemId
+  local w2 = build.itemsTab.slots["Weapon 2"]
+  local old2 = w2.selItemId
+  local item = new("Item"):Item(text)
+  build.itemsTab:AddItem(item, true)
+  control:SetSelItemId(item.id)
+  if offhandOff then w2:SetSelItemId(0) end
+  local worn = fullNow()
+  if offhandOff then w2:SetSelItemId(old2) end
+  control:SetSelItemId(old)
+  build.itemsTab:DeleteItem(item, true)
+  fullNow()
+  return worn
+end
+function flaskBaseName()
+  local names = {}
+  for name, base in pairs(data.itemBases) do if base.flask then names[#names + 1] = name end end
+  table.sort(names)
+  return names[1]
+end
+`;
+
+describe("checkItem", { skip: !clone && "POB2_CLONE is not set" }, () => {
+  let pob;
+  let skills;
+  let classes;
+  const call = (name, request) =>
+    JSON.parse(pob.engine.call(name, request === undefined ? undefined : JSON.stringify(request)));
+  const run = (code) => pob.engine.run(code, "=test");
+  const damageOf = (stats) => Math.max(stats.TotalDPS ?? 0, stats.CombinedDPS ?? 0);
+  const state = () => run("return stateText()");
+  const check = (text, slot) => call("checkItem", { text, ...(slot && { slot }) });
+  const refusal = (request, sentence) =>
+    assert.throws(() => pob.engine.call("checkItem", JSON.stringify(request)), (e) => String(e?.message ?? e).includes(sentence));
+  const clipboard = (slot, title, change) => run(`return clipboardOf(${JSON.stringify(slot)}, ${JSON.stringify(title)}, ${change ?? "nil"})`);
+
+  const builds = [];
+  const makeBuild = (cls, gemType, withWeapon) => {
+    const plain = skills
+      .filter(
+        (s) =>
+          s.gemType === gemType &&
+          s.minLevel <= 20 &&
+          !s.tags.some((t) => UTILITY.includes(t)) &&
+          (withWeapon ? s.weaponTypes.some((w) => w !== "None") : s.weaponTypes.length === 0),
+      )
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const fits = plain.filter((s) => s.attribute === null || cls[s.attribute] === Math.max(cls.str, cls.dex, cls.int));
+    for (const skill of (fits.length > 0 ? fits : plain).slice(0, 12)) {
+      const request = { className: cls.name, level: LEVEL, skill: skill.id, supports: 0, gear: true };
+      const b = call("createBuild", request);
+      if (damageOf(b.stats) > 0) return { cls, skill, request };
+    }
+    throw new Error(`no ${gemType} with a figure for ${cls.name}`);
+  };
+
+  before(async () => {
+    const manifest = JSON.parse(readFileSync(join(app, "src", "engine", "pob-manifest.json"), "utf8"));
+    ({ pob } = await pobEngine({ clone, manifest }));
+    pob.engine.run(HELPERS, "=helpers");
+    skills = call("listSkills");
+    classes = run("return classList()")
+      .split("\n")
+      .map((line) => {
+        const [name, str, dex, int] = line.split(",");
+        return { name, str: +str, dex: +dex, int: +int };
+      });
+    const most = (key) => classes.reduce((best, c) => (c[key] > best[key] ? c : best));
+    builds.push({ label: "caster", ...makeBuild(most("int"), "Spell", false) });
+    builds.push({ label: "attack", ...makeBuild(most("str"), "Attack", true) });
+  });
+
+  const hold = (entry) => call("createBuild", entry.request);
+
+  it("a copy of the worn ring gives two blocks with the same numbers; slot limits it to one", () => {
+    for (const entry of builds) {
+      hold(entry);
+      const text = clipboard("Ring 1", "Tester's Find");
+      const answer = check(text);
+      const rings = answer.slots.filter((s) => s.slot.startsWith("Ring"));
+      assert.deepEqual(answer.slots.map((s) => s.slot).sort(), ["Ring 1", "Ring 2"], entry.label);
+      assert.equal(answer.item.name, "Tester's Find");
+      assert.equal(answer.item.rarity, "RARE");
+      assert.equal(answer.ownItems, false);
+      const ring1 = rings.find((s) => s.slot === "Ring 1");
+      assert.equal(damageOf(ring1.after), damageOf(ring1.before), `damage ${entry.label}`);
+      assert.equal(ring1.after.TotalEHP, ring1.before.TotalEHP, `survival ${entry.label}`);
+      assert.deepEqual(ring1.replaces, { name: ring1.replaces.name, assumed: true });
+      const only = check(text, "Ring 2");
+      assert.equal(only.slots.length, 1);
+      assert.equal(only.slots[0].slot, "Ring 2");
+    }
+  });
+
+  it("with a changed line the numbers equal wearing the item and calculating in full", () => {
+    for (const entry of builds) {
+      hold(entry);
+      const text = clipboard("Ring 1", "Tester's Find", 7);
+      const block = check(text, "Ring 1").slots[0];
+      const full = run(`return wearText("Ring 1", ${JSON.stringify(text)})`).split("|").map(Number);
+      assert.equal(damageOf(block.after), full[0], `damage ${entry.label}`);
+      assert.equal(block.after.TotalEHP, full[1], `survival ${entry.label}`);
+    }
+  });
+
+  it("leaves the build unchanged, also after a refusal and on the way with a full calculation", () => {
+    for (const entry of builds) {
+      hold(entry);
+      const before = state();
+      check(clipboard("Ring 1", "Tester's Find", 3));
+      assert.equal(state(), before, `after a check ${entry.label}`);
+      assert.throws(() => pob.engine.call("checkItem", JSON.stringify({ text: "Rarity: Rare\nTester's Find\nNo Such Base" })));
+      assert.equal(state(), before, `after a refusal ${entry.label}`);
+      const granting = run('return grantingText("Weapon 1")');
+      if (granting === "") continue;
+      const answer = check(granting, "Weapon 1");
+      assert.equal(state(), before, `after a full calculation ${entry.label}`);
+      const block = answer.slots[0];
+      assert.equal(typeof block.grantsSkill, "string", "the weapon grants a skill");
+      const full = run(`return wearText("Weapon 1", ${JSON.stringify(granting)}, ${block.twoHandedOffhand})`).split("|").map(Number);
+      assert.equal(damageOf(block.after), full[0], `full damage ${entry.label}`);
+      assert.equal(state(), before, `after the helper ${entry.label}`);
+    }
+  });
+
+  it("refuses with the engine's sentences", () => {
+    const entry = builds[0];
+    hold(entry);
+    refusal({ text: "" }, "Paste the text of an item first.");
+    refusal({ text: "   \n " }, "Paste the text of an item first.");
+    refusal({ text: "x".repeat(10001) }, "This text is too long for one item.");
+    refusal({ text: "Rarity: Rare\nTester's Find\nNo Such Base" }, "Path of Building 2 does not recognise this item. Copy it in the game with Ctrl+C");
+    const ring = clipboard("Ring 1", "Tester's Find");
+    refusal({ text: `${ring}\n--------\nUnidentified` }, "Identify this item first: an unidentified item has no lines to measure.");
+    const flask = run("return flaskBaseName()");
+    refusal({ text: `Item Class: Flasks\nRarity: Rare\nTester's Flask\n${flask}\n--------\nItem Level: 40` }, "Flasks, charms and jewels cannot be checked yet.");
+    refusal({ text: ring, slot: "Helmet" }, "This build has no place for this item.");
+  });
+
+  it("names a line PoB2 does not calculate", () => {
+    hold(builds[0]);
+    const text = `${clipboard("Ring 1", "Tester's Find")}\nTester's whimsy grants nothing at all`;
+    const block = check(text, "Ring 1").slots[0];
+    assert.ok(block.notCalculated.includes("Tester's whimsy grants nothing at all"), JSON.stringify(block.notCalculated));
+  });
+
+  it("reports the level the item asks for and the build's level", () => {
+    hold(builds[0]);
+    const text = clipboard("Ring 1", "Tester's Find").replace(/Requires: Level \d+/, "Requires: Level 100");
+    const block = check(text, "Ring 1").slots[0];
+    assert.equal(block.levelRequirement, 100);
+    assert.equal(block.characterLevel, LEVEL);
+  });
+
+  it("does not change what rankUniques answers", () => {
+    hold(builds[0]);
+    const before = pob.engine.call("rankUniques", JSON.stringify({ slots: ["Ring 1"], limit: 6 }));
+    check(clipboard("Ring 1", "Tester's Find", 3));
+    assert.equal(pob.engine.call("rankUniques", JSON.stringify({ slots: ["Ring 1"], limit: 6 })), before);
+  });
+});
