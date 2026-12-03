@@ -43,7 +43,7 @@ später kannte. Die App folgt dem Zweig `dev` von PoB2 (über den Fork), nicht d
    welcher Befehl für welche Klasse bricht, mit Datei und Zeile. Dann einen echten Klon des Forks auf
    den Kopf von `planner` setzen (kein `git worktree`: der Engine-Test liest `.git/HEAD`). Nie von Hand nach `dev` pushen.
 
-4. **Manifest.**
+4. **Manifest.** Das macht jetzt `pin-pob2.yml` (Zweig `auto/pob2-pin`, Issue „PoB2 pin can move“); die Befehle bleiben für den Fall ohne GitHub.
 
    ```bash
    UPSTREAM_BASE=$(git -C <Klon> merge-base origin/dev HEAD) ./build.sh engine-manifest <Klon>
@@ -71,7 +71,7 @@ später kannte. Die App folgt dem Zweig `dev` von PoB2 (über den Fork), nicht d
    | Translator: `every Lua file` scheitert | PoB2 nutzt eine neue Schreibweise | `app/engine/lua/dialect.lua` |
    | `loadBuild gives the numbers of PoB2` | die Daten haben sich geändert | Schritt 6 |
 
-6. **Zahlen.** `./build.sh engine-compare <Klon>`: Für jeden Build muss „IDENTICAL“ stehen. Abweichungen gegen
+6. **Zahlen.** Auch das macht `pin-pob2.yml`; `compare.sh` schreibt jetzt auch `reference/expected.json`, und die Knotenlisten brauchen danach `biome format`. `./build.sh engine-compare <Klon>`: Für jeden Build muss „IDENTICAL“ stehen. Abweichungen gegen
    `expected.json` sind nach einem Datenwechsel normal; LuaJIT ungleich WebAssembly ist ein echter Fehler im Übersetzer.
    Danach `WRITE_EXPECTED=1 app/engine/compare.sh <Klon>` und `./build.sh engine-ids <Klon>`; den Diff lesen, bevor er
    übernommen wird.
@@ -109,7 +109,7 @@ später kannte. Die App folgt dem Zweig `dev` von PoB2 (über den Fork), nicht d
     „No skill matches.“ heißt: PoB2s Skill-Liste ist leer; nicht veröffentlichen. Danach `docker ps`: Ein abgebrochener
     Lauf lässt seinen Container stehen.
 
-11. **Veröffentlichen.** Ein Pull Request mit `sources.ts`, `pob-manifest.json`, `expected.json`, angepassten Tests und
+11. **Veröffentlichen.** Das Tag im Fork und den Zweig macht `pin-pob2.yml`; den Pull Request öffnet ein Mensch über den Link im Issue. Ein Pull Request mit `sources.ts`, `pob-manifest.json`, `expected.json`, angepassten Tests und
     der Kampagnen-Datei; README und Planungsdateien wie immer. Mergen, wenn die Prüfungen grün sind. Der festgelegte
     PoB2-Commit bekommt ein Tag im Fork.
 

@@ -79,6 +79,9 @@ jobs:
         run: npm run lint
       - name: Unit tests
         run: npm test
+      - name: The report script of the PoB2 pin workflow
+        working-directory: .
+        run: node --test scripts/pin-report.test.mjs
       - run: npx playwright install --with-deps chromium
       - name: Build
         run: npm run build
