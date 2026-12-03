@@ -21,7 +21,7 @@ import type { CampaignFile } from "../rules/campaign";
 import { formatWholeNumber } from "./blocks";
 import type { Checkpoint, MapsStart, PointsAtLevel } from "./checkpoints";
 import { fitRequest } from "./fit";
-import { type GuideGear, gearOf, maxHitAssumptions, type StepGear, stepGear } from "./gear";
+import { type GuideGear, gearOf, maxHitAssumptions, maxHitLine, type StepGear, stepGear } from "./gear";
 import { nodesForPoints, pointsOfNodes } from "./order-points";
 import { MINION_SENTENCE, playRank, roleSentence, triggerSentence } from "./roles";
 import { lastStepIn, type SpanSupport, type StandInSpan, standInAt, supportSocketsAt } from "./stand-in";
@@ -689,7 +689,7 @@ export function assembleGuide(input: GuideInput): Guide {
     if (answers?.some((a) => (a.questChoices?.length ?? 0) > 0)) assume(QUEST_CHOICE_SENTENCE);
   }
   for (const p of points) for (const s of p.assumed) assume(s);
-  const hitAnswer = answers?.find((a) => a?.maxHit !== undefined);
+  const hitAnswer = answers?.find((a) => maxHitLine(a?.maxHit) !== null);
   if (hitAnswer?.maxHit) for (const s of maxHitAssumptions(hitAnswer.maxHit.enemy)) assume(s);
 
   const lastPoints = points.at(-1);

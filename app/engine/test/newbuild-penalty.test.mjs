@@ -75,6 +75,10 @@ describe("createBuild with a resistance penalty", { skip: !clone && "POB2_CLONE 
           hit[key] === null || (typeof hit[key] === "number" && Number.isFinite(hit[key])),
           `${key} at ${penalty}`,
         );
+      assert.ok(
+        ["physical", "fire", "cold", "lightning"].every((k) => typeof hit[k] === "number" && hit[k] > 0),
+        `physical and the three elements are numbers above 0 at ${penalty}`,
+      );
       assert.ok(typeof hit.enemy === "string" && hit.enemy.length > 0, "the enemy setting is named");
       assert.deepEqual(
         made({ resistancePenalty: penalty }).maxHit,
@@ -82,6 +86,7 @@ describe("createBuild with a resistance penalty", { skip: !clone && "POB2_CLONE 
         "the same request gives the same maxHit",
       );
       const rows = answer.gearCheck.filter((c) => typeof hit[c.element] === "number");
+      assert.equal(rows.length, 3, "the three elements are compared");
       for (const a of rows)
         for (const b of rows)
           if (a.resist < b.resist)
