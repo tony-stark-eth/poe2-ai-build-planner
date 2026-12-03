@@ -79,6 +79,13 @@ function M.json(o, keys)
     local kind, limit = M.kind(o), M.minionLimit(o)
     out[#out + 1] = string.format('"DamageKind":%s', kind and string.format('"%s"', kind) or "null")
     out[#out + 1] = string.format('"MinionLimit":%s', limit and string.format("%.17g", limit) or "null")
+    -- the highest value of each resistance: derived (PoB2 has no output of its own for it) as the capped value plus what is
+    -- missing to the maximum, both of the same calculation (CalcDefence.lua: Missing<E>Resist = max(0, maximum - value))
+    for _, e in ipairs({ "Fire", "Cold", "Lightning", "Chaos" }) do
+      local have, missing = (o or {})[e .. "Resist"], (o or {})["Missing" .. e .. "Resist"]
+      out[#out + 1] = string.format('"%sResistMax":%s', e,
+        usable(have) and usable(missing) and string.format("%.17g", have + missing) or "null")
+    end
   end
   return "{" .. table.concat(out, ",") .. "}"
 end

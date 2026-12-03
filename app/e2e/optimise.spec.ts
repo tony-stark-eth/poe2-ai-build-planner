@@ -54,6 +54,10 @@ async function fakeEngine(page: Page, needStr = 0): Promise<void> {
         ColdResist: 75,
         LightningResist: -10,
         ChaosResist: 0,
+        FireResistMax: 75,
+        ColdResistMax: 75,
+        LightningResistMax: 75,
+        ChaosResistMax: 75,
         Str: strengthOf(nodes),
         Dex: 0,
         Int: 0,
@@ -949,6 +953,7 @@ test.describe("optimise sheet and numbers on a 360 px phone", () => {
     // the damage tile says which gear the numbers assume only for a made build; here an import: no such line
     await expect(page.getByTestId("lowest-resist-label")).toHaveText("Lightning resistance");
     await expect(page.getByTestId("lowest-resist-value")).toHaveText("-10%");
+    await expect(page.getByTestId("lowest-resist-note")).toHaveText("85% under its maximum of 75%");
     await expect(page.getByTestId("stat-Life-note")).toHaveText("Energy Shield 150");
     // the other numbers stay in the page, taking no room
     expect(((await page.getByTestId("stat-Mana").boundingBox())?.width ?? 99) <= 2).toBe(true);

@@ -18,6 +18,7 @@ import { isPhone } from "./phone";
 import { allNumbers, sheetOpen } from "./phone-fold";
 import { startText, startTextWidth, stepText } from "./progress-text";
 import { missingAttributes, requirementText } from "./requirements";
+import { lowestResist, resistNote } from "./resist-view";
 import { SupportGems } from "./SupportGems";
 import { skillGroupName } from "./skill-name";
 import { formatNumber, PAIRS } from "./stat-pairs";
@@ -68,20 +69,10 @@ function Pair(props: { stat: (typeof PAIRS)[number]; stats: Stats; tile?: boolea
   );
 }
 
-const RESISTS: ReadonlyArray<{ key: StatKey; label: string }> = [
-  { key: "FireResist", label: "Fire" },
-  { key: "ColdResist", label: "Cold" },
-  { key: "LightningResist", label: "Lightning" },
-  { key: "ChaosResist", label: "Chaos" },
-];
-
 /** The lowest of the four resistances, named by its element; a phone shows it among its four numbers (CSS shows it there only). */
 function LowestResist(props: { stats: Stats }) {
-  let lowest: { label: string; value: number } | null = null;
-  for (const r of RESISTS) {
-    const v = shownStat(props.stats, r.key);
-    if (v !== null && (lowest === null || v < lowest.value)) lowest = { label: r.label, value: v };
-  }
+  const lowest = lowestResist(props.stats);
+  const note = lowest ? resistNote(props.stats, lowest.key, { atMax: true }) : undefined;
   return (
     <div class="counter stat low-res" data-testid="lowest-resist" data-tile="true">
       <span class="low-label" data-testid="lowest-resist-label">
@@ -90,6 +81,11 @@ function LowestResist(props: { stats: Stats }) {
       <span class="counter-value" data-testid="lowest-resist-value">
         {lowest ? `${formatNumber(lowest.value)}%` : "-"}
       </span>
+      {note && (
+        <span class="counter-note" data-testid="lowest-resist-note">
+          {note}
+        </span>
+      )}
     </div>
   );
 }
@@ -571,7 +567,7 @@ function StatsBarWithNumbers() {
                 stat={p}
                 stats={stats}
                 tile={p.key === "TotalEHP" || p.key === pool.key}
-                note={p.key === pool.key ? pool.note : undefined}
+                note={p.key === pool.key ? pool.note : resistNote(stats, p.key, { atMax: false })}
               />
             ))}
           <LowestResist stats={stats} />
