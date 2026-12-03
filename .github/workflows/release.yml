@@ -70,6 +70,7 @@ jobs:
             cp "$found" "release-files/poe2-planner-$VERSION-$2"
           }
           pick '*.exe' windows-setup.exe
+          pick '*.dmg' macos.dmg
           pick '*.AppImage' linux.AppImage
           pick '*.deb' linux.deb
           pick '*.apk' android-preview.apk
