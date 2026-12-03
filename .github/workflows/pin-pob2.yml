@@ -47,10 +47,8 @@ on:
 permissions:
   contents: write
   issues: write
-
-concurrency:
-  group: pin-pob2
-  cancel-in-progress: false
+  # gh pr list in the push step reads pull requests; no write access to them or to actions
+  pull-requests: read
 
 defaults:
   run:
@@ -73,6 +71,10 @@ jobs:
       github.event_name != 'workflow_run' ||
       (vars.POB2_AUTO_PIN == 'on' && github.event.workflow_run.event != 'pull_request' &&
       github.event.workflow_run.conclusion != 'cancelled')
+    # In the job, so that skipped runs never take part. A trial in a pull request has its own group.
+    concurrency:
+      group: pin-pob2-${{ github.event_name == 'pull_request' && github.head_ref || 'pin' }}
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -82,6 +84,12 @@ jobs:
       INPUT_NOTE: ${{ inputs.data_note }}
       DRY_RUN: ${{ inputs.dry_run }}
     steps:
+      - name: A real run starts on the default branch
+        if: github.event_name != 'pull_request' && inputs.dry_run != true && github.ref_name != github.event.repository.default_branch
+        run: |
+          echo "::error::Run this workflow on the default branch, not on $GITHUB_REF_NAME. The pin branch starts from main."
+          exit 1
+
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -242,7 +250,7 @@ jobs:
           fi
           pulls=$(gh pr list --head "$BRANCH" --state open --json number --jq 'length')
           if [ "$held" = 0 ]; then
-            git switch -q -C "$BRANCH"
+            git switch -q -C "$BRANCH" origin/main
             # shellcheck disable=SC2086
             git add -- $PIN_FILES
             git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
@@ -254,6 +262,8 @@ jobs:
             echo
             if [ "$held" = 1 ]; then
               echo "The branch \`$BRANCH\` holds a commit that a person made, so this run did not change it. This report is for the commit \`$HEAD_COMMIT\`."
+            elif [ "$pulls" != 0 ]; then
+              echo "The open pull request for \`$BRANCH\` now holds this commit, but GitHub ran no checks on it. Close and reopen the pull request to start CI before anyone merges it."
             else
               echo "The branch \`$BRANCH\` now holds the files for this pin. A person opens the pull request here, so that CI starts as for any pull request:"
               echo
