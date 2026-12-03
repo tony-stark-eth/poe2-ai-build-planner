@@ -10,6 +10,7 @@ import type {
   ChosenTrigger,
   GearItem,
   GearTier,
+  MaxHit,
   QuestChoice,
   RefusedCompanion,
   Stats,
@@ -20,13 +21,13 @@ import type { CampaignFile } from "../rules/campaign";
 import { formatWholeNumber } from "./blocks";
 import type { Checkpoint, MapsStart, PointsAtLevel } from "./checkpoints";
 import { fitRequest } from "./fit";
-import { type GuideGear, gearOf, type StepGear, stepGear } from "./gear";
+import { type GuideGear, gearOf, maxHitAssumptions, type StepGear, stepGear } from "./gear";
 import { nodesForPoints, pointsOfNodes } from "./order-points";
 import { MINION_SENTENCE, playRank, roleSentence, triggerSentence } from "./roles";
 import { lastStepIn, type SpanSupport, type StandInSpan, standInAt, supportSocketsAt } from "./stand-in";
 
 /** The format of the guide's text and data; one constant, shown in the technical list. */
-export const GUIDE_FORMAT = 30;
+export const GUIDE_FORMAT = 31;
 
 /** A node of the order: PoB2's node id, the name and kind from the tree, and the attribute choice if the node has one. */
 export type OrderNode = {
@@ -263,6 +264,8 @@ export type SectionAnswer = {
   gear: GearItem[];
   /** What to look for on gear at this step, from the step's own measured plan; absent when the step has no plan. */
   gearLook?: StepGear;
+  /** The largest hit survived per damage type at this step; absent when the engine sent none. */
+  maxHit?: MaxHit;
 };
 
 export type GuideSection = {
@@ -686,6 +689,8 @@ export function assembleGuide(input: GuideInput): Guide {
     if (answers?.some((a) => (a.questChoices?.length ?? 0) > 0)) assume(QUEST_CHOICE_SENTENCE);
   }
   for (const p of points) for (const s of p.assumed) assume(s);
+  const hitAnswer = answers?.find((a) => a?.maxHit !== undefined);
+  if (hitAnswer?.maxHit) for (const s of maxHitAssumptions(hitAnswer.maxHit.enemy)) assume(s);
 
   const lastPoints = points.at(-1);
   const lastSpent = lastPoints && treeAtLevel(order, lastPoints, true).ascendancyPoints;
@@ -846,6 +851,7 @@ export function assembleGuide(input: GuideInput): Guide {
         stats: answer.stats,
         gear: answer.gear,
         ...(look !== null && { gearLook: look }),
+        ...(answer.maxHit !== undefined && { maxHit: answer.maxHit }),
       };
     }
     const newAssumed = pts.assumed.filter((x) => !(points[i - 1]?.assumed ?? []).includes(x));

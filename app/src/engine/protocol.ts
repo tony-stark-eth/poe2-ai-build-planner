@@ -352,6 +352,16 @@ export interface ChosenSupport {
   adds?: number;
 }
 
+/** The largest hit of each damage type the character survives at full life, and the enemy setting PoB2 calculated against. A value PoB2 gives no finite number for is null. */
+export interface MaxHit {
+  physical: number | null;
+  fire: number | null;
+  cold: number | null;
+  lightning: number | null;
+  chaos: number | null;
+  enemy: string | null;
+}
+
 /** What createBuild answers: the build as loadBuild says it, and what was made for it. */
 export interface NewBuildInfo extends BuildInfo {
   gear: GearItem[];
@@ -363,6 +373,8 @@ export interface NewBuildInfo extends BuildInfo {
   gearPlan?: GearPlanPiece[];
   /** The three elemental resistances and their caps (optional: a build saved earlier has none). */
   gearCheck?: GearCheckElement[];
+  /** The largest hit survived per damage type (optional: an older engine says nothing). */
+  maxHit?: MaxHit;
   /** The facts of the tier the gear was made at (optional: a build saved earlier has none). */
   gearFacts?: GearFacts | null;
   /** The support gems chosen by calculation, in the order chosen; empty when none were asked for or none raised the damage. */
