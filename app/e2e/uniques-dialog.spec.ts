@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
-import { action, openSheet, ready, serveFixture } from "./support";
+import { action, openSheet, PRICES_URL, ready, serveFixture } from "./support";
 
 // The section "Unique items" in the dialog "Assumed gear" at phone width, with a scripted engine and a scripted job: the fake engine
 // cannot measure items, so the page's test hook `__plannerUniques` stands in for the job (its progress, its wait and its findings
@@ -416,4 +416,89 @@ test("wear it, see it in the piece list, take it off", async ({ page }) => {
   await expect(damage).toHaveText(before ?? "");
   await expect(helmet.getByTestId("unique-worn")).toHaveCount(0);
   await expect(helmet.getByTestId("gear-view-stat")).toHaveCount(1);
+});
+
+/** An invented price file: Item A and Item C have a price, Item B has none. `hoursOld` is the age of the data. */
+async function priceFile(page: Page, hoursOld = 3) {
+  const dataTime = new Date(Date.now() - hoursOld * 3_600_000).toISOString();
+  await page.route(PRICES_URL, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      headers: { "access-control-allow-origin": "*" },
+      body: JSON.stringify({
+        format: 1,
+        source: "poe.ninja",
+        league: { id: "test-league", name: "Test league" },
+        currency: { id: "test-orb", name: "Test Orb" },
+        dataTime,
+        items: [
+          ["Item A", "Invented Helm", 12.5],
+          ["Item C With A Very Long Name That Has To Wrap On A Narrow Screen", "Invented Ring", 0.35],
+        ],
+      }),
+    }),
+  );
+}
+
+test("prices, the trade link and the source line", async ({ page }) => {
+  await openGear(page);
+  await priceFile(page);
+  await page.getByTestId("uniques-find").click();
+  await expect(page.getByTestId("unique-row")).toHaveCount(3);
+  const prices = page.getByTestId("unique-price");
+  await expect(prices).toHaveText([
+    "About 13 Test Orb on poe.ninja",
+    "No price on poe.ninja",
+    "About 0.35 Test Orb on poe.ninja",
+  ]);
+  await expect(page.getByTestId("uniques-prices-note")).toHaveText(
+    "Prices from poe.ninja for the Test league league, 3 hours old. The trade site shows what is offered now.",
+  );
+  const links = page.getByTestId("unique-trade");
+  await expect(links).toHaveCount(3);
+  for (let i = 0; i < 3; i++) {
+    await expect(links.nth(i)).toHaveText("Find it on the trade site");
+    await expect(links.nth(i)).toHaveAttribute(
+      "href",
+      /^https:\/\/www\.pathofexile\.com\/trade2\/search\/poe2\/Test%20league\/[A-Za-z0-9_=-]+$/,
+    );
+    await expect(links.nth(i)).toHaveAttribute("target", "_blank");
+    expect((await links.nth(i).boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+  }
+  const small = await page.getByTestId("uniques").evaluate((root) => {
+    const sizes: number[] = [];
+    for (const el of root.querySelectorAll("*")) {
+      const own = Array.from(el.childNodes).some(
+        (n) => n.nodeType === 3 && (n.textContent ?? "").trim() !== "",
+      );
+      if (own) sizes.push(Number.parseFloat(getComputedStyle(el).fontSize));
+    }
+    return Math.min(...sizes);
+  });
+  expect(small).toBeGreaterThanOrEqual(12);
+  await expectFits(page);
+  await shot(page, "uniques-prices-390.png");
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await shot(page, "uniques-prices-1280.png");
+});
+
+test("old prices say so", async ({ page }) => {
+  await openGear(page);
+  await priceFile(page, 49);
+  await page.getByTestId("uniques-find").click();
+  await expect(page.getByTestId("uniques-prices-note")).toHaveText(
+    "Prices from poe.ninja for the Test league league, 2 days old, so they may be out of date. The trade site shows what is offered now.",
+  );
+});
+
+test("no price file: one sentence, no price lines, no links", async ({ page }) => {
+  await openGear(page);
+  await page.getByTestId("uniques-find").click();
+  await expect(page.getByTestId("unique-row")).toHaveCount(3);
+  await expect(page.getByTestId("uniques-prices-note")).toHaveText(
+    "No prices: the price list could not be loaded.",
+  );
+  await expect(page.getByTestId("unique-price")).toHaveCount(0);
+  await expect(page.getByTestId("unique-trade")).toHaveCount(0);
 });

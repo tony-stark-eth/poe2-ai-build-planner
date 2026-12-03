@@ -160,6 +160,15 @@ export function AboutDialog() {
               </ExternalLink>
               .
             </dd>
+            <dt>Prices</dt>
+            <dd data-testid="about-prices">
+              Prices of unique items come from{" "}
+              <ExternalLink href="https://poe.ninja/poe2/economy" testId="about-prices-link">
+                poe.ninja
+              </ExternalLink>
+              . A workflow of this project collects them every three hours and publishes them on the project's
+              page; the app reads that page and never contacts poe.ninja. Prices are approximate.
+            </dd>
             <TreeCheck />
           </dl>
           <p data-testid="about-disclaimer">Not affiliated with or endorsed by Grinding Gear Games.</p>

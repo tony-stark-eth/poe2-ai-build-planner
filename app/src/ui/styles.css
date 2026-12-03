@@ -2615,8 +2615,17 @@ button.unique-off {
   color: var(--muted);
   font-size: 0.85rem;
 }
-.unique-row-note {
+.unique-row-note,
+.unique-row-price {
   font-size: 0.85rem;
+}
+.unique-row-trade {
+  font-size: 0.85rem;
+}
+.unique-row-trade a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
 }
 .unique-effects {
   font-size: 0.85rem;

@@ -1,7 +1,10 @@
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { guideSession, optimise, rankSession, session, uniqueSession } from "../engine/app-session";
 import { bestRunning } from "../engine/best-state";
 import type { WearSlot } from "../engine/protocol";
+import { ensurePrices, uniquePrices } from "../prices/price-store";
+import { type PricesFile, priceLine, pricesNote, tradeUrl } from "../prices/prices";
+import { ExternalLink } from "./ExternalLink";
 import { type UniqueGroupView, type UniqueRowView, uniqueBusySentence, uniquesViewOf } from "./unique-view";
 
 /** The lines PoB2 does not calculate, folded under their count. */
@@ -20,6 +23,10 @@ export function NotCalculated(props: { value: { summary: string; lines: string[]
 
 function Row(props: {
   row: UniqueRowView;
+  /** The price line; null while there is no price file. */
+  price: string | null;
+  /** The trade search; null until its address is built or when there is no file. */
+  link: string | null;
   disabled: boolean;
   onWear: (slot: WearSlot, name: string) => void;
 }) {
@@ -51,6 +58,18 @@ function Row(props: {
             {row.grants}
           </p>
         )}
+        {props.price !== null && (
+          <p class="unique-row-price" data-testid="unique-price">
+            {props.price}
+          </p>
+        )}
+        {props.link !== null && (
+          <p class="unique-row-trade">
+            <ExternalLink href={props.link} testId="unique-trade">
+              Find it on the trade site
+            </ExternalLink>
+          </p>
+        )}
         {row.notCalculated && <NotCalculated value={row.notCalculated} />}
         {row.error !== null && <p class="unique-row-note">{row.error}</p>}
       </div>
@@ -69,6 +88,8 @@ function Row(props: {
 
 function Group(props: {
   group: UniqueGroupView;
+  prices: PricesFile | null;
+  links: Record<string, string>;
   disabled: boolean;
   onWear: (slot: WearSlot, name: string) => void;
 }) {
@@ -77,7 +98,14 @@ function Group(props: {
       <h4>{props.group.title}</h4>
       <ul class="unique-group-list">
         {props.group.rows.map((row) => (
-          <Row key={row.key} row={row} disabled={props.disabled} onWear={props.onWear} />
+          <Row
+            key={row.key}
+            row={row}
+            price={props.prices === null ? null : priceLine(props.prices, row.name, row.base)}
+            link={props.links[row.key] ?? null}
+            disabled={props.disabled}
+            onWear={props.onWear}
+          />
         ))}
       </ul>
     </section>
@@ -108,6 +136,34 @@ export function UniqueItems(props: {
       );
     else if (typeof answer === "object") setRefused(answer.refused);
   };
+  // the price file is asked for once the list is shown; the trade links are packed (asynchronously) once rows and file are there
+  const shown = view.kind === "ready";
+  useEffect(() => {
+    if (shown) void ensurePrices();
+  }, [shown]);
+  const priceState = uniquePrices.value;
+  const prices = typeof priceState === "object" ? priceState : null;
+  const [links, setLinks] = useState<Record<string, string>>({});
+  const rows = view.kind === "ready" ? view.groups.flatMap((g) => g.rows) : [];
+  const rowsKey = rows.map((r) => r.key).join("\n");
+  useEffect(() => {
+    if (prices === null || rows.length === 0) {
+      setLinks({});
+      return;
+    }
+    let live = true;
+    void Promise.all(
+      rows.map(async (r) => [r.key, await tradeUrl(prices.league.name, r.name, r.base)] as const),
+    ).then(
+      (pairs) => {
+        if (live) setLinks(Object.fromEntries(pairs));
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [prices, rowsKey]);
   const again = () => {
     uniqueSession.forgetOutcome();
     void start();
@@ -164,8 +220,20 @@ export function UniqueItems(props: {
         <>
           {view.none !== null && <p data-testid="uniques-none">{view.none}</p>}
           {view.groups.map((g) => (
-            <Group key={g.verdict} group={g} disabled={props.fitting} onWear={props.onWear} />
+            <Group
+              key={g.verdict}
+              group={g}
+              prices={prices}
+              links={links}
+              disabled={props.fitting}
+              onWear={props.onWear}
+            />
           ))}
+          {rows.length > 0 && priceState !== "loading" && (
+            <p class="unique-summary" data-testid="uniques-prices-note">
+              {pricesNote(prices, Date.now())}
+            </p>
+          )}
           <p class="unique-summary" data-testid="uniques-summary">
             {view.summary}
           </p>

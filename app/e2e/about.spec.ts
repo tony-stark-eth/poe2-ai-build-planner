@@ -49,6 +49,11 @@ test.describe("About on a desktop", () => {
     await expect(page.getByTestId("about-disclaimer")).toHaveText(
       "Not affiliated with or endorsed by Grinding Gear Games.",
     );
+    await expect(page.getByTestId("about-prices")).toContainText("Prices are approximate.");
+    await expect(page.getByTestId("about-prices-link")).toHaveAttribute(
+      "href",
+      "https://poe.ninja/poe2/economy",
+    );
     await expect(about).toContainText("Every six hours the app asks GitHub whether a newer version exists.");
     await expect(about.getByRole("link", { name: "Project page" })).toHaveAttribute("href", PROJECT);
     await expect(about.getByRole("link", { name: "Licence" })).toHaveAttribute(

@@ -10,7 +10,11 @@
     "fs:allow-write-file",
     {
       "identifier": "opener:allow-open-url",
-      "allow": [{ "url": "https://github.com/**" }]
+      "allow": [
+        { "url": "https://github.com/**" },
+        { "url": "https://www.pathofexile.com/trade2/**" },
+        { "url": "https://poe.ninja/**" }
+      ]
     }
   ]
 }
