@@ -154,7 +154,7 @@ export function ItemCheckDialog() {
       <p class="import-error" data-testid="item-check-refused" role="alert">
         {refused}
       </p>
-      {current && <Card card={current} />}
+      {/* The buttons stay next to the field: a card with two places is longer than a phone screen. */}
       <div class="dialog-buttons">
         <button type="button" data-testid="item-check-run" disabled={working} onClick={() => void run()}>
           {working ? "Checking the item…" : "Check"}
@@ -170,6 +170,7 @@ export function ItemCheckDialog() {
           Close
         </button>
       </div>
+      {current && <Card card={current} />}
     </dialog>
   );
 }
