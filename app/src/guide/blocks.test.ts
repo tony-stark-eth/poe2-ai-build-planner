@@ -495,4 +495,13 @@ describe("the largest hit line", () => {
     expect(assumptions.split("does not know which damage a given boss deals").length).toBe(2);
     expect(assumptions).toContain('its enemy setting "Test Enemy"');
   });
+
+  it("has neither the line nor the two sentences when every value is null", () => {
+    const text = guideText(
+      withHit({ physical: null, fire: null, cold: null, lightning: null, chaos: null, enemy: "Test Enemy" }),
+    );
+    expect(text).not.toContain("Largest hit you survive at full life");
+    expect(text).not.toContain("does not know which damage a given boss deals");
+    expect(text).not.toContain("Test Enemy");
+  });
 });
