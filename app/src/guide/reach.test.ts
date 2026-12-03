@@ -48,6 +48,12 @@ describe("reachLevels", () => {
         expect(list - open.length).toBe((w as NonNullable<typeof w>)[key].taken);
         // every listed node lies after the level
         for (const x of open) expect(x.level === null || x.level > level).toBe(true);
+        // for every later level of the same step the count matches whereYouAre
+        for (let l2 = level; l2 <= s.level; l2++) {
+          const w2 = whereYouAre(g, l2)?.have.atLevel;
+          const taken = list - open.length + open.filter((x) => x.level !== null && x.level <= l2).length;
+          expect(taken).toBe((w2 as NonNullable<typeof w2>)[key].taken);
+        }
       }
     }
   });
@@ -132,6 +138,14 @@ describe("reachLevels", () => {
 });
 
 describe("reachGroups", () => {
+  it("keeps small nodes after the last big node of the same level in their own group", () => {
+    const out = reachGroups([r(big(1, "A"), 35), r(small(2), 35)]);
+    expect(out.groups).toEqual([
+      { level: 35, names: ["A"], small: 0 },
+      { level: 35, names: [], small: 1 },
+    ]);
+  });
+
   const r = (n: OrderNode, level: number | null): NodeReach => ({ node: n, level });
   const small = (id: number) => node(id);
 
