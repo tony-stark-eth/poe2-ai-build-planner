@@ -122,7 +122,8 @@ jobs:
           mkdir -p "$site/best" "$site/prices"
           # a failed request aborts the run: deploying without best/ would delete every best build
           curl -fsSL --retry 3 -o "$site/best/index.json" "$SITE_URL/best/index.json?run=$GITHUB_RUN_ID"
-          for file in $(node -e 'const i=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));for(const e of i.files??[])console.log(e.file)' "$site/best/index.json"); do
+          files=$(node -e 'const i=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));for(const e of i.files??[])console.log(e.file)' "$site/best/index.json")
+          for file in $files; do
             curl -fsSL --retry 3 -o "$site/best/$file" "$SITE_URL/best/$file?run=$GITHUB_RUN_ID"
           done
           cp "$RUNNER_TEMP/new/uniques.json" "$site/prices/uniques.json"
@@ -133,11 +134,15 @@ jobs:
           site="$RUNNER_TEMP/site"
           test -s "$site/best/index.json"
           test -s "$site/prices/uniques.json"
+          # the index must hold a list; the number of files checked must equal the number it lists
+          listed=$(node -e 'const i=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));if(!Array.isArray(i.files))process.exit(1);console.log(i.files.length)' "$site/best/index.json")
           count=0
-          for file in $(node -e 'const i=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));for(const e of i.files??[])console.log(e.file)' "$site/best/index.json"); do
+          files=$(node -e 'const i=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));for(const e of i.files??[])console.log(e.file)' "$site/best/index.json")
+          for file in $files; do
             test -s "$site/best/$file" || { echo "::error::best/$file is missing"; exit 1; }
             count=$((count + 1))
           done
+          test "$count" -eq "$listed" || { echo "::error::the index lists $listed files, $count were checked"; exit 1; }
           echo "best/index.json and its $count files are in the folder"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

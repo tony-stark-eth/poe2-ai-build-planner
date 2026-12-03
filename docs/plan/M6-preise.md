@@ -2,7 +2,7 @@
 
 Stand: 3. Dezember 2026, nach der Gegenprüfung (letzter Abschnitt). Rang 5 der Gegenprüfung (`reports/wettbewerb-2026-12/gegenpruefung-fable.md`, Abschnitt 5), Punkt „Uniques aus PoB2 im Slot durchrechnen, mit Link auf die Handelsseite“ in M6. Ziel: fertig vor dem Einfrieren am 6. Dezember abends, gebaut und geprüft an einem Tag.
 
-Vor dem Merge nötig: das Ja des Auftraggebers zu Preisen (Offen, Frage 1). Ohne Ja wird nur der Link gebaut (siehe „Ohne Ja“).
+Probelauf (3. Dezember): `core.primary` ist da (`divine`), es gibt keinen `Last-Modified`-Kopf und nur einen schwachen ETag, rund 660 Stücke, rund 31 KB. Offene Fragen 1 und 2 sind damit beantwortet. Preise sind in Divine Orb; etwa ein Drittel der Stücke liegt unter 0.01, die Zeile sagt dann „Under 0.01 <Währung> on poe.ninja“. Das Listenfeld aus Entscheidung 5 ist nicht in der Datei (nur Name, Base, Preis); die Zahl der Angebote nutzt die App nicht. Der User-Agent ist „poe2-ai-build-planner (+https://github.com/tony-stark-eth/poe2-ai-build-planner)“. Der Merge braucht das Ja des Auftraggebers (Offen, Frage 1); die Texte in README und `CLAUDE.md` schreibt der Lead.
 
 ## Problem
 
