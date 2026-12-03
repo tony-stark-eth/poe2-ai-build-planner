@@ -127,6 +127,45 @@ function wearText(slot, text, offhandOff)
   fullNow()
   return worn
 end
+-- a one-handed weapon base whose type PoB2's weaponTypeInfo does not list (its misc calculator counts it as two-handed), as
+-- an identified rare's text; and an off-hand base put in Weapon 2 so that the pair can be measured
+function unlistedOneHandText()
+  local names = {}
+  for name, base in pairs(data.itemBases) do
+    if not base.armour and not base.flask and not base.charm and not data.weaponTypeInfo[base.type]
+      and base.tags and base.tags.onehand and not base.tags.twohand then
+      names[#names + 1] = name
+    end
+  end
+  table.sort(names)
+  for _, name in ipairs(names) do
+    local base = data.itemBases[name]
+    local text = table.concat({ "Item Class: " .. base.type, "Rarity: Rare", "Tester's Pick", name, "--------", "Item Level: 80" }, "\\n")
+    local item = new("Item"):Item(text)
+    if item.base and build.itemsTab:IsItemValidForSlot(item, "Weapon 1") then return text end
+  end
+  return ""
+end
+function holdOffhand()
+  local names = {}
+  for name, base in pairs(data.itemBases) do
+    if base.armour and (base.type == "Shield" or base.type == "Focus") then names[#names + 1] = name end
+  end
+  table.sort(names)
+  local w2 = build.itemsTab.slots["Weapon 2"]
+  for _, name in ipairs(names) do
+    local base = data.itemBases[name]
+    local text = table.concat({ "Item Class: " .. base.type, "Rarity: Rare", "Tester's Guard", name, "--------", "Item Level: 80" }, "\\n")
+    local item = new("Item"):Item(text)
+    if item.base and build.itemsTab:IsItemValidForSlot(item, "Weapon 2") then
+      build.itemsTab:AddItem(item, true)
+      w2:SetSelItemId(item.id)
+      fullNow()
+      return true
+    end
+  end
+  return false
+end
 function flaskBaseName()
   local names = {}
   for name, base in pairs(data.itemBases) do if base.flask then names[#names + 1] = name end end
@@ -248,6 +287,24 @@ describe("checkItem", { skip: !clone && "POB2_CLONE is not set" }, () => {
       assert.equal(damageOf(block.after), full[0], `full damage ${entry.label}`);
       assert.equal(state(), before, `after the helper ${entry.label}`);
     }
+  });
+
+  it("a one-handed type the misc calculator does not list keeps the off-hand, as wearing it does", () => {
+    for (const entry of builds) {
+      hold(entry);
+      const text = run("return unlistedOneHandText()");
+      const held = run("return tostring(holdOffhand())");
+      if (text === "" || held !== "true") continue;
+      const block = check(text, "Weapon 1").slots[0];
+      assert.equal(block.twoHandedOffhand, false, `no off-hand line ${entry.label}`);
+      const full = run(`return wearText("Weapon 1", ${JSON.stringify(text)}, false)`)
+        .split("|")
+        .map(Number);
+      assert.equal(damageOf(block.after), full[0], `damage ${entry.label}`);
+      assert.equal(block.after.TotalEHP, full[1], `survival ${entry.label}`);
+      return;
+    }
+    assert.fail("no build could hold such an item and an off-hand");
   });
 
   it("refuses with the engine's sentences", () => {

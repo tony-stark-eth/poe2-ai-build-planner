@@ -4243,7 +4243,11 @@ function engine_api.checkItem(text)
     local control = slots[slot]
     return control and build.itemsTab.items[control.selItemId]
   end
-  local twoHanded = not uniqueOneHanded(probe.base.type)
+  -- the hand shape comes from the base's tags; PoB2's misc calculator reads it from weaponTypeInfo instead (a type missing
+  -- there counts as two-handed), and where the two disagree the measurement runs on the full path
+  local tagTwoHanded = probe.base.tags and probe.base.tags.twohand and true or false
+  local twoHanded = tagTwoHanded
+  local miscTwoHanded = not (data.weaponTypeInfo[probe.base.type] or {}).oneHand
   local _, newGrants = uniqueLines(probe)
   local results, order = {}, {}
   for i, slot in ipairs(CHECK_SLOTS) do order[slot] = i end
@@ -4269,7 +4273,8 @@ function engine_api.checkItem(text)
       local w2 = held("Weapon 2")
       local offhand = twoHanded and slot == "Weapon 1" and w2 ~= nil and not (probe.base.type == "Bow" and w2.base.type == "Quiver")
       local p = { slot = slot, item = item, current = current, grants = grants, offhand = offhand }
-      if not grants then
+      p.full = grants ~= nil or (slot == "Weapon 1" and w2 ~= nil and miscTwoHanded ~= tagTwoHanded)
+      if not p.full then
         local o = calcFunc({ repSlotName = slot, repItem = item }, false)
         p.before, p.beforeResistances = baseStats, baseResistances
         p.after, p.afterResistances = report.json(o, report.stats), resistanceState(o)
@@ -4292,7 +4297,7 @@ function engine_api.checkItem(text)
   end
   local fullPending = {}
   for _, p in ipairs(pending) do
-    if p.grants then
+    if p.full then
       local w2control, w2id = slots["Weapon 2"], slots["Weapon 2"].selItemId
       if p.offhand then w2control:SetSelItemId(0) end
       local ok, err = pcall(function()
