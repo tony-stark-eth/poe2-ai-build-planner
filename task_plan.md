@@ -41,6 +41,7 @@ Folge (unabhängige Durchsicht vom 29. November, `docs/plan/M5-starttag.md`): Am
 - [x] GitHub Actions baut für Linux, Windows und Android
 - [x] macOS-Paket (3. Dezember, Pull Request 147, Wunsch des Auftraggebers): Job `build-macos` baut eine `.dmg` für Apple Silicon und Intel, nur ad hoc signiert (kein Apple-Entwicklerkonto), und legt sie in den Release-Entwurf. Auf einem echten Mac noch nicht gestartet
 - [x] Links auf die neuesten Pakete oben in der README (3. Dezember, Pull Request 147, Wunsch des Auftraggebers): `preview.yml` legt die Pakete jedes CI-Laufs auf `main` unter festen Namen in die Vorabveröffentlichung `preview` (kein Release, als Testbuild gekennzeichnet); Download ohne Anmeldung
+- [x] Android-Job: der Build-Schritt läuft nach einem Fehler einmal neu, 90 Sekunden später (3. Dezember, Pull Request 149). Maven Central antwortete den Runnern zweimal mit 429; der zweite Versuch kam beide Male durch
 - [x] Datenlader: Baum-Export 0.5.5 von GitHub laden, lokal ablegen, Datenstand anzeigen
 - [x] Test der Oberfläche im Browser ohne Bildschirm (dieser Rechner hat keinen)
 - [ ] Pakete auf echten Geräten starten: Android erledigt am 28. November (Startbildschirm mit 5.153 Knoten, aus dem Netz geladen), Windows steht aus
