@@ -1130,6 +1130,39 @@ describe("new build", () => {
     expect(t.session.assumedGear.value).toMatchObject({ excluded: [], supports: t.pool.supports });
   });
 
+  it("keeps what a Support Gem adds through the fit, the stored build and a load; a build without the field loads", async () => {
+    const t = setup();
+    t.pool.supports = [{ id: "A", name: "Alpha Support", tier: 1 }];
+    await (await t.session.createBuild(request)).done;
+    edit(t.history, IDS.a);
+    t.pool.supportsAnswer = [
+      { id: "B", name: "Beta Support", tier: 2, adds: 0.18 },
+      { id: "C", name: "Gamma Support", tier: 1, adds: 0 },
+    ];
+    await t.session.setSupports([]);
+    expect(t.session.assumedGear.value?.supports).toEqual(t.pool.supportsAnswer);
+    const stored = await t.store.get<{ assumed: { supports: unknown } }>(LAST_IMPORT_KEY);
+    expect(stored?.assumed.supports).toEqual(t.pool.supportsAnswer);
+    const next = setup();
+    next.history.value = createHistory(present(t.history));
+    await next.store.put(LAST_IMPORT_KEY, stored);
+    await next.session.resume();
+    await vi.advanceTimersByTimeAsync(60);
+    await next.session.settled();
+    expect(next.session.assumedGear.value?.supports).toEqual(t.pool.supportsAnswer);
+    // a build saved before the field: loads, gems without a number
+    const old = setup();
+    old.history.value = createHistory(present(t.history));
+    await old.store.put(LAST_IMPORT_KEY, {
+      ...stored,
+      assumed: { ...stored?.assumed, supports: [{ id: "B", name: "Beta Support", tier: 2 }] },
+    });
+    await old.session.resume();
+    await vi.advanceTimersByTimeAsync(60);
+    await old.session.settled();
+    expect(old.session.assumedGear.value?.supports).toEqual([{ id: "B", name: "Beta Support", tier: 2 }]);
+  });
+
   describe("fit", () => {
     it("asks the engine for the guide's last-step request: level, tier, left-out gems, quests, endgame penalty", async () => {
       const t = setup();

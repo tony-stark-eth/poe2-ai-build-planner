@@ -86,7 +86,7 @@ describe("guidePdf", () => {
     );
     expect(file).not.toMatch(/CreationDate|ModDate/);
     const id = "0123456789abcdefaaaabbbbccccdddd";
-    expect(file).toContain(`/ID [<${id}> <${id}1d>]`);
+    expect(file).toContain(`/ID [<${id}> <${id}1e>]`);
     const none = text(guidePdf(assembleGuide(input({ inputId: "short" }))).bytes);
     expect(none).not.toContain("/ID");
   });
@@ -151,6 +151,19 @@ describe("guidePdf", () => {
 
   it("reports nothing for text WinAnsi holds", () => {
     expect(guidePdf(guide()).replaced).toEqual([]);
+  });
+
+  it("prints the number of a new Support Gem and the fixed sentence only when a gem carries one", () => {
+    const plain = text(guidePdf(guide()).bytes);
+    expect(plain).not.toContain("more damage");
+    expect(plain).not.toContain("A percentage next to");
+    const answers = (input().answers ?? []).map((a) => ({
+      ...a,
+      supports: a.supports.map((g) => ({ ...g, adds: 0.18 })),
+    }));
+    const file = text(guidePdf(guide({ answers })).bytes);
+    expect(file).toContain("about 18 % more damage");
+    expect(file).toContain("A percentage next to a new Support Gem");
   });
 });
 

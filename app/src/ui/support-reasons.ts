@@ -1,0 +1,14 @@
+import type { ChosenSupport } from "../engine/protocol";
+import { aboutPercent } from "../guide/gear";
+
+/** The fixed text under the list of Support Gems: when the percentages were measured and what they do not mean. */
+export const SUPPORT_REASONS_TEXT =
+  "Picked by calculated damage, one at a time. Each percentage is what the gem adds with the others in place, measured before helper skills; they do not add up to the numbers at the top. Some only pay off under conditions the calculation does not check. Tap one to leave it out: the planner then picks another in its place, so you lose less than the percentage.";
+
+/** The line under a Support Gem: its number as a sentence; undefined for a gem without the field (a build made before). */
+export function supportReason(support: Pick<ChosenSupport, "name" | "adds">): string | undefined {
+  if (support.adds === undefined || !Number.isFinite(support.adds)) return undefined;
+  const percent = aboutPercent(support.adds);
+  if (percent === undefined) return `${support.name}: almost nothing now.`;
+  return `${support.name}: ${percent} more damage with it.`;
+}

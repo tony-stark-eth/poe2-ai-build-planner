@@ -280,6 +280,21 @@ describe("withPublished", () => {
     expect(names).toHaveLength(1);
   });
 
+  it("keeps the Support Gem numbers of a published build's engine part (`adds`) as they were fitted", async () => {
+    const kv = kvBestStore(createMemoryStore());
+    const engine = {
+      code: "xyz",
+      assumed: { supports: [{ id: "g1", name: "Invented Support", tier: 1, adds: 0.18 }] },
+    };
+    const file = { ...fileFor(), snapshot: { tree: { nodes: [1, 2] }, engine } };
+    const s = withPublished(kv, async () => JSON.parse(JSON.stringify(file)));
+    await s.result(KEY, expectFor);
+    expect(await kv.snapshot(KEY, finalKey("skill_a", "Asc One"))).toEqual({
+      tree: { nodes: [1, 2] },
+      engine,
+    });
+  });
+
   it("asks only once per key and start, also when the answer was null, and also at the same time", async () => {
     const kv = kvBestStore(createMemoryStore());
     let calls = 0;

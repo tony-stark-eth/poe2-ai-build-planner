@@ -1958,7 +1958,7 @@ end
 -- damage figure (ties: the lowest id); a round whose best does not raise the figure ends the choice. A skill with no damage
 -- figure gets none. `excluded` (optional, a set of gem ids) names gems that are never candidates. Returns the gems chosen in
 -- order, as {id, name, tier}. The group is left processed but not calculated.
-local function chooseSupports(group, level, count, tierCap, excluded)
+local function chooseSupports(group, level, count, tierCap, excluded, reasons)
   local picked = {}
   local active = group.displaySkillList and group.displaySkillList[group.mainActiveSkill or 1]
   if count <= 0 or not active or report.figure(build.calcsTab.mainOutput) <= 0 then return picked end
@@ -2004,9 +2004,26 @@ local function chooseSupports(group, level, count, tierCap, excluded)
       local effect = data.gems[pick].grantedEffect
       taken[effect] = true
       for _, family in ipairs(effect.gemFamily or {}) do taken[family] = true end
-      group.gemList[#group.gemList + 1] = gemInstance(pick, level)
-      picked[#picked + 1] = { id = pick, name = data.gems[pick].name, tier = data.gems[pick].Tier }
+      local instance = gemInstance(pick, level)
+      group.gemList[#group.gemList + 1] = instance
+      picked[#picked + 1] = { id = pick, name = data.gems[pick].name, tier = data.gems[pick].Tier, instance = instance }
       best = pickFigure
+    end
+    -- with `reasons`: what each chosen gem adds with the others in place (the same figure with it against without it); the
+    -- instance is taken out of the list and put back as the same table in the same place, so the choice does not change
+    if reasons then
+      for _, support in ipairs(picked) do
+        local list = group.gemList
+        local position
+        for i, entry in ipairs(list) do if entry == support.instance then position = i break end end
+        if position then
+          table.remove(list, position)
+          local ok, without = pcall(figureWith, nil)
+          table.insert(list, position, support.instance)
+          if not ok then error(without, 0) end
+          support.adds = gainOf(best, without)
+        end
+      end
     end
     plannerStep("supports", count, count)
   end)
@@ -2732,7 +2749,10 @@ local function madeReply(items, untemplated, chosen, tierName)
     if build.characterLevel < from then disabled = "the skill can be used from level " .. from end
   end
   local assumed = {}
-  for i, support in ipairs(chosen) do assumed[i] = string.format('{"id":%s,"name":%s,"tier":%d}', jstr(support.id), jstr(support.name), support.tier) end
+  for i, support in ipairs(chosen) do
+    assumed[i] = string.format('{"id":%s,"name":%s,"tier":%d%s}', jstr(support.id), jstr(support.name), support.tier,
+      support.adds ~= nil and (',"adds":' .. jnum(support.adds)) or "")
+  end
   local reply = describe()
   reply = reply:sub(1, -2) .. string.format(',"gear":[%s],"gearTier":%s,"gearResists":%d,"supports":[%s],"skillDisabled":%s,"untemplated":%s}',
     table.concat(gear, ","), tierName and jstr(tierName) or "null", tierName and GEAR_TIERS[tierName].resists or 0, table.concat(assumed, ","), disabled and jstr(disabled) or "null",
@@ -3269,7 +3289,7 @@ function engine_api.checkpoint(text)
     false, GEAR_TIERS[tierName], wornList)
   recalculate()
   chooseMainActive(group)
-  local chosen = chooseSupports(group, level, supportSockets(level), supportTierCap(level), excluded)
+  local chosen = chooseSupports(group, level, supportSockets(level), supportTierCap(level), excluded, req.reasons == true)
   recalculate()
   if wantCompanions then chooseCompanions(group, level, wantCompanions) end
   if wantTrigger then chooseTrigger(group, level, wantTrigger, supportSockets(level), excluded) end

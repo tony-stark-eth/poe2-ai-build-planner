@@ -18,7 +18,7 @@ import type { SkillFactsFile } from "../rules/skill-facts";
 // 14: the trigger skill gets Support Gems of its own.
 // 15: the filling spends every free point, the fit counts the resistance penalty of the level's act, and a result carries
 //     the stand-in measurements of its winner (`standIn`).
-export const BEST_RULE_VERSION = 15;
+export const BEST_RULE_VERSION = 16;
 /** The character level the build is made for. */
 export const BEST_BUILD_LEVEL = 90;
 /** How many candidates are tried with a small budget. */

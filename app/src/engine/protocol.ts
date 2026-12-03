@@ -348,6 +348,8 @@ export interface ChosenSupport {
   id: string;
   name: string;
   tier: number;
+  /** What the gem adds with the others in place, as a fraction of the damage figure (0.18 is 18 %); only when the request asked for `reasons`. */
+  adds?: number;
 }
 
 /** What createBuild answers: the build as loadBuild says it, and what was made for it. */
@@ -438,6 +440,8 @@ export interface SlotUpgrade {
 /** The request of `checkpoint`: the tree is what `setTree` takes; its own level is replaced by `level`. */
 export interface CheckpointRequest {
   level: number;
+  /** Also measure what each chosen Support Gem adds with the others in place (`adds` of `ChosenSupport`); the fit always asks. */
+  reasons?: boolean;
   tree: TreeSpec;
   tier: GearTier;
   /** Support gem ids that are never chosen. */
