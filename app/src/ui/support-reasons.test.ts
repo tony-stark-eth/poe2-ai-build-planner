@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SUPPORT_REASONS_TEXT, supportReason } from "./support-reasons";
+import { SUPPORT_PLAIN_TEXT, SUPPORT_REASONS_TEXT, supportReason, supportsText } from "./support-reasons";
 
 describe("the reason line of a Support Gem", () => {
   it("says about N % for a gain that rounds to 1 % or more", () => {
@@ -33,5 +33,18 @@ describe("the reason line of a Support Gem", () => {
   it("has the fixed text with the honest last half sentence", () => {
     expect(SUPPORT_REASONS_TEXT).toContain("so you lose less than the percentage.");
     expect(SUPPORT_REASONS_TEXT).toContain("do not add up to the numbers at the top");
+  });
+});
+
+describe("the fixed text under the list of Support Gems", () => {
+  it("speaks about percentages when one gem shows a number", () => {
+    expect(supportsText([{ name: "Invented Support" }, { name: "Other Support", adds: 0.05 }])).toBe(
+      SUPPORT_REASONS_TEXT,
+    );
+  });
+
+  it("keeps the plain text for a build made before the numbers existed", () => {
+    expect(supportsText([{ name: "Invented Support" }, { name: "Other Support" }])).toBe(SUPPORT_PLAIN_TEXT);
+    expect(SUPPORT_PLAIN_TEXT).not.toContain("percentage");
   });
 });

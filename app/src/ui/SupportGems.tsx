@@ -1,7 +1,7 @@
 import { useState } from "preact/hooks";
 import { session } from "../engine/app-session";
 import { listNames } from "./list-names";
-import { SUPPORT_REASONS_TEXT, supportReason } from "./support-reasons";
+import { supportReason, supportsText } from "./support-reasons";
 
 /**
  * The support gems the planner chose for a made build, one button each to leave it out, and the gems left out, one button each
@@ -88,7 +88,7 @@ export function SupportGems() {
                   </span>
                 );
               })}
-              <span class="gear-supports-text">{SUPPORT_REASONS_TEXT}</span>
+              <span class="gear-supports-text">{supportsText(supports)}</span>
             </div>
           )}
           {excluded.length > 0 && (
