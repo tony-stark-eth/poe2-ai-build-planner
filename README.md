@@ -225,7 +225,7 @@ This project stands on the work of others.
 
 - **[Path of Building Community](https://github.com/PathOfBuildingCommunity)** maintains [Path of Building for Path of Exile 2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) (MIT license, originally written by David Gowor, known as Openarl). It is the calculation engine behind every number in this app. The planner runs it unchanged and downloads it at run time. If the numbers help you, the thanks belong to them.
 - **[Grinding Gear Games](https://www.grindinggear.com/)** made Path of Exile 2 and publishes the [passive tree export](https://github.com/grindinggear/poe2-skilltree-export) the app loads.
-- **[poe.ninja](https://poe.ninja/)** lists the public ladder builds that serve as test references.
+- **[poe.ninja](https://poe.ninja/)** lists the public ladder builds that serve as test references, and its economy data give the approximate prices shown next to unique items. A workflow of this project fetches them every three hours; the app never contacts poe.ninja.
 - **[Lua](https://www.lua.org/)**, [LuaBitOp](https://bitop.luajit.org/), [luautf8](https://github.com/starwing/luautf8), [Emscripten](https://emscripten.org/) and [musl](https://musl.libc.org/) make it possible to run Path of Building 2 as WebAssembly.
 - **[Tauri](https://tauri.app/)**, [PixiJS](https://pixijs.com/), [Preact](https://preactjs.com/) and [Vite](https://vite.dev/) carry the app itself.
 - **[Cinzel](https://github.com/NDISCOVER/Cinzel)** by the Cinzel Project Authors and **[Source Sans 3](https://github.com/adobe-fonts/source-sans)** by Adobe are the app's fonts (SIL Open Font License 1.1).
