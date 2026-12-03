@@ -38,6 +38,11 @@ export type DamageKind = "hit" | "damage over time" | "per minion";
 export interface Stats extends Record<StatKey, number | null> {
   DamageKind?: DamageKind | null;
   MinionLimit?: number | null;
+  /** The highest value of each resistance (the capped value plus what is missing to it, both from PoB2); absent in an older answer. */
+  FireResistMax?: number | null;
+  ColdResistMax?: number | null;
+  LightningResistMax?: number | null;
+  ChaosResistMax?: number | null;
 }
 
 /**

@@ -30,6 +30,8 @@ interface FakeOptions {
   noClipboard?: boolean;
   /** The Runic Ward the fake build has; default 0. */
   ward?: number;
+  /** The highest Fire resistance the fake engine says; default 75 (the other three stay 75). */
+  resistMax?: number;
   /** The Energy Shield the fake build has; default 150. */
   energyShield?: number;
   /** What the fake engine says the damage figure is; default: nothing (an older answer). */
@@ -60,6 +62,10 @@ async function fakeEngine(page: Page, options: FakeOptions = {}): Promise<void> 
       ColdResist: 75,
       LightningResist: -10,
       ChaosResist: 0,
+      FireResistMax: o.resistMax ?? 75,
+      ColdResistMax: 75,
+      LightningResistMax: 75,
+      ChaosResistMax: 75,
       Str: 0,
       Dex: 0,
       Int: 0,
@@ -375,13 +381,20 @@ test.describe("stats bar, desktop", () => {
   });
 
   test("shows the numbers of the engine, formatted, and puts the build on the tree", async ({ page }) => {
-    await open(page);
+    await open(page, { resistMax: 78 });
     await importCode(page);
     await expect(value(page, "TotalDPS")).toHaveText("1,234,567");
     await expect(value(page, "Life")).toHaveText("4,321");
     await expect(value(page, "TotalEHP")).toHaveText("123,457");
     await expect(value(page, "FireResist")).toHaveText("75%");
     await expect(value(page, "LightningResist")).toHaveText("-10%");
+    // the highest value of each resistance comes with the numbers; a row at its maximum has no line
+    await expect(page.getByTestId("stat-FireResist-note")).toHaveText("3% under its maximum of 78%");
+    await expect(page.getByTestId("stat-ColdResist-note")).toHaveCount(0);
+    await expect(page.getByTestId("stat-LightningResist-note")).toHaveText("85% under its maximum of 75%");
+    const tile = page.getByTestId("lowest-resist-note");
+    await expect(tile).toBeVisible();
+    await expect(tile).toHaveText("85% under its maximum of 75%");
     await expect(page.getByTestId("stat-pairs").locator(".counter-label")).toHaveText([
       "DPS",
       "Life",

@@ -176,6 +176,9 @@ describe("our engine on the PoB2 clone", { skip: !clone && "POB2_CLONE is not se
             assert.equal(b.className, cls.name);
             assert.equal(b.level, LEVEL);
             assert.ok(isNumber(b.stats.Life) && b.stats.Life > 0, "no life");
+            // derived from PoB2's Missing<Element>Resist: a rename there makes these null and shows here
+            for (const e of ["Fire", "Cold", "Lightning", "Chaos"])
+              assert.ok(isNumber(b.stats[`${e}ResistMax`]), `no ${e}ResistMax (a rename in PoB2?)`);
             assert.ok(Array.isArray(b.gear) && b.gear.length > 0, "no gear");
             assert.ok(Array.isArray(b.supports), "supports is not a list");
             assert.ok(Array.isArray(b.companions), "companions is not a list");
