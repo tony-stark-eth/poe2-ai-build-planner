@@ -531,6 +531,30 @@ for (const size of [
       expect(await page.getByTestId("gear-note").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
         true,
       );
+      // the check of the chosen tier stands before the word, not over its last letter
+      const chosen = page.getByTestId("gear-note").locator('.gear-tier-option[data-checked="true"]');
+      const fit = await chosen.evaluate((label) => {
+        const box = label.getBoundingClientRect();
+        const name = label.querySelector(".gear-tier-name")?.getBoundingClientRect();
+        const mark = getComputedStyle(label, "::after");
+        const markWidth = Number.parseFloat(mark.width);
+        const markMargin = Number.parseFloat(mark.marginRight);
+        return {
+          nameLeft: name?.left ?? 0,
+          nameRight: name?.right ?? 0,
+          boxLeft: box.left,
+          boxRight: box.right,
+          markWidth,
+          markMargin,
+          position: mark.position,
+          fits: label.scrollWidth <= label.clientWidth,
+        };
+      });
+      expect(fit.position).toBe("static");
+      expect(fit.fits).toBe(true);
+      // the check (width plus margin) lies between the box edge and the word
+      expect(fit.nameLeft - fit.boxLeft).toBeGreaterThanOrEqual(fit.markWidth + fit.markMargin);
+      expect(fit.nameRight).toBeLessThanOrEqual(fit.boxRight);
 
       // a reload keeps the build and the note, and does not open the optimiser again
       await page.reload();

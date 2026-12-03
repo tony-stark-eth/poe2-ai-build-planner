@@ -1142,8 +1142,19 @@ button[data-testid="export-game"] {
 .gear-tier-row .gear-tier-option {
   flex: none;
   min-height: 30px;
+  flex-direction: row;
+  align-items: center;
   justify-content: center;
   padding: 0.2rem 0.6rem;
+}
+/* the check stands before the word (like the other chosen buttons), not over its last letter */
+.gear-tier-row .gear-tier-option[data-checked="true"]::after {
+  position: static;
+  order: -1;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-right: 6px;
 }
 .newbuild-dialog {
   width: min(40rem, calc(100vw - 1.5rem));
