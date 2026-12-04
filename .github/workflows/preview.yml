@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   preview:
-    if: github.event_name == 'pull_request' || github.event.workflow_run.event == 'push'
+    if: github.event_name == 'pull_request' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -41,7 +41,7 @@ jobs:
           sha=$RUN_SHA
           if [ -z "$id" ]; then
             # dry run: the newest main run that built packages
-            for candidate in $(gh run list --repo "$REPO" --workflow ci.yml --branch main --event push --limit 30 \
+            for candidate in $(gh run list --repo "$REPO" --workflow ci.yml --branch main --event push --status success --limit 30 \
                 --json databaseId -q '.[].databaseId'); do
               if gh api "repos/$REPO/actions/runs/$candidate/artifacts" -q '.artifacts[].name' | grep -qx android-apk; then
                 id=$candidate
