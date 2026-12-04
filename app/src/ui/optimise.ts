@@ -444,8 +444,10 @@ export function createOptimise(deps: OptimiseDeps): {
     evalRun = controller;
     const live = (): boolean => evalRun === controller;
     const previous = composition.peek();
+    // with every branch accepted the composed tree is the proposal itself, and its numbers are the fitted ones the proposal carries
+    const whole = off.size === 0;
     composition.value = {
-      totals: previous?.totals ?? p.result.stats,
+      totals: whole ? p.result.stats : (previous?.totals ?? p.result.stats),
       figures: previous?.figures ?? new Map(),
       computing: true,
       answered: previous?.answered ?? false,
@@ -482,7 +484,7 @@ export function createOptimise(deps: OptimiseDeps): {
           });
         });
         composition.value = {
-          totals: totals ?? p.result.stats,
+          totals: whole ? p.result.stats : (totals ?? p.result.stats),
           figures,
           computing: false,
           answered: totals !== null,
@@ -492,7 +494,7 @@ export function createOptimise(deps: OptimiseDeps): {
       .catch((e: unknown) => {
         if (!live() || controller.signal.aborted) return;
         composition.value = {
-          totals: composition.peek()?.totals ?? p.result.stats,
+          totals: whole ? p.result.stats : (composition.peek()?.totals ?? p.result.stats),
           figures: new Map(),
           computing: false,
           answered: false,
