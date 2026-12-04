@@ -563,7 +563,8 @@ function Body() {
         </div>
       );
     case "ready":
-      return <Ready state={state} stale={stale} />;
+      // keyed by the open entry: the level field is seeded once, so another build must mount it again
+      return <Ready key={openEntryId.value ?? ""} state={state} stale={stale} />;
     case "superseded":
       return (
         <div class="guide-scroll">
