@@ -49,6 +49,7 @@ import { engineIdNow } from "./engine-id";
 import { POB_MANIFEST } from "./manifest";
 import { OPTIMISE_RUNNING } from "./pool";
 import { rulesPack, skillRulesPack } from "./rules-pack";
+import { buildSettledOf, until } from "./settled";
 
 /**
  * The tool interface for a language model (see `src/tools`): the same session, optimiser, tree and search the interface
@@ -57,20 +58,8 @@ import { rulesPack, skillRulesPack } from "./rules-pack";
 const ENGINE_OFF_FOR_RULES =
   "The calculation engine is off for this game version, so there are no rules from it.";
 
-const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-
 /** How long a tool waits for a build in the making: below the wait of a tool, which clients cut after about a minute. */
 const BUILD_SETTLED_MS = 40_000;
-
-/** Polls until `done` holds; false when `ms` ran out. */
-async function until(done: () => boolean, ms: number): Promise<boolean> {
-  const end = Date.now() + ms;
-  while (!done()) {
-    if (Date.now() > end) return false;
-    await wait(20);
-  }
-  return true;
-}
 
 const versionNow = () => source.peek().version;
 
@@ -219,11 +208,7 @@ const assistant: AssistantDeps = {
   },
 };
 
-const buildSettled = (): Promise<boolean> =>
-  until(
-    () => !session.making.peek() && !session.fitting.peek() && session.engine.peek().kind !== "calculating",
-    BUILD_SETTLED_MS,
-  );
+const buildSettled = (): Promise<boolean> => buildSettledOf(session, BUILD_SETTLED_MS);
 
 export const tools = createTools({
   graph: () => graph.peek(),
