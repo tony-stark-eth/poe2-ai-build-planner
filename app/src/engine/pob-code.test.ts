@@ -72,3 +72,13 @@ describe("PoB code", () => {
     await expect(decodePobCode(likePob("just words"))).rejects.toThrow(/not a build/);
   });
 });
+
+describe("decodePobCode size limit", () => {
+  it("refuses a code that unpacks to more than maxBytes, and takes one below it", async () => {
+    const xml = `<PathOfBuilding2>${"a".repeat(2_000_000)}</PathOfBuilding2>`;
+    const code = await encodePobCode(xml);
+    await expect(decodePobCode(code, 1_000_000)).rejects.toThrow(/more than a build can hold/);
+    expect(await decodePobCode(code, 3_000_000)).toBe(xml);
+    expect(await decodePobCode(code)).toBe(xml);
+  });
+});
