@@ -1818,13 +1818,23 @@ export function createSession(deps: SessionDeps) {
     if (!pool || !imported || index === mainSkill.peek()) return;
     const mine = ++seq;
     const p = pool;
+    const owner = builds;
+    const was = imported;
     const before = mainSkill.peek();
     // The choice shows at once; the numbers are dimmed until the engine answers; an error brings the old choice back.
     mainSkill.value = index;
     engine.value = { kind: "calculating" };
     try {
       const outcome = await p.setMainSkill(index);
-      if (outcome.status !== "ok" || mine !== seq) return;
+      if (outcome.status !== "ok") return;
+      if (mine !== seq) {
+        // a tree change sent meanwhile brings the numbers; the choice still holds for the same build
+        if (owner === builds && imported === was && mainSkill.peek() === index) {
+          skillUse.value = null;
+          await keepEngine();
+        }
+        return;
+      }
       stats.value = outcome.value;
       // the engine answers only the numbers of another main skill; what that skill needs is not known until the next load
       skillUse.value = null;
