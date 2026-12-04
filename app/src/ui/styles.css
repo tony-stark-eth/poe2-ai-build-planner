@@ -1841,6 +1841,42 @@ div.optimise-step {
   }
 }
 
+/* ---- compare with a guide ---- */
+.guide-compare-text {
+  height: 6.5rem;
+  resize: none;
+  font-size: 0.85rem;
+}
+.guide-compare-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 0.85rem;
+}
+.guide-compare-head,
+.guide-compare-label,
+.guide-compare-cell {
+  padding: 0.3rem 0.35rem;
+  text-align: left;
+  vertical-align: top;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.guide-compare-head {
+  border-top: 0;
+  color: var(--muted);
+  font-weight: 600;
+}
+.guide-compare-label {
+  width: 34%;
+  font-weight: 600;
+}
+@media (max-width: 640px) {
+  .guide-compare-text {
+    font-size: 0.8rem;
+  }
+}
+
 /* ---- about dialog and update notice ---- */
 .about-dialog {
   width: min(36rem, calc(100vw - 1.5rem));

@@ -5,6 +5,7 @@ import { AssistantNotice } from "./AssistantNotice";
 import { BuildsDialog } from "./BuildsDialog";
 import { DataLine, DataVersion, VersionSetting } from "./DataLine";
 import { DebugPanel } from "./DebugPanel";
+import { GuideCompareDialog } from "./GuideCompareDialog";
 import { GuideDialog } from "./GuideDialog";
 import { stepView } from "./guide-step-view";
 import { Header } from "./Header";
@@ -63,6 +64,7 @@ function Content() {
       <GuideDialog />
       <UncountedSheet />
       <ItemCheckDialog />
+      <GuideCompareDialog />
       <NewBuildDialog />
     </>
   );
