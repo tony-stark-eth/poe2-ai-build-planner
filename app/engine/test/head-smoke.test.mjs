@@ -225,6 +225,7 @@ describe("our engine on the PoB2 clone", { skip: !clone && "POB2_CLONE is not se
           assert.ok(isNumber(block.levelRequirement) && isNumber(block.characterLevel));
           assert.ok(Array.isArray(block.unmetAttributes) && Array.isArray(block.notCalculated));
           assert.equal(typeof block.twoHandedOffhand, "boolean");
+          assert.equal(typeof block.quiverOff, "boolean");
         });
 
         await step("checkpoint", (_t, s) => {

@@ -614,6 +614,8 @@ export interface ItemCheckSlot {
   grantsSkill: string | null;
   /** A two-handed weapon in Weapon 1: the item in Weapon 2 comes off. */
   twoHandedOffhand: boolean;
+  /** A weapon that is not a bow in Weapon 1: the quiver in Weapon 2 comes off. */
+  quiverOff: boolean;
 }
 
 /** The answer of `checkItem`: blocks by damage change descending, then the fixed order of the places. */

@@ -104,6 +104,10 @@ describe("the card of a checked item", () => {
     expect(block({ twoHandedOffhand: true })?.missing).toContain(
       "A two-handed weapon: the off-hand item comes off.",
     );
+    expect(block({ quiverOff: true })?.missing).toContain("A quiver needs a bow: the quiver comes off.");
+    expect(block({ quiverOff: true })?.missing).not.toContain(
+      "A two-handed weapon: the off-hand item comes off.",
+    );
   });
 
   it("is honest about lines Path of Building does not calculate and about a granted skill", () => {

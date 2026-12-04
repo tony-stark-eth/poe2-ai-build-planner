@@ -47,6 +47,7 @@ function slotJson(block: ItemCheckSlot, maxLines: number): { [key: string]: Json
     }),
     grantsSkill: block.grantsSkill,
     twoHandedOffhand: block.twoHandedOffhand,
+    quiverOff: block.quiverOff,
   };
 }
 

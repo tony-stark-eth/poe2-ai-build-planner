@@ -86,6 +86,7 @@ export const fakeCheckSlot = (over: Partial<ItemCheckSlot> = {}): ItemCheckSlot 
   notCalculated: [],
   grantsSkill: null,
   twoHandedOffhand: false,
+  quiverOff: false,
   ...over,
 });
 

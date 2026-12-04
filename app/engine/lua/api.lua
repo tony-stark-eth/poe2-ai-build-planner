@@ -4359,9 +4359,9 @@ function engine_api.checkItem(text)
       for name in pairs(heldGrants) do if not newSet[name] then lost = true end end
       local w2 = held("Weapon 2")
       -- a two-handed weapon takes the off-hand off unless PoB2 allows the pair; a quiver needs a bow
-      local quiverOff = w2 ~= nil and w2.base.type == "Quiver" and probe.base.type ~= "Bow"
+      local quiverOff = slot == "Weapon 1" and w2 ~= nil and w2.base.type == "Quiver" and probe.base.type ~= "Bow"
       local offhand = slot == "Weapon 1" and w2 ~= nil and (quiverOff or (twoHanded and not offhandStays(probe.base.type, w2)))
-      local p = { slot = slot, item = item, current = current, grants = grants, offhand = offhand }
+      local p = { slot = slot, item = item, current = current, grants = grants, offhand = offhand, quiverOff = quiverOff }
       -- the misc calculator does not rebuild the skill groups: a skill the held item grants stays in its numbers, also when
       -- the off-hand that grants it comes off
       local offhandGrants = false
@@ -4428,10 +4428,10 @@ function engine_api.checkItem(text)
     end
     results[#results + 1] = { slot = p.slot, damage = gainOf(p.figure, p.figure0), row = string.format(
       '{"slot":%s,"replaces":%s,"before":%s,"after":%s,"resistancesBefore":%s,"resistancesAfter":%s,"levelRequirement":%s,'
-        .. '"characterLevel":%s,"unmetAttributes":[%s],"notCalculated":%s,"grantsSkill":%s,"twoHandedOffhand":%s}',
+        .. '"characterLevel":%s,"unmetAttributes":[%s],"notCalculated":%s,"grantsSkill":%s,"twoHandedOffhand":%s,"quiverOff":%s}',
       jstr(p.slot), replaces, p.before, p.after, resistancesText(p.beforeResistances), resistancesText(p.afterResistances),
       jnum(U.levelRequirement(p.item)), jnum(build.characterLevel or 0), table.concat(p.unmet, ","), jlist(lines),
-      p.grants and jstr(p.grants) or "null", tostring(p.offhand)) }
+      p.grants and jstr(p.grants) or "null", tostring(p.offhand and not p.quiverOff), tostring(p.quiverOff)) }
   end
   table.sort(results, function(a, b)
     if a.damage ~= b.damage then return a.damage > b.damage end
