@@ -226,7 +226,7 @@ test.describe("Compare with a guide on a desktop", () => {
     await expect(guide("chaos")).toHaveText("-30%");
     await expect(mine("fire")).toHaveText("75%");
     await expect(page.getByTestId("compare-like")).toHaveText(
-      `Not like for like: the guide's build is level 92, yours is level 60; the guide's code holds 2 passive trees and the planner calculated the one it has selected ("Final").`,
+      `These two builds differ in ways that change the numbers: the guide's build is level 92, yours is level 60; the guide's code holds 2 passive trees and the planner calculated the one it has selected ("Final").`,
     );
     await expect(page.getByTestId("compare-footer")).toHaveText(
       "Each build is calculated with its own Path of Building 2 settings, such as charges and what the enemy is assumed to be. The guide's author chose the guide's settings, so its numbers can be higher than what you would see in play. Nothing of the guide is kept: close this and it is gone.",

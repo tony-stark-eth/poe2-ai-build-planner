@@ -51,7 +51,9 @@ describe("compare_guide", () => {
     expect(r.guide?.numbers).toMatchObject({ TotalDPS: 9000, totalEhp: 5000, life: 900, damageKind: null });
     expect(r.yours?.numbers).toMatchObject({ fireResist: 75 });
     expect(r.trees).toEqual({ count: 3, selectedTitle: "Endgame" });
-    expect(String(r.notLikeForLike)).toMatch(/^Not like for like: .*level 90.*3 passive trees/);
+    expect(String(r.notLikeForLike)).toMatch(
+      /^These two builds differ in ways that change the numbers: .*level 90.*3 passive trees/,
+    );
     expect(String(r.settings)).toMatch(/own Path of Building 2 settings/);
     expect(r.dataNote).toBe("Invented note.");
     expect(JSON.stringify(a.result)).not.toContain(CODE);

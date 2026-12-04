@@ -192,7 +192,10 @@ export function compareView(input: CompareInput): CompareView {
   const parts = differences(input);
   return {
     rows,
-    notLikeForLike: parts.length === 0 ? null : `Not like for like: ${parts.join("; ")}.`,
+    notLikeForLike:
+      parts.length === 0
+        ? null
+        : `These two builds differ in ways that change the numbers: ${parts.join("; ")}.`,
     footer: COMPARE_FOOTER,
   };
 }

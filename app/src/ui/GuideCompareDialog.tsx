@@ -109,6 +109,11 @@ export function GuideCompareDialog() {
       </div>
       {view && (
         <div class="item-check-card guide-compare-result" data-testid="compare-result">
+          {view.notLikeForLike && (
+            <p class="item-check-note" data-testid="compare-like">
+              {view.notLikeForLike}
+            </p>
+          )}
           <table class="guide-compare-table" data-testid="compare-table">
             <thead>
               <tr>
@@ -139,11 +144,6 @@ export function GuideCompareDialog() {
               ))}
             </tbody>
           </table>
-          {view.notLikeForLike && (
-            <p class="item-check-note" data-testid="compare-like">
-              {view.notLikeForLike}
-            </p>
-          )}
           <p class="item-check-foot" data-testid="compare-footer">
             {view.footer}
           </p>

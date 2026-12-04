@@ -118,17 +118,17 @@ describe("the Not like for like sentence", () => {
   it("names each part on its own", () => {
     const assumed = { tierLabel: "Typical" };
     expect(compareView({ ...input(), assumed }).notLikeForLike).toBe(
-      "Not like for like: your build wears assumed gear of the Typical tier, the guide's build wears its own items.",
+      "These two builds differ in ways that change the numbers: your build wears assumed gear of the Typical tier, the guide's build wears its own items.",
     );
     expect(compareView(input({}, { level: 92 })).notLikeForLike).toBe(
-      "Not like for like: the guide's build is level 92, yours is level 70.",
+      "These two builds differ in ways that change the numbers: the guide's build is level 92, yours is level 70.",
     );
     expect(compareView(input({}, { stats: stats({ DamageKind: "per minion" }) })).notLikeForLike).toBe(
-      "Not like for like: the two damage figures are of different kinds (hit and per minion).",
+      "These two builds differ in ways that change the numbers: the two damage figures are of different kinds (hit and per minion).",
     );
     const trees = { count: 4, versions: [], selectedTitle: "Final" };
     expect(compareView({ ...input(), trees }).notLikeForLike).toBe(
-      'Not like for like: the guide\'s code holds 4 passive trees and the planner calculated the one it has selected ("Final").',
+      'These two builds differ in ways that change the numbers: the guide\'s code holds 4 passive trees and the planner calculated the one it has selected ("Final").',
     );
     expect(compareView({ ...input(), trees: { ...trees, count: 1 } }).notLikeForLike).toBeNull();
     expect(compareView({ ...input(), trees: { ...trees, selectedTitle: null } }).notLikeForLike).toContain(
@@ -144,7 +144,7 @@ describe("the Not like for like sentence", () => {
       trees: { count: 2, versions: [], selectedTitle: null },
     });
     expect(view.notLikeForLike).toBe(
-      "Not like for like: your build wears assumed gear of the Typical tier, the guide's build wears its own items; the guide's build is level 92, yours is level 70; the two damage figures are of different kinds (hit and per minion); the guide's code holds 2 passive trees and the planner calculated the one it has selected.",
+      "These two builds differ in ways that change the numbers: your build wears assumed gear of the Typical tier, the guide's build wears its own items; the guide's build is level 92, yours is level 70; the two damage figures are of different kinds (hit and per minion); the guide's code holds 2 passive trees and the planner calculated the one it has selected.",
     );
   });
 });
