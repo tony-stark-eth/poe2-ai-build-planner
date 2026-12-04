@@ -292,3 +292,12 @@ describe("get_build and the unique items it wears", () => {
     ]);
   });
 });
+
+describe("get_build while the engine calculates again", () => {
+  it("does not hand out the old numbers next to the new tree", async () => {
+    const answer = await call(fakeDeps({ buildSettled: async () => false }));
+    expect(answer.ok).toBe(false);
+    expect(!answer.ok && answer.error).toContain("calculated again");
+    expect((await call(fakeDeps({ buildSettled: async () => true }))).ok).toBe(true);
+  });
+});

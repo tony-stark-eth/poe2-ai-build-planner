@@ -180,3 +180,11 @@ describe("evaluate_nodes", () => {
     expect(answer).toEqual({ ok: false, error: "Give at most 40 node ids in all." });
   });
 });
+
+describe("evaluate_nodes while the engine calculates again", () => {
+  it("refuses instead of comparing against the old numbers", async () => {
+    const answer = await evaluate({ add: [103] }, fakeDeps({ buildSettled: async () => false }));
+    expect(answer.ok).toBe(false);
+    expect(!answer.ok && answer.error).toContain("calculated again");
+  });
+});

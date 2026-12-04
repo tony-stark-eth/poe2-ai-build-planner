@@ -151,6 +151,8 @@ export function getBuildTool(deps: ToolDeps): Tool {
       KIND_SENTENCE,
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     async run() {
+      if (deps.buildSettled && !(await deps.buildSettled()))
+        throw new ToolError("The numbers are being calculated again after a change. Ask again in a moment.");
       return buildSummary(deps);
     },
   };
