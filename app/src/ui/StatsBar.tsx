@@ -478,7 +478,7 @@ function NextAction() {
       </div>
       {choosing && (
         <p class="next-why" data-testid="optimise-why">
-          Gear and gems are being chosen. Optimise is free again in a moment.
+          Gear and gems are being chosen. Optimise can start when that is done.
         </p>
       )}
     </div>
@@ -519,7 +519,7 @@ function StatsBarWithNumbers() {
         </p>
         <div class="stats-buttons">
           <NewBuildButton />
-          <ImportButton label="Import PoB code" secondary />
+          <ImportButton label="Import a build" secondary />
         </div>
       </>
     );

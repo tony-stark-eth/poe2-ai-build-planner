@@ -500,7 +500,7 @@ export const optimise = createOptimise({
   },
   blocked: () =>
     (session.making.peek() || session.fitting.peek()) && !bestDriving.value
-      ? "Gear and gems are being chosen. Optimise is free again in a moment."
+      ? "Gear and gems are being chosen. Optimise can start when that is done."
       : guideSession.guide.peek().kind === "running"
         ? "The leveling guide is being made. Optimise is free again when it has finished."
         : rankSession.running.peek() && !bestDriving.value
