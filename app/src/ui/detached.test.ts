@@ -3,6 +3,7 @@ import { IDS, ix, makeWorld } from "../../tests/helpers/world";
 import { allocate, createBuild } from "../tree/build";
 import { createHistory } from "../tree/history";
 import {
+  changeLevel,
   chooseClass,
   DETACHED_REASON,
   detachedIndices,
@@ -75,6 +76,15 @@ describe("detached nodes follow the build they belong to", () => {
     undoBuild();
     toggleNode(ix(graph, IDS.b));
     expect(shown()).toEqual([ix(graph, 20)]);
+  });
+
+  it("do not come back after more edits than the history keeps", () => {
+    start();
+    chooseClass(1);
+    for (let i = 0; i < 201; i++) changeLevel(i % 2 === 0 ? 51 : 52);
+    expect(shown()).toEqual([]);
+    for (let i = 0; i < 5; i++) undoBuild();
+    expect(shown()).toEqual([]);
   });
 
   it("a new import forgets an earlier clear", () => {
