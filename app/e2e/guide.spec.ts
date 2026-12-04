@@ -684,6 +684,12 @@ test.describe("leveling guide, desktop", () => {
       "End of Act 1 (level 12)",
     );
     await expect(page.getByTestId("guide-where-later")).toHaveCount(0);
+    // a level out of range is not taken: leaving the field shows the level in force
+    await page.getByTestId("guide-player-level").fill("30");
+    await expect(page.getByTestId("guide-section").nth(1)).toContainText("You are at level 30.");
+    await page.getByTestId("guide-player-level").fill("999");
+    await page.getByTestId("guide-player-level").blur();
+    await expect(page.getByTestId("guide-player-level")).toHaveValue("30");
   });
 
   test("copies the text and saves a PDF", async ({ page, context }) => {
