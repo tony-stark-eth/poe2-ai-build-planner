@@ -119,6 +119,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
+- **4 Dec** · "Compare with a guide" is safer: a broken or oversized code is refused at once, and a phone with one engine always gets its own build back after a comparison.
 - **4 Dec** · Clearer screens before the freeze: more room for the skill list on a phone, a note on why the open build cannot be deleted, and the comparison says first how the two builds differ.
 - **4 Dec** · "Check an item" is more exact for weapons: an item that takes the place of one with a granted skill loses that skill in the numbers, a quiver comes off beside a weapon that is not a bow, and the off-hand stays where the game allows it.
 - **4 Dec** · A Support Gem that costs damage with the others in place now says so, instead of "almost nothing". Fixes before the freeze: an empty price list is never published, and the test builds only come from green runs.
@@ -127,7 +128,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **4 Dec** · When you type your level into the guide, the card "Where you are" also lists the passive nodes of your step that you cannot take yet, with the level from which you can.
 - **4 Dec** · The resistance tile says how far a resistance is under its maximum, and the maximum comes from Path of Building 2, so a raised maximum shows too.
 - **4 Dec** · The guide says, per step, the largest hit of each damage type you survive at full life, and warns when one element is clearly weaker. It is calculated against Path of Building 2's boss setting, not against a named boss: the planner has no boss data for the campaign.
-- **3 Dec** · Unique items that help your build now show an approximate price from poe.ninja and a link to the official trade site. The prices are a few hours old and the app says how old; the trade site shows what is offered now.
 
 ## For developers
 
