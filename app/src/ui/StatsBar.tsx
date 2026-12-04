@@ -7,6 +7,7 @@ import type { AssumedGearPlan } from "../engine/session";
 import { extraPointsNote } from "../tree/rules";
 import { GearDialog } from "./GearDialog";
 import { GearTierChoice } from "./GearTierChoice";
+import { guideCompareOpen } from "./GuideCompareDialog";
 import { GEAR_BUSY_TEXT, GEAR_LABEL, gearLevelText, NOT_FITTED_TEXT } from "./gear-tiers";
 import { endStepView } from "./guide-step-view";
 import { openGuide } from "./guide-view";
@@ -127,6 +128,7 @@ export function BuildActions(props: { onDone?: () => void }) {
         Export for the game
       </button>
       <CheckItemButton onAfter={done} />
+      <CompareGuideButton onAfter={done} />
       <NewBuildButton secondary onAfter={done} />
       <ImportButton label="Import" secondary onAfter={done} />
     </>
@@ -153,6 +155,30 @@ function CheckItemButton(props: { onAfter?: () => void }) {
       }}
     >
       Check an item
+    </button>
+  );
+}
+
+/** Opens "Compare with a guide": off under the same conditions as "Check an item". */
+function CompareGuideButton(props: { onAfter?: () => void }) {
+  const off =
+    session.stats.value === null ||
+    session.making.value ||
+    session.fitting.value ||
+    optimise.busy.value ||
+    bestRunning.value;
+  return (
+    <button
+      type="button"
+      class="secondary"
+      data-testid="compare-open"
+      disabled={off}
+      onClick={() => {
+        guideCompareOpen.value = true;
+        props.onAfter?.();
+      }}
+    >
+      Compare with a guide
     </button>
   );
 }
