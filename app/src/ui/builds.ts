@@ -169,7 +169,8 @@ export function restoreVersion(id: string, rev: number): Promise<boolean> {
     const entry = library.index().entries.find((e) => e.id === id);
     if (!entry || entry.deleted) return;
     const open = library.activeId(source.peek().version) === id;
-    optimise.close();
+    // only the open build has a proposal or a search to close; another entry is stored without touching them
+    if (open) optimise.close();
     // a change of the player's waiting to be saved goes first, so that it cannot land on the restored state
     await flushSave();
     if (!(await library.restoreVersion(id, rev))) return;
