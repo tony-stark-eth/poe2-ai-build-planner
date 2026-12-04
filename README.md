@@ -119,6 +119,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
+- **4 Dec** · Opening another build while the planner is still choosing gear or remaking the current one no longer lets the old build overwrite the one you opened.
 - **4 Dec** · An assistant that changes your build no longer overwrites a change you make at the same moment, and never reads numbers that are still being calculated.
 - **4 Dec** · Unique items: an item the engine could not calculate is now counted as such, not as "did not help", and a second ring is measured in the place it would really go.
 - **4 Dec** · "Best build for a class" recovers from a one-off engine hiccup instead of giving up on a skill for good, and never says a build was saved when it was not.
@@ -127,7 +128,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **4 Dec** · "Check an item" is more exact for weapons: an item that takes the place of one with a granted skill loses that skill in the numbers, a quiver comes off beside a weapon that is not a bow, and the off-hand stays where the game allows it.
 - **4 Dec** · A Support Gem that costs damage with the others in place now says so, instead of "almost nothing". Fixes before the freeze: an empty price list is never published, and the test builds only come from green runs.
 - **4 Dec** · An assistant connected over MCP can compare a guide's build with yours too (tool `compare_guide`); it only reads.
-- **4 Dec** · "Compare with a guide": paste a guide's Path of Building 2 code and see its damage, survival and resistances next to your build's, calculated by the same engine. Your build stays as it is.
 
 ## For developers
 
