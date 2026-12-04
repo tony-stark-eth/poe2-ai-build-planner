@@ -291,6 +291,11 @@ export const session = createSession({
     },
   }),
   pointRules: loadPointRules,
+  compareBlocked: () => {
+    if (optimise.busy.peek()) return "Wait until Optimise has finished, then compare.";
+    if (bestRunning.peek()) return "Wait until the best build is found, then compare.";
+    return yieldUniques();
+  },
   newEntry: openNewEntry,
   weaponSets: weaponSetIndices,
   detached: importedDetached,

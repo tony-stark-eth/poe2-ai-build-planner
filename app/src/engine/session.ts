@@ -30,6 +30,7 @@ import { type ExtraPoints, extraPointsOf, NO_EXTRA_POINTS } from "../tree/rules"
 import { type SaveWays, saveGameFile } from "../ui/game-file";
 import { skillGroupName } from "../ui/skill-name";
 import { EngineError, type StepInfo } from "./client";
+import { GUIDE_CODE_MAX, GUIDE_STARTING, type GuideTrees, guideCodeRefusal, guideTrees } from "./guide-code";
 import { type HeldNeeds, needsOf } from "./needs";
 import { decodePobCode, encodePobCode } from "./pob-code";
 import type { NewBuildCode, Outcome, RankMeasure, RankMeasureRequest, UniqueRanking } from "./pool";
@@ -77,6 +78,8 @@ export interface PoolLike {
   verifyTree?(tree: TreeSpec): Promise<Outcome<Stats>>;
   /** An item as the game copies it, measured in each place it fits in the build on screen; nothing is kept (`EnginePool.checkItem`). */
   checkItem?(text: string, slot?: WearSlot): Promise<Outcome<ItemCheck>>;
+  /** The numbers of another build, a guide's XML, calculated beside the display; nothing is kept (`EnginePool.compareGuide`). */
+  compareGuide?(xml: string): Promise<BuildInfo>;
   /** The ids of the skills that give a damage figure. */
   usableSkills?(): Promise<string[]>;
   /** Calls `listener` with the step of the command the player waits for (create, gear change, fit), null when it ends. */
@@ -251,7 +254,23 @@ export interface SessionDeps {
   saveWays?: SaveWays;
   /** Pause after the last change of the build before it is sent, ms. Default 60. */
   debounceMs?: number;
+  /**
+   * Asked before a guide is compared: the sentence why not (a search or the best-build rule changes or holds the build), or
+   * null. Also where a measurement that may wait gives way, so that the comparison does not stand behind it.
+   */
+  compareBlocked?: () => string | null;
 }
+
+/** A guide's build as the engine calculated it, with what its code holds besides. */
+export interface GuideComparison {
+  build: BuildInfo;
+  trees: GuideTrees;
+}
+
+export const COMPARE_EMPTY = "Paste the code of a guide's build first.";
+export const COMPARE_LINK = "This is a link. Open it, copy the build's code there and paste the code here.";
+export const COMPARE_TOO_LONG =
+  "This code is longer than any build code. Check that only the code was copied.";
 
 export interface EngineKeep {
   read(): Promise<unknown>;
@@ -877,6 +896,35 @@ export function createSession(deps: SessionDeps) {
   async function checkItem(text: string, slotName?: WearSlot): Promise<Outcome<ItemCheck>> {
     if (!pool?.checkItem || stats.peek() === null) throw new EngineError("Make or import a build first.");
     return await pool.checkItem(text, slotName);
+  }
+
+  /**
+   * The numbers of a guide's build: its code is checked here (nothing reaches the engine that Path of Building 2 would stop
+   * on), then calculated on a helper. Reads nothing from the library and writes nothing; the build on screen stays.
+   */
+  async function compareGuide(code: string): Promise<GuideComparison> {
+    const text = code.trim();
+    if (text === "") throw new EngineError(COMPARE_EMPTY);
+    if (text.length > GUIDE_CODE_MAX) throw new EngineError(COMPARE_TOO_LONG);
+    if (/https?:|pobb\.in|poe\.ninja/i.test(text.slice(0, 2000))) throw new EngineError(COMPARE_LINK);
+    const blocked = deps.compareBlocked?.() ?? null;
+    if (blocked !== null) throw new EngineError(blocked);
+    if (!pool?.compareGuide || stats.peek() === null) throw new EngineError("Make or import a build first.");
+    const xml = await decodePobCode(text);
+    const rules = await rulesText();
+    if ("error" in rules) throw new EngineError(rules.error);
+    let version: string | null = null;
+    try {
+      version = treeVersionOf(JSON.parse(rules.text));
+    } catch {
+      throw new EngineError(GUIDE_STARTING);
+    }
+    const refusal = guideCodeRefusal(xml, version);
+    if (refusal !== null) throw new EngineError(refusal);
+    const p = pool;
+    // the engine may have been restarted while the rules were read
+    if (!p?.compareGuide) throw new EngineError("Make or import a build first.");
+    return { build: await p.compareGuide(xml), trees: guideTrees(xml) };
   }
 
   async function verify(state: BuildState): Promise<Stats | null> {
@@ -1895,6 +1943,7 @@ export function createSession(deps: SessionDeps) {
     evaluationPool: (): PoolLike | null => pool,
     verify,
     checkItem,
+    compareGuide,
     fitProposal,
     /** What the fit that made the gear, gems and helper skills on screen chose; null when that is not known. */
     screenChoice: (): string | null => (assumedGear.peek() ? heldChoice : null),

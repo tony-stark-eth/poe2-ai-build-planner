@@ -128,6 +128,12 @@ class FakePool implements PoolLike {
     if (this.usableError) throw new Error(this.usableError);
     return this.usable;
   }
+  compared: string[] = [];
+  guideBuild = info({ className: "Guide" });
+  async compareGuide(xml: string): Promise<BuildInfo> {
+    this.compared.push(xml);
+    return this.guideBuild;
+  }
   uncountedLines: UncountedLine[] = [];
   uncountedError = false;
   async uncounted(): Promise<Outcome<UncountedLine[]>> {
@@ -245,7 +251,11 @@ const LAST_IMPORT_KEY = "test:engine-keep";
 const XML = "<PathOfBuilding2><Build/></PathOfBuilding2>";
 
 function setup(
-  options: { clipboard?: { writeText(t: string): Promise<void> } | undefined; saveWays?: SaveWays } = {},
+  options: {
+    clipboard?: { writeText(t: string): Promise<void> } | undefined;
+    saveWays?: SaveWays;
+    compareBlocked?: () => string | null;
+  } = {},
 ) {
   const pool = new FakePool();
   const history = signal<History<BuildState> | null>(createHistory(createBuild(0, 100)));
@@ -283,6 +293,7 @@ function setup(
     points,
     clipboard: options.clipboard,
     ...(options.saveWays && { saveWays: options.saveWays }),
+    ...(options.compareBlocked && { compareBlocked: options.compareBlocked }),
     debounceMs: 60,
   });
   return {
@@ -1879,5 +1890,92 @@ describe("helper skills of a made build", () => {
     expect(asked.error).toBe("The helper skills could not be chosen.");
     expect(t.session.assumedGear.value).toEqual(before);
     expect(t.session.engine.value.kind).toBe("ready");
+  });
+});
+
+describe("compareGuide", () => {
+  const guideXml = (version: string, root = "PathOfBuilding2") =>
+    `<${root}><Build/><Tree activeSpec="1"><Spec title="Final" treeVersion="${version}"/></Tree></${root}>`;
+  const withRules = async (options: Parameters<typeof setup>[0] = {}) => {
+    const t = setup(options);
+    t.pool.rulesAnswer = JSON.stringify({ gameVersion: { latestTreeVersion: "0_5" } });
+    await (await t.session.importCode(await code())).done;
+    return t;
+  };
+
+  it("calculates the guide on the pool and writes nothing", async () => {
+    const t = await withRules();
+    const loads = [...t.pool.loads];
+    const puts = vi.spyOn(t.store, "put");
+    const index = present(t.history);
+    const result = await t.session.compareGuide(` ${await encodePobCode(guideXml("0_5"))}\n`);
+    expect(result.build.className).toBe("Guide");
+    expect(result.trees).toMatchObject({ count: 1, selectedTitle: "Final" });
+    expect(t.pool.compared).toEqual([guideXml("0_5")]);
+    expect(t.pool.loads).toEqual(loads);
+    expect(puts).not.toHaveBeenCalled();
+    expect(t.newEntry).toHaveBeenCalledTimes(1);
+    expect(present(t.history)).toBe(index);
+    expect(t.session.stats.value?.TotalDPS).toBe(1000);
+  });
+
+  it("refuses an empty field, a link, a code that is too long, and a text that is no code, without calling the pool", async () => {
+    const t = await withRules();
+    const refused = async (text: string) =>
+      t.session.compareGuide(text).then(
+        () => "accepted",
+        (e: Error) => e.message,
+      );
+    expect(await refused("  \n")).toBe("Paste the code of a guide's build first.");
+    expect(await refused("https://pobb.in/abc")).toBe(
+      "This is a link. Open it, copy the build's code there and paste the code here.",
+    );
+    expect(await refused("pobb.in/abc")).toContain("This is a link");
+    expect(await refused("poe.ninja/x")).toContain("This is a link");
+    expect(await refused("A".repeat(200_001))).toBe(
+      "This code is longer than any build code. Check that only the code was copied.",
+    );
+    expect(await refused("not a code!")).toContain("not part of Base64");
+    expect(t.pool.compared).toEqual([]);
+  });
+
+  it("refuses a Path of Exile 1 code, another root, a tree of another version and a build that is not open", async () => {
+    const t = await withRules();
+    const refused = async (xml: string) =>
+      t.session.compareGuide(await encodePobCode(xml)).then(
+        () => "accepted",
+        (e: Error) => e.message,
+      );
+    expect(await refused(guideXml("0_5", "PathOfBuilding"))).toBe(
+      "This is a Path of Building code for Path of Exile 1. Paste a Path of Building 2 code.",
+    );
+    expect(await refused("<Other/>")).toBe("This code does not hold a Path of Building 2 build.");
+    expect(await refused(guideXml("0_4"))).toContain("version 0_4; the planner calculates version 0_5 only");
+    expect(t.pool.compared).toEqual([]);
+    const empty = setup();
+    await expect(empty.session.compareGuide(await encodePobCode(guideXml("0_5")))).rejects.toThrow(
+      "Make or import a build first.",
+    );
+    expect(empty.pool.compared).toEqual([]);
+  });
+
+  it("asks what blocks it first and refuses with that sentence", async () => {
+    const calls: string[] = [];
+    let blocked: string | null = "Wait until Optimise has finished, then compare.";
+    const t = await withRules({
+      compareBlocked: () => {
+        calls.push("asked");
+        return blocked;
+      },
+    });
+    const text = await encodePobCode(guideXml("0_5"));
+    await expect(t.session.compareGuide(text)).rejects.toThrow(
+      "Wait until Optimise has finished, then compare.",
+    );
+    expect(t.pool.compared).toEqual([]);
+    blocked = null;
+    await t.session.compareGuide(text);
+    expect(calls).toEqual(["asked", "asked"]);
+    expect(t.pool.compared).toHaveLength(1);
   });
 });
