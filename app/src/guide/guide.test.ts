@@ -72,7 +72,7 @@ describe("the last checkpoint is the full tree", () => {
     expect(guide.sections.map((s) => s.ascendancyNodes.map((n) => n.id))).toEqual([[101], [], [102, 103]]);
     expect(guide.sections[2]?.points).toEqual({ passive: 2, ascendancy: 1 });
     expect(guide.sections[2]?.notes).toEqual([
-      "The build has 4 passive points more than the rules give at level 20.",
+      "The build has 6 passive points more than the rules give at level 20.",
       "The build has 2 ascendancy points more than the rules give at level 20.",
     ]);
     expect(guide.sections[1]?.notes).toEqual([]);
@@ -110,6 +110,26 @@ describe("points spent against points given", () => {
     ]);
     expect(guide.sections[2]?.notes).toEqual([
       "The build spends 8 of the 20 passive points the rules give at level 20.",
+    ]);
+  });
+});
+
+describe("points over the rules' number from the nodes the order did not place", () => {
+  it("notes the overspend when only the not-placed nodes push the total over", () => {
+    const guide = assembleGuide(
+      input({
+        points: [
+          { passive: 3, ascendancy: 1, assumed: [] },
+          { passive: 5, ascendancy: 2, assumed: [] },
+          // six ordered nodes fit, the two not placed make eight
+          { passive: 7, ascendancy: 3, assumed: [] },
+        ],
+        answers: null,
+        build: { ...input().build, gearTier: null },
+      }),
+    );
+    expect(guide.sections[2]?.notes).toEqual([
+      "The build has 1 passive points more than the rules give at level 20.",
     ]);
   });
 });
@@ -371,11 +391,11 @@ describe("the note about the data", () => {
 });
 
 describe("which app and engine made the guide", () => {
-  it("names both in About this guide, and the format is 20", () => {
+  it("names both in About this guide, and the format is 33", () => {
     const text = guideText(assembleGuide(input({ answers: exactAnswers() })));
     expect(text).toContain("- App version: 0.0.0-test");
     expect(text).toContain("- Engine id: eeee0000ffff1111");
-    expect(text).toContain("- Format: 32");
+    expect(text).toContain("- Format: 33");
   });
 });
 

@@ -26,8 +26,8 @@ import { nodesForPoints, pointsOfNodes } from "./order-points";
 import { MINION_SENTENCE, playRank, roleSentence, triggerSentence } from "./roles";
 import { lastStepIn, type SpanSupport, type StandInSpan, standInAt, supportSocketsAt } from "./stand-in";
 
-/** The format of the guide's text and data; one constant, shown in the technical list. */
-export const GUIDE_FORMAT = 32;
+/** The format of the guide's text and data; one constant, shown in the technical list (33: the "more points" note counts the nodes the order did not place). */
+export const GUIDE_FORMAT = 33;
 
 /** A node of the order: PoB2's node id, the name and kind from the tree, and the attribute choice if the node has one. */
 export type OrderNode = {
@@ -748,7 +748,7 @@ export function assembleGuide(input: GuideInput): Guide {
         fewer.push(`${spent.ascendancy} of the ${pts.ascendancy} ascendancy points`);
       if (fewer.length > 0)
         notes.push(`The build spends ${fewer.join(" and ")} the rules give at level ${cp.level}.`);
-      const morePassive = tree.passivePoints - pts.passive;
+      const morePassive = spent.passive - pts.passive;
       const moreAscendancy = tree.ascendancyPoints - pts.ascendancy;
       if (morePassive > 0)
         notes.push(
