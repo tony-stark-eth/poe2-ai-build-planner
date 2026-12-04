@@ -156,7 +156,8 @@ describe("the guide's main skill", () => {
   });
 
   it("is the active skill, never the author's label, and is shortened", () => {
-    expect(guideSkillName([group({})], 1)).toBe("Test Bolt");
+    expect(guideSkillName([group({ skills: ["Test Bolt"] })], 1)).toBe("Test Bolt");
+    expect(guideSkillName([group({ skills: ["Meta", "Spell"] })], 1)).toBe("Meta, Spell");
     expect(guideSkillName([group({ skills: [] })], 1)).toBeNull();
     expect(guideSkillName([group({})], 2)).toBeNull();
     expect(guideSkillName([group({ skills: ["x".repeat(200)] })], 1)).toHaveLength(80);
@@ -175,6 +176,6 @@ describe("the guide's main skill", () => {
       stats: stats(),
       points: { extra: 0, freeNodes: [] },
     });
-    expect(s).toMatchObject({ level: 92, mainSkill: "Test Bolt" });
+    expect(s).toMatchObject({ level: 92, mainSkill: "Test Bolt, Other" });
   });
 });

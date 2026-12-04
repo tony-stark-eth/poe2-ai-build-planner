@@ -50,7 +50,8 @@ export const SKILL_NAME_MAX = 80;
 export function guideSkillName(groups: readonly SkillGroup[], main: number): string | null {
   const g = groups.find((x) => x.index === main) ?? null;
   if (!g) return null;
-  const name = g.skills[0] ?? g.skills.join(", ");
+  // A group with a meta gem holds several active skills and the figure belongs to one of them: name them all.
+  const name = g.skills.length === 1 ? (g.skills[0] ?? "") : g.skills.join(", ");
   if (name === "") return null;
   return name.length > SKILL_NAME_MAX ? `${name.slice(0, SKILL_NAME_MAX - 1)}…` : name;
 }
