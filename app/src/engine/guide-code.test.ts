@@ -22,7 +22,9 @@ describe("guideCodeRefusal", () => {
     expect(guideCodeRefusal(build([spec("0_4"), spec("0_5")]), "0_5")).toBe(
       "This guide's code has a passive tree for version 0_4; the planner calculates version 0_5 only, so it cannot compare it.",
     );
-    expect(guideCodeRefusal(build([spec("0_5"), spec(null)]), "0_5")).toContain("version unknown");
+    expect(guideCodeRefusal(build([spec("0_5"), spec(null)]), "0_5")).toContain(
+      "a passive tree without a version;",
+    );
     expect(guideCodeRefusal(build([spec("0_5")]), null)).toBe(GUIDE_STARTING);
   });
 });
@@ -38,5 +40,8 @@ describe("guideTrees", () => {
     expect(guideTrees(build([spec("0_5", long)])).selectedTitle).toHaveLength(60);
     expect(guideTrees(build([spec("0_5")])).selectedTitle).toBeNull();
     expect(guideTrees(build([spec("0_5", "A"), spec("0_5")], 2)).selectedTitle).toBeNull();
+    // like PoB2: a number above the count selects the last tree
+    const three = build([spec("0_5", "A"), spec("0_5", "B"), spec("0_5", "C")], 5);
+    expect(guideTrees(three).selectedTitle).toBe("C");
   });
 });
