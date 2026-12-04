@@ -51,7 +51,8 @@ export interface BuildNumbers {
   roundParts?: Record<string, { seconds: number; calls: number; trees: number; wholeTree: number }>[];
 }
 
-export type BestOutcome<T> = { ok: true; value: T } | { ok: false; error: string };
+/** `transient`: the failure may pass (the engine, an outside stop); the run keeps no row for it and fails, so a later start tries again. */
+export type BestOutcome<T> = { ok: true; value: T } | { ok: false; error: string; transient?: true };
 
 export interface BestDeps {
   /** The main attributes of the class (the largest base attributes), by name "str", "dex" or "int". */
@@ -359,6 +360,7 @@ export async function runBest(
       );
       if (stop()) return await cancelled(deps);
       if ("clock" in built) return await clockStopped(deps);
+      if ("transient" in built) return await passingFailure(deps, built.error);
       kept.seconds.preselect += seconds(deps.now() - tStep);
       const base = { id: c.id, name: c.name, order: i, gains: c.gains };
       kept.pre[c.id] =
@@ -398,6 +400,9 @@ export async function runBest(
         const built = await buildOne(deps, className, ascendancy, pre.id, gearTier, RULE_BUDGET, true, stop);
         if (stop()) return await cancelled(deps);
         if ("clock" in built) return await clockStopped(deps);
+        if ("transient" in built) return await passingFailure(deps, built.error);
+        if (!("error" in built) && !built.snapshot)
+          return await passingFailure(deps, "The build could not be read back from the engine.");
         kept.seconds.final += seconds(deps.now() - tStep);
         const base = {
           id: pre.id,
@@ -421,6 +426,15 @@ export async function runBest(
     const finalRows = Object.values(kept.final).sort(
       (x, y) => x.order - y.order || x.ascendancyOrder - y.ascendancyOrder,
     );
+    // a row whose build is not in the store cannot win and would never be rebuilt: drop it, so the next start makes it again
+    const lost = [];
+    for (const row of finalRows)
+      if (!row.error && !(await store.snapshot(key, finalKey(row.id, row.ascendancy)))) lost.push(row);
+    if (lost.length > 0) {
+      for (const row of lost) delete kept.final[finalKey(row.id, row.ascendancy)];
+      await store.keep(key, kept);
+      return await passingFailure(deps, "A build could not be kept on this device. Start again to retry it.");
+    }
     const winner = choose(finalRows);
     const buildName = winner ? buildNameOf(className, winner.name, winner.ascendancy) : null;
     const snapshot = winner ? await store.snapshot(key, finalKey(winner.id, winner.ascendancy)) : null;
@@ -487,6 +501,14 @@ export async function runBest(
       kind: "failed",
       message: (e instanceof Error ? e.message : String(e)).split("\n")[0] ?? "The run failed.",
     };
+  }
+
+  /** A failure that may pass (the engine, a stop from outside): the run fails and keeps no row for it, so a later start tries again. */
+  async function passingFailure(d: BestDeps, message: string): Promise<BestRunEnd> {
+    d.abortWork();
+    await d.end(null);
+    begun = false;
+    return { kind: "failed", message };
   }
 
   /** A search ended by its safety clock: the run fails with its own sentence; what finished before is kept. */
@@ -574,23 +596,23 @@ async function buildOne(
   apply: boolean,
   stopped: () => boolean,
 ): Promise<
-  | { error: string }
+  | { error: string; transient?: true }
   | { clock: true }
   | { numbers: BuildNumbers; code: string | null; snapshot: Snapshot | null }
 > {
   const made = await deps.make({ className, ascendancy, skillId, level: BEST_BUILD_LEVEL, gearTier });
-  if (!made.ok) return { error: made.error };
+  if (!made.ok) return { error: made.error, ...(made.transient && { transient: true as const }) };
   // a cancel during the making stops here: the search is not started for a run that has ended
   if (stopped()) return { error: "The run was cancelled." };
   // only the final round of the rule (the one that applies) searches in rounds; the pre-selection compares builds, one round is enough
   const filled = await deps.optimise(budget, { rounds: apply });
-  if (!filled.ok) return { error: filled.error };
+  if (!filled.ok) return { error: filled.error, ...(filled.transient && { transient: true as const }) };
   // a search that ended by its clock is no result: the run fails (the clock is six hours, so this is a device that cannot go on)
   if (filled.value.stoppedEarly === true) return { clock: true };
   if (!apply) return { numbers: filled.value, code: null, snapshot: null };
   if (stopped()) return { error: "The run was cancelled." };
   const applied = await deps.apply();
-  if (!applied.ok) return { error: applied.error };
+  if (!applied.ok) return { error: applied.error, ...(applied.transient && { transient: true as const }) };
   const snap = await deps.snapshot();
   return { numbers: applied.value, code: snap?.code ?? null, snapshot: snap?.snapshot ?? null };
 }
@@ -635,8 +657,6 @@ export async function runUniquesStage(
     if (!snapshot) return { kind: "failed", message: "The winner's build is not kept on this device." };
     await deps.begin();
     begun = true;
-    const t0 = deps.now();
-    const took = (): number => Math.round((deps.now() - t0) / 100) / 10;
     let withUniques: WithUniques;
     let versionSnapshot: Snapshot | null = null;
     try {
@@ -666,9 +686,12 @@ export async function runUniquesStage(
       versionSnapshot = worn.snapshot;
     } catch (e) {
       if (stopped()) return await stoppedStage();
-      withUniques = {
-        none: `The unique items could not be tried: ${(e instanceof Error ? e.message : String(e)).split("\n")[0] ?? ""}`,
-        seconds: took(),
+      // an unexpected throw may be a one-off: nothing is stored, so the stage is offered again
+      begun = false;
+      await uniques.close().catch(() => undefined);
+      return {
+        kind: "failed",
+        message: `The unique items could not be tried: ${(e instanceof Error ? e.message : String(e)).split("\n")[0] ?? ""}`,
       };
     }
     if (stopped()) return await stoppedStage();

@@ -318,7 +318,7 @@ const deps: BestDeps = {
     if (made.error) return { ok: false, error: made.error };
     await made.done;
     const engine = session.engine.peek();
-    if (engine.kind === "error") return { ok: false, error: engine.message };
+    if (engine.kind === "error") return { ok: false, error: engine.message, transient: true };
     if (!session.hasBuild.peek() || heldEntryId.peek() !== scratch.id)
       return { ok: false, error: "The build could not be made." };
     return { ok: true, value: null };
@@ -345,9 +345,11 @@ const deps: BestDeps = {
       if (finished) stop();
     });
     const phase = optimise.phase.peek();
-    if (phase === "notice") return { ok: false, error: optimise.notice.peek() || "The search failed." };
+    if (phase === "notice")
+      return { ok: false, error: optimise.notice.peek() || "The search failed.", transient: true };
     const proposal = optimise.proposal.peek();
-    if (phase !== "proposal" || !proposal) return { ok: false, error: "The search was stopped." };
+    if (phase !== "proposal" || !proposal)
+      return { ok: false, error: "The search was stopped.", transient: true };
     const numbers = numbersOf(proposal.result.stats);
     // the search has just recorded its timings: the seconds of each round, for the trail of the stage
     const roundSeconds = timings.peek().search?.rounds?.map((r) => Math.round(r.seconds * 10) / 10);
@@ -384,7 +386,8 @@ const deps: BestDeps = {
         return { ok: false, error: "The proposal needs more points than the build has." };
     } else optimise.discard();
     // numbers read before the engine settled would be those of the build before: an error, never a stale figure
-    if (!(await settle())) return { ok: false, error: "The engine did not settle after the change." };
+    if (!(await settle()))
+      return { ok: false, error: "The engine did not settle after the change.", transient: true };
     const numbers = numbersOf(session.stats.peek());
     return numbers ? { ok: true, value: numbers } : { ok: false, error: "The build has no numbers." };
   },
