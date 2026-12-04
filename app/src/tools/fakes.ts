@@ -1,5 +1,5 @@
 // Invented tree, numbers and dependencies for the tests of the tools. Nothing here is game data.
-import { signal } from "@preact/signals";
+import { computed, signal } from "@preact/signals";
 import { makeTree } from "../../tests/helpers/make-tree";
 import type { BestRequest } from "../best/run";
 import type { BestState } from "../best/session";
@@ -362,6 +362,20 @@ export function fakeOptimise(initial: OptimisePhase = "closed") {
   const candidates = signal<OptimiseHandle["candidates"]["value"]>(null);
   const chosenKind = signal<OptimiseHandle["chosenKind"]["value"]>(null);
   const choosing = signal(false);
+  /** Set to show another composed tree or other nodes than the proposal's own (switches turned off). */
+  const composedOverride = signal<OptimiseHandle["composed"]["value"] | undefined>(undefined);
+  const shownOverride = signal<OptimiseHandle["shown"]["value"] | undefined>(undefined);
+  const rejected = signal<ReadonlySet<string>>(new Set());
+  const composed = computed(() =>
+    composedOverride.value !== undefined ? composedOverride.value : (proposal.value?.result.state ?? null),
+  );
+  const shown = computed(
+    () =>
+      shownOverride.value ?? {
+        added: proposal.value?.added ?? [],
+        removed: proposal.value?.removed ?? [],
+      },
+  );
   const calls: string[] = [];
   const hooks: { onStart: () => void; onApply: () => void } = { onStart: () => {}, onApply: () => {} };
   const handle = {
@@ -374,8 +388,12 @@ export function fakeOptimise(initial: OptimisePhase = "closed") {
     candidates,
     chosenKind,
     choosing,
+    rejected,
+    composed,
+    shown,
     chooseCandidate: (kind: string) => {
       calls.push(`choose:${kind}`);
+      if (choosing.peek()) return;
       chosenKind.value = kind as never;
     },
     applyProposal: () => {
@@ -398,7 +416,22 @@ export function fakeOptimise(initial: OptimisePhase = "closed") {
       phase.value = "setup";
     },
   } as unknown as OptimiseHandle;
-  return { handle, phase, run, round, goal, proposal, notice, candidates, chosenKind, calls, hooks };
+  return {
+    handle,
+    phase,
+    run,
+    round,
+    goal,
+    proposal,
+    notice,
+    candidates,
+    chosenKind,
+    choosing,
+    composedOverride,
+    shownOverride,
+    calls,
+    hooks,
+  };
 }
 
 /** A guide handle whose `make` does what a script says: `onMake` runs when a run starts. */

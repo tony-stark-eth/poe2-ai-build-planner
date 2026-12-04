@@ -3,6 +3,7 @@
 // that the player can take it back, show a notice in the app, and delete nothing. Every number they answer with comes from
 // the engine, through the same summary `get_build` gives.
 import { type GearTier, WEAR_SLOTS, type WearSlot } from "../engine/protocol";
+import { changedChoices } from "../optimizer";
 import {
   type Attribute,
   allocate,
@@ -319,11 +320,19 @@ export function applyProposalTool(deps: ToolDeps): Tool {
             throw new ToolError(
               `There is no proposal "${input.proposal}". The proposals are: ${rows.map((r, i) => `${r.kind} (${i + 1})`).join(", ") || "only the one shown"}.`,
             );
-        } else if (row.kind !== optimise.chosenKind.peek()) {
-          optimise.chooseCandidate(row.kind);
+        } else {
+          // a check of another proposal may still be running: chooseCandidate does nothing then
           await until(() => !optimise.choosing.peek(), 60_000);
-          if (optimise.chosenKind.peek() !== row.kind)
-            throw new ToolError(`The proposal "${row.kind}" is not offered any more. Run optimise again.`);
+          if (row.kind !== optimise.chosenKind.peek()) {
+            optimise.chooseCandidate(row.kind);
+            await until(() => !optimise.choosing.peek(), 60_000);
+            if (!(optimise.candidates.peek() ?? []).some((r) => r.kind === row.kind))
+              throw new ToolError(`The proposal "${row.kind}" is not offered any more. Run optimise again.`);
+            if (optimise.chosenKind.peek() !== row.kind)
+              throw new ToolError(
+                `Another proposal was being checked meanwhile, so "${row.kind}" was not chosen. Nothing was changed; ask again.`,
+              );
+          }
         }
       }
       const proposal = optimise.proposal.peek();
@@ -333,6 +342,16 @@ export function applyProposalTool(deps: ToolDeps): Tool {
         return {
           applied: false,
           note: "The search found nothing better than the build as it is, so nothing was applied.",
+        };
+      const shown = optimise.shown.peek();
+      if (
+        shown.added.length === 0 &&
+        shown.removed.length === 0 &&
+        changedChoices(proposal.base, optimise.composed.peek() ?? proposal.base).length === 0
+      )
+        return {
+          applied: false,
+          note: "Every part of the proposal is switched off, so nothing was applied.",
         };
       const before = deps.build() as BuildState;
       const rev = await a.saveVersion(id);

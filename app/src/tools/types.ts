@@ -34,6 +34,8 @@ export type OptimiseHandle = Pick<
   | "chosenKind"
   | "choosing"
   | "chooseCandidate"
+  | "shown"
+  | "composed"
   | "applyProposal"
 >;
 
