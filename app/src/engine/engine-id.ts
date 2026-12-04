@@ -42,3 +42,9 @@ export function loadEngineId(): Promise<string> {
 
 /** The id when it has been computed already (the app starts it at launch), else null. */
 export const engineIdNow = (): string | null => known;
+
+/**
+ * The key the pool keeps its list of usable skills under: the pinned PoB2 commit and the engine id. The scan runs in
+ * `api.lua`, which ships with the app, while the store outlives an update, so the commit alone would serve an old list.
+ */
+export const usableCacheKey = (commit: string, engineId: string): string => `${commit}:${engineId}`;

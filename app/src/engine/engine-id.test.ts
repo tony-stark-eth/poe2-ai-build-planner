@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { engineIdOf, loadEngineId } from "./engine-id";
+import { engineIdOf, loadEngineId, usableCacheKey } from "./engine-id";
 
 describe("engineIdOf", () => {
   const files = { "b.lua": "return 2", "a.lua": "return 1" };
@@ -17,5 +17,13 @@ describe("engineIdOf", () => {
 
   it("is made over the four Lua files the worker loads", async () => {
     expect(await loadEngineId()).toMatch(/^[0-9a-f]{16}$/);
+  });
+});
+
+describe("usableCacheKey", () => {
+  it("differs for the same commit with another engine id, and is equal for the same pair", () => {
+    expect(usableCacheKey("c1", "e1")).not.toBe(usableCacheKey("c1", "e2"));
+    expect(usableCacheKey("c1", "e1")).toBe(usableCacheKey("c1", "e1"));
+    expect(usableCacheKey("c1", "e1")).not.toBe(usableCacheKey("c2", "e1"));
   });
 });
