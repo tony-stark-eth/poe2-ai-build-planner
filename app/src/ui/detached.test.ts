@@ -5,6 +5,7 @@ import { createHistory } from "../tree/history";
 import {
   changeLevel,
   chooseClass,
+  commitLevelText,
   DETACHED_REASON,
   detachedIndices,
   forgetDetachedClear,
@@ -93,5 +94,29 @@ describe("detached nodes follow the build they belong to", () => {
     history.value = createHistory(allocate(graph, createBuild(0, 50), ix(graph, IDS.a)));
     forgetDetachedClear();
     expect(shown()).toEqual([ix(graph, 20)]);
+  });
+});
+
+describe("the level field", () => {
+  const start = () => {
+    status.value = { kind: "ready", counts: {} as never, data: {} as never, graph, hiddenIds: new Set() };
+    history.value = createHistory(createBuild(0, 50));
+  };
+  const level = () => history.value?.present.level;
+
+  it("keeps the level when the field is cleared or unreadable", () => {
+    start();
+    expect(commitLevelText("")).toBe(50);
+    expect(commitLevelText("  ")).toBe(50);
+    expect(commitLevelText("abc")).toBe(50);
+    expect(commitLevelText("0")).toBe(50);
+    expect(level()).toBe(50);
+  });
+
+  it("answers the level the build holds, so the field shows the clamped value", () => {
+    start();
+    expect(commitLevelText("150")).toBe(100);
+    expect(commitLevelText("60.4")).toBe(60);
+    expect(level()).toBe(60);
   });
 });
