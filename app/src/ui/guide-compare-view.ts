@@ -4,7 +4,6 @@ import type { BuildInfo, DamageKind, SkillGroup, Stats } from "../engine/protoco
 import type { BuildState } from "../tree/build";
 import type { TreeGraph } from "../tree/model";
 import { GEAR_TIER_CHOICES } from "./gear-tiers";
-import { skillGroupName } from "./skill-name";
 import { formatNumber } from "./stat-pairs";
 
 /** One build as the table shows it. */
@@ -50,7 +49,7 @@ export const COMPARE_FOOTER = `${COMPARE_SETTINGS} Nothing of the guide is kept:
 /** The longest skill name of a guide the table shows, in characters. */
 export const SKILL_NAME_MAX = 80;
 
-/** The name of the active skill of the guide's main group; never the author's label of the group. */
+/** The name of the active skill of a build's main group (either side of the table); never the author's label of the group. */
 export function guideSkillName(groups: readonly SkillGroup[], main: number): string | null {
   const g = groups.find((x) => x.index === main) ?? null;
   if (!g) return null;
@@ -79,12 +78,11 @@ export function screenSide(
   main: number,
   stats: Stats,
 ): CompareSide {
-  const group = groups.find((x) => x.index === main);
   return {
     className: graph.classes[state.classIndex]?.name ?? "",
     ascendancyName: graph.ascendancies[state.ascendancyIndex]?.name ?? "",
     level: state.level,
-    mainSkill: group ? skillGroupName(group) : null,
+    mainSkill: guideSkillName(groups, main),
     stats,
   };
 }

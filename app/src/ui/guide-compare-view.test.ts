@@ -217,6 +217,7 @@ describe("compareInputOf", () => {
     expect(out.guide.mainSkill).toBe("Guide Bolt");
     expect(out.guide.stats.Life).toBe(9000);
     expect(out.mine.stats.Life).toBe(4000);
+    expect(out.mine.mainSkill).toBe("Screen Bolt");
     expect(out.mine.level).toBe(80);
     expect(out.mine.ascendancyName).toBe("Tester's Path");
     expect(out.assumed).toBeNull();
