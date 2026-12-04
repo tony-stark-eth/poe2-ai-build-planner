@@ -457,6 +457,19 @@ describe("update_build", () => {
     expect(bad.refused[0].reason).toContain("Valid names: Gem One.");
   });
 
+  it("reads the made build again after a new main skill replaced its support gems", async () => {
+    const live: MadeBuild = { ...made };
+    const { tools, assistant } = setup({ made: live });
+    const setSkill = assistant.setSkill;
+    assistant.setSkill = async (id) => {
+      live.supportChoices = [{ id: "s2", name: "Gem Two", leftOut: false }];
+      return setSkill(id);
+    };
+    const r = ok(await tools.callTool("update_build", { mainSkill: "other skill", leaveOutSupports: ["gem two"] }));
+    expect(assistant.calls.filter((c) => /^set[A-Z]/.test(c))).toEqual(["setSkill:other", "setSupports:s2"]);
+    expect(r.refused).toEqual([]);
+  });
+
   it("says that gear, gems and helper skills need a made build", async () => {
     const { tools, assistant } = setup();
     const r = ok(await tools.callTool("update_build", { gearTier: "strong", leaveOutHelperSkills: ["x"] }));

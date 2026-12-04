@@ -548,8 +548,6 @@ export function updateBuildTool(deps: ToolDeps): Tool {
         if (r.error) throw new ToolError(r.error);
         return done;
       };
-      const made = deps.made();
-
       if (typeof input.level === "number" && input.level !== startState.level) {
         await part("level", async () => {
           const level = input.level as number;
@@ -579,22 +577,22 @@ export function updateBuildTool(deps: ToolDeps): Tool {
           return fromEngine(await a.setSkill(skill.id), `main skill ${current ?? "none"} to ${skill.name}`);
         });
       }
-      if (typeof input.gearTier === "string" && made && input.gearTier !== made.gearTier) {
+      if (typeof input.gearTier === "string") {
         await part("gearTier", async () => {
+          // Read after the level and skill parts: they make the build again.
+          const made = deps.made();
+          if (!made) throw new ToolError("Only a build made by the planner has assumed gear to change.");
+          if (input.gearTier === made.gearTier) return null;
           await save();
           return fromEngine(
             await a.setGearTier(input.gearTier as GearTier),
             `gear ${made.gearTier} to ${input.gearTier}`,
           );
         });
-      } else if (typeof input.gearTier === "string" && !made) {
-        refused.push({
-          part: "gearTier",
-          reason: "Only a build made by the planner has assumed gear to change.",
-        });
       }
       if (Array.isArray(input.leaveOutSupports)) {
         await part("leaveOutSupports", async () => {
+          const made = deps.made();
           const known = made?.supportChoices ?? [];
           if (!made || known.length === 0)
             throw new ToolError("Only a build made by the planner has support gems it chooses itself.");
@@ -626,6 +624,7 @@ export function updateBuildTool(deps: ToolDeps): Tool {
       }
       if (Array.isArray(input.leaveOutHelperSkills)) {
         await part("leaveOutHelperSkills", async () => {
+          const made = deps.made();
           const known = made?.helperChoices ?? null;
           if (!made || known === null)
             throw new ToolError("This build has no helper skills the planner chooses.");
