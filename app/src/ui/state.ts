@@ -584,6 +584,16 @@ export function changeLevel(level: number): void {
   if (Number.isFinite(level)) change((_, b) => setLevel(b, level));
 }
 
+/**
+ * What a level field does on change: an empty or unreadable value leaves the level alone, anything else is passed to
+ * `changeLevel`. Returns the level the field shows afterwards (the build's own, clamped and rounded).
+ */
+export function commitLevelText(text: string): number | null {
+  const n = text.trim() === "" ? Number.NaN : Number(text);
+  if (Number.isFinite(n) && n >= 1) changeLevel(n);
+  return history.peek()?.present.level ?? null;
+}
+
 export function resetBuild(): void {
   discardingAllocation(() =>
     change((_, b) => {

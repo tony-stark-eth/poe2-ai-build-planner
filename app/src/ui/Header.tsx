@@ -11,9 +11,9 @@ import { BuildActions } from "./StatsBar";
 import { commandKey } from "./shortcut";
 import {
   build,
-  changeLevel,
   chooseAscendancy,
   chooseClass,
+  commitLevelText,
   graph,
   points,
   redoable,
@@ -116,7 +116,7 @@ function MoreSheet(props: { onClose: () => void }) {
             min={1}
             max={100}
             value={b.level}
-            onChange={(e) => changeLevel(Number(e.currentTarget.value))}
+            onChange={(e) => showLevel(e.currentTarget, commitLevelText(e.currentTarget.value))}
           />
         </label>
         <p class="more-note" data-testid="quest-note">
@@ -169,6 +169,11 @@ function MoreSheet(props: { onClose: () => void }) {
       </section>
     </>
   );
+}
+
+/** Puts the field back to the level the build holds (a cleared, clamped or rounded entry would stay on screen). */
+function showLevel(input: HTMLInputElement, level: number | null): void {
+  if (level !== null) input.value = String(level);
 }
 
 export function Header() {
@@ -239,7 +244,7 @@ export function Header() {
               min={1}
               max={100}
               value={b.level}
-              onChange={(e) => changeLevel(Number(e.currentTarget.value))}
+              onChange={(e) => showLevel(e.currentTarget, commitLevelText(e.currentTarget.value))}
             />
           </label>
         )}
