@@ -1431,12 +1431,32 @@ describe("EnginePool", () => {
         await pool.compareGuide("<guide/>");
         await settle();
         const w = workers[0] as FakeWorker;
-        expect(loads(w)).toEqual(["<screen/>", "<guide/>", "<screen/>"]);
-        // the next request finds the build missing and loads it again before it sets the tree
+        // the failed reload is not taken as done: it is tried again at once
+        expect(loads(w)).toEqual(["<screen/>", "<guide/>", "<screen/>", "<screen/>"]);
         const stats = ok(await pool.setMainSkill(1));
         await settle();
         expect(loads(w)).toEqual(["<screen/>", "<guide/>", "<screen/>", "<screen/>"]);
         expect(stats.Life).toBe(7 * 100 + 1);
+        pool.dispose();
+      });
+
+      it("fails a waiting request instead of leaving it open when the reload keeps failing", async () => {
+        let loadsSeen = 0;
+        const { start } = setup({ size: 1 }, (w) => {
+          const post = w.postMessage.bind(w);
+          w.postMessage = (m) => {
+            if (m.type === "loadBuild") loadsSeen++;
+            // every load after the guide fails
+            if (loadsSeen >= 3 && m.type === "loadBuild") w.failTypes.add("loadBuild");
+            post(m);
+          };
+        });
+        const pool = await start();
+        await pool.loadBuild("<screen/>");
+        await pool.setTree(tree(7));
+        await pool.compareGuide("<guide/>");
+        await settle();
+        await expect(pool.setMainSkill(1)).rejects.toThrow();
         pool.dispose();
       });
 

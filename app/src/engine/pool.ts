@@ -1413,6 +1413,7 @@ export class EnginePool {
 
   /** Brings worker 0 to the current state; without `force` only while a request waits for it. */
   private async catchUp(slot: Slot, force = false): Promise<void> {
+    let unmarked = 0;
     while (
       !this.disposed &&
       slot.applied.version !== this.desired.version &&
@@ -1429,10 +1430,15 @@ export class EnginePool {
       this.unmarkedFailure = false;
       try {
         await this.sync(slot, { ...this.desired }, true);
-      } catch {
+      } catch (e) {
         // Each failed step that a request waited for has rejected it and is marked, so the next round goes on without
-        // it. A failure nothing waited for (a reload) is not marked: it would be tried again for ever, so stop here.
-        if (this.unmarkedFailure) return;
+        // it. A failure nothing waited for (a reload) is not marked: it is tried once more (the worker may have been
+        // replaced); a second one fails what waits behind it, since nothing else would answer those requests, and stops.
+        if (this.unmarkedFailure && ++unmarked >= 2) {
+          for (const r of this.pending.values()) r.reject(e as Error);
+          this.pending.clear();
+          return;
+        }
       }
     }
   }
