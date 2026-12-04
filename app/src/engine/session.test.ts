@@ -1693,6 +1693,68 @@ describe("opening another build in place", () => {
     await (await t.session.importCode(await code())).done;
     expect(t.session.hasBuild.value).toBe(true);
   });
+
+  const made: CreateBuildRequest = { className: "Alpha", level: 42, skill: "a" };
+  const other = { version: 1, xml: "<PathOfBuilding2><Other/></PathOfBuilding2>", code: "c2" };
+
+  it("does not let a fit of the build before write over the opened build while its import runs", async () => {
+    const t = setup();
+    await (await t.session.createBuild(made)).done;
+    const gates: Array<() => void> = [];
+    const real = t.pool.fitCode.bind(t.pool);
+    t.pool.fitCode = async (r) => {
+      await new Promise<void>((go) => gates.push(go));
+      return real(r);
+    };
+    let fitDone = false;
+    const fit = t.session.setGearTier("strong").then((x) => {
+      fitDone = true;
+      return x;
+    });
+    await vi.waitFor(() => expect(gates).toHaveLength(1));
+    await t.store.put(LAST_IMPORT_KEY, other);
+    // the opened build's import is still in the engine when the fit answers
+    t.pool.hold = true;
+    const opening = t.session.reopen(performance.now());
+    await vi.waitFor(() => expect(t.pool.loads.at(-1)).toBe(other.xml));
+    const loads = t.pool.loads.length;
+    gates[0]?.();
+    await vi.waitFor(() => expect(fitDone || t.pool.loads.length > loads).toBe(true));
+    t.pool.hold = false;
+    t.pool.release();
+    await opening;
+    await fit;
+    await t.session.settled();
+    expect(t.pool.loads.at(-1)).toBe(other.xml);
+    expect(await t.store.get(LAST_IMPORT_KEY)).toMatchObject({ xml: other.xml });
+    expect(t.session.assumedGear.value).toBeNull();
+    expect(t.session.hasBuild.value).toBe(true);
+    expect(t.session.fitting.value).toBe(false);
+  });
+
+  it("does not let a remake of the build before write over the opened build", async () => {
+    const t = setup();
+    await (await t.session.createBuild(made)).done;
+    const gates: Array<() => void> = [];
+    const real = t.pool.createBuildCode.bind(t.pool);
+    t.pool.createBuildCode = async (r) => {
+      await new Promise<void>((go) => gates.push(go));
+      return real(r);
+    };
+    const remade = t.session.remake({ level: 60, skillId: "a" });
+    await vi.waitFor(() => expect(gates).toHaveLength(1));
+    await t.store.put(LAST_IMPORT_KEY, other);
+    const level = present(t.history).level;
+    await t.session.reopen(performance.now());
+    gates[0]?.();
+    expect((await remade).error).toBeNull();
+    await t.session.settled();
+    expect(t.pool.loads.at(-1)).toBe(other.xml);
+    expect(await t.store.get(LAST_IMPORT_KEY)).toMatchObject({ xml: other.xml });
+    expect(present(t.history).level).toBe(level);
+    expect(t.session.assumedGear.value).toBeNull();
+    expect(t.session.engine.value.kind).toBe("ready");
+  });
 });
 
 describe("helper skills of a made build", () => {
