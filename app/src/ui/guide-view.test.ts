@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest";
 import { ABOUT_HEADING, ASSUMPTIONS_HEADING, type GuideBlock, guideBlocks } from "../guide/blocks";
 import { input } from "../guide/fixtures";
 import { assembleGuide } from "../guide/guide";
-import { guideFileName, layoutGuide, showsUniquesProgress, uniquesProgressText } from "./guide-view";
+import { fakeFindings } from "../tools/fakes";
+import {
+  currentFindings,
+  guideFileName,
+  layoutGuide,
+  showsUniquesProgress,
+  uniquesProgressText,
+} from "./guide-view";
 
 const item = (text: string, marker = "-", depth: 0 | 1 = 0): GuideBlock => ({
   kind: "item",
@@ -118,5 +125,17 @@ describe("uniquesProgressText", () => {
     expect(uniquesProgressText(3, 10, "fitting")).toBe(
       "Calculating the build with each of the best 10: 3 done",
     );
+  });
+});
+
+describe("currentFindings", () => {
+  const ready = { kind: "ready" as const, fingerprint: "f", findings: fakeFindings() };
+  it("shows measured findings of the build on screen", () => {
+    expect(currentFindings(ready, false, false)).toBe(ready.findings);
+  });
+  it("hides them when they are of another build or the guide is of an older build", () => {
+    expect(currentFindings(ready, true, false)).toBeNull();
+    expect(currentFindings(ready, false, true)).toBeNull();
+    expect(currentFindings({ kind: "idle" as const }, false, false)).toBeNull();
   });
 });

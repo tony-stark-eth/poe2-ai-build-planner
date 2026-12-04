@@ -27,6 +27,7 @@ import { enterStepView } from "./guide-step-control";
 import { hasNodes } from "./guide-step-view";
 import {
   closeGuide,
+  currentFindings,
   type GuidePart,
   guideFileName,
   guideFocusStep,
@@ -250,7 +251,7 @@ function Ready(props: { state: Extract<GuideState, { kind: "ready" }>; stale: bo
   // the unique items measured for this build are a display input, like the level: found, they add a block
   const measured = uniqueSession.state.value;
   const uniqueStale = uniqueSession.stale.value;
-  const findings = measured.kind === "ready" && !uniqueStale ? measured.findings : null;
+  const findings = currentFindings(measured, uniqueStale, props.stale);
   const options = { playerLevel: level, ...(findings && { uniques: findings }) };
   const layout = layoutGuide(guideBlocks(guide, options));
   const measuring = measured.kind === "running" ? measured : null;
