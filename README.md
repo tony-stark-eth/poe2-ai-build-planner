@@ -60,6 +60,7 @@ Every number comes from the calculation engine of [Path of Building 2](https://g
 - **Into the game.** "Export for the game" saves your build as a file for the build planner inside Path of Exile 2 (not yet tested in the game).
 - **Largest hit you survive.** Each step of the guide says the largest hit of each damage type your character survives at full life, and names an element that is clearly weaker than the others.
 - **Check an item.** In the game, hover over an item and press Ctrl+C, then paste it into "Check an item". The planner says whether it is better than what your build wears, with damage and survival before and after. The game must be set to English.
+- **Compare with a guide.** Paste the Path of Building 2 code of a guide's build. The planner calculates it with the same engine and shows its numbers next to yours, and says what is not like for like. Nothing of the guide is kept.
 - **Warnings that matter in the game.** The app says when skill and gear need more Strength, Dexterity or Intelligence than you have.
 - **The whole passive tree, smooth on a phone.** Search, shortest paths to far-away nodes, undo and redo.
 - **Ready for a new game version.** When Path of Building does not know a new passive tree yet, the app is a tree planner without numbers and says so. When the game's tree and Path of Building's tree differ, the app says that too.
@@ -110,7 +111,7 @@ The macOS package is new and has not been started on a real Mac yet. It is not s
 | M4 | 1.0 data and packaging | 10 Dec | `██████░░░░` 5/8 | 🚧 in progress |
 | M4b | Leveling guide and AI assistant | 10 Dec | `████████░░` 37/46 | 🚧 in progress |
 | M5 | Launch day, version 0.1 | 11 Dec | `░░░░░░░░░░` 0/7 | ⏳ planned |
-| M6 | After launch: plan backwards from a skill, chat in the app, faster engine | about 24 Dec | `███░░░░░░░` 7/20 | 🚧 in progress |
+| M6 | After launch: plan backwards from a skill, chat in the app, faster engine | about 24 Dec | `███░░░░░░░` 8/21 | 🚧 in progress |
 | M7 | Android polish | 10 Dec | `████████░░` 15/18 | 🚧 in progress |
 <!-- status:end -->
 
@@ -118,6 +119,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
+- **4 Dec** · "Compare with a guide": paste a guide's Path of Building 2 code and see its damage, survival and resistances next to your build's, calculated by the same engine. Your build stays as it is.
 - **4 Dec** · When you type your level into the guide, the card "Where you are" also lists the passive nodes of your step that you cannot take yet, with the level from which you can.
 - **4 Dec** · The resistance tile says how far a resistance is under its maximum, and the maximum comes from Path of Building 2, so a raised maximum shows too.
 - **4 Dec** · The guide says, per step, the largest hit of each damage type you survive at full life, and warns when one element is clearly weaker. It is calculated against Path of Building 2's boss setting, not against a named boss: the planner has no boss data for the campaign.
@@ -126,7 +128,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **3 Dec** · Ready for launch day: when Path of Building gets the data of a new game version, a workflow prepares the update of the planner by itself, and a person only checks and releases it. The app now looks for a newer version every six hours.
 - **3 Dec** · "Check an item": paste an item copied in the game (Ctrl+C, game set to English) and see what it does for your build in every place it fits. It only measures; your build stays as it is. Flasks, charms and jewels come later; not yet tried with a real item from the game.
 - **3 Dec** · The top of this page links the latest test build for Android, Windows, macOS and Linux. The macOS package is new (one file for Apple Silicon and Intel), unsigned and not yet tried on a real Mac.
-- **2 Dec** · The new look reaches the desktop: numbers, the next step and the build's settings in a column beside the tree. Ctrl+Z and Ctrl+Y undo and redo.
 
 ## For developers
 
