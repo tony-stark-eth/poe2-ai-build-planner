@@ -52,7 +52,9 @@ function stateText()
   for id, item in pairs(build.itemsTab.items) do all[#all + 1] = tostring(id) end
   table.sort(all)
   local groups = {}
-  for i, g in ipairs(build.skillsTab.socketGroupList) do groups[#groups + 1] = i .. ":" .. #g.gemList end
+  for i, g in ipairs(build.skillsTab.socketGroupList) do
+    groups[#groups + 1] = i .. ":" .. #g.gemList .. ":" .. tostring(g.gemList[1] and g.gemList[1].skillId)
+  end
   return table.concat(parts, ",") .. "|" .. table.concat(items, ",") .. "|" .. table.concat(all, ",") .. "|" .. table.concat(groups, ",") .. "|" .. tostring(build.mainSocketGroup)
 end
 function fullNow()
@@ -121,6 +123,8 @@ function wearText(slot, text, offhandOff)
   control:SetSelItemId(item.id)
   if offhandOff then w2:SetSelItemId(0) end
   local worn = fullNow()
+  local o = build.calcsTab.mainOutput
+  worn = worn .. "|" .. string.format("%.17g", (o.FireResistTotal or 0) + (o.ColdResistTotal or 0) + (o.LightningResistTotal or 0))
   if offhandOff then w2:SetSelItemId(old2) end
   control:SetSelItemId(old)
   build.itemsTab:DeleteItem(item, true)
@@ -165,6 +169,99 @@ function holdOffhand()
     end
   end
   return false
+end
+
+-- how many skill groups come from an item (the calculation makes them), and the first skill of each group in order
+function grantedGroupCount()
+  local n = 0
+  for _, g in ipairs(build.skillsTab.socketGroupList) do if g.source then n = n + 1 end end
+  return n
+end
+local function baseTextOf(name, title)
+  local base = data.itemBases[name]
+  local lines = { "Item Class: " .. base.type, "Rarity: Rare", title, name, "--------", "Item Level: 80" }
+  if type(base.implicit) == "string" and base.implicit:find("Grants Skill") then
+    lines[#lines + 1] = "--------"
+    lines[#lines + 1] = base.implicit:gsub("%(%d+%-%d+%)", "20") .. " (implicit)"
+  end
+  return table.concat(lines, "\\n")
+end
+local function wear(slotName, text)
+  local item = new("Item"):Item(text)
+  build.itemsTab:AddItem(item, true)
+  build.itemsTab.slots[slotName]:SetSelItemId(item.id)
+  return item
+end
+local function namesOf(typeName, wantGrant)
+  local names = {}
+  for name, base in pairs(data.itemBases) do
+    if base.type == typeName and (type(base.implicit) == "string" and base.implicit:find("Grants Skill") and true or false) == wantGrant then
+      names[#names + 1] = name
+    end
+  end
+  table.sort(names)
+  return names
+end
+-- a sceptre that grants a skill goes into Weapon 2; answers the text of a plain focus for the same place ("" when none fits)
+function holdGrantingOffhand()
+  local rods = namesOf("Sceptre", true)
+  -- an aura changes the numbers; prefer the sceptres that grant one
+  local function aura(name) return data.itemBases[name].implicit:find("Purity") and 0 or 1 end
+  table.sort(rods, function(x, y) if aura(x) ~= aura(y) then return aura(x) < aura(y) end return x < y end)
+  for _, name in ipairs(rods) do
+    local item = new("Item"):Item(baseTextOf(name, "Tester's Rod"))
+    if item.base and build.itemsTab:IsItemValidForSlot(item, "Weapon 2") then
+      wear("Weapon 2", baseTextOf(name, "Tester's Rod"))
+      fullNow()
+      for _, focus in ipairs(namesOf("Focus", false)) do
+        local text = baseTextOf(focus, "Tester's Focus")
+        if build.itemsTab:IsItemValidForSlot(new("Item"):Item(text), "Weapon 2") then return text end
+      end
+    end
+  end
+  return ""
+end
+-- a staff in Weapon 1 and a focus in Weapon 2; answers the text of another staff ("" when the data has no such pair)
+function holdStaffAndFocus()
+  local staffs = namesOf("Staff", true)
+  for _, name in ipairs(namesOf("Staff", false)) do staffs[#staffs + 1] = name end
+  local foci = namesOf("Focus", false)
+  if #staffs < 2 or #foci == 0 then return "" end
+  wear("Weapon 1", baseTextOf(staffs[1], "Tester's Staff"))
+  wear("Weapon 2", baseTextOf(foci[1], "Tester's Focus"))
+  fullNow()
+  return baseTextOf(staffs[2], "Tester's Other Staff")
+end
+function setCustomMods(text)
+  build.configTab.input.customMods = text
+  build.configTab:BuildModList()
+  build.buildFlag = true
+  fullNow()
+end
+-- a bow in Weapon 1 and a quiver in Weapon 2; answers the text of a one-handed weapon that fits Weapon 1 beside the bow
+function holdBowAndQuiver()
+  local bows, quivers = namesOf("Bow", false), namesOf("Quiver", false)
+  for _, name in ipairs(namesOf("Bow", true)) do bows[#bows + 1] = name end
+  for _, name in ipairs(namesOf("Quiver", true)) do quivers[#quivers + 1] = name end
+  table.sort(bows)
+  table.sort(quivers)
+  if #bows == 0 or #quivers == 0 then return "" end
+  wear("Weapon 1", baseTextOf(bows[1], "Tester's Bow"))
+  wear("Weapon 2", baseTextOf(quivers[1], "Tester's Quiver"))
+  fullNow()
+  local names = {}
+  for name, base in pairs(data.itemBases) do
+    if not base.armour and not base.flask and not base.charm and base.type ~= "Bow" and base.type ~= "Quiver"
+      and base.tags and base.tags.onehand and not base.tags.twohand and (data.weaponTypeInfo[base.type] or {}).oneHand then
+      names[#names + 1] = name
+    end
+  end
+  table.sort(names)
+  for _, name in ipairs(names) do
+    local text = baseTextOf(name, "Tester's One-Hander")
+    if build.itemsTab:IsItemValidForSlot(new("Item"):Item(text), "Weapon 1") then return text end
+  end
+  return ""
 end
 function flaskBaseName()
   local names = {}
@@ -305,6 +402,71 @@ describe("checkItem", { skip: !clone && "POB2_CLONE is not set" }, () => {
       return;
     }
     assert.fail("no build could hold such an item and an off-hand");
+  });
+
+  const full = (slot, text, offhandOff) =>
+    run(`return wearText(${JSON.stringify(slot)}, ${JSON.stringify(text)}, ${offhandOff})`)
+      .split("|")
+      .map(Number);
+  const sameAsWearing = (block, slot, text, offhandOff, label) => {
+    const worn = full(slot, text, offhandOff);
+    assert.equal(damageOf(block.after), worn[0], `damage ${label}`);
+    assert.equal(block.after.TotalEHP, worn[1], `survival ${label}`);
+    const resistances = block.resistancesAfter.reduce((sum, r) => sum + r.total, 0);
+    assert.equal(resistances, worn[2], `resistances ${label}`);
+  };
+
+  it("keeps the skill groups in their order after a full calculation", () => {
+    let tried = 0;
+    for (const entry of builds) {
+      call("createBuild", { ...entry.request, companions: true });
+      const granting = run('return grantingText("Weapon 1")');
+      if (granting === "" || run("return tostring(grantedGroupCount())") === "0") continue;
+      const before = state();
+      const block = check(granting, "Weapon 1").slots[0];
+      assert.equal(typeof block.grantsSkill, "string", entry.label);
+      assert.equal(state(), before, `groups and main group after a full calculation ${entry.label}`);
+      tried += 1;
+    }
+    assert.ok(tried > 0, "no build had a granted group");
+  });
+
+  it("measures by a full calculation when the held item grants a skill and the pasted one does not", () => {
+    let tried = 0;
+    for (const entry of builds) {
+      hold(entry);
+      const focus = run("return holdGrantingOffhand()");
+      if (focus === "") continue;
+      const before = state();
+      const block = check(focus, "Weapon 2").slots[0];
+      assert.equal(state(), before, `unchanged ${entry.label}`);
+      sameAsWearing(block, "Weapon 2", focus, false, entry.label);
+      tried += 1;
+    }
+    assert.ok(tried > 0, "no build could hold a sceptre that grants a skill");
+  });
+
+  it("uses PoB2's off-hand exceptions: a focus stays beside a staff with Instruments of Power", () => {
+    hold(builds[0]);
+    const staff = run("return holdStaffAndFocus()");
+    if (staff === "") return assert.fail("no staffs and focus in the data");
+    const without = check(staff, "Weapon 1").slots[0];
+    assert.equal(without.twoHandedOffhand, true, "the focus comes off without the keystone");
+    sameAsWearing(without, "Weapon 1", staff, true, "without");
+    run('setCustomMods("You can equip a focus while wielding a staff")');
+    const kept = check(staff, "Weapon 1").slots[0];
+    assert.equal(kept.twoHandedOffhand, false, "the focus stays");
+    sameAsWearing(kept, "Weapon 1", staff, false, "with");
+    run('setCustomMods("")');
+  });
+
+  it("a quiver comes off when a weapon that is not a bow goes into Weapon 1", () => {
+    hold(builds[0]);
+    const text = run("return holdBowAndQuiver()");
+    if (text === "") return assert.fail("no bow, quiver and one-handed weapon in the data");
+    const block = check(text, "Weapon 1").slots[0];
+    assert.equal(block.twoHandedOffhand, true);
+    sameAsWearing(block, "Weapon 1", text, true, "quiver");
   });
 
   it("refuses with the engine's sentences", () => {
