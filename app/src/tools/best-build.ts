@@ -117,10 +117,15 @@ function resultJson(
       "The figure is for one target and assumes the skill works without preparation. It does not measure clear speed or feel.",
     ...(playerLevel !== null && { playerLevel }),
     next:
-      "The build is saved in the player's list and open: get_build gives its numbers, get_guide makes the leveling guide" +
-      (playerLevel === null
-        ? "."
-        : ` and marks the step of the player's level ${playerLevel} (the level is stored with the build, so call get_guide without it).`),
+      w === null || r.entryId === null
+        ? "No build was saved in the player's list. Do not call get_build or get_guide for this result; say so and ask again later."
+        : (stageRuns
+            ? "The build is saved in the player's list. The unique-items step is still working on its own copy, so wait for it to end before get_build or get_guide. "
+            : "The build is saved in the player's list and open: ") +
+          "get_build gives its numbers, get_guide makes the leveling guide" +
+          (playerLevel === null
+            ? "."
+            : ` and marks the step of the player's level ${playerLevel} (the level is stored with the build, so call get_guide without it).`),
     seconds: r.seconds.total,
     source: {
       pobCommit: r.pob.commit,
@@ -134,7 +139,7 @@ function resultJson(
 
 export function bestBuildTool(deps: ToolDeps): Tool {
   /** The level named in a call whose run has not ended yet; it goes to the build the run makes. */
-  let pendingLevel: number | null = null;
+  let pendingLevel: { className: string; gearTier: GearTier; level: number } | null = null;
   return {
     name: "best_build",
     description:
@@ -195,7 +200,6 @@ export function bestBuildTool(deps: ToolDeps): Tool {
           throw new ToolError(
             `\`playerLevel\` is the level of the character, a whole number from 1 to ${MAX_PLAYER_LEVEL}.`,
           );
-        pendingLevel = given as number;
       }
       const a = assistantOf(deps);
       const choices = await a.choices();
@@ -203,6 +207,8 @@ export function bestBuildTool(deps: ToolDeps): Tool {
       const className = matchName(choices.classes, String(input.className));
       if (!className) throw unknownName("class", String(input.className), choices.classes);
       const request = { className, gearTier: (input.gearTier as GearTier | undefined) ?? "typical" };
+      // bound to this request: a call for another build never reads it
+      if (given !== undefined) pendingLevel = { ...request, level: given as number };
       const best = deps.best;
       // The rule needs the engine. Asking for the skills starts it and waits for the start, so that the
       // first call of a fresh app does not answer "the engine is not running".
@@ -214,7 +220,10 @@ export function bestBuildTool(deps: ToolDeps): Tool {
       /** The level of this answer's build: stored with it when a call named one, else what the build already has. */
       const levelOf = async (entryId: string | null): Promise<number | null> => {
         if (entryId === null || !deps.playerLevel) return null;
-        const level = pendingLevel;
+        const level =
+          pendingLevel && pendingLevel.className === className && pendingLevel.gearTier === request.gearTier
+            ? pendingLevel.level
+            : null;
         if (level === null) {
           const kept = deps.playerLevel.get();
           return isMarkingLevel(kept) ? kept : null;
