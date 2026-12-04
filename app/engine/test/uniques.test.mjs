@@ -92,6 +92,13 @@ function heldType(slot)
   return item and item.base.type or "none"
 end
 -- the full numbers of the build with a unique item in a place, and with the item that was there put back
+-- puts a unique item in a place and leaves it there
+function holdUnique(name, slot)
+  local item = new("Item"):Item(main.uniqueDB.list[name].raw, "UNIQUE", true)
+  build.itemsTab:AddItem(item, true)
+  build.itemsTab.slots[slot]:SetSelItemId(item.id)
+  fullNow()
+end
 function wearUnique(name, slot)
   local control = build.itemsTab.slots[slot]
   local old = control.selItemId
@@ -291,6 +298,33 @@ describe("unique items", { skip: !clone && "POB2_CLONE is not set" }, () => {
       }
     }
     console.log(`largest difference between measuring and wearing: ${worst}`);
+  });
+
+  it("measures a ring against Ring 2 when Ring 1 holds a unique", () => {
+    const entry = builds[0];
+    hold(entry);
+    const rings = JSON.parse(rank({ slots: ["Ring 1"] })).candidates.filter(
+      (c) => c.levelRequirement <= LEVEL && c.grantsSkill === null,
+    );
+    assert.ok(rings.length >= 2);
+    const [worn, probe] = rings;
+    run(`holdUnique(${JSON.stringify(worn.name)}, "Ring 1")`);
+    const [figure0, ehp0] = run("return fullNow()").split("|").map(Number);
+    const again = JSON.parse(rank({ slots: ["Ring 1"] })).candidates.find((c) => c.name === probe.name);
+    const [figure, ehp] = run(`return wearUnique(${JSON.stringify(probe.name)}, "Ring 2")`)
+      .split("|")
+      .map(Number);
+    const damage = figure0 > 0 ? figure / figure0 - 1 : figure > 0 ? 1 : 0;
+    const survival = ehp0 > 0 ? ehp / ehp0 - 1 : ehp > 0 ? 1 : 0;
+    assert.equal(again.slot, "Ring 1");
+    assert.ok(
+      Math.abs(damage - again.damageChange) <= 1e-9,
+      `damage ${damage} against ${again.damageChange}`,
+    );
+    assert.ok(
+      Math.abs(survival - again.survivalChange) <= 1e-9,
+      `survival ${survival} against ${again.survivalChange}`,
+    );
   });
 
   it("offers a weapon only of a type the main skill can use, in the hand shape the build has", () => {

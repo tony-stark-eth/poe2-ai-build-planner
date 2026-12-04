@@ -4023,6 +4023,15 @@ function engine_api.listUniques(text)
     "skipped", O("unreleased", skipped.unreleased, "race", skipped.race, "classRestricted", skipped.classRestricted)))
 end
 
+-- The place a candidate of `slot` is measured in: a ring goes to Ring 2 when Ring 1 holds a unique (the place the fit puts it in),
+-- so that it replaces what Ring 2 holds and not the unique of Ring 1.
+local function measureSlot(slot)
+  if slot ~= "Ring 1" then return slot end
+  local control = build.itemsTab.slots["Ring 1"]
+  local held = control and build.itemsTab.items[control.selItemId]
+  return (held and held.rarity == "UNIQUE") and "Ring 2" or slot
+end
+
 -- {"slots":[...]?, "offset":n?, "limit":n?} -> the unique items of the places, in the order listUniques counts them (the places
 -- in their order, each by name), from `offset` (default 0) at most `limit` of them (default all), each put in its place in the
 -- build as it stands and calculated on PoB2's misc calculator: the damage figure and TotalEHP against the build as it is, as the
@@ -4058,7 +4067,8 @@ function engine_api.rankUniques(text)
     for i = offset + 1, last do
       local entry = flat[i]
       local item = entry.item
-      local o = calcFunc({ repSlotName = entry.slot, repItem = item }, false)
+      local target = measureSlot(entry.slot)
+      local o = calcFunc({ repSlotName = target, repItem = item }, false)
       local damage, survival = gainOf(report.figure(o), figure0), gainOf(tonumber(o.TotalEHP) or 0, ehp0)
       local unmet = {}
       for _, a in ipairs(ATTRIBUTE_ORDER) do
@@ -4067,27 +4077,27 @@ function engine_api.rankUniques(text)
         if required > have then unmet[#unmet + 1] = O("attribute", a, "required", required, "have", have) end
       end
       local lines, grants = uniqueLines(item)
-      local heldGrants = heldGrantsOf[entry.slot]
+      local heldGrants = heldGrantsOf[target]
       if not heldGrants then
         heldGrants = {}
-        local control = build.itemsTab.slots[entry.slot]
+        local control = build.itemsTab.slots[target]
         local current = control and build.itemsTab.items[control.selItemId]
         if current then
           for _, name in ipairs(select(2, uniqueLines(current))) do heldGrants[name] = true end
         end
-        heldGrantsOf[entry.slot] = heldGrants
+        heldGrantsOf[target] = heldGrants
       end
       local newGrant
       for _, name in ipairs(grants) do
         if not heldGrants[name] then newGrant = name break end
       end
-      pending[#pending + 1] = { entry = entry, item = item, damage = damage, survival = survival, unmet = unmet, lines = lines,
+      pending[#pending + 1] = { entry = entry, target = target, item = item, damage = damage, survival = survival, unmet = unmet, lines = lines,
         newGrant = newGrant }
     end
   end)
   for _, p in ipairs(pending) do
     if p.newGrant then
-      local figure, ehp = U.fullWith(p.entry.slot, p.item)
+      local figure, ehp = U.fullWith(p.target, p.item)
       p.damage, p.survival = gainOf(figure, fullFigure0), gainOf(ehp, fullEhp0)
     end
     local item, slot = p.item, p.entry.slot
@@ -4173,12 +4183,13 @@ function engine_api.measureWorn(text)
   end
   local out = {}
   for i, c in ipairs(wanted) do
-    local control = slots[c.slot]
+    local target = measureSlot(c.slot)
+    local control = slots[target]
     local oldId = control.selItemId
     local temp, touched, list = {}, {}, {}
     for _, slotName in ipairs(CAP_SUFFIX_ORDER) do
       local p = pieces[slotName]
-      if p and slotName ~= c.slot then
+      if p and slotName ~= target then
         p.item, p.picks = build.itemsTab.items[p.originalId], copyList(p.picks0 or p.picks)
         p.picks0 = p.picks0 or copyList(p.picks)
         list[#list + 1] = p
@@ -4186,7 +4197,7 @@ function engine_api.measureWorn(text)
     end
     local figure, ehp, resistances
     local ok, err = pcall(function()
-      temp[#temp + 1] = U.put(c.slot, c.item)
+      temp[#temp + 1] = U.put(target, c.item)
       recalculate()
       local function swap(piece, picks)
         local made = assembleRare(piece.slot, piece.base, picks, tier.range, piece.parts.socketed)
