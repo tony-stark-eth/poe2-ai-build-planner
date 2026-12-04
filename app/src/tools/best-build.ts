@@ -214,7 +214,10 @@ export function bestBuildTool(deps: ToolDeps): Tool {
       // first call of a fresh app does not answer "the engine is not running".
       if (best.state.peek().kind !== "running") {
         const started = await a.skills();
-        if ("error" in started) throw new ToolError(started.error);
+        if ("error" in started) {
+          pendingLevel = null;
+          throw new ToolError(started.error);
+        }
       }
 
       /** The level of this answer's build: stored with it when a call named one, else what the build already has. */
@@ -277,6 +280,15 @@ export function bestBuildTool(deps: ToolDeps): Tool {
 
       if (best.start(request) === "busy") {
         const s = best.state.peek();
+        // no run takes the level: a later call for the same class must not find it
+        if (
+          !(
+            s.kind === "running" &&
+            s.request.className === className &&
+            s.request.gearTier === request.gearTier
+          )
+        )
+          pendingLevel = null;
         if (s.kind === "running")
           return {
             status: "busy",
