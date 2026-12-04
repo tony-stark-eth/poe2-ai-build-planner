@@ -4231,6 +4231,52 @@ local function parsePasted(text)
   if ok and type(item) == "table" then return item end
 end
 
+-- Whether the item held in Weapon 2 stays when `w1type` (a base type) goes into Weapon 1 on a two-handed shape: PoB2's own
+-- exceptions (CalcSetup's allowQuiver, allowLordOfTheWilds, allowInstrumentsOfPower, allowGiantsBlood, with the flags read from
+-- the main calculation's modDB as IsItemValidForSlot does).
+local function offhandStays(w1type, w2)
+  local modDB = build.calcsTab.mainEnv and build.calcsTab.mainEnv.modDB
+  local function flag(name) return modDB and modDB:Flag(nil, name) or false end
+  local w2type = w2.base.type
+  if w1type == "Bow" then return w2type == "Quiver" end
+  if w1type == "Talisman" and flag("LordOfTheWilds") and w2type == "Sceptre" and w2.rarity ~= "UNIQUE" and w2.rarity ~= "RELIC" then return true end
+  if w1type == "Staff" and flag("InstrumentsOfPower") and w2type == "Focus" then return true end
+  if flag("GiantsBlood") and w2.type ~= "Quiver"
+    and (w1type == "Two Hand Sword" or w1type == "Two Hand Axe" or w1type == "Two Hand Mace") then return true end
+  return false
+end
+
+-- The skill groups put back in the order they had, by identity; a granted group the calculation dropped and made again (when the
+-- item was taken off and put back) takes the place of its old self. The main group and the Calcs tab's group follow.
+local function restoreGroups(saved, main, calcs)
+  local list = build.skillsTab.socketGroupList
+  local now = {}
+  for _, g in ipairs(list) do now[g] = true end
+  local savedSet = {}
+  for _, g in ipairs(saved) do savedSet[g] = true end
+  local fresh = {}
+  for _, g in ipairs(list) do if not savedSet[g] then fresh[#fresh + 1] = g end end
+  local map = {}
+  local function first(g) return g.gemList and g.gemList[1] and g.gemList[1].skillId end
+  for _, g in ipairs(saved) do
+    if now[g] then
+      map[g] = g
+    else
+      for i, f in ipairs(fresh) do
+        if f.source == g.source and f.slot == g.slot and first(f) == first(g) then map[g] = f table.remove(fresh, i) break end
+      end
+    end
+  end
+  local order = {}
+  for _, g in ipairs(saved) do if map[g] then order[#order + 1] = map[g] end end
+  for _, f in ipairs(fresh) do order[#order + 1] = f end
+  if #order ~= #list then return end
+  for i, g in ipairs(order) do list[i] = g end
+  local function indexOf(g) for i, x in ipairs(list) do if x == g then return i end end end
+  if main and map[main] then build.mainSocketGroup = indexOf(map[main]) end
+  if calcs and map[calcs] then build.calcsTab.input.skill_number = indexOf(map[calcs]) end
+end
+
 local function resistancesText(list)
   local out = {}
   for i, r in ipairs(list) do
@@ -4307,10 +4353,21 @@ function engine_api.checkItem(text)
       for _, name in ipairs(newGrants) do
         if not heldGrants[name] then grants = name break end
       end
+      local newSet = {}
+      for _, name in ipairs(newGrants) do newSet[name] = true end
+      local lost = false
+      for name in pairs(heldGrants) do if not newSet[name] then lost = true end end
       local w2 = held("Weapon 2")
-      local offhand = twoHanded and slot == "Weapon 1" and w2 ~= nil and not (probe.base.type == "Bow" and w2.base.type == "Quiver")
+      -- a two-handed weapon takes the off-hand off unless PoB2 allows the pair; a quiver needs a bow
+      local quiverOff = w2 ~= nil and w2.base.type == "Quiver" and probe.base.type ~= "Bow"
+      local offhand = slot == "Weapon 1" and w2 ~= nil and (quiverOff or (twoHanded and not offhandStays(probe.base.type, w2)))
       local p = { slot = slot, item = item, current = current, grants = grants, offhand = offhand }
-      p.full = grants ~= nil or (slot == "Weapon 1" and w2 ~= nil and miscTwoHanded ~= tagTwoHanded)
+      -- the misc calculator does not rebuild the skill groups: a skill the held item grants stays in its numbers, also when
+      -- the off-hand that grants it comes off
+      local offhandGrants = false
+      if offhand then offhandGrants = #select(2, uniqueLines(w2)) > 0 end
+      p.full = grants ~= nil or lost or offhandGrants or quiverOff
+        or (slot == "Weapon 1" and w2 ~= nil and miscTwoHanded ~= tagTwoHanded)
       if not p.full then
         local o = calcFunc({ repSlotName = slot, repItem = item }, false)
         p.before, p.beforeResistances = baseStats, baseResistances
@@ -4333,6 +4390,9 @@ function engine_api.checkItem(text)
     return unmet
   end
   local fullPending = {}
+  local savedGroups = {}
+  for i, g in ipairs(build.skillsTab.socketGroupList) do savedGroups[i] = g end
+  local savedMain, savedCalcs = savedGroups[build.mainSocketGroup], savedGroups[build.calcsTab.input.skill_number]
   for _, p in ipairs(pending) do
     if p.full then
       local w2control, w2id = slots["Weapon 2"], slots["Weapon 2"].selItemId
@@ -4344,13 +4404,19 @@ function engine_api.checkItem(text)
         p.figure, p.ehp, p.after, p.afterResistances, p.unmet = figure, ehp, extra.stats, extra.resistances, extra.unmet
       end)
       if p.offhand then w2control:SetSelItemId(w2id) end
-      if not ok then recalculate() error(err, 0) end
+      if not ok then
+        restoreGroups(savedGroups, savedMain, savedCalcs)
+        recalculate()
+        error(err, 0)
+      end
       p.before, p.beforeResistances, p.figure0, p.ehp0 = fullStats, fullResistances, fullFigure0, fullEhp0
     else
       p.unmet = requirementsOf(p.item, p.slot, p.o)
     end
     fullPending[#fullPending + 1] = p
   end
+  recalculate()
+  restoreGroups(savedGroups, savedMain, savedCalcs)
   recalculate()
   for _, p in ipairs(fullPending) do
     local lines, grants = uniqueLines(p.item)
