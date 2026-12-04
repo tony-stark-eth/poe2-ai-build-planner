@@ -172,6 +172,11 @@ function Row(props: { entry: LibraryEntry; open: boolean }) {
           </button>
         )}
       </div>
+      {props.open && (
+        <p class="build-open-note newbuild-hint" data-testid="build-open-note">
+          To delete this build, open another one first.
+        </p>
+      )}
     </li>
   );
 }
