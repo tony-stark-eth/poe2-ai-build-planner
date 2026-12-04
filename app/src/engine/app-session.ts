@@ -40,7 +40,7 @@ import {
   weaponSetIndices,
 } from "../ui/state";
 import { bestDriving, bestRunning } from "./best-state";
-import { loadEngineId } from "./engine-id";
+import { loadEngineId, usableCacheKey } from "./engine-id";
 import { figureNumber } from "./figure";
 import { createEngineFileStore, loadPobFiles, type PobFilesProgress, sha256Hex } from "./files";
 import { buildGuideDeps } from "./guide-deps";
@@ -144,7 +144,10 @@ async function startPool(onProgress: (p: StartProgress) => void): Promise<PoolLi
     createWorker: spawnEngineWorker,
     files,
     size: detectPoolSize(),
-    usableCache: { store: createEngineFileStore(), key: POB_MANIFEST.commit },
+    usableCache: {
+      store: createEngineFileStore(),
+      key: usableCacheKey(POB_MANIFEST.commit, await loadEngineId()),
+    },
   });
   appEngineStart.value = {
     readMs,
