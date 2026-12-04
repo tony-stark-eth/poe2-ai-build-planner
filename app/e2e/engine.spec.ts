@@ -97,8 +97,8 @@ test("PoB2 is downloaded, starts in the worker pool, and gives the LuaJIT number
     ).numbers;
     const stats = await loadFile(resolve(reference, `${name}.xml`));
     expect(pick(stats, wanted), name).toEqual(wanted);
-    // the 22 numbers, then the kind of the damage figure and the minion limit
-    expect(Object.keys(stats), name).toHaveLength(24);
+    // the 22 numbers, then the kind of the damage figure and the minion limit, then the highest value of the four resistances
+    expect(Object.keys(stats), name).toHaveLength(28);
     const text = await page.getByTestId("engine-result").inputValue();
     expect(text, name).toMatch(/level 100, \d+ passive nodes, \d+ skill groups/);
   }
