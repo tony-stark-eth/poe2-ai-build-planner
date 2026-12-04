@@ -151,7 +151,7 @@ const baseScript = (): Script => ({
   pre: { S1: n(1000, 5000), S2: n(2000, 5000), S3: n(1500, 5000), S4: n(900, 5000), S5: n(100, 5000) },
   full: {
     "S2|AscA": n(10000, 5000),
-    "S2|AscB": n(12000, 3000), // best figure but under 75 % of the median EHP
+    "S2|AscB": n(12000, 3000), // best figure but under 75% of the median EHP
     "S3|AscA": n(8000, 4000),
     "S3|AscB": n(9000, 4900),
     "S1|AscA": n(7000, 4800),
@@ -863,7 +863,7 @@ describe("runBest with unique items", () => {
     });
     const sturdy = await runWithUniques(baseScript(), { rowsFor, stage: n(20000, 3000) });
     expect((sturdy.end as { result: BestResult }).result.withUniques).toMatchObject({
-      none: "The build with unique items has too few effective hit points.",
+      none: "The build with unique items has too little survival.",
     });
     const lacking = await runWithUniques(baseScript(), {
       rowsFor,

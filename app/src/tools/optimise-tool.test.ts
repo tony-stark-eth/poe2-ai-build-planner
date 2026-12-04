@@ -95,7 +95,7 @@ describe("optimise", () => {
     expect(result).toMatchObject({
       goal: "damage",
       found: true,
-      gain: "+30.0 %",
+      gain: "+30.0%",
       applied: false,
       added: { keystones: ["Omega"], notables: [], small: 1 },
       removed: { keystones: [], notables: [], small: 0 },

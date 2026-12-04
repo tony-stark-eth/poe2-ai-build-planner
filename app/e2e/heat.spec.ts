@@ -210,10 +210,10 @@ test.describe("heat map, desktop", () => {
     const p = await nodePoint(page, N.T);
     await page.mouse.move(p.x, p.y);
     await expect(page.getByTestId("tooltip")).toBeVisible();
-    await expect(page.getByTestId("node-value")).toHaveText("Damage +8.0 %");
+    await expect(page.getByTestId("node-value")).toHaveText("Damage +8.0%");
     const k = await nodePoint(page, N.K);
     await page.mouse.move(k.x, k.y);
-    await expect(page.getByTestId("node-value")).toHaveText("Damage +2.0 %");
+    await expect(page.getByTestId("node-value")).toHaveText("Damage +2.0%");
     await shot(page, "heat-map-1280.png");
     // nodes of the build have no value line
     const own = await nodePoint(page, N.A1);
@@ -235,7 +235,7 @@ test.describe("heat map, desktop", () => {
     await expect(page.getByTestId("heat-progress")).toHaveCount(0);
     const p = await nodePoint(page, N.T);
     await page.mouse.move(p.x, p.y);
-    await expect(page.getByTestId("node-value")).toHaveText("Defence +2.0 %");
+    await expect(page.getByTestId("node-value")).toHaveText("Defence +2.0%");
   });
 
   test("a change of the tree calculates again, and the new node has no glow", async ({ page }) => {
@@ -280,7 +280,7 @@ test.describe("heat map, desktop", () => {
 
     await setHold(page, false);
     await expect(page.getByTestId("heat-progress")).toHaveCount(0);
-    await expect(page.getByTestId("node-value")).toHaveText("Damage +2.0 %");
+    await expect(page.getByTestId("node-value")).toHaveText("Damage +2.0%");
     await expect(page.getByTestId("node-value")).not.toHaveAttribute("data-stale", "true");
     expect(await sprites(page)).toBe(4);
   });
@@ -326,7 +326,7 @@ test.describe("heat map, phone", () => {
     await page.touchscreen.tap(p.x, p.y);
     const bar = page.getByTestId("selection-bar");
     await expect(bar).toBeVisible();
-    await expect(page.getByTestId("node-value")).toHaveText("Damage +8.0 %");
+    await expect(page.getByTestId("node-value")).toHaveText("Damage +8.0%");
     const barBox = await bar.boundingBox();
     expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThan(barBox?.y ?? 0);
 

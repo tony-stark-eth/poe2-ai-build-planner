@@ -349,10 +349,10 @@ test("the three groups, a row's words, and nothing sideways at 390 px", async ({
   const better = page.getByTestId("unique-row").nth(0);
   await expect(better.getByTestId("unique-name")).toHaveText("Item A");
   await expect(better.getByTestId("unique-level")).toHaveText("from level 40");
-  await expect(better.getByTestId("unique-damage")).toHaveText("Damage +30.0 %");
+  await expect(better.getByTestId("unique-damage")).toHaveText("Damage +30.0%");
   await expect(better.getByTestId("unique-survival")).toHaveText("Survival about the same");
   const trade = page.getByTestId("unique-row").nth(1);
-  await expect(trade.getByTestId("unique-survival")).toHaveText("Survival -10.9 %");
+  await expect(trade.getByTestId("unique-survival")).toHaveText("Survival -10.9%");
   await expect(trade.getByTestId("unique-grants")).toHaveText("Grants the skill Invented Skill");
   await expect(trade.getByTestId("unique-not-calculated")).toContainText("2 effects are not in the numbers");
   await trade.getByTestId("unique-not-calculated").locator("summary").click();

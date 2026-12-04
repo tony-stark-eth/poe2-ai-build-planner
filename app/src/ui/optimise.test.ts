@@ -198,7 +198,7 @@ describe("optimise controller", () => {
     expect([...p.added]).toEqual([...p.added].sort((a, b) => a - b));
   });
 
-  it("asks the search to keep 90 % of the other side", async () => {
+  it("asks the search to keep 90% of the other side", async () => {
     const pool = new FakePool();
     // every added node costs more than a tenth of the defence
     pool.evaluateMany = async (c) => ({
@@ -569,10 +569,10 @@ describe("goal note", () => {
   it("names what each goal keeps", () => {
     expect(KEEP_OTHER_SIDE).toBe(0.9);
     expect(GOAL_NOTE.damage).toBe(
-      "You get up to three proposals: one that loses no defence, one that keeps 90 % of it, one that keeps 75 %.",
+      "You get up to three proposals: one that loses no defence, one that keeps 90% of it, one that keeps 75%.",
     );
     expect(GOAL_NOTE.defence).toBe(
-      "You get up to three proposals: one that loses no damage, one that keeps 90 % of it, one that keeps 75 %.",
+      "You get up to three proposals: one that loses no damage, one that keeps 90% of it, one that keeps 75%.",
     );
     expect(GOAL_NOTE.balanced).toBe("Raises damage and defence together.");
   });

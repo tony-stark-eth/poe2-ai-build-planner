@@ -131,9 +131,9 @@ export const KEEP_OTHER_SIDE = 0.9;
 /** The one quiet line under the goal choice, per goal. */
 export const GOAL_NOTE: Record<RunGoal, string> = {
   damage:
-    "You get up to three proposals: one that loses no defence, one that keeps 90 % of it, one that keeps 75 %.",
+    "You get up to three proposals: one that loses no defence, one that keeps 90% of it, one that keeps 75%.",
   defence:
-    "You get up to three proposals: one that loses no damage, one that keeps 90 % of it, one that keeps 75 %.",
+    "You get up to three proposals: one that loses no damage, one that keeps 90% of it, one that keeps 75%.",
   balanced: "Raises damage and defence together.",
 };
 /** The choices for the number of allocated points the search may take back. */

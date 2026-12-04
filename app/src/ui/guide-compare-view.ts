@@ -179,7 +179,7 @@ export function compareView(input: CompareInput): CompareView {
       mine: damageCell(mine.stats, false),
       guide: damageCell(guide.stats, true),
     },
-    both("Effective hit points", "ehp", (s) => numberCell(s.TotalEHP)),
+    both("Survival", "ehp", (s) => numberCell(s.TotalEHP)),
     both("Life", "life", (s) => numberCell(s.Life)),
     both("Energy Shield", "es", (s) => numberCell(s.EnergyShield)),
     both("Fire resistance", "fire", (s) => percentCell(s.FireResist)),

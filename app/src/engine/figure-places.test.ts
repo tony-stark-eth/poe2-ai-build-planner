@@ -54,7 +54,7 @@ describe("the stats bar and the changes", () => {
       statsOf({ TotalDPS: 100, CombinedDPS: 1000 }),
       statsOf({ TotalDPS: 100, CombinedDPS: 1100 }),
     );
-    expect(rows[0]).toMatchObject({ key: "TotalDPS", before: "1,000", after: "1,100", change: "+10.0 %" });
+    expect(rows[0]).toMatchObject({ key: "TotalDPS", before: "1,000", after: "1,100", change: "+10.0%" });
   });
 
   it("shows TotalDPS when there is no CombinedDPS", () => {

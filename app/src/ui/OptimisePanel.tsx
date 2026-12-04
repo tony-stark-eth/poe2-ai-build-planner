@@ -39,7 +39,7 @@ export function triedText(evaluations: number): string {
 
 /** The line for points that went to the other figure because no take raised the goal's: it names no gain for them. */
 export function filledText(filled: { points: number; figure: "defence" | "damage" }): string {
-  const what = filled.figure === "defence" ? "effective hit points" : "damage";
+  const what = filled.figure === "defence" ? "survival" : "damage";
   return `${plural(filled.points, "point")} went into ${what}, because no node raised your goal. They add no gain for it.`;
 }
 

@@ -45,13 +45,13 @@ describe("best so far while the search runs", () => {
   const best = statsOf({ CombinedDPS: 112, TotalDPS: 112, TotalEHP: 210 });
 
   it("names damage and defence apart for the goal Both", () => {
-    expect(bestText("balanced", 1.176, { best, base })).toBe("Best so far: Damage +12.0 %, defence +5.0 %");
+    expect(bestText("balanced", 1.176, { best, base })).toBe("Best so far: Damage +12.0%, defence +5.0%");
   });
 
   it("gives one figure for the other goals and when the figures are missing", () => {
-    expect(bestText("damage", 1.12, { best, base })).toBe("Best so far: Damage +12.0 %");
-    expect(bestText("defence", 1.05, { best, base })).toBe("Best so far: Defence +5.0 %");
-    expect(bestText("balanced", 1.176)).toBe("Best so far: Damage and defence +17.6 %");
+    expect(bestText("damage", 1.12, { best, base })).toBe("Best so far: Damage +12.0%");
+    expect(bestText("defence", 1.05, { best, base })).toBe("Best so far: Defence +5.0%");
+    expect(bestText("balanced", 1.176)).toBe("Best so far: Damage and defence +17.6%");
     expect(bestText("damage", null)).toBeNull();
   });
 });

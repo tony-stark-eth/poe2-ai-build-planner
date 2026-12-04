@@ -387,7 +387,7 @@ export interface UniquesCheck {
 export function uniquesInvalid(c: UniquesCheck): string | null {
   if (c.missing > 0) return "The build with unique items still lacks attributes for its items.";
   if (c.threshold !== null && (c.ehp ?? 0) < c.threshold)
-    return "The build with unique items has too few effective hit points.";
+    return "The build with unique items has too little survival.";
   if (!(c.compare > c.plainCompare)) return NO_UNIQUE_BETTER;
   return null;
 }

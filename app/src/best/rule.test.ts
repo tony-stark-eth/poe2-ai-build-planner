@@ -322,19 +322,19 @@ const fin = (
 describe("choose", () => {
   it("takes the highest figure among the builds that hold three quarters of the median EHP", () => {
     const rows = [
-      fin("A", "x", 0, 0, 1000, 5999), // under 75 % of the median 8000: out
+      fin("A", "x", 0, 0, 1000, 5999), // under 75% of the median 8000: out
       fin("B", "x", 1, 0, 700, 10000),
       fin("C", "x", 2, 0, 800, 8000),
     ];
     expect(choose(rows)?.name).toBe("C");
-    // exactly 75 % of the median: in
+    // exactly 75% of the median: in
     expect(choose([fin("A", "x", 0, 0, 1000, 6000), ...rows.slice(1)])?.name).toBe("A");
   });
 
   it("does not let one very sturdy build push out the others", () => {
     const rows = [
       fin("A", "x", 0, 0, 500, 20000),
-      fin("B", "x", 1, 0, 900, 9000), // under 75 % of the highest, well above 75 % of the median 9500
+      fin("B", "x", 1, 0, 900, 9000), // under 75% of the highest, well above 75% of the median 9500
       fin("C", "x", 2, 0, 600, 9500),
     ];
     expect(choose(rows)?.name).toBe("B");
@@ -438,8 +438,8 @@ describe("the check of the version with unique items", () => {
 
   it("names the first thing that fails", () => {
     expect(uniquesInvalid({ ...ok, missing: 1 })).toMatch(/lacks attributes/);
-    expect(uniquesInvalid({ ...ok, ehp: 799 })).toMatch(/hit points/);
-    expect(uniquesInvalid({ ...ok, ehp: null })).toMatch(/hit points/);
+    expect(uniquesInvalid({ ...ok, ehp: 799 })).toMatch(/survival/);
+    expect(uniquesInvalid({ ...ok, ehp: null })).toMatch(/survival/);
     expect(uniquesInvalid({ ...ok, compare: 100 })).toBe(NO_UNIQUE_BETTER);
     expect(uniquesInvalid({ ...ok, compare: 99 })).toBe(NO_UNIQUE_BETTER);
   });

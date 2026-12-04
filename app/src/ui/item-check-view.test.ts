@@ -57,14 +57,14 @@ describe("the card of a checked item", () => {
 
   it("writes the numbers as the head does, with damage over time where the figure has it", () => {
     expect(block({ before: stats(12345, 2000), after: stats(13210, 2000) })?.numbers).toEqual([
-      "Damage: 12,345 → 13,210 (+7.0 %)",
-      "EHP: 2,000 → 2,000 (+0.0 %)",
+      "Damage: 12,345 → 13,210 (+7.0%)",
+      "Survival: 2,000 → 2,000 (+0.0%)",
     ]);
     const dot = block({
       before: statsOf({ TotalDPS: 100, CombinedDPS: 500, TotalEHP: 10 }),
       after: statsOf({ TotalDPS: 100, CombinedDPS: 400, TotalEHP: 10 }),
     });
-    expect(dot?.numbers[0]).toBe("Damage with damage over time: 500 → 400 (-20.0 %)");
+    expect(dot?.numbers[0]).toBe("Damage with damage over time: 500 → 400 (-20.0%)");
   });
 
   it("lists only the resistances that change, and says when one falls under its cap", () => {
@@ -81,7 +81,7 @@ describe("the card of a checked item", () => {
         { element: "Cold", total: 40, cap: 75 },
       ],
     });
-    expect(lost?.resistances).toEqual(["Fire resistance: 75 % → 52 % (cap 75 %)"]);
+    expect(lost?.resistances).toEqual(["Fire resistance: 75% → 52% (cap 75%)"]);
     expect(lost?.resistanceNote).toBe(
       "You lose resistance the current piece gave. Other pieces can make up for it.",
     );

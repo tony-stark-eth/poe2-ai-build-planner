@@ -535,7 +535,7 @@ function glanceBlocks(guide: Guide): GuideBlock[] {
         `${formatWholeNumber(dps)} damage${a.stats.DamageKind === "per minion" ? " per minion" : ""}`,
       );
     const ehp = shownStat(a.stats, "TotalEHP");
-    if (ehp !== null) parts.push(`${formatWholeNumber(ehp)} effective hit points`);
+    if (ehp !== null) parts.push(`${formatWholeNumber(ehp)} survival`);
     if (parts.length > 0) lines.push(`At level ${lastStep.level}: ${parts.join(", ")}`);
   }
   const maps = guide.sections.find((x) => x.maps !== undefined);
@@ -800,7 +800,7 @@ function changeText(ratio: number | null, what: string): string {
   if (ratio === null) return `${what} not measured`;
   const pct = ratio * 100;
   if (pct > -0.5 && pct < 0.5) return `${what} about the same`;
-  return `${pct > 0 ? "+" : ""}${formatGuideNumber(pct)} % ${what}`;
+  return `${pct > 0 ? "+" : ""}${formatGuideNumber(pct)}% ${what}`;
 }
 
 const UNIQUE_LISTS: ReadonlyArray<{

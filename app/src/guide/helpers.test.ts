@@ -43,9 +43,9 @@ describe("role sentences", () => {
 });
 
 describe("guide data with helper skills", () => {
-  it("has format 33", () => {
-    expect(GUIDE_FORMAT).toBe(33);
-    expect(assembleGuide(input()).header.format).toBe(33);
+  it("has format 34", () => {
+    expect(GUIDE_FORMAT).toBe(34);
+    expect(assembleGuide(input()).header.format).toBe(34);
   });
 
   it("names helpers per checkpoint with new and gone against the previous one", () => {

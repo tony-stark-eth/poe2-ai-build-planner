@@ -74,7 +74,7 @@ test.use({ viewport: { width: 1280, height: 800 } });
 // Optimise in rounds, on the real engine: one run of the search gives the tree that three runs in a row gave before (all the
 // ascendancy points of the level spent, no point in a tip that adds nothing). A fire spell for the Witch, Infernalist, level
 // 70 (level 100 is too slow for a test). Needs the network, like the other @live specs.
-test("one Optimise spends the ascendancy points, Apply lands on the checked numbers, a second run finds at most 1 % more @live", async ({
+test("one Optimise spends the ascendancy points, Apply lands on the checked numbers, a second run finds at most 1% more @live", async ({
   page,
 }) => {
   test.setTimeout(45 * 60_000);
@@ -161,8 +161,8 @@ test("one Optimise spends the ascendancy points, Apply lands on the checked numb
   for (const k of Object.keys(applied.numbers))
     expect(applied.numbers[k], `${k}: proposal against Apply`).toBe(first.after[k]);
 
-  // a second run right after finds at most 1 % more. The player sets "May move" to None first: once the first run has spent every
-  // point, `defaultMovable` gives 10, and moving points is a different search (it finds more on the same tree, +6.5 % here). The
+  // a second run right after finds at most 1% more. The player sets "May move" to None first: once the first run has spent every
+  // point, `defaultMovable` gives 10, and moving points is a different search (it finds more on the same tree, +6.5% here). The
   // tool starts the search with the sheet's choice when the sheet is open.
   // the Debug panel (opened to read the first run) lies over the buttons
   if (await page.getByTestId("debug-panel").isVisible()) await page.getByTestId("debug-toggle").click();

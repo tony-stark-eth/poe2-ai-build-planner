@@ -97,10 +97,10 @@ test.describe("Check an item on a desktop", () => {
     );
     await expect(card.getByTestId("item-check-block-Ring 2")).toContainText("In Ring 2 (empty now)");
     await expect(card.getByTestId("item-check-block-Ring 1")).toContainText(
-      "Damage: 12,345 → 13,210 (+7.0 %)",
+      "Damage: 12,345 → 13,210 (+7.0%)",
     );
     await expect(card.getByTestId("item-check-block-Ring 1")).toContainText(
-      "Fire resistance: 75 % → 52 % (cap 75 %)",
+      "Fire resistance: 75% → 52% (cap 75%)",
     );
     await expect(card.getByTestId("item-check-block-Ring 1")).toContainText(
       "Needs level 52. The build is level 40.",

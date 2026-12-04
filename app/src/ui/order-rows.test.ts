@@ -34,12 +34,12 @@ describe("order rows", () => {
   });
 
   it("writes the gain with a sign", () => {
-    expect(gainText(3.24)).toBe("+3.2 %");
-    expect(gainText(-0.44)).toBe("-0.4 %");
+    expect(gainText(3.24)).toBe("+3.2%");
+    expect(gainText(-0.44)).toBe("-0.4%");
     expect(gainText(null)).toBe("");
   });
 
-  it("draws a gain that rounds to 0.0 % plainly, gains green, losses in the warning colour", () => {
+  it("draws a gain that rounds to 0.0% plainly, gains green, losses in the warning colour", () => {
     expect(gainTone(0)).toBe("same");
     expect(gainTone(0.04)).toBe("same");
     expect(gainTone(-0.04)).toBe("same");
@@ -54,22 +54,22 @@ describe("order rows", () => {
     expect(takebackRow(0, "damage", base, lower, "TotalDPS")).toBeNull();
     expect(takebackRow(3, "damage", base, lower, "TotalDPS")).toEqual({
       text: "First take back 3 points",
-      gain: "-5.0 %",
+      gain: "-5.0%",
       tone: "loss",
     });
     expect(takebackRow(1, "damage", base, base, "TotalDPS")).toEqual({
       text: "First take back 1 point",
-      gain: "+0.0 %",
+      gain: "+0.0%",
       tone: "same",
     });
     expect(takebackRow(2, "damage", base, null, "TotalDPS")?.gain).toBe("");
   });
 
   it("writes a branch figure with the goal's word and the other side only when it moves", () => {
-    expect(branchFigureText("damage", { goal: 4.24, other: 0.2 })).toBe("+4.2 % damage");
-    expect(branchFigureText("damage", { goal: 4.24, other: -1.26 })).toBe("+4.2 % damage, defence -1.3 %");
-    expect(branchFigureText("defence", { goal: 2, other: 0.5 })).toBe("+2.0 % defence, damage +0.5 %");
-    expect(branchFigureText("balanced", { goal: 3, other: 9 })).toBe("+3.0 % damage and defence");
+    expect(branchFigureText("damage", { goal: 4.24, other: 0.2 })).toBe("+4.2% damage");
+    expect(branchFigureText("damage", { goal: 4.24, other: -1.26 })).toBe("+4.2% damage, defence -1.3%");
+    expect(branchFigureText("defence", { goal: 2, other: 0.5 })).toBe("+2.0% defence, damage +0.5%");
+    expect(branchFigureText("balanced", { goal: 3, other: 9 })).toBe("+3.0% damage and defence");
     expect(branchFigureText("damage", null)).toBe("…");
     expect(branchFigureText("damage", { goal: null, other: null })).toBe("…");
   });
@@ -83,9 +83,9 @@ describe("order rows", () => {
   });
 
   it("writes the two figures of a proposal, the goal's first, in whole per cent", () => {
-    expect(candidateFigureText("damage", { goal: 10.4, other: 1.2 })).toBe("+10 % damage, +1 % defence");
-    expect(candidateFigureText("damage", { goal: 63.6, other: -14.6 })).toBe("+64 % damage, -15 % defence");
-    expect(candidateFigureText("defence", { goal: 8, other: -2 })).toBe("+8 % defence, -2 % damage");
+    expect(candidateFigureText("damage", { goal: 10.4, other: 1.2 })).toBe("+10% damage, +1% defence");
+    expect(candidateFigureText("damage", { goal: 63.6, other: -14.6 })).toBe("+64% damage, -15% defence");
+    expect(candidateFigureText("defence", { goal: 8, other: -2 })).toBe("+8% defence, -2% damage");
     expect(candidateFigureText("damage", { goal: null, other: 1 })).toBe("…");
   });
 });
