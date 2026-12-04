@@ -219,6 +219,12 @@ const assistant: AssistantDeps = {
   },
 };
 
+const buildSettled = (): Promise<boolean> =>
+  until(
+    () => !session.making.peek() && !session.fitting.peek() && session.engine.peek().kind !== "calculating",
+    BUILD_SETTLED_MS,
+  );
+
 export const tools = createTools({
   graph: () => graph.peek(),
   build: () => build.peek(),
@@ -288,11 +294,7 @@ export const tools = createTools({
     return async (candidate) => (await evaluate.evaluate([candidate]))[0] ?? null;
   },
   optimiseAvailable: () => optimiseAvailable.peek(),
-  buildSettled: () =>
-    until(
-      () => !session.making.peek() && !session.fitting.peek() && session.engine.peek().kind !== "calculating",
-      BUILD_SETTLED_MS,
-    ),
+  buildSettled,
   checkItem: async (text, slot) => {
     if (optimise.busy.peek()) throw new Error(OPTIMISE_RUNNING);
     const outcome = await session.checkItem(text, slot);
@@ -300,6 +302,9 @@ export const tools = createTools({
   },
   compareGuide: async (code) => {
     const answer = await session.compareGuide(code);
+    // the build on screen may have been changed while the guide was calculated
+    if (!(await buildSettled()))
+      throw new Error("The build changed while the guide was calculated. Ask again in a moment.");
     const stats = session.stats.peek();
     const state = build.peek();
     const g = graph.peek();
