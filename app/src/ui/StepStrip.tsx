@@ -2,7 +2,7 @@ import { useMemo } from "preact/hooks";
 import { guideSession } from "../engine/app-session";
 import { guideBlocks, isMarkingLevel } from "../guide/blocks";
 import { backToGuide, moveStepView } from "./guide-step-control";
-import { endStepView, neighbourStep, stepView } from "./guide-step-view";
+import { endStepView, neighbourStep, stepPoints, stepView } from "./guide-step-view";
 import { layoutGuide, stepSectionIndexes } from "./guide-view";
 import { playerLevelOfOpen } from "./player-level";
 
@@ -21,7 +21,8 @@ export function StepStrip() {
     return at ? at.map((i) => layout.sections[i]?.heading ?? "") : null;
   }, [guide, level]);
   if (!view || !guide) return null;
-  const count = view.now.length;
+  const section = guide.sections[view.step];
+  const count = section ? stepPoints(section) : view.now.length;
   const canPrev = neighbourStep(guide.sections, view.step, -1) !== null;
   const canNext = neighbourStep(guide.sections, view.step, 1) !== null;
   return (

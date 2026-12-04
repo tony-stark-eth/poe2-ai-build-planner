@@ -2,6 +2,7 @@
 // holds the pure split of a guide's nodes into "before", "now" and "later", the signal that says which step is shown, and the
 // looks the tree gets in that view. What ends the view lives in `guide-step-control.ts`.
 import { signal } from "@preact/signals";
+import { pointsOfNodes } from "../guide/order-points";
 import type { BuildState } from "../tree/build";
 import type { TreeGraph } from "../tree/model";
 import { rootNodes } from "../tree/path";
@@ -9,8 +10,8 @@ import { DIM, EdgeLook, HIT, type Looks, NodeLook } from "../tree/render/states"
 
 /** What the split needs of a guide step: the ids of its passive and ascendancy nodes. */
 export interface StepNodes {
-  passiveNodes: readonly { id: number }[];
-  ascendancyNodes: readonly { id: number }[];
+  passiveNodes: readonly { id: number; free?: true }[];
+  ascendancyNodes: readonly { id: number; free?: true }[];
 }
 
 export interface StepSets {
@@ -32,6 +33,11 @@ export function splitSteps(sections: readonly StepNodes[], step: number): StepSe
     later: sections.slice(step + 1).flatMap(idsOf),
   };
 }
+
+/** The points a step costs, the way the guide counts them: a node that costs nothing (`free`) is not a point. */
+export const stepPoints = (s: StepNodes): number =>
+  pointsOfNodes(s.passiveNodes, s.passiveNodes.length) +
+  pointsOfNodes(s.ascendancyNodes, s.ascendancyNodes.length);
 
 /** Whether a step has nodes to show. */
 export const hasNodes = (s: StepNodes): boolean => s.passiveNodes.length + s.ascendancyNodes.length > 0;
