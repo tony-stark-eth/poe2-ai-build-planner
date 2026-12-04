@@ -124,6 +124,7 @@ function missingLines(
   if (lack !== "") out.push(`${lack.charAt(0).toUpperCase()}${lack.slice(1)}.`);
   if (beforeDamage > 0 && afterDamage === 0) out.push("Your main skill deals no damage with this item.");
   if (block.twoHandedOffhand) out.push("A two-handed weapon: the off-hand item comes off.");
+  if (block.quiverOff) out.push("A quiver needs a bow: the quiver comes off.");
   return out;
 }
 

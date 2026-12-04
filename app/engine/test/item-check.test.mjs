@@ -465,7 +465,8 @@ describe("checkItem", { skip: !clone && "POB2_CLONE is not set" }, () => {
     const text = run("return holdBowAndQuiver()");
     if (text === "") return assert.fail("no bow, quiver and one-handed weapon in the data");
     const block = check(text, "Weapon 1").slots[0];
-    assert.equal(block.twoHandedOffhand, true);
+    assert.equal(block.quiverOff, true);
+    assert.equal(block.twoHandedOffhand, false, "a one-handed weapon is not a two-handed one");
     sameAsWearing(block, "Weapon 1", text, true, "quiver");
   });
 
