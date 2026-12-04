@@ -1,6 +1,6 @@
 import { useState } from "preact/hooks";
 import { freePassivePoints, optimise } from "../engine/app-session";
-import { damageKeyOf } from "../engine/figure";
+import { damageKeyOf, damageLabel } from "../engine/figure";
 import { attributeGaps, type RunGoal, type RunState, rechosenOf } from "../optimizer";
 import { GOAL_NOTE, type KeptOrder, MOVABLE_CHOICES, type Proposal, stepsOf } from "./optimise";
 import {
@@ -529,7 +529,9 @@ function ProposalView(props: { proposal: Proposal }) {
       >
         {rows.map((r) => (
           <div class="optimise-row" key={r.key} data-testid={`optimise-row-${r.key}`}>
-            <span class="optimise-row-label">{r.label}</span>
+            <span class="optimise-row-label">
+              {r.key === "TotalDPS" ? damageLabel(r.label, proposal.result.baseStats) : r.label}
+            </span>
             <span class={`optimise-change ${r.direction}`}>{r.change ?? ""}</span>
             <span class="optimise-row-values" data-testid="optimise-row-values">
               {r.before} <span aria-hidden="true">{"→"}</span>
