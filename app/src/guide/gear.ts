@@ -349,6 +349,16 @@ export function aboutPercent(ratio: number): string | undefined {
 }
 
 /**
+ * "about 11 % less damage" for a measured gain below 0 that rounds to 1 % or more, "under 1 % less damage" for a smaller loss;
+ * undefined for 0 or more (the gain's own wording applies). The loss is how far the figure with the gem lies under the figure without it.
+ */
+export function aboutLoss(ratio: number): string | undefined {
+  if (!(ratio < 0)) return undefined;
+  const whole = wholePercent(-ratio);
+  return whole >= 1 ? `about ${whole} % less damage` : undefined;
+}
+
+/**
  * The line "Upgrade first: Body Armour (about 12 % more damage), Gloves (about 8 %), Boots (about 5 % more effective hit
  * points)" from the engine's measured gain of each slot one gear tier higher: the three slots with the largest damage gain
  * (ties by the fixed slot order), then the slot with the largest hit point gain among those whose damage gain is nothing,

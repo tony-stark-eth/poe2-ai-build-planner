@@ -3,6 +3,7 @@ import type { StatKey, Stats } from "../engine/protocol";
 import type { UniqueFindings, UniqueRow } from "../engine/unique-find";
 import { spanStepLabel } from "./checkpoints";
 import {
+  aboutLoss,
   aboutPercent,
   GEAR_HOW_HEADING,
   type GuideGear,
@@ -71,6 +72,8 @@ export const SUPPORT_ADDS_SENTENCE =
 
 /** What a new Support Gem adds, as the words after its name: "about 18 % more damage", "under 1 % more damage" or "almost nothing now". */
 export function supportAddsNote(adds: number): string {
+  const loss = aboutLoss(adds);
+  if (loss !== undefined) return `${loss} with it now`;
   const percent = aboutPercent(adds);
   return percent === undefined ? "almost nothing now" : `${percent} more damage`;
 }

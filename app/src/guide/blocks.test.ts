@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { guideBlocks } from "./blocks";
+import { guideBlocks, supportAddsNote } from "./blocks";
 import { input, node } from "./fixtures";
 import { assembleGuide } from "./guide";
 import { guideText } from "./text";
@@ -154,7 +154,7 @@ Take these with the last checkpoint, in any order that stays connected.
 
 ## About this guide
 
-- Format: 31
+- Format: 32
 - Game version: 9.9.9
 - App version: 0.0.0-test
 - Path of Building 2 commit: pob0000
@@ -189,7 +189,7 @@ describe("guideBlocks", () => {
     expect(blocks[0]).toEqual({ kind: "title", text: "Leveling guide: Class X / Ascendancy Y, Skill Z" });
     expect(blocks.find((b) => b.kind === "item" && b.text.startsWith("Format:"))).toEqual({
       kind: "item",
-      text: "Format: 31",
+      text: "Format: 32",
       marker: "-",
       depth: 0,
     });
@@ -425,6 +425,15 @@ describe("quest choice line", () => {
     expect(plain[0]).toContain("choose one");
     expect(plain[1]).toBe("1:Choice 1");
     expect(lines(withChoice({ option: null, why: null }))).toEqual(plain);
+  });
+});
+
+describe("the words after a new Support Gem's name", () => {
+  it("words a loss as costing damage and keeps almost nothing for a tiny one", () => {
+    expect(supportAddsNote(-0.12)).toBe("about 12 % less damage with it now");
+    expect(supportAddsNote(-0.004)).toBe("almost nothing now");
+    expect(supportAddsNote(0)).toBe("almost nothing now");
+    expect(supportAddsNote(0.18)).toBe("about 18 % more damage");
   });
 });
 

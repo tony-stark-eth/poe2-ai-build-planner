@@ -1,5 +1,5 @@
 import type { ChosenSupport } from "../engine/protocol";
-import { aboutPercent } from "../guide/gear";
+import { aboutLoss, aboutPercent } from "../guide/gear";
 
 /** The fixed text under the list of Support Gems: when the percentages were measured and what they do not mean. */
 export const SUPPORT_REASONS_TEXT =
@@ -17,6 +17,8 @@ export function supportsText(supports: readonly Pick<ChosenSupport, "name" | "ad
 /** The line under a Support Gem: its number as a sentence; undefined for a gem without the field (a build made before). */
 export function supportReason(support: Pick<ChosenSupport, "name" | "adds">): string | undefined {
   if (support.adds === undefined || !Number.isFinite(support.adds)) return undefined;
+  const loss = aboutLoss(support.adds);
+  if (loss !== undefined) return `${support.name}: ${loss} with it now.`;
   const percent = aboutPercent(support.adds);
   if (percent === undefined) return `${support.name}: almost nothing now.`;
   return `${support.name}: ${percent} more damage with it.`;
