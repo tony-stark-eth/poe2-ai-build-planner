@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest";
 import { IDS, makeWorld } from "../../tests/helpers/world";
 import { createBuild } from "../tree/build";
 import { DIM, EdgeLook, HIT, NodeLook } from "../tree/render/states";
-import { computeStepLooks, hasNodes, neighbourStep, type StepNodes, splitSteps } from "./guide-step-view";
+import {
+  computeStepLooks,
+  hasNodes,
+  neighbourStep,
+  type StepNodes,
+  splitSteps,
+  stepPoints,
+} from "./guide-step-view";
 import { type GuideLayout, stepSectionIndexes } from "./guide-view";
 
 // invented node ids
@@ -102,5 +109,16 @@ describe("computeStepLooks", () => {
     expect(looks.edges[edgeOf(IDS.a, IDS.b)]).toBe(EdgeLook.allocated);
     expect(looks.edges[edgeOf(IDS.b, IDS.keystone)]).toBe(EdgeLook.normal);
     expect(looks.edges[edgeOf(IDS.keystone, IDS.betaMid)]).toBe(EdgeLook.normal | DIM);
+  });
+});
+
+describe("stepPoints", () => {
+  it("does not count a node that costs no point", () => {
+    const section: StepNodes = {
+      passiveNodes: [{ id: 1 }, { id: 2, free: true }, { id: 3 }],
+      ascendancyNodes: [{ id: 30 }, { id: 31, free: true }],
+    };
+    expect(splitSteps([section], 0).now).toHaveLength(5);
+    expect(stepPoints(section)).toBe(3);
   });
 });
