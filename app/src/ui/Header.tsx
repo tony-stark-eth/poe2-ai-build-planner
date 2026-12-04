@@ -219,7 +219,7 @@ export function Header() {
             disabled={ascendancies.length === 0}
             onChange={(e) => chooseAscendancy(Number(e.currentTarget.value))}
           >
-            <option value="-1">None</option>
+            <option value="-1">No ascendancy</option>
             {ascendancies.map((a) =>
               a ? (
                 <option key={a.index} value={String(a.index)}>
