@@ -26,6 +26,12 @@ pub fn run() {
     let builder = builder
         .manage(mcp::McpState::default())
         .invoke_handler(tauri::generate_handler![mcp::mcp_status, mcp::mcp_set_enabled, mcp::mcp_reply])
+        .on_page_load(|webview, payload| {
+            use tauri::Manager;
+            if webview.label() == "main" && matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
+                webview.app_handle().state::<mcp::McpState>().page_loading();
+            }
+        })
         .setup(|app| {
             use tauri::Manager;
             mcp::start_if_enabled(app.handle(), &app.state::<mcp::McpState>());

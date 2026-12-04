@@ -14,7 +14,13 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, State};
 
-type Pending = Arc<Mutex<HashMap<u64, Sender<Option<String>>>>>;
+/// What a waiting request gets: the page's answer (`None` for a notification), or word that the page went away.
+enum Answer {
+    Page(Option<String>),
+    PageGone,
+}
+
+type Pending = Arc<Mutex<HashMap<u64, Sender<Answer>>>>;
 
 #[derive(Default)]
 pub struct McpState {
@@ -29,6 +35,17 @@ pub struct McpState {
 struct Request {
     id: u64,
     body: String,
+}
+
+impl McpState {
+    /// The main page starts loading: it listens for requests only once it has asked for the status again, and the
+    /// requests the old page held will never be answered, so they end now.
+    pub fn page_loading(&self) {
+        self.page_ready.store(false, Ordering::SeqCst);
+        for (_, tx) in self.pending.lock().unwrap().drain() {
+            let _ = tx.send(Answer::PageGone);
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -59,12 +76,16 @@ fn forwarder(app: AppHandle, pending: Pending, next_id: Arc<AtomicU64>, ready: A
         let id = next_id.fetch_add(1, Ordering::SeqCst);
         let (tx, rx) = channel();
         pending.lock().unwrap().insert(id, tx);
-        let outcome = if app.emit_to("main", "mcp-request", Request { id, body }).is_err() {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        let request = Request { id, body };
+        // the page may have started to reload since the check above
+        let outcome = if !ready.load(Ordering::SeqCst) || app.emit_to("main", "mcp-request", request).is_err() {
             Reply::Unavailable
         } else {
-            match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
-                Ok(Some(answer)) => Reply::Json(answer),
-                Ok(None) => Reply::Accepted,
+            match rx.recv_timeout(remaining) {
+                Ok(Answer::Page(Some(answer))) => Reply::Json(answer),
+                Ok(Answer::Page(None)) => Reply::Accepted,
+                Ok(Answer::PageGone) => Reply::Unavailable,
                 Err(_) => Reply::TimedOut,
             }
         };
@@ -138,6 +159,26 @@ pub fn mcp_set_enabled(app: AppHandle, state: State<'_, McpState>, enabled: bool
 #[tauri::command]
 pub fn mcp_reply(state: State<'_, McpState>, id: u64, body: Option<String>) {
     if let Some(tx) = state.pending.lock().unwrap().remove(&id) {
-        let _ = tx.send(body);
+        let _ = tx.send(Answer::Page(body));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_page_load_clears_readiness_and_ends_every_waiting_request() {
+        let state = McpState::default();
+        state.page_ready.store(true, Ordering::SeqCst);
+        let (tx1, rx1) = channel();
+        let (tx2, rx2) = channel();
+        state.pending.lock().unwrap().insert(1, tx1);
+        state.pending.lock().unwrap().insert(2, tx2);
+        state.page_loading();
+        assert!(!state.page_ready.load(Ordering::SeqCst));
+        assert!(state.pending.lock().unwrap().is_empty());
+        assert!(matches!(rx1.try_recv(), Ok(Answer::PageGone)));
+        assert!(matches!(rx2.try_recv(), Ok(Answer::PageGone)));
     }
 }
