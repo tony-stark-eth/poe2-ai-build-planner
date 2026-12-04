@@ -371,6 +371,8 @@ export class EnginePool {
   private readonly desired = emptyState();
   private readonly pending = new Map<object, DisplayRequest>();
   private readonly failed = new WeakSet<object>();
+  /** Set by `step` when a failed step had no request waiting (so it was not marked); `catchUp` then stops. */
+  private unmarkedFailure = false;
   private inFlight: object | null = null;
   private pumpQueued = false;
   private disposed = false;
@@ -1424,10 +1426,13 @@ export class EnginePool {
         this.pending.clear();
         return;
       }
+      this.unmarkedFailure = false;
       try {
         await this.sync(slot, { ...this.desired }, true);
       } catch {
-        // Each failed step has rejected its own request and is marked, so the next round goes on without it.
+        // Each failed step that a request waited for has rejected it and is marked, so the next round goes on without
+        // it. A failure nothing waited for (a reload) is not marked: it would be tried again for ever, so stop here.
+        if (this.unmarkedFailure) return;
       }
     }
   }
@@ -1497,7 +1502,10 @@ export class EnginePool {
     try {
       return await run();
     } catch (e) {
-      if (settle) {
+      // Only a request that still waits for the step marks it failed: a reload of a build whose own load was answered
+      // long ago is not, or the next sync would skip the load and work on an empty build.
+      if (settle && !this.pending.has(token)) this.unmarkedFailure = true;
+      if (settle && this.pending.has(token)) {
         // The step counts as done, so that it is not tried again (not on this worker and not on a new one).
         this.failed.add(token);
         if (kind === "loadBuild") slot.applied.loadToken = token;
