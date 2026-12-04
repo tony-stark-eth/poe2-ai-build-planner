@@ -137,7 +137,7 @@ describe("the block At a glance", () => {
     const dps = /- DPS: ([\d,.]+)\n/.exec(last)?.[1];
     const ehp = /- EHP: ([\d,.]+)\n/.exec(last)?.[1];
     expect(dps).toBeDefined();
-    expect(glance(text)).toContain(`- At level 20: ${dps} damage, ${ehp} effective hit points\n`);
+    expect(glance(text)).toContain(`- At level 20: ${dps} damage, ${ehp} survival\n`);
   });
 
   it("leaves out what the guide does not have: no weapon, no maps step, no helper skills", () => {

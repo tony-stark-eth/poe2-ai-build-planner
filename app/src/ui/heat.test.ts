@@ -570,14 +570,14 @@ describe("createHeat", () => {
 
 describe("texts", () => {
   it("shows the gain as a percentage of the build's number", () => {
-    expect(nodeValueText("damage", 1800, 100000)).toBe("Damage +1.8 %");
-    expect(nodeValueText("defence", 400, 100000)).toBe("Defence +0.4 %");
+    expect(nodeValueText("damage", 1800, 100000)).toBe("Damage +1.8%");
+    expect(nodeValueText("defence", 400, 100000)).toBe("Defence +0.4%");
   });
 
-  it("says no change below 0.05 %", () => {
+  it("says no change below 0.05%", () => {
     expect(nodeValueText("damage", 40, 100000)).toBe("Damage: no change");
     expect(nodeValueText("damage", 0, 100000)).toBe("Damage: no change");
-    expect(nodeValueText("damage", 60, 100000)).toBe("Damage +0.1 %");
+    expect(nodeValueText("damage", 60, 100000)).toBe("Damage +0.1%");
   });
 
   it("shows the absolute number when there is no base", () => {
@@ -588,7 +588,7 @@ describe("texts", () => {
 
   it("lists the three choices of an attribute node without the no-change wording", () => {
     expect(attributeValueText({ strength: 200, dexterity: 0, intelligence: 1100 }, 100000)).toBe(
-      "Strength +0.2 %, Dexterity +0.0 %, Intelligence +1.1 %",
+      "Strength +0.2%, Dexterity +0.0%, Intelligence +1.1%",
     );
     expect(attributeValueText({ strength: null, dexterity: 5, intelligence: -3 }, null)).toBe(
       "Strength n/a, Dexterity +5, Intelligence +0",

@@ -54,7 +54,7 @@ describe("compareView rows", () => {
       "Main skill",
       "Level",
       "Damage",
-      "Effective hit points",
+      "Survival",
       "Life",
       "Energy Shield",
       "Fire resistance",

@@ -109,17 +109,17 @@ describe("the gear part of the guide", () => {
     expect(guideText(assembleGuide(input()))).not.toContain("## Gear");
   });
 
-  it("lists priorities from every piece's ranking: damage first, then hit points, one line per stat", () => {
+  it("lists priorities from every piece's ranking: damage first, then survival, one line per stat", () => {
     const gear = withGear().gear;
     expect(gear && gearPriorities(gear)).toEqual([
-      "Invented damage stat 30 \u2014 about 40 % more damage",
-      "Invented speed stat 8 \u2014 about 10 % more damage (not on the assumed gear: an upgrade beyond these numbers)",
-      "Invented life stat 30 \u2014 about 30 % more effective hit points",
-      "Invented ward stat 5 \u2014 about 20 % more effective hit points (not on the assumed gear: an upgrade beyond these numbers)",
+      "Invented damage stat 30 \u2014 about 40% more damage",
+      "Invented speed stat 8 \u2014 about 10% more damage (not on the assumed gear: an upgrade beyond these numbers)",
+      "Invented life stat 30 \u2014 about 30% more survival",
+      "Invented ward stat 5 \u2014 about 20% more survival (not on the assumed gear: an upgrade beyond these numbers)",
     ]);
   });
 
-  it("filters stats that round to 0 % before choosing, so they take no place and keep their other line", () => {
+  it("filters stats that round to 0% before choosing, so they take no place and keep their other line", () => {
     const base = withGear().gear as NonNullable<ReturnType<typeof withGear>["gear"]>;
     const r = (n: number, damage: number, ehp: number) => ({
       kind: "prefix" as const,
@@ -139,10 +139,8 @@ describe("the gear part of the guide", () => {
     const gear = { ...base, pieces: [{ ...base.pieces[0], mods: [], ranking }] } as typeof base;
     const lines = gearPriorities(gear);
     expect(lines).toHaveLength(6);
-    expect(lines.some((l) => l.includes("Invented stat a \u2014 about 5 % more effective hit points"))).toBe(
-      true,
-    );
-    expect(lines.some((l) => l.includes("about 0 %"))).toBe(false);
+    expect(lines.some((l) => l.includes("Invented stat a \u2014 about 5% more survival"))).toBe(true);
+    expect(lines.some((l) => l.includes("about 0%"))).toBe(false);
   });
 
   it("writes the block after the last step and before How to play, in the text", () => {
@@ -156,7 +154,7 @@ describe("the gear part of the guide", () => {
       "- Slot One: Invented Base One\n  - Requires level 58, 121 Intelligence\n  - Look for: +10% to Invented Resistance (resistance), Invented damage stat 25 (damage, tier 1 of 5, item level 81)",
     );
     expect(text).toContain(
-      "  - Look for: Invented life stat 30 (hit points, tier 2 of 4, item level 45)\n  - Also assumed: Invented template stat (tier 3 of 4, item level 30)",
+      "  - Look for: Invented life stat 30 (survival, tier 2 of 4, item level 45)\n  - Also assumed: Invented template stat (tier 3 of 4, item level 30)",
     );
     expect(text).not.toMatch(/\(prefix|\(suffix|from the template/);
     expect(text).toContain("- Cold: 63%, under the cap of 75%");
@@ -180,7 +178,7 @@ describe("the gear part of the guide", () => {
     const guide = assembleGuide(input({ answers }));
     const look = guide.sections[0]?.answer?.gearLook;
     expect(look?.lookFor.length).toBeLessThanOrEqual(STEP_PRIORITY_MAX);
-    expect(look?.lookFor[0]).toBe("Invented damage stat 30 \u2014 about 40 % more damage");
+    expect(look?.lookFor[0]).toBe("Invented damage stat 30 \u2014 about 40% more damage");
     expect(look?.weapons).toEqual(["Invented Base One"]);
     const text = guideText(guide);
     expect(text.split("### Gear to look for at this level").length - 1).toBe(guide.sections.length);
@@ -216,7 +214,7 @@ describe("the gear part of the guide", () => {
       {
         slot: "Slot Two",
         base: "Invented Base Two",
-        lookFor: ["Invented life stat 30 (hit points, tier 2 of 4, item level 45)"],
+        lookFor: ["Invented life stat 30 (survival, tier 2 of 4, item level 45)"],
         alsoAssumed: ["Invented template stat (tier 3 of 4, item level 30)"],
         stats: [
           { text: "Invented life stat 30", kind: "prefix", tier: 2, tiers: 4, itemLevel: 45 },
@@ -263,7 +261,7 @@ describe("the gear part of the guide", () => {
 describe("the line 'Upgrade first'", () => {
   const up = (slot: string, damage: number, ehp = 0) => ({ slot, damage, ehp });
 
-  it("names the three slots with the largest damage gain, then the slot that only brings hit points", () => {
+  it("names the three slots with the largest damage gain, then the slot that only brings survival", () => {
     const line = upgradeLine([
       up("Helmet", 0.03, 0.2),
       up("Body Armour", 0.12),
@@ -273,14 +271,14 @@ describe("the line 'Upgrade first'", () => {
       up("Belt", 0.001, 0.09),
     ]);
     expect(line).toBe(
-      "Upgrade first: Body Armour (about 12 % more damage), Gloves (about 8 %), Boots (about 5 %), Belt (about 9 % more effective hit points)",
+      "Upgrade first: Body Armour (about 12% more damage), Gloves (about 8%), Boots (about 5%), Belt (about 9% more survival)",
     );
   });
 
   it("leaves out slots with no gain, breaks ties by the fixed slot order and calls the weapon slots by their plain names", () => {
     expect(
       upgradeLine([up("Ring 2", 0.1), up("Weapon 2", 0.1), up("Weapon 1", 0.1), up("Helmet", -0.2, -0.1)]),
-    ).toBe("Upgrade first: Weapon (about 10 % more damage), Off-hand (about 10 %), Ring 2 (about 10 %)");
+    ).toBe("Upgrade first: Weapon (about 10% more damage), Off-hand (about 10%), Ring 2 (about 10%)");
     expect(upgradeLine([up("Helmet", 0.004, 0.004)])).toBeUndefined();
     expect(upgradeLine([])).toBeUndefined();
     expect(upgradeLine(undefined)).toBeUndefined();
@@ -301,10 +299,10 @@ describe("the line 'Upgrade first'", () => {
     }
     const guide = assembleGuide(input({ answers }));
     expect(guide.sections[0]?.answer?.gearLook?.upgrade).toBe(
-      "Upgrade first: Helmet (about 20 % more damage), Boots (about 10 %)",
+      "Upgrade first: Helmet (about 20% more damage), Boots (about 10%)",
     );
     const text = guideText(guide);
-    expect(text.split("Upgrade first: Helmet (about 20 % more damage), Boots (about 10 %)").length - 1).toBe(
+    expect(text.split("Upgrade first: Helmet (about 20% more damage), Boots (about 10%)").length - 1).toBe(
       guide.sections.length,
     );
     expect(stepGear(null, [up("Helmet", 0.2)])).toBeNull();
@@ -326,7 +324,7 @@ describe("the largest hit survived", () => {
     ...over,
   });
 
-  it("says elemental with the lowest value when the elements lie within 1 % of each other, and names them apart above that", () => {
+  it("says elemental with the lowest value when the elements lie within 1% of each other, and names them apart above that", () => {
     const base = { physical: 100, chaos: 50, enemy: null };
     expect(maxHitLine({ ...base, fire: 9296, cold: 9295, lightning: 9295 })).toBe(
       "Largest hit you survive at full life: physical 100, elemental 9,295, chaos 50.",
@@ -362,7 +360,7 @@ describe("the largest hit survived", () => {
     expect(maxHitLine(undefined)).toBeNull();
   });
 
-  it("gives no sentence under a gap of 5 %, and one at the gap", () => {
+  it("gives no sentence under a gap of 5%, and one at the gap", () => {
     expect(weakElementSentence(hit())).toBeNull();
     expect(weakElementSentence(hit({ cold: 2300 }))).toBeNull();
     expect(weakElementSentence(hit({ cold: 2000 }))).toBe(

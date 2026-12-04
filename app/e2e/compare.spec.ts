@@ -202,7 +202,7 @@ test.describe("Compare with a guide on a desktop", () => {
       "Main skill",
       "Level",
       "Damage",
-      "Effective hit points",
+      "Survival",
       "Life",
       "Energy Shield",
       "Fire resistance",

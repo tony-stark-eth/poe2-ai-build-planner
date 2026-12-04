@@ -91,7 +91,7 @@ async function fakeEngine(page: Page): Promise<void> {
     (setup: { gains: Record<number, number>; old: number[] }) => {
       const gain = setup.gains;
       const dpsOf = (nodes: number[]) => 1000 + nodes.reduce((sum, id) => sum + (gain[id] ?? 0), 0);
-      // taking a peak costs defence: Alpha nothing, Beta 8 %, Gamma 12 % (a trade-off the floors cut at different places)
+      // taking a peak costs defence: Alpha nothing, Beta 8%, Gamma 12% (a trade-off the floors cut at different places)
       const defenceCost: Record<number, number> = { 127: 0.08, 137: 0.12 };
       const ehpOf = (nodes: number[]) =>
         Math.round(
@@ -253,8 +253,8 @@ for (const size of [
       await expect(choices.getByRole("radio")).toHaveCount(3);
       await expect(page.getByTestId("candidate-balanced")).toHaveAttribute("aria-checked", "true");
       // each choice names its two figures
-      await expect(page.getByTestId("candidate-safe")).toContainText(/^Safe\+\d+ % damage, [+-]0 % defence$/);
-      await expect(page.getByTestId("candidate-bold")).toContainText(/damage, -\d+ % defence/);
+      await expect(page.getByTestId("candidate-safe")).toContainText(/^Safe\+\d+% damage, [+-]0% defence$/);
+      await expect(page.getByTestId("candidate-bold")).toContainText(/damage, -\d+% defence/);
       const box = await page.getByTestId("candidate-bold").boundingBox();
       expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
 

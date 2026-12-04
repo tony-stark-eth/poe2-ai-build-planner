@@ -8,18 +8,18 @@ import {
 } from "./support-reasons";
 
 describe("the reason line of a Support Gem", () => {
-  it("says about N % for a gain that rounds to 1 % or more", () => {
+  it("says about N % for a gain that rounds to 1% or more", () => {
     expect(supportReason({ name: "Invented Support", adds: 0.18 })).toBe(
-      "Invented Support: about 18 % more damage with it.",
+      "Invented Support: about 18% more damage with it.",
     );
     expect(supportReason({ name: "Invented Support", adds: 0.0149 })).toBe(
-      "Invented Support: about 1 % more damage with it.",
+      "Invented Support: about 1% more damage with it.",
     );
   });
 
-  it("says under 1 % for a small gain above nothing", () => {
+  it("says under 1% for a small gain above nothing", () => {
     expect(supportReason({ name: "Invented Support", adds: 0.004 })).toBe(
-      "Invented Support: under 1 % more damage with it.",
+      "Invented Support: under 1% more damage with it.",
     );
   });
 
@@ -32,12 +32,12 @@ describe("the reason line of a Support Gem", () => {
     );
   });
 
-  it("says the gem costs damage for a loss of 1 % or more", () => {
+  it("says the gem costs damage for a loss of 1% or more", () => {
     expect(supportReason({ name: "Invented Support", adds: -0.12 })).toBe(
-      "Invented Support: about 12 % less damage with it now.",
+      "Invented Support: about 12% less damage with it now.",
     );
     expect(supportReason({ name: "Invented Support", adds: -0.02 })).toBe(
-      "Invented Support: about 2 % less damage with it now.",
+      "Invented Support: about 2% less damage with it now.",
     );
   });
 

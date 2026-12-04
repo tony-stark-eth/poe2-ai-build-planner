@@ -54,7 +54,7 @@ export function stepGain(
 
 export function gainText(percent: number | null): string {
   if (percent === null) return "";
-  return `${percent >= 0 ? "+" : "-"}${Math.abs(percent).toFixed(1)} %`;
+  return `${percent >= 0 ? "+" : "-"}${Math.abs(percent).toFixed(1)}%`;
 }
 
 /** How a gain is drawn: green above 0.0 % as shown, the warning colour below, plain text when it rounds to 0.0 %. */
@@ -119,7 +119,7 @@ export function candidateFigureText(
   row: { goal: number | null; other: number | null },
 ): string {
   if (row.goal === null || row.other === null) return "…";
-  const whole = (p: number): string => `${p >= 0 ? "+" : "-"}${Math.round(Math.abs(p))} %`;
+  const whole = (p: number): string => `${p >= 0 ? "+" : "-"}${Math.round(Math.abs(p))}%`;
   const own = goal === "defence" ? "defence" : "damage";
   const side = goal === "defence" ? "damage" : "defence";
   return `${whole(row.goal)} ${own}, ${whole(row.other)} ${side}`;

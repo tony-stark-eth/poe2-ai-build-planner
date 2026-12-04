@@ -93,7 +93,7 @@ export function uniqueSlotLines(gear: GuideGear, slot: string): string[] {
 
 /** A gain (ratio minus one) as a whole percentage, as in "about 7 %". */
 function percent(ratio: number): string {
-  return `${Math.round(ratio * 100)} %`;
+  return `${Math.round(ratio * 100)}%`;
 }
 
 /** The same stat on another piece or at another roll: the text with its numbers taken out. */
@@ -162,14 +162,14 @@ export function gearPriorities(
     .slice(0, max - byDamage.length);
   return [
     ...byDamage.map((g) => `${g.text} \u2014 about ${percent(g.damage)} more damage${note(g)}`),
-    ...byHitPoints.map((g) => `${g.text} \u2014 about ${percent(g.ehp)} more effective hit points${note(g)}`),
-  ].filter((line) => !line.includes("about 0 %"));
+    ...byHitPoints.map((g) => `${g.text} \u2014 about ${percent(g.ehp)} more survival${note(g)}`),
+  ].filter((line) => !line.includes("about 0%"));
 }
 
 const WHY: Record<GearModWhy, string> = {
   resistance: "resistance",
   damage: "damage",
-  defence: "hit points",
+  defence: "survival",
   template: "",
 };
 
@@ -345,7 +345,7 @@ export function wholePercent(ratio: number): number {
 export function aboutPercent(ratio: number): string | undefined {
   if (!(ratio > 0)) return undefined;
   const whole = wholePercent(ratio);
-  return whole >= 1 ? `about ${whole} %` : "under 1 %";
+  return whole >= 1 ? `about ${whole}%` : "under 1%";
 }
 
 /**
@@ -355,7 +355,7 @@ export function aboutPercent(ratio: number): string | undefined {
 export function aboutLoss(ratio: number): string | undefined {
   if (!(ratio < 0)) return undefined;
   const whole = wholePercent(-ratio);
-  return whole >= 1 ? `about ${whole} % less damage` : undefined;
+  return whole >= 1 ? `about ${whole}% less damage` : undefined;
 }
 
 /**
@@ -377,10 +377,10 @@ export function upgradeLine(upgrades: readonly SlotUpgrade[] | undefined): strin
     .filter((u) => whole(u.damage) < 1 && whole(u.ehp) >= 1)
     .sort((a, b) => b.ehp - a.ehp || bySlot(a, b))[0];
   const parts = byDamage.map(
-    (u, i) => `${name(u.slot)} (about ${whole(u.damage)} %${i === 0 ? " more damage" : ""})`,
+    (u, i) => `${name(u.slot)} (about ${whole(u.damage)}%${i === 0 ? " more damage" : ""})`,
   );
   if (onlyHitPoints !== undefined)
-    parts.push(`${name(onlyHitPoints.slot)} (about ${whole(onlyHitPoints.ehp)} % more effective hit points)`);
+    parts.push(`${name(onlyHitPoints.slot)} (about ${whole(onlyHitPoints.ehp)}% more survival)`);
   return parts.length === 0 ? undefined : `Upgrade first: ${parts.join(", ")}`;
 }
 

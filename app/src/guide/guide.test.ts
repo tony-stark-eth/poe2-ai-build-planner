@@ -391,11 +391,11 @@ describe("the note about the data", () => {
 });
 
 describe("which app and engine made the guide", () => {
-  it("names both in About this guide, and the format is 33", () => {
+  it("names both in About this guide, and the format is 34", () => {
     const text = guideText(assembleGuide(input({ answers: exactAnswers() })));
     expect(text).toContain("- App version: 0.0.0-test");
     expect(text).toContain("- Engine id: eeee0000ffff1111");
-    expect(text).toContain("- Format: 33");
+    expect(text).toContain("- Format: 34");
   });
 });
 

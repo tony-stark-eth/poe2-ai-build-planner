@@ -399,11 +399,11 @@ test.describe("optimiser, desktop", () => {
     await page.getByTestId("optimise-open").click();
     await expect(page.getByTestId("optimise-goal-damage")).toHaveAttribute("aria-checked", "true");
     await expect(page.getByTestId("optimise-goal-note")).toHaveText(
-      "You get up to three proposals: one that loses no defence, one that keeps 90 % of it, one that keeps 75 %.",
+      "You get up to three proposals: one that loses no defence, one that keeps 90% of it, one that keeps 75%.",
     );
     await page.getByTestId("optimise-goal-defence").click();
     await expect(page.getByTestId("optimise-goal-note")).toHaveText(
-      "You get up to three proposals: one that loses no damage, one that keeps 90 % of it, one that keeps 75 %.",
+      "You get up to three proposals: one that loses no damage, one that keeps 90% of it, one that keeps 75%.",
     );
     await page.getByTestId("optimise-goal-balanced").click();
     await expect(page.getByTestId("optimise-goal-balanced")).toHaveAttribute("aria-checked", "true");
@@ -438,10 +438,10 @@ test.describe("optimiser, desktop", () => {
       .pop()
       ?.replace(/[^\d]/g, "");
     expect(Number(after)).toBeGreaterThan(10_000);
-    // a change of 1,000 % or more shows the two values and no per cent
+    // a change of 1,000% or more shows the two values and no per cent
     const change = row.locator(".optimise-change");
     if (Number(after) >= 11 * 10_000) await expect(change).toHaveText("");
-    else await expect(change).toHaveText(/^\+\d+\.\d %$/);
+    else await expect(change).toHaveText(/^\+\d+\.\d%$/);
     await expect(change).toHaveClass(/gain/);
 
     // the tree shows the proposal like a planned path; the build itself has not changed
@@ -650,7 +650,7 @@ for (const size of [
       const labels = await steps.locator(".optimise-step-points").allTextContents();
       expect(labels[0]).toMatch(/^Point 1$|^Points 1 to \d+$/);
       expect(Number(labels[labels.length - 1]?.match(/(\d+)$/)?.[1])).toBe(added);
-      await expect(steps.first().locator(".optimise-change")).toHaveText(/^[+-]\d+\.\d %$/);
+      await expect(steps.first().locator(".optimise-change")).toHaveText(/^[+-]\d+\.\d%$/);
       await shot(page, `order-${size.width}.png`);
 
       // a step alone on the tree

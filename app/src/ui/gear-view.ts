@@ -14,7 +14,7 @@ import { type WornUniqueView, wornView } from "./unique-view";
 /** One stat of a piece in the dialog: its text, why it is assumed, and how good it is. */
 export interface GearViewStat {
   text: string;
-  /** "damage", "hit points", "resistance" or "extra" (a stat the piece carries without a measured gain). */
+  /** "damage", "survival", "resistance" or "extra" (a stat the piece carries without a measured gain). */
   tag: string;
   /** "tier 1 of 5, item level 81"; empty when the build holds no figures. */
   tier: string;
@@ -51,7 +51,7 @@ function tagOf(mod: AssumedGearPlan["pieces"][number]["mods"][number]): string {
   const word = TAG[mod.why] ?? mod.why;
   if (mod.why === "damage" || mod.why === "defence") {
     const percent = aboutPercent((mod.why === "damage" ? mod.damage : mod.ehp) ?? 0);
-    if (percent !== undefined) return `${percent} more ${mod.why === "damage" ? "damage" : "hit points"}`;
+    if (percent !== undefined) return `${percent} more ${mod.why === "damage" ? "damage" : "survival"}`;
   }
   return word;
 }
@@ -59,7 +59,7 @@ function tagOf(mod: AssumedGearPlan["pieces"][number]["mods"][number]): string {
 const TAG: Record<string, string> = {
   resistance: "resistance",
   damage: "damage",
-  defence: "hit points",
+  defence: "survival",
   template: "extra",
 };
 

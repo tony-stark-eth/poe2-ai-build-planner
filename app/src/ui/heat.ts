@@ -259,7 +259,7 @@ const thousands = (n: number) => Math.round(n).toLocaleString("en-US");
 /** `+1.8 %` of the build's own number, or `+1,234` when there is no number to compare with. */
 export function gainText(value: number, base: number | null): string {
   if (base === null || !(base > 0)) return `+${thousands(value)}`;
-  return `+${((value / base) * 100).toFixed(1)} %`;
+  return `+${((value / base) * 100).toFixed(1)}%`;
 }
 
 /** The line for a node's value: `Damage +1.8 %`, `Damage: no change` below 0.05 %. */

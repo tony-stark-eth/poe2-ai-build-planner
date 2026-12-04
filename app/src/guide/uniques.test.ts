@@ -96,16 +96,16 @@ describe("the block of unique items", () => {
     expect(text).toContain("This build does not need any of them.");
     expect(text).toContain("with the item worn and the rest of the gear chosen again around it");
     expect(text).toContain(
-      "### Better than the assumed piece\n\n- Helmet: Item A, Invented Base (from level 30): +12.3 % damage, -20 % survival",
+      "### Better than the assumed piece\n\n- Helmet: Item A, Invented Base (from level 30): +12.3% damage, -20% survival",
     );
     expect(text).toContain(
-      "### More damage, less survival\n\n- Helmet: Item B, Invented Base (from level 30): +30 % damage, -12.3 % survival",
+      "### More damage, less survival\n\n- Helmet: Item B, Invented Base (from level 30): +30% damage, -12.3% survival",
     );
     expect(text).toContain(
       "### Would help, but your build lacks the attributes\n\nWear one in the planner and run Optimise: it can switch attribute nodes you already have to the missing attribute.\n\n- ",
     );
     expect(text).toContain(
-      "Item C, Invented Base (from level 30): +12.3 % damage, +5 % survival; needs 29 more Strength",
+      "Item C, Invented Base (from level 30): +12.3% damage, +5% survival; needs 29 more Strength",
     );
     expect(text).toContain('Wear it in the planner (under "Assumed gear")');
     expect(at("Better than")).toBeLessThan(at("More damage, less"));
@@ -119,7 +119,7 @@ describe("the block of unique items", () => {
     ]);
     const text = guideText(g, { uniques: f });
     expect(text).toContain(
-      "Invented Base (from level 30): +12.3 % damage, +5 % survival\n  - Not in the numbers: Line X\n  - Not in the numbers: Line Y\n  - Grants the skill Skill G",
+      "Invented Base (from level 30): +12.3% damage, +5% survival\n  - Not in the numbers: Line X\n  - Not in the numbers: Line Y\n  - Grants the skill Skill G",
     );
   });
 
@@ -132,7 +132,7 @@ describe("the block of unique items", () => {
     expect(text).toContain(
       "Item A, Invented Base (from level 30): damage about the same, survival about the same",
     );
-    expect(text).toContain("Item B, Invented Base (from level 30): +0.5 % damage, -0.5 % survival");
+    expect(text).toContain("Item B, Invented Base (from level 30): +0.5% damage, -0.5% survival");
   });
 
   it("shows at most six better, three trade and three attribute rows", () => {

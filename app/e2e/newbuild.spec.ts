@@ -956,7 +956,7 @@ for (const size of [
       const stats = slots.nth(0).getByTestId("gear-view-stat");
       await expect(stats).toHaveCount(2);
       await expect(stats.nth(0)).toContainText("Invented spell stat 20");
-      await expect(stats.nth(0)).toContainText("about 20 % more damage");
+      await expect(stats.nth(0)).toContainText("about 20% more damage");
       await expect(how).toContainText("A percentage is what the stat adds");
       await expect(stats.nth(0)).toContainText("tier 2 of 6, item level 60");
       await expect(stats.nth(1)).toContainText("extra");
@@ -1116,7 +1116,7 @@ test.describe("gear row on a 360 px phone", () => {
     await expect(page.getByTestId("support-SupportAlpha")).toHaveText("Alpha Support");
     await expect(page.getByTestId("support-SupportBeta")).toHaveText("Beta Support");
     await expect(page.getByTestId("support-why-SupportAlpha")).toHaveText(
-      "Alpha Support: about 18 % more damage with it.",
+      "Alpha Support: about 18% more damage with it.",
     );
     await expect(page.getByTestId("support-why-SupportBeta")).toHaveText("Beta Support: almost nothing now.");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -1414,10 +1414,10 @@ for (const size of [
         "Gamma Support",
       ]);
       await expect(page.getByTestId("support-why-SupportAlpha")).toContainText(
-        "about 12 % more damage with it",
+        "about 12% more damage with it",
       );
       await expect(page.getByTestId("support-why-SupportGamma")).toContainText(
-        "under 1 % more damage with it",
+        "under 1% more damage with it",
       );
       const request = await page.evaluate(
         () => (window as unknown as { __fake: FakeHook }).__fake.requests[0],
@@ -1506,8 +1506,8 @@ for (const size of [
       await toggle.click();
       await expect(toggle).toHaveAttribute("aria-expanded", "true");
       await expect(page.getByTestId("gear-helpers").locator("button")).toHaveText([
-        "Vulnerability · Curse · +18.0 %",
-        "Herald of Ash · Buff · +7.0 % · Spirit 60",
+        "Vulnerability · Curse · +18.0%",
+        "Herald of Ash · Buff · +7.0% · Spirit 60",
       ]);
       await expect(page.getByTestId("gear-helpers")).toContainText(
         "Picked by calculated damage, within the curse, mark and Spirit limits.",

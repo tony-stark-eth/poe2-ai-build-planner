@@ -26,8 +26,8 @@ import { nodesForPoints, pointsOfNodes } from "./order-points";
 import { MINION_SENTENCE, playRank, roleSentence, triggerSentence } from "./roles";
 import { lastStepIn, type SpanSupport, type StandInSpan, standInAt, supportSocketsAt } from "./stand-in";
 
-/** The format of the guide's text and data; one constant, shown in the technical list (33: the "more points" note counts the nodes the order did not place). */
-export const GUIDE_FORMAT = 33;
+/** The format of the guide's text and data; one constant, shown in the technical list (34: survival for hit points and no space before %; 33: the "more points" note counts the nodes the order did not place). */
+export const GUIDE_FORMAT = 34;
 
 /** A node of the order: PoB2's node id, the name and kind from the tree, and the attribute choice if the node has one. */
 export type OrderNode = {

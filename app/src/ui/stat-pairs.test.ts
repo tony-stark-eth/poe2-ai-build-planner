@@ -8,8 +8,8 @@ describe("changed rows", () => {
     const after = statsOf({ TotalDPS: 1032, TotalEHP: 1900, Life: 650, Mana: 100, FireResist: 75 });
     const rows = changedRows(before, after);
     expect(rows.map((r) => r.key)).toEqual(["TotalDPS", "TotalEHP", "Life"]);
-    expect(rows[0]).toMatchObject({ before: "1,000", after: "1,032", change: "+3.2 %", direction: "gain" });
-    expect(rows[1]).toMatchObject({ change: "-5.0 %", direction: "loss" });
+    expect(rows[0]).toMatchObject({ before: "1,000", after: "1,032", change: "+3.2%", direction: "gain" });
+    expect(rows[1]).toMatchObject({ change: "-5.0%", direction: "loss" });
   });
 
   it("adds the unit and leaves out the per cent when there is no old value above zero", () => {
@@ -18,7 +18,7 @@ describe("changed rows", () => {
     expect(rows.find((r) => r.key === "Life")).toMatchObject({ before: "-", after: "10", direction: "same" });
   });
 
-  it("shows no per cent for a change of 1,000 % or more, only below it", () => {
+  it("shows no per cent for a change of 1,000% or more, only below it", () => {
     const rows = changedRows(
       statsOf({ Life: 1, Mana: 100, TotalDPS: 100 }),
       statsOf({ Life: 1536, Mana: 1100, TotalDPS: 1099 }),
@@ -30,7 +30,7 @@ describe("changed rows", () => {
       direction: "gain",
     });
     expect(rows.find((r) => r.key === "Mana")).toMatchObject({ change: null });
-    expect(rows.find((r) => r.key === "TotalDPS")).toMatchObject({ change: "+999.0 %" });
+    expect(rows.find((r) => r.key === "TotalDPS")).toMatchObject({ change: "+999.0%" });
   });
 
   it("ignores changes below what is shown", () => {

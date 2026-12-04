@@ -63,7 +63,7 @@ function numberLine(label: string, before: number, after: number): string {
   const head = `${label}: ${formatNumber(before)} → ${formatNumber(after)}`;
   if (!(before > 0)) return head;
   const percent = (after / before - 1) * 100;
-  return `${head} (${percent < 0 ? "-" : "+"}${Math.abs(percent).toFixed(1)} %)`;
+  return `${head} (${percent < 0 ? "-" : "+"}${Math.abs(percent).toFixed(1)}%)`;
 }
 
 /** The change of a number as a ratio minus one; a base of nothing gives 1 for a value above nothing, else 0 (as the engine's `gainOf`). */
@@ -101,7 +101,7 @@ function resistanceLines(
     const b = before.find((r) => r.element === a.element);
     if (!b || Math.abs(a.total - b.total) < 1e-9) continue;
     lines.push(
-      `${a.element} resistance: ${formatNumber(b.total)} % → ${formatNumber(a.total)} % (cap ${formatNumber(a.cap)} %)`,
+      `${a.element} resistance: ${formatNumber(b.total)}% → ${formatNumber(a.total)}% (cap ${formatNumber(a.cap)}%)`,
     );
     if (a.total < a.cap && a.total < b.total) lost = true;
   }
@@ -143,7 +143,7 @@ export function blockView(block: ItemCheckSlot, input: ItemCheckInput): ItemChec
     verdictText: VERDICT_TEXT[verdict],
     numbers: [
       numberLine(damageLabel("Damage", block.before), beforeDamage, afterDamage),
-      numberLine("EHP", beforeEhp, afterEhp),
+      numberLine("Survival", beforeEhp, afterEhp),
     ],
     resistances: resistances.lines,
     resistanceNote: resistances.lost

@@ -35,16 +35,16 @@ describe("reasonText", () => {
 
 describe("gainOf", () => {
   it("formats a fraction as a percent and says nothing for an unknown gain", () => {
-    expect(gainOf(0.18)).toBe("+18.0 %");
-    expect(gainOf(0.055)).toBe("+5.5 %");
+    expect(gainOf(0.18)).toBe("+18.0%");
+    expect(gainOf(0.055)).toBe("+5.5%");
     expect(gainOf(null)).toBe("");
   });
 });
 
 describe("companionDetail", () => {
   it("gives role and gain, and Spirit for a skill that reserves it", () => {
-    expect(companionDetail({ role: "curse", gain: 0.18, spirit: 0 })).toBe("Curse · +18.0 %");
-    expect(companionDetail({ role: "buff", gain: 0.07, spirit: 60 })).toBe("Buff · +7.0 % · Spirit 60");
+    expect(companionDetail({ role: "curse", gain: 0.18, spirit: 0 })).toBe("Curse · +18.0%");
+    expect(companionDetail({ role: "buff", gain: 0.07, spirit: 60 })).toBe("Buff · +7.0% · Spirit 60");
   });
 
   it("gives the role alone when the gain is not kept", () => {

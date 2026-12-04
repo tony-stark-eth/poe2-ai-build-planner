@@ -52,7 +52,7 @@ describe("evaluate_nodes", () => {
     expect(result.changes.find((c) => c.stat === "TotalDPS")).toMatchObject({
       before: "1,000",
       after: "1,200",
-      change: "+20.0 %",
+      change: "+20.0%",
     });
     expect(result.points.passive).toMatchObject({ before: 2, after: 4 });
     expect(result.source).toBe("Path of Building 2, commit 0123456");

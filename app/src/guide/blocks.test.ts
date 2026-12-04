@@ -10,7 +10,7 @@ const PINNED = `# Leveling guide: Class X / Ascendancy Y, Skill Z
 ## At a glance
 
 - You play: Skill Z as Class X / Ascendancy Y
-- At level 20: 1,235 damage, 20,000 effective hit points
+- At level 20: 1,235 damage, 20,000 survival
 
 ## End of Act 1 (level 5)
 
@@ -154,7 +154,7 @@ Take these with the last checkpoint, in any order that stays connected.
 
 ## About this guide
 
-- Format: 33
+- Format: 34
 - Game version: 9.9.9
 - App version: 0.0.0-test
 - Path of Building 2 commit: pob0000
@@ -189,7 +189,7 @@ describe("guideBlocks", () => {
     expect(blocks[0]).toEqual({ kind: "title", text: "Leveling guide: Class X / Ascendancy Y, Skill Z" });
     expect(blocks.find((b) => b.kind === "item" && b.text.startsWith("Format:"))).toEqual({
       kind: "item",
-      text: "Format: 33",
+      text: "Format: 34",
       marker: "-",
       depth: 0,
     });
@@ -430,10 +430,10 @@ describe("quest choice line", () => {
 
 describe("the words after a new Support Gem's name", () => {
   it("words a loss as costing damage and keeps almost nothing for a tiny one", () => {
-    expect(supportAddsNote(-0.12)).toBe("about 12 % less damage with it now");
+    expect(supportAddsNote(-0.12)).toBe("about 12% less damage with it now");
     expect(supportAddsNote(-0.004)).toBe("almost nothing now");
     expect(supportAddsNote(0)).toBe("almost nothing now");
-    expect(supportAddsNote(0.18)).toBe("about 18 % more damage");
+    expect(supportAddsNote(0.18)).toBe("about 18% more damage");
   });
 });
 
@@ -452,12 +452,12 @@ describe("the number of a new Support Gem", () => {
   it("puts the finished text on a new gem only, and the fixed sentence once under the assumptions", () => {
     const blocks = guideBlocks(withAdds());
     const gems = blocks.flatMap((b) => (b.kind === "group" ? (b.supports ?? []) : []));
-    expect(gems.find((g) => g.name === "Support A" && g.isNew)?.note).toBe("about 18 % more damage");
+    expect(gems.find((g) => g.name === "Support A" && g.isNew)?.note).toBe("about 18% more damage");
     expect(gems.find((g) => g.name === "Support B" && g.isNew)?.note).toBe("almost nothing now");
-    expect(gems.find((g) => g.name === "Support C" && g.isNew)?.note).toBe("under 1 % more damage");
+    expect(gems.find((g) => g.name === "Support C" && g.isNew)?.note).toBe("under 1% more damage");
     expect(gems.filter((g) => !g.isNew).every((g) => g.note === undefined)).toBe(true);
     const text = guideText(withAdds());
-    expect(text).toContain("- Support A (tier 1), new, about 18 % more damage");
+    expect(text).toContain("- Support A (tier 1), new, about 18% more damage");
     expect(text.split("A percentage next to a new Support Gem").length).toBe(2);
     expect(text.indexOf("A percentage next to")).toBeGreaterThan(text.indexOf("## Assumptions"));
   });

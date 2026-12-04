@@ -349,7 +349,7 @@ describe("get_guide and the unique items", () => {
       all += p.result.text as string;
     }
     expect(all).toContain("## Unique items worth looking for");
-    expect(all).toContain("Item A (from level 10): +10 % damage, +2 % survival");
+    expect(all).toContain("Item A (from level 10): +10% damage, +2% survival");
   });
 
   it("leaves the block out for findings that belong to another build", async () => {

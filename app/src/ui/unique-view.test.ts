@@ -40,15 +40,15 @@ const findings = (rows: UniqueRow[], over: Partial<UniqueFindings> = {}): Unique
 
 describe("percent wording", () => {
   it("signs a change and rounds to one decimal", () => {
-    expect(percentText(0.123)).toBe("+12.3 %");
-    expect(percentText(-0.0404)).toBe("-4.0 %");
+    expect(percentText(0.123)).toBe("+12.3%");
+    expect(percentText(-0.0404)).toBe("-4.0%");
   });
   it("says about the same within half a percent either way", () => {
     expect(percentText(0.0049)).toBe("about the same");
     expect(percentText(-0.0049)).toBe("about the same");
     expect(percentText(0)).toBe("about the same");
-    expect(percentText(0.005)).toBe("+0.5 %");
-    expect(percentText(-0.005)).toBe("-0.5 %");
+    expect(percentText(0.005)).toBe("+0.5%");
+    expect(percentText(-0.005)).toBe("-0.5%");
   });
   it("says so when the fit gave no number", () => {
     expect(percentText(null)).toBe("not calculated");
@@ -99,8 +99,8 @@ describe("the groups", () => {
       wearName: "Item A, Base One",
       slot: "Gloves",
       level: "from level 45",
-      damage: "Damage +12.3 %",
-      survival: "Survival -4.0 %",
+      damage: "Damage +12.3%",
+      survival: "Survival -4.0%",
       notCalculated: null,
       grants: null,
       lacks: null,

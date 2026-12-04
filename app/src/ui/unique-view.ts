@@ -32,7 +32,7 @@ export function percentText(change: number | null): string {
   if (change === null || !Number.isFinite(change)) return "not calculated";
   const percent = change * 100;
   if (Math.abs(percent) < 0.5) return "about the same";
-  return `${percent < 0 ? "-" : "+"}${Math.abs(percent).toFixed(1)} %`;
+  return `${percent < 0 ? "-" : "+"}${Math.abs(percent).toFixed(1)}%`;
 }
 
 /** The second sentence of the note of an `attributes` row: what Optimise does about it (measured live: it re-chooses attribute nodes the build holds). */

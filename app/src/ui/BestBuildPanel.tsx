@@ -56,7 +56,7 @@ function WithUniques(props: {
       </ul>
       <p class="best-uniques-gain" data-testid="best-uniques-gain">
         {formatNumber(v.figure)} damage{damage !== "" && ` (${damage})`}
-        {v.ehp !== null && `, ${formatNumber(v.ehp)} effective hit points`}
+        {v.ehp !== null && `, ${formatNumber(v.ehp)} survival`}
         {survival !== "" && ` (${survival})`}
       </p>
       <p class="newbuild-hint" data-testid="best-uniques-note">
@@ -277,7 +277,7 @@ export function BestBuildPanel(props: { onClose: () => void }) {
           >
             {formatNumber(w.figure)} damage{kindText(w.damageKind)}
           </span>
-          {w.ehp !== null && <span>, {formatNumber(w.ehp)} effective hit points</span>}
+          {w.ehp !== null && <span>, {formatNumber(w.ehp)} survival</span>}
         </p>
       ) : (
         <p class="import-error" data-testid="best-none">
@@ -295,7 +295,7 @@ export function BestBuildPanel(props: { onClose: () => void }) {
               <th>Skill</th>
               <th class="best-asc-col">Ascendancy</th>
               <th>{sharedKind === null ? "Damage" : `Damage (${sharedKind})`}</th>
-              <th>EHP</th>
+              <th title="Effective hit points (EHP)">Survival</th>
             </tr>
           </thead>
           <tbody>

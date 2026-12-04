@@ -55,7 +55,7 @@ export function changedRows(before: Stats, after: Stats): ChangedRow[] {
         const percent = ((now - was) / was) * 100;
         // a change of 1,000 % or more says nothing the two values do not say better (Life 1 to 1,536)
         if (Math.abs(percent) < MAX_SHOWN_PERCENT)
-          change = `${percent >= 0 ? "+" : "-"}${Math.abs(percent).toFixed(1)} %`;
+          change = `${percent >= 0 ? "+" : "-"}${Math.abs(percent).toFixed(1)}%`;
       }
     }
     rows.push({ key: pair.key, label: pair.label, before: text(was), after: text(now), change, direction });

@@ -244,7 +244,7 @@ for (const size of [
       const names = await addedRows.getByTestId("optimise-branch-name").allTextContents();
       expect(names).toEqual(["Alpha Peak", "Beta Peak", "Gamma Peak"]);
       for (const t of await addedRows.getByTestId("optimise-branch-figure").allTextContents())
-        expect(t).toMatch(/^\+\d+\.\d % damage/);
+        expect(t).toMatch(/^\+\d+\.\d% damage/);
       await expect(addedRows.first()).toContainText("7 points");
       await expect(page.getByTestId("optimise-points")).toHaveText(/^\d+ of 24 points used$/);
       await expect(dps(page)).toHaveText("10,000");
@@ -272,7 +272,7 @@ for (const size of [
           .locator('[data-testid="optimise-branch"]')
           .filter({ hasText: "Gamma Peak" })
           .getByTestId("optimise-branch-figure"),
-      ).toHaveText(/^\+\d+\.\d % damage/);
+      ).toHaveText(/^\+\d+\.\d% damage/);
       await shot(page, `branches-rejected-${size.width}.png`);
 
       // the switch is at least 44 px high

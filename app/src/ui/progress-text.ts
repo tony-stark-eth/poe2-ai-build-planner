@@ -28,7 +28,7 @@ const GOAL_NAME: Record<RunGoal, string> = {
   balanced: "Damage and defence",
 };
 
-const signed = (gain: number): string => `${gain >= 0 ? "+" : "-"}${Math.abs(gain).toFixed(1)} %`;
+const signed = (gain: number): string => `${gain >= 0 ? "+" : "-"}${Math.abs(gain).toFixed(1)}%`;
 
 /**
  * `Best so far: Damage +3.2 %`; null while no tree is known that beats the limits. `score` is the ratio to the start.
@@ -54,8 +54,8 @@ export function bestText(
 
 /** Whether every figure of a `Best so far` line is 0.0 %: no gain to show in the colour of a gain. */
 export function bestIsZero(text: string): boolean {
-  const figures = text.match(/[+-]\d+\.\d %/g) ?? [];
-  return figures.length > 0 && figures.every((f) => /^[+-]0\.0 %$/.test(f));
+  const figures = text.match(/[+-]\d+\.\d%/g) ?? [];
+  return figures.length > 0 && figures.every((f) => /^[+-]0\.0%$/.test(f));
 }
 
 /** The steps in the order a command takes them; the bar of a command counts them. */

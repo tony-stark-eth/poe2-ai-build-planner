@@ -542,7 +542,7 @@ test.describe("leveling guide, desktop", () => {
     await expect(sections.nth(0).locator("> summary")).toHaveText("At a glance");
     await expect(sections.nth(0)).toHaveAttribute("open", "");
     await expect(sections.nth(0)).toContainText("You play: Alpha Slash as Tester");
-    await expect(sections.nth(0)).toContainText("effective hit points");
+    await expect(sections.nth(0)).toContainText("survival");
     await expect(sections.nth(1)).not.toHaveAttribute("open", "");
     await expect(sections.nth(1)).toContainText("Left One");
     // each skill with its Support Gems is a card; a helper skill is a card of its own
@@ -609,12 +609,12 @@ test.describe("leveling guide, desktop", () => {
     await expect(block).toContainText("This build does not need any of them.");
     await expect(block).toContainText("Better than the assumed piece");
     await expect(block).toContainText(
-      "Helmet: Item A, Invented Base (from level 10): +20 % damage, +5 % survival",
+      "Helmet: Item A, Invented Base (from level 10): +20% damage, +5% survival",
     );
     await expect(block).toContainText("Not in the numbers: An invented line the numbers leave out.");
     await expect(block).toContainText("More damage, less survival");
     await expect(block).toContainText(
-      "Gloves: Item B, Invented Base (from level 10): +50 % damage, -20 % survival",
+      "Gloves: Item B, Invented Base (from level 10): +50% damage, -20% survival",
     );
     // it comes before "How to play", and neither the guide nor the build was made again
     const headings = await page.getByTestId("guide-section").locator("> summary").allTextContents();
@@ -626,7 +626,7 @@ test.describe("leveling guide, desktop", () => {
     await expect(page.getByTestId("guide-copy")).toHaveText("Copied");
     const copied = await page.evaluate(() => navigator.clipboard.readText());
     expect(copied).toContain("## Unique items worth looking for");
-    expect(copied).toContain("Helmet: Item A, Invented Base (from level 10): +20 % damage, +5 % survival");
+    expect(copied).toContain("Helmet: Item A, Invented Base (from level 10): +20% damage, +5% survival");
   });
 
   test("marks the step of the player's level, collapses the earlier ones and keeps the level over a reload", async ({
