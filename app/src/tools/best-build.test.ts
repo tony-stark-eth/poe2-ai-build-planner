@@ -297,6 +297,18 @@ describe("best_build", () => {
       expect(stored.some((s) => s.level === 37)).toBe(false);
     });
 
+    it("does not hand a level named in a busy call to a later call for the same build", async () => {
+      const { deps, stored } = withLevel();
+      const best = deps.best as unknown as { start: () => string; busyReason: () => string };
+      const start = best.start;
+      best.start = () => "busy";
+      best.busyReason = () => "Optimise is running.";
+      await call(deps, { className: "Tester", playerLevel: 37 });
+      best.start = start;
+      await call(deps, { className: "Tester" });
+      expect(stored.some((s) => s.level === 37)).toBe(false);
+    });
+
     it("says nothing is saved when the answer has no build", async () => {
       const best = fakeBest();
       best.hooks.onStart = (request) => {
