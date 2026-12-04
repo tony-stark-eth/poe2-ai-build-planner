@@ -218,7 +218,7 @@ test("the best build shows a second row with the unique items, the gain and a bu
   ]);
   // 148,147 against 123,456 is +20 per cent; 7,100 against 7,890 is -10 per cent
   await expect(page.getByTestId("best-uniques-gain")).toHaveText(
-    "148,147 damage (+20%), 7,100 survival (effective hit points) (\u221210%)",
+    "148,147 damage (+20%), 7,100 survival (effective hit points, \u221210%)",
   );
   await expect(page.getByTestId("best-uniques-take")).toBeVisible();
   await expect(page.getByTestId("best-uniques-take")).toHaveText("Take over this version");

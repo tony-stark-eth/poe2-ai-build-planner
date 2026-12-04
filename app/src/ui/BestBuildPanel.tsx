@@ -56,8 +56,8 @@ function WithUniques(props: {
       </ul>
       <p class="best-uniques-gain" data-testid="best-uniques-gain">
         {formatNumber(v.figure)} damage{damage !== "" && ` (${damage})`}
-        {v.ehp !== null && `, ${formatNumber(v.ehp)} survival (effective hit points)`}
-        {survival !== "" && ` (${survival})`}
+        {v.ehp !== null &&
+          `, ${formatNumber(v.ehp)} survival (effective hit points${survival !== "" ? `, ${survival}` : ""})`}
       </p>
       <p class="newbuild-hint" data-testid="best-uniques-note">
         You have to find or trade for these items. The build above needs none of them.
