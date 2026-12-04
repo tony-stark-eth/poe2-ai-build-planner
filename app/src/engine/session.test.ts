@@ -1792,6 +1792,31 @@ describe("opening another build in place", () => {
   });
 });
 
+describe("remake", () => {
+  it("keeps a tree change made while the build was made again, with its undo step", async () => {
+    const t = setup();
+    await (await t.session.createBuild({ className: "Alpha", level: 42, skill: "a" })).done;
+    const gates: Array<() => void> = [];
+    const real = t.pool.createBuildCode.bind(t.pool);
+    t.pool.createBuildCode = async (r) => {
+      await new Promise<void>((go) => gates.push(go));
+      return real(r);
+    };
+    const remade = t.session.remake({ level: 60, skillId: "a" });
+    await vi.waitFor(() => expect(gates).toHaveLength(1));
+    edit(t.history, IDS.keystone);
+    gates[0]?.();
+    expect((await remade).error).toBeNull();
+    const now = present(t.history);
+    expect(now.level).toBe(60);
+    expect(now.allocated.has(ix(graph, IDS.keystone))).toBe(true);
+    // undo goes back to the change, then to the build before it
+    const back = undo(t.history.value as History<BuildState>);
+    expect(back.present.level).toBe(50);
+    expect(back.present.allocated.has(ix(graph, IDS.keystone))).toBe(true);
+  });
+});
+
 describe("helper skills of a made build", () => {
   const request: CreateBuildRequest = { className: "Alpha", level: 42, skill: "a", companions: true };
   const curse: ChosenCompanion = {

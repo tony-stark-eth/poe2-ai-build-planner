@@ -1369,7 +1369,9 @@ export function createSession(deps: SessionDeps) {
       return { error: code.error };
     }
     const leftOut = assumed.excluded.map((x) => x.id);
-    if (change.level !== undefined) deps.history.value = record(h, setLevel(state, level));
+    // from the history as it is now: a tree change made while the build was made stays, with its undo step
+    const cur = deps.history.peek();
+    if (change.level !== undefined && cur) deps.history.value = record(cur, setLevel(cur.present, level));
     const shown = (c: { made: NewBuildCode; skeleton: boolean }) =>
       assumedOf(request, c.skeleton ? { ...c.made, gearPlan: undefined } : c.made);
     // the fit that follows the import starts a moment after the build shows: the gear controls stay disabled in between
