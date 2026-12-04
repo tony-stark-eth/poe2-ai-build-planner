@@ -107,7 +107,7 @@ export function AboutDialog() {
             >
               Back
             </button>
-            <button type="button" class="about-close" onClick={() => (aboutOpen.value = false)}>
+            <button type="button" class="about-close secondary" onClick={() => (aboutOpen.value = false)}>
               Close
             </button>
           </div>
