@@ -905,6 +905,19 @@ describe("new build", () => {
     expect(fit.pool.fitRequests.at(-1)).toMatchObject({ level: 50, resistancePenalty: -30 });
     // the gear dialog names the penalty the numbers count
     expect(fit.session.penaltyLabel.value).toBe("Act 4 (-30%)");
+    // an opened build that is fitted already (no fit runs) names the penalty of its own level
+    await fit.store.put(LAST_IMPORT_KEY, {
+      version: 1,
+      xml: "<PathOfBuilding2><Other/></PathOfBuilding2>",
+      code: "c2",
+      assumed: { level: 25, tier: "typical", supports: [], excluded: [], fitted: true },
+    });
+    fit.pool.build = info({ level: 25 });
+    fit.history.value = createHistory(createBuild(0, 25));
+    const fits = fit.pool.fitRequests.length;
+    await fit.session.reopen(performance.now());
+    await vi.waitFor(() => expect(fit.session.penaltyLabel.value).toBe("Act 2 (-10%)"));
+    expect(fit.pool.fitRequests).toHaveLength(fits);
   });
 
   it("keeps the assumed gear over a resume, and a pasted import clears it", async () => {

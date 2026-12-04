@@ -835,6 +835,9 @@ export function createSession(deps: SessionDeps) {
         if (!keep) deps.history.value = createHistory(mapped.state);
       });
       refreshUncounted();
+      // the gear dialog names the penalty of this build's level, also when no fit follows
+      if (next.assumed && !measure?.gearSwitch)
+        void penaltyAtLevel(deps.history.peek()?.present.level ?? next.assumed.level).catch(() => {});
       if (!keep) deps.onImported?.();
       if (measure && !measure.gearSwitch) {
         if (measure.open) recordOpen(measure.t0);
@@ -1734,6 +1737,7 @@ export function createSession(deps: SessionDeps) {
       assumedGear.value = null;
       repickError.value = "";
       gameFileState.value = "idle";
+      penaltyLabel.value = null;
       engine.value = { kind: "idle" };
     });
   }
