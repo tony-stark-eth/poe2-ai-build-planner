@@ -21,8 +21,17 @@ describe("the reason line of a Support Gem", () => {
     expect(supportReason({ name: "Invented Support", adds: 0 })).toBe(
       "Invented Support: almost nothing now.",
     );
-    expect(supportReason({ name: "Invented Support", adds: -0.02 })).toBe(
+    expect(supportReason({ name: "Invented Support", adds: -0.004 })).toBe(
       "Invented Support: almost nothing now.",
+    );
+  });
+
+  it("says the gem costs damage for a loss of 1 % or more", () => {
+    expect(supportReason({ name: "Invented Support", adds: -0.12 })).toBe(
+      "Invented Support: about 12 % less damage with it now.",
+    );
+    expect(supportReason({ name: "Invented Support", adds: -0.02 })).toBe(
+      "Invented Support: about 2 % less damage with it now.",
     );
   });
 

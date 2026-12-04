@@ -27,7 +27,7 @@ import { MINION_SENTENCE, playRank, roleSentence, triggerSentence } from "./role
 import { lastStepIn, type SpanSupport, type StandInSpan, standInAt, supportSocketsAt } from "./stand-in";
 
 /** The format of the guide's text and data; one constant, shown in the technical list. */
-export const GUIDE_FORMAT = 31;
+export const GUIDE_FORMAT = 32;
 
 /** A node of the order: PoB2's node id, the name and kind from the tree, and the attribute choice if the node has one. */
 export type OrderNode = {
