@@ -1053,7 +1053,7 @@ describe("the session: the plain result first, the stage after it", () => {
 describe("failures that may pass", () => {
   const key = bestKey("c1", "r1", "Tester", "typical");
 
-  it("fails the run and keeps no row when a search is stopped from outside, and tries the row again next time", async () => {
+  it("tries a search stopped from outside once more at once, so the row is measured", async () => {
     const store = kvBestStore(createMemoryStore());
     const controller = new AbortController();
     const { deps } = fakeDeps(baseScript(), controller);
@@ -1067,13 +1067,32 @@ describe("failures that may pass", () => {
       return searched(budget, options);
     };
     const first = await runBest(deps, request, store, controller.signal, () => {});
-    expect(first).toEqual({ kind: "failed", message: "The search was stopped." });
-    expect(Object.keys((await store.kept(key))?.pre ?? {})).toEqual([]);
-    const second = await runBest(deps, request, store, controller.signal, () => {});
-    expect(second.kind).toBe("done");
+    expect(first.kind).toBe("done");
+    const rows = Object.values((await store.kept(key))?.pre ?? {});
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every((r) => !r.error)).toBe(true);
   });
 
-  it("keeps no row for an engine error of the final round either", async () => {
+  it("keeps a failure that repeats as the row's error, so a later start does not search it again", async () => {
+    const store = kvBestStore(createMemoryStore());
+    const controller = new AbortController();
+    const { deps } = fakeDeps(baseScript(), controller);
+    let searches = 0;
+    deps.optimise = async () => {
+      searches++;
+      return { ok: false, error: "The search failed: engine trouble", transient: true };
+    };
+    const first = await runBest(deps, request, store, controller.signal, () => {});
+    expect(first.kind).toBe("failed");
+    const rows = Object.values((await store.kept(key))?.pre ?? {});
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every((r) => r.error === "The search failed: engine trouble")).toBe(true);
+    const before = searches;
+    await runBest(deps, request, store, controller.signal, () => {});
+    expect(searches).toBe(before);
+  });
+
+  it("tries an engine error of the final round once more at once", async () => {
     const store = kvBestStore(createMemoryStore());
     const controller = new AbortController();
     const { deps } = fakeDeps(baseScript(), controller);
@@ -1087,9 +1106,8 @@ describe("failures that may pass", () => {
       return applied();
     };
     const first = await runBest(deps, request, store, controller.signal, () => {});
-    expect(first.kind).toBe("failed");
-    expect(Object.keys((await store.kept(key))?.final ?? {})).toEqual([]);
-    expect((await runBest(deps, request, store, controller.signal, () => {})).kind).toBe("done");
+    expect(first.kind).toBe("done");
+    expect(Object.values((await store.kept(key))?.final ?? {}).every((r) => !r.error)).toBe(true);
   });
 
   it("does not report a winner without a stored build as done, and rebuilds that row next time", async () => {

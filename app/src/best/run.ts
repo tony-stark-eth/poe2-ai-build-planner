@@ -348,19 +348,12 @@ export async function runBest(
         total: total(Math.min(3, tried.length)),
       });
       const tStep = deps.now();
-      const built = await buildOne(
-        deps,
-        className,
-        firstAscendancy,
-        c.id,
-        gearTier,
-        PRESELECT_BUDGET,
-        false,
+      const built = await buildRetried(
+        () => buildOne(deps, className, firstAscendancy, c.id, gearTier, PRESELECT_BUDGET, false, stop),
         stop,
       );
       if (stop()) return await cancelled(deps);
       if ("clock" in built) return await clockStopped(deps);
-      if ("transient" in built) return await passingFailure(deps, built.error);
       kept.seconds.preselect += seconds(deps.now() - tStep);
       const base = { id: c.id, name: c.name, order: i, gains: c.gains };
       kept.pre[c.id] =
@@ -397,10 +390,12 @@ export async function runBest(
           total: total(chosenSkills.length),
         });
         const tStep = deps.now();
-        const built = await buildOne(deps, className, ascendancy, pre.id, gearTier, RULE_BUDGET, true, stop);
+        const built = await buildRetried(
+          () => buildOne(deps, className, ascendancy, pre.id, gearTier, RULE_BUDGET, true, stop),
+          stop,
+        );
         if (stop()) return await cancelled(deps);
         if ("clock" in built) return await clockStopped(deps);
-        if ("transient" in built) return await passingFailure(deps, built.error);
         if (!("error" in built) && !built.snapshot)
           return await passingFailure(deps, "The build could not be read back from the engine.");
         kept.seconds.final += seconds(deps.now() - tStep);
@@ -501,6 +496,20 @@ export async function runBest(
       kind: "failed",
       message: (e instanceof Error ? e.message : String(e)).split("\n")[0] ?? "The run failed.",
     };
+  }
+
+  /**
+   * A failure that may pass (the engine, a stop from outside) is tried once more at once; when it fails again it is kept
+   * as the candidate's error like any other, so a failure that repeats cannot fail every later start of the run.
+   */
+  async function buildRetried(
+    once: () => ReturnType<typeof buildOne>,
+    stopped: () => boolean,
+  ): Promise<Exclude<Awaited<ReturnType<typeof buildOne>>, { transient: true }> | { error: string }> {
+    const first = await once();
+    if (!("transient" in first) || stopped()) return first;
+    const second = await once();
+    return "transient" in second ? { error: second.error } : second;
   }
 
   /** A failure that may pass (the engine, a stop from outside): the run fails and keeps no row for it, so a later start tries again. */
