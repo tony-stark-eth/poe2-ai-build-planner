@@ -167,11 +167,15 @@ export const importedDetached = signal<ReadonlySet<number>>(new Set());
 /** The state a class change or Reset produced, and with it dropped the detached nodes; null while they stand. */
 const detachedClearedTo = signal<BuildState | null>(null);
 
+/** True once the cleared state fell out of the history's reach: no Undo can bring the detached nodes back. */
+const detachedDropped = signal(false);
+
 /**
  * The detached nodes belong to the imported build and to what is derived from it. A class change or Reset discards
  * the allocation, and with it these nodes; Undo of that step (the state before it is the present again) brings them back.
  */
 export const detachedActive = computed(() => {
+  if (detachedDropped.value) return false;
   const cleared = detachedClearedTo.value;
   const h = history.value;
   return !(cleared && h && (h.present === cleared || h.past.includes(cleared)));
@@ -184,6 +188,7 @@ export const detachedIndices = computed(() => (detachedActive.value ? importedDe
 /** A new import starts a new history, so the detached nodes of the earlier one are not an issue any more. */
 export function forgetDetachedClear(): void {
   detachedClearedTo.value = null;
+  detachedDropped.value = false;
 }
 
 /** What PoB2's own point count needs besides the tree, from the last answer of the engine; null before the first. */
@@ -492,7 +497,18 @@ function change(next: (g: TreeGraph, b: BuildState) => BuildState): void {
   const g = graph.value;
   const h = history.value;
   if (!g || !h) return;
-  history.value = record(h, next(g, h.present));
+  const recorded = record(h, next(g, h.present));
+  history.value = recorded;
+  // the history cuts its oldest states; once the cleared state that stood in reach is cut, the detached nodes are gone for good
+  const cleared = detachedClearedTo.peek();
+  if (
+    cleared &&
+    (h.present === cleared || h.past.includes(cleared)) &&
+    recorded.present !== cleared &&
+    !recorded.past.includes(cleared)
+  ) {
+    detachedDropped.value = true;
+  }
 }
 
 export function toggleNode(i: number): void {
