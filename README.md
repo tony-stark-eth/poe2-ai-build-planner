@@ -119,6 +119,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
+- **4 Dec** · "Check an item" is more exact for weapons: an item that takes the place of one with a granted skill loses that skill in the numbers, a quiver comes off beside a weapon that is not a bow, and the off-hand stays where the game allows it.
 - **4 Dec** · A Support Gem that costs damage with the others in place now says so, instead of "almost nothing". Fixes before the freeze: an empty price list is never published, and the test builds only come from green runs.
 - **4 Dec** · An assistant connected over MCP can compare a guide's build with yours too (tool `compare_guide`); it only reads.
 - **4 Dec** · "Compare with a guide": paste a guide's Path of Building 2 code and see its damage, survival and resistances next to your build's, calculated by the same engine. Your build stays as it is.
@@ -127,7 +128,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **4 Dec** · The guide says, per step, the largest hit of each damage type you survive at full life, and warns when one element is clearly weaker. It is calculated against Path of Building 2's boss setting, not against a named boss: the planner has no boss data for the campaign.
 - **3 Dec** · Unique items that help your build now show an approximate price from poe.ninja and a link to the official trade site. The prices are a few hours old and the app says how old; the trade site shows what is offered now.
 - **3 Dec** · Every Support Gem now says what it adds ("about 18 % more damage with it"), and so does each stat in "Assumed gear". The guide names the number when a gem is new. The percentages do not add up, and the app says so.
-- **3 Dec** · Ready for launch day: when Path of Building gets the data of a new game version, a workflow prepares the update of the planner by itself, and a person only checks and releases it. The app now looks for a newer version every six hours.
 
 ## For developers
 
