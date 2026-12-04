@@ -1458,7 +1458,8 @@ export class EnginePool {
         this.finish(token, settle, "loadBuild", r?.build);
       }
       a.loadToken = token;
-      a.xml = target.xml;
+      // A rejected load leaves no build the worker could be given again: a recycle would replay the rejected text.
+      a.xml = this.failed.has(token) ? null : target.xml;
       a.treeToken = null;
       a.tree = null;
       a.mainToken = null;
@@ -1514,8 +1515,10 @@ export class EnginePool {
       if (settle && this.pending.has(token)) {
         // The step counts as done, so that it is not tried again (not on this worker and not on a new one).
         this.failed.add(token);
-        if (kind === "loadBuild") slot.applied.loadToken = token;
-        else if (kind === "setTree") slot.applied.treeToken = token;
+        if (kind === "loadBuild") {
+          slot.applied.loadToken = token;
+          slot.applied.xml = null;
+        } else if (kind === "setTree") slot.applied.treeToken = token;
         else slot.applied.mainToken = token;
         this.pending.get(token)?.reject(e as Error);
         this.pending.delete(token);
