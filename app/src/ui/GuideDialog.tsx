@@ -243,6 +243,11 @@ function ShowOnTree(props: { step: number }) {
   );
 }
 
+const isLevelInRange = (value: string): boolean => {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 1 && n <= MAX_PLAYER_LEVEL;
+};
+
 function Ready(props: { state: Extract<GuideState, { kind: "ready" }>; stale: boolean }) {
   const { guide, text } = props.state;
   const kept = playerLevelOfOpen.value;
@@ -304,8 +309,7 @@ function Ready(props: { state: Extract<GuideState, { kind: "ready" }>; stale: bo
     if (id === null) return;
     if (value.trim() === "") void storePlayerLevel(id, null);
     else {
-      const n = Number(value);
-      if (Number.isInteger(n) && n >= 1 && n <= MAX_PLAYER_LEVEL) void storePlayerLevel(id, n);
+      if (isLevelInRange(value)) void storePlayerLevel(id, Number(value));
     }
   };
   // the step the bar names: the one the dialog opened at, then the one the player moved to or opened
@@ -383,6 +387,10 @@ function Ready(props: { state: Extract<GuideState, { kind: "ready" }>; stale: bo
             data-testid="guide-player-level"
             value={typed}
             onInput={(e) => changeLevel((e.currentTarget as HTMLInputElement).value)}
+            onBlur={() => {
+              // a value the dialog did not take is not in force: show the level that is
+              if (typed.trim() !== "" && !isLevelInRange(typed)) setTyped(kept === null ? "" : String(kept));
+            }}
           />
         </label>
         <div class="guide-actions">
