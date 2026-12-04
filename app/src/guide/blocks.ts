@@ -535,7 +535,7 @@ function glanceBlocks(guide: Guide): GuideBlock[] {
         `${formatWholeNumber(dps)} damage${a.stats.DamageKind === "per minion" ? " per minion" : ""}`,
       );
     const ehp = shownStat(a.stats, "TotalEHP");
-    if (ehp !== null) parts.push(`${formatWholeNumber(ehp)} survival`);
+    if (ehp !== null) parts.push(`${formatWholeNumber(ehp)} survival (effective hit points)`);
     if (parts.length > 0) lines.push(`At level ${lastStep.level}: ${parts.join(", ")}`);
   }
   const maps = guide.sections.find((x) => x.maps !== undefined);

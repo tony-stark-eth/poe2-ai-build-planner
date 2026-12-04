@@ -10,7 +10,7 @@ const PINNED = `# Leveling guide: Class X / Ascendancy Y, Skill Z
 ## At a glance
 
 - You play: Skill Z as Class X / Ascendancy Y
-- At level 20: 1,235 damage, 20,000 survival
+- At level 20: 1,235 damage, 20,000 survival (effective hit points)
 
 ## End of Act 1 (level 5)
 
