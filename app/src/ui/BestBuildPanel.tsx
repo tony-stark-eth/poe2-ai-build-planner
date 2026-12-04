@@ -20,6 +20,8 @@ export const UNIQUES_GUIDE_SENTENCE =
 /** True while the second version is being made a build of the list; the sentence when that failed. */
 const taking = signal(false);
 const takeError = signal("");
+/** Why "Try unique items" was refused; shown with the offer, not with a stage result. */
+const tryError = signal("");
 
 const percent = (now: number | null, was: number | null): string => {
   if (now === null || was === null || !(was > 0)) return "";
@@ -124,6 +126,11 @@ function UniquesStage(props: { state: Extract<BestState, { kind: "ready" }> }) {
         The same build wearing the unique items that help it most has not been tried. It takes about a quarter
         of an hour on a computer and longer on a phone.
       </p>
+      {tryError.value !== "" && (
+        <p class="import-error" role="alert" data-testid="best-uniques-refused">
+          {tryError.value}
+        </p>
+      )}
       {uniquesError && (
         <p class="import-error" role="alert" data-testid="best-uniques-failed">
           {uniquesError}
@@ -134,7 +141,8 @@ function UniquesStage(props: { state: Extract<BestState, { kind: "ready" }> }) {
         class="secondary"
         data-testid="best-uniques-try"
         onClick={() => {
-          if (bestSession.tryUniques() === "busy") takeError.value = bestSession.busyReason.peek();
+          tryError.value = "";
+          if (bestSession.tryUniques() === "busy") tryError.value = bestSession.busyReason.peek();
         }}
       >
         Try unique items
@@ -177,6 +185,8 @@ export function BestBuildPanel(props: { onClose: () => void }) {
   const close = async () => {
     await bestSession.stopUniques();
     bestSession.forgetOutcome();
+    takeError.value = "";
+    tryError.value = "";
     props.onClose();
   };
 
