@@ -15,9 +15,11 @@ permissions:
   contents: read
 
 concurrency:
-  # github.workflow is the caller's name when called, so a release run never cancels the CI run of the same ref
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  # only pull requests: a run on main must finish, because preview.yml publishes from it
+  # github.workflow is the caller's name when called, so a release run never collides with the CI run of the same ref.
+  # Every run on main gets its own group: GitHub cancels a pending run of a group when a newer one queues,
+  # and a cancelled run on main would never build the packages preview.yml publishes.
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  # only pull requests: a run on main must finish
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
