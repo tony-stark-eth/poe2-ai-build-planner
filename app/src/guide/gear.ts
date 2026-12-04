@@ -152,12 +152,12 @@ export function gearPriorities(
     !markable || carriedKeys.has(statKey(g.text)) || [...g.ids].some((id) => carriedIds.has(id));
   const note = (g: Gain) => (carried(g) ? "" : NOT_ON_GEAR);
   const byDamage = gains
-    .filter((g) => g.damage > 0)
+    .filter((g) => Math.round(g.damage * 100) > 0)
     .sort((a, b) => b.damage - a.damage || (a.text < b.text ? -1 : 1))
     .slice(0, maxByDamage);
   const taken = new Set(byDamage);
   const byHitPoints = gains
-    .filter((g) => g.ehp > 0 && !taken.has(g))
+    .filter((g) => Math.round(g.ehp * 100) > 0 && !taken.has(g))
     .sort((a, b) => b.ehp - a.ehp || (a.text < b.text ? -1 : 1))
     .slice(0, max - byDamage.length);
   return [

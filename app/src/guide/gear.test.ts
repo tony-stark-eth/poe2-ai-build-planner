@@ -119,6 +119,32 @@ describe("the gear part of the guide", () => {
     ]);
   });
 
+  it("filters stats that round to 0 % before choosing, so they take no place and keep their other line", () => {
+    const base = withGear().gear as NonNullable<ReturnType<typeof withGear>["gear"]>;
+    const r = (n: number, damage: number, ehp: number) => ({
+      kind: "prefix" as const,
+      id: `inv${n}`,
+      text: `Invented stat ${"abcdefgh"[n]}`,
+      damage,
+      ehp,
+    });
+    const ranking = [
+      r(0, 0.004, 0.05),
+      r(1, 0.3, 0),
+      r(2, 0.2, 0),
+      r(3, 0.15, 0),
+      r(5, 0, 0.4),
+      r(6, 0, 0.3),
+    ];
+    const gear = { ...base, pieces: [{ ...base.pieces[0], mods: [], ranking }] } as typeof base;
+    const lines = gearPriorities(gear);
+    expect(lines).toHaveLength(6);
+    expect(lines.some((l) => l.includes("Invented stat a \u2014 about 5 % more effective hit points"))).toBe(
+      true,
+    );
+    expect(lines.some((l) => l.includes("about 0 %"))).toBe(false);
+  });
+
   it("writes the block after the last step and before How to play, in the text", () => {
     const text = guideText(withGear());
     const at = text.indexOf("## Gear");
