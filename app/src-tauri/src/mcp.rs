@@ -35,6 +35,8 @@ pub struct McpState {
 struct Request {
     id: u64,
     body: String,
+    /// Milliseconds the page has from receiving the request; after that the caller has its 504 and the page must not run it.
+    timeout_ms: u64,
 }
 
 impl McpState {
@@ -77,7 +79,7 @@ fn forwarder(app: AppHandle, pending: Pending, next_id: Arc<AtomicU64>, ready: A
         let (tx, rx) = channel();
         pending.lock().unwrap().insert(id, tx);
         let remaining = deadline.saturating_duration_since(Instant::now());
-        let request = Request { id, body };
+        let request = Request { id, body, timeout_ms: remaining.as_millis() as u64 };
         // the page may have started to reload since the check above
         let outcome = if !ready.load(Ordering::SeqCst) || app.emit_to("main", "mcp-request", request).is_err() {
             Reply::Unavailable
@@ -180,5 +182,11 @@ mod tests {
         assert!(state.pending.lock().unwrap().is_empty());
         assert!(matches!(rx1.try_recv(), Ok(Answer::PageGone)));
         assert!(matches!(rx2.try_recv(), Ok(Answer::PageGone)));
+    }
+
+    #[test]
+    fn the_request_carries_its_time_limit_for_the_page() {
+        let json = serde_json::to_string(&Request { id: 7, body: "{}".into(), timeout_ms: 1500 }).unwrap();
+        assert_eq!(json, r#"{"id":7,"body":"{}","timeout_ms":1500}"#);
     }
 }
