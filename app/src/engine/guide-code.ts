@@ -49,7 +49,8 @@ export interface GuideTrees {
 export function guideTrees(xml: string): GuideTrees {
   const tags = xml.match(/<Spec\b[^>]*>/g) ?? [];
   const active = Number(attribute(xml.match(/<Tree\b[^>]*>/)?.[0] ?? "", "activeSpec"));
-  const selected = tags[Number.isInteger(active) && active >= 1 && active <= tags.length ? active - 1 : 0];
+  // PoB2 takes the number or 1, and the last tree when the number is larger than the count (TreeTab:SetActiveSpec)
+  const selected = tags[Number.isInteger(active) && active >= 1 ? Math.min(active, tags.length) - 1 : 0];
   const raw = selected ? attribute(selected, "title") : null;
   const title = raw === null ? "" : decode(raw).trim();
   return {
@@ -70,8 +71,10 @@ export function guideCodeRefusal(xml: string, treeVersion: string | null): strin
   if (root !== "PathOfBuilding2") return GUIDE_NOT_POB2;
   if (treeVersion === null) return GUIDE_STARTING;
   for (const version of guideTrees(xml).versions) {
+    if (version === null)
+      return `This guide's code has a passive tree without a version; the planner calculates version ${treeVersion} only, so it cannot compare it.`;
     if (version !== treeVersion)
-      return `This guide's code has a passive tree for version ${version ?? "unknown"}; the planner calculates version ${treeVersion} only, so it cannot compare it.`;
+      return `This guide's code has a passive tree for version ${version}; the planner calculates version ${treeVersion} only, so it cannot compare it.`;
   }
   return null;
 }

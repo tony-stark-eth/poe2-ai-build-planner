@@ -1978,4 +1978,16 @@ describe("compareGuide", () => {
     expect(calls).toEqual(["asked", "asked"]);
     expect(t.pool.compared).toHaveLength(1);
   });
+
+  it("does not ask what blocks it for a code it refuses anyway", async () => {
+    let asked = 0;
+    const t = await withRules({
+      compareBlocked: () => {
+        asked += 1;
+        return null;
+      },
+    });
+    await expect(t.session.compareGuide(await encodePobCode(guideXml("0_4")))).rejects.toThrow("version 0_4");
+    expect(asked).toBe(0);
+  });
 });

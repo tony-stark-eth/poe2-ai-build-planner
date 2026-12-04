@@ -907,8 +907,6 @@ export function createSession(deps: SessionDeps) {
     if (text === "") throw new EngineError(COMPARE_EMPTY);
     if (text.length > GUIDE_CODE_MAX) throw new EngineError(COMPARE_TOO_LONG);
     if (/https?:|pobb\.in|poe\.ninja/i.test(text.slice(0, 2000))) throw new EngineError(COMPARE_LINK);
-    const blocked = deps.compareBlocked?.() ?? null;
-    if (blocked !== null) throw new EngineError(blocked);
     if (!pool?.compareGuide || stats.peek() === null) throw new EngineError("Make or import a build first.");
     const xml = await decodePobCode(text);
     const rules = await rulesText();
@@ -921,6 +919,9 @@ export function createSession(deps: SessionDeps) {
     }
     const refusal = guideCodeRefusal(xml, version);
     if (refusal !== null) throw new EngineError(refusal);
+    // only a code that will reach the engine stops the unique-item measurement
+    const blocked = deps.compareBlocked?.() ?? null;
+    if (blocked !== null) throw new EngineError(blocked);
     const p = pool;
     // the engine may have been restarted while the rules were read
     if (!p?.compareGuide) throw new EngineError("Make or import a build first.");
