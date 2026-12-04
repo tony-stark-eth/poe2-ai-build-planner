@@ -7,6 +7,9 @@
 /** The longest code the comparison takes, in characters. */
 export const GUIDE_CODE_MAX = 200_000;
 
+/** The most a guide's code may unpack to, in bytes. */
+export const GUIDE_XML_MAX = 4 * 1024 * 1024;
+
 export const GUIDE_STARTING = "The planner is still starting. Try again in a moment.";
 export const GUIDE_NOT_POB2 = "This code does not hold a Path of Building 2 build.";
 export const GUIDE_POE1 =

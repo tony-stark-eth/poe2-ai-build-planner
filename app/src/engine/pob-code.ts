@@ -8,7 +8,7 @@ export class PobCodeError extends Error {
   }
 }
 
-async function collect(stream: ReadableStream<Uint8Array>): Promise<Uint8Array> {
+async function collect(stream: ReadableStream<Uint8Array>, maxBytes?: number): Promise<Uint8Array> {
   const parts: Uint8Array[] = [];
   let size = 0;
   const reader = stream.getReader();
@@ -17,6 +17,10 @@ async function collect(stream: ReadableStream<Uint8Array>): Promise<Uint8Array> 
     if (done) break;
     parts.push(value);
     size += value.byteLength;
+    if (maxBytes !== undefined && size > maxBytes) {
+      reader.cancel().catch(() => {});
+      throw new PobCodeError("This code unpacks to more than a build can hold.");
+    }
   }
   const out = new Uint8Array(size);
   let at = 0;
@@ -30,12 +34,13 @@ async function collect(stream: ReadableStream<Uint8Array>): Promise<Uint8Array> 
 async function pipe(
   data: Uint8Array,
   transform: CompressionStream | DecompressionStream,
+  maxBytes?: number,
 ): Promise<Uint8Array> {
   const writer = transform.writable.getWriter();
   // Errors surface on the readable side; the write side only needs to not stay unhandled.
   writer.write(data as Uint8Array<ArrayBuffer>).catch(() => {});
   writer.close().catch(() => {});
-  return collect(transform.readable);
+  return collect(transform.readable, maxBytes);
 }
 
 function toBase64(bytes: Uint8Array): string {
@@ -58,12 +63,13 @@ function normalise(code: string): string {
 }
 
 /** The build XML inside a PoB code. Accepts surrounding whitespace, line breaks, and both Base64 alphabets. */
-export async function decodePobCode(code: string): Promise<string> {
+export async function decodePobCode(code: string, maxBytes?: number): Promise<string> {
   const bytes = Uint8Array.from(atob(normalise(code)), (c) => c.charCodeAt(0));
   let raw: Uint8Array;
   try {
-    raw = await pipe(bytes, new DecompressionStream("deflate"));
-  } catch {
+    raw = await pipe(bytes, new DecompressionStream("deflate"), maxBytes);
+  } catch (e) {
+    if (e instanceof PobCodeError) throw e;
     throw new PobCodeError("The code is damaged or is not a PoB code (it does not unpack)");
   }
   const xml = new TextDecoder("utf-8", { fatal: true }).decode(raw).replace(/^﻿/, "");

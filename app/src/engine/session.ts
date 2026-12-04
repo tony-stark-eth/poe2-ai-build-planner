@@ -30,7 +30,14 @@ import { type ExtraPoints, extraPointsOf, NO_EXTRA_POINTS } from "../tree/rules"
 import { type SaveWays, saveGameFile } from "../ui/game-file";
 import { skillGroupName } from "../ui/skill-name";
 import { EngineError, type StepInfo } from "./client";
-import { GUIDE_CODE_MAX, GUIDE_STARTING, type GuideTrees, guideCodeRefusal, guideTrees } from "./guide-code";
+import {
+  GUIDE_CODE_MAX,
+  GUIDE_STARTING,
+  GUIDE_XML_MAX,
+  type GuideTrees,
+  guideCodeRefusal,
+  guideTrees,
+} from "./guide-code";
 import { type HeldNeeds, needsOf } from "./needs";
 import { decodePobCode, encodePobCode } from "./pob-code";
 import type { NewBuildCode, Outcome, RankMeasure, RankMeasureRequest, UniqueRanking } from "./pool";
@@ -908,7 +915,7 @@ export function createSession(deps: SessionDeps) {
     if (text.length > GUIDE_CODE_MAX) throw new EngineError(COMPARE_TOO_LONG);
     if (/https?:|pobb\.in|poe\.ninja/i.test(text.slice(0, 2000))) throw new EngineError(COMPARE_LINK);
     if (!pool?.compareGuide || stats.peek() === null) throw new EngineError("Make or import a build first.");
-    const xml = await decodePobCode(text);
+    const xml = await decodePobCode(text, GUIDE_XML_MAX);
     const rules = await rulesText();
     if ("error" in rules) throw new EngineError(rules.error);
     let version: string | null = null;
