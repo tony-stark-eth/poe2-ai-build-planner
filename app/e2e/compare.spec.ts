@@ -1,6 +1,6 @@
 import { deflateSync } from "node:zlib";
 import { expect, type Page, test } from "@playwright/test";
-import { action, fixtureTree, importAny, plainEngine, ready, serveFixture } from "./support";
+import { action, fixtureTree, importAny, openMore, plainEngine, ready, serveFixture } from "./support";
 
 // "Compare with a guide" with the scripted engine of the fixed specs: `compareGuide` answers with invented values, so this
 // proves the button, the dialog, the table, the sentences and the refusals, and that the session and the interface write
@@ -216,7 +216,7 @@ test.describe("Compare with a guide on a desktop", () => {
     await expect(guide("ascendancy")).toHaveText("Guide Path");
     await expect(mine("ascendancy")).toHaveText("None");
     // the name of the active skill, never the author's label
-    await expect(guide("skill")).toHaveText("Test Bolt");
+    await expect(guide("skill")).toHaveText("Test Bolt, Other");
     await expect(guide("level")).toHaveText("92");
     await expect(mine("level")).toHaveText("60");
     await expect(guide("damage")).toHaveText("4,100 (per minion, up to 6)");
@@ -261,6 +261,13 @@ test.describe("Compare with a guide on a 390 px phone", () => {
     page,
   }) => {
     await open(page);
+    await openMore(page);
+    const inSheet = await page.getByTestId("compare-open").evaluate((el) => ({
+      inside: el.closest('[data-testid="more-sheet"]') !== null,
+      height: el.getBoundingClientRect().height,
+    }));
+    expect(inSheet.inside).toBe(true);
+    expect(inSheet.height).toBeGreaterThanOrEqual(44);
     await (await action(page, "compare-open")).click();
     const dialog = page.getByTestId("compare-dialog");
     await expect(dialog).toBeVisible();
