@@ -336,6 +336,13 @@ const RANK_CHUNK = 4;
 /** The sentence for a check that comes while Optimise calculates on a frame. */
 export const OPTIMISE_RUNNING = "Wait until Optimise has finished, then check the item.";
 
+/** What the player reads when Path of Building 2 reported an error on a guide's code (its own text is not shown). */
+export const GUIDE_UNREADABLE =
+  "Path of Building 2 could not read this build. Check that the whole code was copied.";
+
+/** The start of the message a worker gives once Path of Building 2 has shown an error dialog (api.lua `checkHealthy`). */
+const POISONED = "PoB2 reported an error and its state cannot be trusted";
+
 /** Unique items per `rankUniques` request (about a third of a second of work on a desktop). */
 const UNIQUE_CHUNK = 100;
 
@@ -1271,6 +1278,42 @@ export class EnginePool {
       return answer.check;
     });
     return version === this.desired.version ? { status: "ok", value: check } : SUPERSEDED;
+  }
+
+  /**
+   * The numbers of another build, a guide's, as its XML (checked by `guideCodeRefusal`) gives them: loaded on a helper
+   * that is not brought to the build on screen first, since that would be replaced at once. Nothing is kept and no
+   * build is changed: the helper is marked as holding nothing and brought back to the current state (or to the frame,
+   * when one is set) behind the answer. The display worker of a pool of several is never touched; in a pool of one it
+   * is the helper and the next display request catches it up. A worker that Path of Building 2 reported an error on
+   * is replaced.
+   */
+  async compareGuide(xml: string): Promise<BuildInfo> {
+    this.assertOpen();
+    if (this.desired.loadToken === null) throw new EngineError("Make or import a build first.");
+    const slot = this.evaluationSlots().reduce((best, x) => (x.load < best.load ? x : best));
+    try {
+      return await this.exclusive(slot, async () => {
+        await this.ensureWorker(slot);
+        const client = slot.client;
+        try {
+          return (await this.call(slot, "loadBuild", { xml }, this.opts.loadTimeoutMs)).build;
+        } catch (e) {
+          if (e instanceof EngineError && e.message.includes(POISONED)) {
+            if (slot.client === client && client) {
+              this.lose(slot, client);
+              this.replace(slot);
+            }
+            throw new EngineError(GUIDE_UNREADABLE);
+          }
+          throw e;
+        } finally {
+          if (slot.client) slot.applied = emptyState();
+        }
+      });
+    } finally {
+      void this.exclusive(slot, () => this.syncForEvaluation(slot)).catch(() => {});
+    }
   }
 
   /** Marks the tree a worker holds as not the one on screen, so that the next `sync` sets the right one. */
