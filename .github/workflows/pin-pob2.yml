@@ -253,6 +253,9 @@ jobs:
             # a commit on the branch that the workflow did not make belongs to a person
             others=$(git log --format=%cn "origin/main..origin/$BRANCH" | grep -c -v -x 'github-actions\[bot\]' || true)
             [ "$others" = 0 ] || held=1
+            # a branch whose pin main already carries was merged (rebase or squash gives its commits new ids), so it is free again
+            branchpin=$(git show "origin/$BRANCH:app/src/engine/pob-manifest.json" | node -p "JSON.parse(require('fs').readFileSync(0,'utf8')).commit")
+            [ "$branchpin" != "$OLD_COMMIT" ] || held=0
           fi
           pulls=$(gh pr list --head "$BRANCH" --state open --json number --jq 'length')
           if [ "$held" = 0 ]; then
