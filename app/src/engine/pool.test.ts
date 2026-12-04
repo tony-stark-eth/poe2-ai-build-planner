@@ -1413,6 +1413,33 @@ describe("EnginePool", () => {
         pool.dispose();
       });
 
+      it("loads the screen's build again when the reload after the guide failed once", async () => {
+        let loadsSeen = 0;
+        const { workers, start } = setup({ size: 1 }, (w) => {
+          const post = w.postMessage.bind(w);
+          w.postMessage = (m) => {
+            if (m.type === "loadBuild") loadsSeen++;
+            // the third load is the reload after the guide
+            if (loadsSeen === 3 && m.type === "loadBuild") w.failTypes.add("loadBuild");
+            else w.failTypes.delete("loadBuild");
+            post(m);
+          };
+        });
+        const pool = await start();
+        await pool.loadBuild("<screen/>");
+        await pool.setTree(tree(7));
+        await pool.compareGuide("<guide/>");
+        await settle();
+        const w = workers[0] as FakeWorker;
+        expect(loads(w)).toEqual(["<screen/>", "<guide/>", "<screen/>"]);
+        // the next request finds the build missing and loads it again before it sets the tree
+        const stats = ok(await pool.setMainSkill(1));
+        await settle();
+        expect(loads(w)).toEqual(["<screen/>", "<guide/>", "<screen/>", "<screen/>"]);
+        expect(stats.Life).toBe(7 * 100 + 1);
+        pool.dispose();
+      });
+
       it("refuses without a build, and with a frame set the way back loads the frame", async () => {
         const { workers, start } = setup({ size: 2 });
         const pool = await start();
