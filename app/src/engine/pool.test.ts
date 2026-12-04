@@ -45,6 +45,8 @@ class FakeWorker implements WorkerLike {
   hang = false;
   /** Number of the next request that gets an error answer. */
   failTypes = new Set<string>();
+  /** The error text of a failed request, instead of "fake <type> failed". */
+  failWith: string | undefined;
   private held: Request[] = [];
   /** Which tree and main skill this worker holds (what the fake PoB2 "knows"). */
   nodes = 0;
@@ -107,7 +109,7 @@ class FakeWorker implements WorkerLike {
     const measure = { calcMs: 1, memoryBytes: this.memory ?? 1000 + this.name, luaKb: 1 };
     const reply = (r: Reply) => this.onmessage?.({ data: r } as MessageEvent<Reply>);
     if (this.failTypes.has(m.type)) {
-      reply({ id: m.id, ok: false, type: m.type, error: `fake ${m.type} failed` });
+      reply({ id: m.id, ok: false, type: m.type, error: this.failWith ?? `fake ${m.type} failed` });
       return;
     }
     if (m.type === "createBuild" && m.skill === "bad") {
@@ -1369,6 +1371,101 @@ describe("EnginePool", () => {
         await pool.setMainSkill(2);
         helper.release();
         await expect(running).resolves.toEqual({ status: "superseded" });
+        pool.dispose();
+      });
+    });
+
+    describe("compareGuide", () => {
+      const loads = (w: FakeWorker): string[] =>
+        w.received.flatMap((r) => (r.type === "loadBuild" ? [r.xml] : []));
+
+      it("loads the guide on a helper, leaves worker 0 and the wanted state alone, and brings the helper back", async () => {
+        const { workers, start } = setup({ size: 2 });
+        const pool = await start();
+        await pool.loadBuild("<screen/>");
+        await pool.setTree(tree(7));
+        const display = workers[0] as FakeWorker;
+        const helper = workers[1] as FakeWorker;
+        const before = display.received.length;
+        const info = await pool.compareGuide("<guide/>");
+        expect(info.className).toBe("Witch");
+        await settle();
+        expect(display.received.length).toBe(before);
+        expect(loads(helper)).toEqual(["<guide/>", "<screen/>"]);
+        // no syncForEvaluation before the guide: the guide is the first load of the helper
+        expect(helper.received.filter((r) => r.type === "loadBuild")[0]).toMatchObject({ xml: "<guide/>" });
+        // the wanted state is unchanged: the next evaluation finds the screen's build and tree on the helper
+        expect(helper.received.at(-1)?.type).toBe("setTree");
+        pool.dispose();
+      });
+
+      it("brings the only worker of a pool of one back to the build on screen", async () => {
+        const { workers, start } = setup({ size: 1 });
+        const pool = await start();
+        await pool.loadBuild("<screen/>");
+        await pool.setTree(tree(7));
+        await pool.compareGuide("<guide/>");
+        await settle();
+        const w = workers[0] as FakeWorker;
+        expect(loads(w)).toEqual(["<screen/>", "<guide/>", "<screen/>"]);
+        const stats = ok(await pool.setMainSkill(1));
+        expect(stats.Life).toBe(7 * 100 + 1);
+        pool.dispose();
+      });
+
+      it("refuses without a build, and with a frame set the way back loads the frame", async () => {
+        const { workers, start } = setup({ size: 2 });
+        const pool = await start();
+        await expect(pool.compareGuide("<guide/>")).rejects.toThrow("Make or import a build first.");
+        await pool.loadBuild("<screen/>");
+        await pool.setFrame(await encodePobCode("<framed/>"));
+        await pool.compareGuide("<guide/>");
+        await settle();
+        expect(loads(workers[1] as FakeWorker)).toEqual(["<guide/>", "<framed/>"]);
+        expect(loads(workers[0] as FakeWorker)).toEqual(["<screen/>"]);
+        pool.dispose();
+      });
+
+      it("replaces a worker that PoB2 reported an error on, shows a sentence of its own and goes on calculating", async () => {
+        const { workers, start } = setup({ size: 2 });
+        const pool = await start();
+        await pool.loadBuild("<screen/>");
+        ok(await pool.checkItem("x"));
+        await settle();
+        const helper = workers[1] as FakeWorker;
+        helper.failTypes.add("loadBuild");
+        helper.failWith = "PoB2 reported an error and its state cannot be trusted: Tree data missing";
+        const error = await pool.compareGuide("<guide/>").then(
+          () => null,
+          (e: unknown) => e as Error,
+        );
+        expect(error?.message).toBe(
+          "Path of Building 2 could not read this build. Check that the whole code was copied.",
+        );
+        expect(error?.message).not.toContain("Tree data");
+        await settle();
+        expect(helper.terminated).toBe(true);
+        expect(workers.length).toBe(3);
+        const fresh = workers[2] as FakeWorker;
+        expect(loads(fresh)).toEqual(["<screen/>"]);
+        ok(await pool.checkItem("y"));
+        expect(fresh.types()).toContain("checkItem");
+        pool.dispose();
+      });
+
+      it("passes the engine's own sentence on and keeps the worker", async () => {
+        const { workers, start } = setup({ size: 2 });
+        const pool = await start();
+        await pool.loadBuild("<screen/>");
+        await settle();
+        const helper = workers[1] as FakeWorker;
+        helper.failTypes.add("loadBuild");
+        helper.failWith = "PoB2 calculated nothing for this build.";
+        await expect(pool.compareGuide("<guide/>")).rejects.toThrow(
+          "PoB2 calculated nothing for this build.",
+        );
+        await settle();
+        expect(helper.terminated).toBe(false);
         pool.dispose();
       });
     });
