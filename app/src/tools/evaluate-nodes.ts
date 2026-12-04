@@ -90,6 +90,8 @@ export function evaluateNodesTool(deps: ToolDeps): Tool {
       const graph = deps.graph();
       const build = deps.build();
       if (!graph || !build) throw new ToolError("The passive tree is not loaded yet.");
+      if (deps.buildSettled && !(await deps.buildSettled()))
+        throw new ToolError("The numbers are being calculated again after a change. Ask again in a moment.");
       const before = deps.stats();
       const evaluate = deps.evaluator();
       if (!deps.engineOn())
