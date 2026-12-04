@@ -171,7 +171,7 @@ function holdOffhand()
   return false
 end
 
--- how many skill groups come from an item (the calculation makes them), and the first skill of each group in order
+-- how many skill groups come from an item or a node (source set); the calculation makes them
 function grantedGroupCount()
   local n = 0
   for _, g in ipairs(build.skillsTab.socketGroupList) do if g.source then n = n + 1 end end
