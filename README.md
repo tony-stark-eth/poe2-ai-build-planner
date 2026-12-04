@@ -111,13 +111,14 @@ The macOS package is new and has not been started on a real Mac yet. It is not s
 | M4b | Leveling guide and AI assistant | 10 Dec | `████████░░` 37/46 | 🚧 in progress |
 | M5 | Launch day, version 0.1 | 11 Dec | `░░░░░░░░░░` 0/7 | ⏳ planned |
 | M6 | After launch: plan backwards from a skill, chat in the app, faster engine | about 24 Dec | `███░░░░░░░` 7/20 | 🚧 in progress |
-| M7 | Android polish | 10 Dec | `███████░░░` 14/18 | 🚧 in progress |
+| M7 | Android polish | 10 Dec | `████████░░` 15/18 | 🚧 in progress |
 <!-- status:end -->
 
 The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (German). The full plan and the session log are in [`task_plan.md`](task_plan.md), [`docs/plan/`](docs/plan/) and [`progress.md`](progress.md).
 
 ### Recent changes
 
+- **4 Dec** · When you type your level into the guide, the card "Where you are" also lists the passive nodes of your step that you cannot take yet, with the level from which you can.
 - **4 Dec** · The resistance tile says how far a resistance is under its maximum, and the maximum comes from Path of Building 2, so a raised maximum shows too.
 - **4 Dec** · The guide says, per step, the largest hit of each damage type you survive at full life, and warns when one element is clearly weaker. It is calculated against Path of Building 2's boss setting, not against a named boss: the planner has no boss data for the campaign.
 - **3 Dec** · Unique items that help your build now show an approximate price from poe.ninja and a link to the official trade site. The prices are a few hours old and the app says how old; the trade site shows what is offered now.
@@ -126,7 +127,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **3 Dec** · "Check an item": paste an item copied in the game (Ctrl+C, game set to English) and see what it does for your build in every place it fits. It only measures; your build stays as it is. Flasks, charms and jewels come later; not yet tried with a real item from the game.
 - **3 Dec** · The top of this page links the latest test build for Android, Windows, macOS and Linux. The macOS package is new (one file for Apple Silicon and Intel), unsigned and not yet tried on a real Mac.
 - **2 Dec** · The new look reaches the desktop: numbers, the next step and the build's settings in a column beside the tree. Ctrl+Z and Ctrl+Y undo and redo.
-- **2 Dec** · New look for New build, the More menu and Optimise's proposal, which now shows cards instead of a table. While the engine starts or a build is being fitted, the app says so.
 
 ## For developers
 
