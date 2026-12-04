@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { SUPPORT_PLAIN_TEXT, SUPPORT_REASONS_TEXT, supportReason, supportsText } from "./support-reasons";
+import {
+  SUPPORT_LOSS_TEXT,
+  SUPPORT_PLAIN_TEXT,
+  SUPPORT_REASONS_TEXT,
+  supportReason,
+  supportsText,
+} from "./support-reasons";
 
 describe("the reason line of a Support Gem", () => {
   it("says about N % for a gain that rounds to 1 % or more", () => {
@@ -54,6 +60,14 @@ describe("the fixed text under the list of Support Gems", () => {
 
   it("keeps the plain text for a build made before the numbers existed", () => {
     expect(supportsText([{ name: "Invented Support" }, { name: "Other Support" }])).toBe(SUPPORT_PLAIN_TEXT);
+    // a gem that costs damage gets the sentence that leaving it out raises the damage
+    expect(
+      supportsText([
+        { name: "Invented Support", adds: -0.12 },
+        { name: "Other Support", adds: 0.05 },
+      ]),
+    ).toBe(SUPPORT_REASONS_TEXT + SUPPORT_LOSS_TEXT);
+    expect(supportsText([{ name: "Invented Support", adds: -0.004 }])).toBe(SUPPORT_REASONS_TEXT);
     expect(SUPPORT_PLAIN_TEXT).not.toContain("percentage");
   });
 });

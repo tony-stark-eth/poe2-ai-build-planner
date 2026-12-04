@@ -247,17 +247,18 @@ jobs:
           run="$repo_url/actions/runs/$GITHUB_RUN_ID"
           held=0
           lease=""
+          pulls=$(gh pr list --head "$BRANCH" --state open --json number --jq 'length')
           if git ls-remote --exit-code --heads origin "$BRANCH" > /dev/null 2>&1; then
             git fetch -q origin "$BRANCH"
             lease=$(git rev-parse "origin/$BRANCH")
             # a commit on the branch that the workflow did not make belongs to a person
             others=$(git log --format=%cn "origin/main..origin/$BRANCH" | grep -c -v -x 'github-actions\[bot\]' || true)
             [ "$others" = 0 ] || held=1
-            # a branch whose pin main already carries was merged (rebase or squash gives its commits new ids), so it is free again
+            # a branch whose pin main already carries and that has no open pull request was merged (rebase or squash gives
+            # its commits new ids), so it is free again; with an open pull request a person may still be working on it
             branchpin=$(git show "origin/$BRANCH:app/src/engine/pob-manifest.json" | node -p "JSON.parse(require('fs').readFileSync(0,'utf8')).commit")
-            [ "$branchpin" != "$OLD_COMMIT" ] || held=0
+            [ "$branchpin" != "$OLD_COMMIT" ] || [ "$pulls" != 0 ] || held=0
           fi
-          pulls=$(gh pr list --head "$BRANCH" --state open --json number --jq 'length')
           if [ "$held" = 0 ]; then
             git switch -q -C "$BRANCH" origin/main
             # shellcheck disable=SC2086
