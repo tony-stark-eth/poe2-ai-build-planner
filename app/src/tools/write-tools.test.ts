@@ -320,6 +320,18 @@ describe("apply_proposal", () => {
     expect(unknown.assistant.calls).toEqual([]);
   });
 
+  it("does not report a click of the player as the proposal when the build changed while it saved", async () => {
+    const { tools, assistant, fake } = withProposal();
+    const save = assistant.handle.saveVersion;
+    assistant.handle.saveVersion = async (id) => {
+      fake.phase.value = "closed";
+      return save(id);
+    };
+    expect(failure(await tools.callTool("apply_proposal", {}))).toContain("changed meanwhile");
+    expect(fake.calls).toEqual([]);
+    expect(assistant.notices).toEqual([]);
+  });
+
   it("refuses without a proposal, without a build and while busy; writes nothing", async () => {
     const none = setup();
     expect(failure(await none.tools.callTool("apply_proposal", {}))).toContain("no proposal");
@@ -460,14 +472,29 @@ describe("update_build", () => {
   it("reads the made build again after a new main skill replaced its support gems", async () => {
     const live: MadeBuild = { ...made };
     const { tools, assistant } = setup({ made: live });
-    const setSkill = assistant.setSkill;
-    assistant.setSkill = async (id) => {
+    const setSkill = assistant.handle.setSkill;
+    assistant.handle.setSkill = async (id) => {
       live.supportChoices = [{ id: "s2", name: "Gem Two", leftOut: false }];
       return setSkill(id);
     };
     const r = ok(await tools.callTool("update_build", { mainSkill: "other skill", leaveOutSupports: ["gem two"] }));
     expect(assistant.calls.filter((c) => /^set[A-Z]/.test(c))).toEqual(["setSkill:other", "setSupports:s2"]);
     expect(r.refused).toEqual([]);
+  });
+
+  it("does not write a node change built on a tree the player changed while it saved", async () => {
+    const { tools, assistant, deps } = withMade();
+    const graph = deps.graph();
+    const base = deps.build() as ReturnType<typeof createBuild>;
+    const other = allocateNodes(graph, base, [idx(graph, 103)]);
+    const save = assistant.handle.saveVersion;
+    assistant.handle.saveVersion = async (id) => {
+      assistant.hooks.applied(other);
+      return save(id);
+    };
+    const r = ok(await tools.callTool("update_build", { addNodes: [103] }));
+    expect(r.refused[0].reason).toContain("changed meanwhile");
+    expect(assistant.calls).not.toContain("applyTree");
   });
 
   it("says that gear, gems and helper skills need a made build", async () => {

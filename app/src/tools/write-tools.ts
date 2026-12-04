@@ -338,6 +338,14 @@ export function applyProposalTool(deps: ToolDeps): Tool {
       const rev = await a.saveVersion(id);
       if (rev === null)
         throw new ToolError("The build could not be saved as a version first, so nothing was changed.");
+      if (
+        optimise.phase.peek() !== "proposal" ||
+        optimise.proposal.peek() !== proposal ||
+        deps.build() !== before
+      )
+        throw new ToolError(
+          "The build changed meanwhile, so the proposal was not applied. Run optimise again.",
+        );
       const shownId = optimise.chosenKind.peek() ?? "only";
       optimise.applyProposal();
       const after = deps.build() as BuildState;
@@ -661,6 +669,8 @@ export function updateBuildTool(deps: ToolDeps): Tool {
             );
           }
           await save();
+          if (deps.build() !== state)
+            throw new ToolError("The tree changed meanwhile, so the node changes were not written.");
           a.applyTree(next);
           await a.settle();
           return nodeParts(state, next).join(", ");
