@@ -114,6 +114,18 @@ describe("get_guide", () => {
     expect(await guideTool(other)).toMatchObject({ ok: true, result: { status: "running" } });
   });
 
+  it("answers superseded, not busy, when a run ended with a guide of an older build", async () => {
+    const fake = fakeGuide();
+    fake.hooks.onMake = () => {
+      fake.state.value = ready();
+      fake.stale.value = true;
+    };
+    const deps = fakeDeps({ guide: fake.handle });
+    expect(await guideTool(deps)).toEqual({ ok: true, result: { status: "superseded" } });
+    fake.hooks.onMake = () => {};
+    expect(await guideTool(deps)).toMatchObject({ ok: true, result: { status: "running" } });
+  });
+
   it("says why when there is no tree, no engine or no build with numbers", async () => {
     expect(await guideTool(fakeDeps({ engineOn: false }))).toMatchObject({ ok: false });
     expect(await guideTool(fakeDeps({ stats: null }))).toMatchObject({ ok: false });
