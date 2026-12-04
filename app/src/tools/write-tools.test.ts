@@ -320,6 +320,30 @@ describe("apply_proposal", () => {
     expect(unknown.assistant.calls).toEqual([]);
   });
 
+  it("says that every part is switched off, and saves no version, when the composed tree equals the build", async () => {
+    const { tools, assistant, fake } = withProposal();
+    fake.shownOverride.value = { added: [], removed: [] };
+    fake.composedOverride.value = fake.proposal.value?.base ?? null;
+    const r = ok(await tools.callTool("apply_proposal", {}));
+    expect(r.applied).toBe(false);
+    expect(r.note).toContain("switched off");
+    expect(assistant.calls).toEqual([]);
+    expect(assistant.notices).toEqual([]);
+    expect(fake.calls).toEqual([]);
+  });
+
+  it("waits for a running check of another proposal before it chooses the one asked for", async () => {
+    const { tools, fake } = withProposal(["safe", "balanced", "bold"]);
+    fake.choosing.value = true;
+    setTimeout(() => {
+      fake.choosing.value = false;
+    }, 100);
+    const r = ok(await tools.callTool("apply_proposal", { proposal: "bold" }));
+    expect(r.applied).toBe(true);
+    expect(r.proposal).toBe("bold");
+    expect(fake.calls).toEqual(["choose:bold", "apply"]);
+  });
+
   it("does not report a click of the player as the proposal when the build changed while it saved", async () => {
     const { tools, assistant, fake } = withProposal();
     const save = assistant.handle.saveVersion;
