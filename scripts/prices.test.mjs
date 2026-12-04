@@ -62,6 +62,20 @@ test("the league is the first entry, and there are four requests with the user a
   assert.deepEqual(Object.keys(answer.file.sources), TYPES);
 });
 
+test("a run in which every row is filtered out fails and writes no file", async () => {
+  const thin = (lines) => ok(overview(lines), { etag: "t" });
+  const plan = {
+    leagues: leaguesOk,
+    UniqueWeapons: thin([line("Testblade", "Invented Sword", 12, MIN_LISTINGS - 1)]),
+    UniqueArmours: thin([line("Testcrown", "Invented Crown", 3, 1)]),
+    UniqueAccessories: thin([]),
+  };
+  const { fetch } = fake(plan);
+  const answer = await fetchPrices({ fetch, now: fixedNow });
+  assert.equal(answer.result, "failed");
+  assert.equal(answer.file, undefined);
+});
+
 test("the user agent names no email and no person", () => {
   assert.equal(
     USER_AGENT,

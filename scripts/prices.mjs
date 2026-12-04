@@ -165,6 +165,8 @@ export async function fetchPrices({ fetch, previous = null, userAgent = USER_AGE
   if (!anyNew) return { result: "unchanged" };
   // at least one overview was new, so the run knows its primary currency; the units are the ones some item uses, the primary first
   const rows = TYPES.flatMap((t) => parts[t]);
+  // an empty list would replace the published one and the app rejects it; a renamed field looks the same, so the run goes red instead
+  if (rows.length === 0) return failed("no item passed the filter in any overview: thin listings or a renamed field");
   const used = new Map();
   for (const row of rows) if (!used.has(row[3].id)) used.set(row[3].id, row[3]);
   const currencies = [...used.values()].sort((a, b) => (b.id === currency.id) - (a.id === currency.id));
