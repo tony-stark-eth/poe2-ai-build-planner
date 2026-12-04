@@ -295,7 +295,7 @@ test.describe("stats bar, desktop", () => {
     await expect(page.getByTestId("stats-idle")).toHaveText(
       "Start here: New build picks a class and makes its build.",
     );
-    await expect(page.getByTestId("import-open")).toHaveText("Import PoB code");
+    await expect(page.getByTestId("import-open")).toHaveText("Import a build");
     await expect(page.getByTestId("stats-notice")).toHaveCount(0);
     // nothing was started
     expect(
