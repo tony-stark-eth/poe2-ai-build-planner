@@ -3,6 +3,7 @@ import { signal } from "@preact/signals";
 import { makeTree } from "../../tests/helpers/make-tree";
 import type { BestRequest } from "../best/run";
 import type { BestState } from "../best/session";
+import type { GuideTrees } from "../engine/guide-code";
 import type { GuideState } from "../engine/guide-session";
 import type { ItemCheck, ItemCheckSlot, SkillUse, Stats, UniqueWear } from "../engine/protocol";
 import { type RankRequest, type RankState, rankKey } from "../engine/rank-session";
@@ -14,6 +15,7 @@ import { allocateNodes, type BuildState, createBuild } from "../tree/build";
 import { buildGraph, type TreeGraph } from "../tree/model";
 import { computeReach } from "../tree/path";
 import { pointsOf } from "../tree/rules";
+import type { CompareInput } from "../ui/guide-compare-view";
 import type { OptimisePhase, Proposal } from "../ui/optimise";
 import { nodeInfo } from "../ui/state";
 import type {
@@ -95,6 +97,29 @@ export const fakeItemCheck = (over: Partial<ItemCheck> = {}): ItemCheck => ({
   ...over,
 });
 
+/** The two sides of a comparison with invented names; the guide's skill name can be set. */
+export const fakeCompare = (
+  over: { skill?: string; trees?: GuideTrees | null; guideStats?: Partial<Stats> } = {},
+): CompareInput => ({
+  mine: {
+    className: "Tester",
+    ascendancyName: "",
+    level: 40,
+    mainSkill: "Known Skill",
+    stats: statsOf({ TotalDPS: 1000, Life: 500, TotalEHP: 2000, FireResist: 75 }),
+  },
+  guide: {
+    className: "Tester",
+    ascendancyName: "Test Wing",
+    level: 90,
+    mainSkill: over.skill ?? "Guide Skill",
+    // statsOf keeps the number keys only; the kind fields travel beside them
+    stats: { ...statsOf({ TotalDPS: 9000, Life: 900, TotalEHP: 5000, FireResist: 75 }), ...over.guideStats },
+  },
+  assumed: null,
+  trees: over.trees === undefined ? { count: 1, versions: ["0_5"], selectedTitle: null } : over.trees,
+});
+
 export interface FakeSetup {
   graph?: TreeGraph;
   build?: BuildState;
@@ -111,6 +136,7 @@ export interface FakeSetup {
   optimiseAvailable?: boolean;
   buildSettled?: ToolDeps["buildSettled"];
   checkItem?: ToolDeps["checkItem"];
+  compareGuide?: ToolDeps["compareGuide"];
   searchWaitMs?: number;
   sleep?: ToolDeps["sleep"];
   rules?: ToolDeps["rules"];
@@ -192,6 +218,7 @@ export function fakeDeps(setup: FakeSetup = {}): ToolDeps {
     optimiseAvailable: () => setup.optimiseAvailable ?? true,
     ...(setup.buildSettled && { buildSettled: setup.buildSettled }),
     ...(setup.checkItem && { checkItem: setup.checkItem }),
+    ...(setup.compareGuide && { compareGuide: setup.compareGuide }),
     optimise: setup.optimise ?? fakeOptimise().handle,
     guide: setup.guide ?? fakeGuide().handle,
     rank: setup.rank ?? fakeRank().handle,

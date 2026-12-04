@@ -3,6 +3,7 @@ import type { GuideTrees } from "../engine/guide-code";
 import type { BuildInfo, DamageKind, SkillGroup, Stats } from "../engine/protocol";
 import type { BuildState } from "../tree/build";
 import type { TreeGraph } from "../tree/model";
+import { GEAR_TIER_CHOICES } from "./gear-tiers";
 import { skillGroupName } from "./skill-name";
 import { formatNumber } from "./stat-pairs";
 
@@ -40,8 +41,11 @@ export interface CompareInput {
   trees: GuideTrees | null;
 }
 
-export const COMPARE_FOOTER =
-  "Each build is calculated with its own Path of Building 2 settings, such as charges and what the enemy is assumed to be. The guide's author chose the guide's settings, so its numbers can be higher than what you would see in play. Nothing of the guide is kept: close this and it is gone.";
+/** What the two columns' settings mean for the numbers (the tool answers it alone). */
+export const COMPARE_SETTINGS =
+  "Each build is calculated with its own Path of Building 2 settings, such as charges and what the enemy is assumed to be. The guide's author chose the guide's settings, so its numbers can be higher than what you would see in play.";
+
+export const COMPARE_FOOTER = `${COMPARE_SETTINGS} Nothing of the guide is kept: close this and it is gone.`;
 
 /** The longest skill name of a guide the table shows, in characters. */
 export const SKILL_NAME_MAX = 80;
@@ -82,6 +86,26 @@ export function screenSide(
     level: state.level,
     mainSkill: group ? skillGroupName(group) : null,
     stats,
+  };
+}
+
+/** The input of the table from the engine's answer and the build on screen; the dialog and the tool both use it. */
+export function compareInputOf(
+  answer: { build: BuildInfo; trees: GuideTrees | null },
+  stats: Stats,
+  state: BuildState,
+  graph: TreeGraph,
+  groups: readonly SkillGroup[],
+  main: number,
+  gear: { tier: string } | null,
+): CompareInput {
+  return {
+    mine: screenSide(graph, state, groups, main, stats),
+    guide: guideSide(answer.build),
+    assumed: gear
+      ? { tierLabel: GEAR_TIER_CHOICES.find((c) => c.tier === gear.tier)?.label ?? gear.tier }
+      : null,
+    trees: answer.trees,
   };
 }
 

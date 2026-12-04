@@ -2,8 +2,7 @@ import { signal } from "@preact/signals";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { session } from "../engine/app-session";
 import type { GuideComparison } from "../engine/session";
-import { GEAR_TIER_CHOICES } from "./gear-tiers";
-import { compareView, guideSide, screenSide } from "./guide-compare-view";
+import { compareInputOf, compareView } from "./guide-compare-view";
 import { build as buildState, graph } from "./state";
 
 /** Whether the dialog "Compare with a guide" is open. */
@@ -67,14 +66,9 @@ export function GuideCompareDialog() {
 
   const view =
     shown !== null && stats !== null && state !== null && g !== null
-      ? compareView({
-          mine: screenSide(g, state, session.skillGroups.value, session.mainSkill.value, stats),
-          guide: guideSide(shown.build),
-          assumed: gear
-            ? { tierLabel: GEAR_TIER_CHOICES.find((c) => c.tier === gear.tier)?.label ?? gear.tier }
-            : null,
-          trees: shown.trees,
-        })
+      ? compareView(
+          compareInputOf(shown, stats, state, g, session.skillGroups.value, session.mainSkill.value, gear),
+        )
       : null;
 
   return (
