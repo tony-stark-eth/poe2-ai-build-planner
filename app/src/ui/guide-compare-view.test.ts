@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { OVER_TIME_WORDS } from "../engine/figure";
-import { type SkillGroup, STAT_KEYS, type Stats } from "../engine/protocol";
+import { type BuildInfo, type SkillGroup, STAT_KEYS, type Stats } from "../engine/protocol";
+import type { BuildState } from "../tree/build";
+import type { TreeGraph } from "../tree/model";
 import {
   COMPARE_FOOTER,
   type CompareSide,
+  compareInputOf,
   compareView,
   damageCell,
   guideSide,
@@ -177,5 +180,51 @@ describe("the guide's main skill", () => {
       points: { extra: 0, freeNodes: [] },
     });
     expect(s).toMatchObject({ level: 92, mainSkill: "Test Bolt, Other" });
+  });
+});
+
+describe("compareInputOf", () => {
+  const graph = {
+    classes: [{ name: "Tester" }],
+    ascendancies: [{ name: "Tester's Path" }],
+  } as unknown as TreeGraph;
+  const state = { classIndex: 0, ascendancyIndex: 0, level: 80 } as unknown as BuildState;
+  const g = (over: Partial<SkillGroup>): SkillGroup => ({
+    index: 1,
+    label: "Author label",
+    enabled: true,
+    skills: ["Guide Bolt"],
+    ...over,
+  });
+  const answer = {
+    build: {
+      className: "Tester",
+      ascendancyName: "",
+      level: 92,
+      nodes: [],
+      weaponSetNodes: {},
+      attributeChoices: {},
+      skillGroups: [g({})],
+      mainSkillGroup: 1,
+      stats: stats({ Life: 9000 }),
+    } as unknown as BuildInfo,
+    trees: null,
+  };
+
+  it("names the guide's skill, not the author's label, and takes the left side from the screen", () => {
+    const screenGroups = [g({ label: "My label", skills: ["Screen Bolt"] })];
+    const out = compareInputOf(answer, stats({ Life: 4000 }), state, graph, screenGroups, 1, null);
+    expect(out.guide.mainSkill).toBe("Guide Bolt");
+    expect(out.guide.stats.Life).toBe(9000);
+    expect(out.mine.stats.Life).toBe(4000);
+    expect(out.mine.level).toBe(80);
+    expect(out.mine.ascendancyName).toBe("Tester's Path");
+    expect(out.assumed).toBeNull();
+    expect(out.trees).toBeNull();
+  });
+
+  it("gives the tier label for assumed gear", () => {
+    const out = compareInputOf(answer, stats(), state, graph, [], 1, { tier: "typical" });
+    expect(out.assumed).toEqual({ tierLabel: "Typical" });
   });
 });

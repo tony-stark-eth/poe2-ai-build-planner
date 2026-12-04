@@ -6,6 +6,7 @@
 import { bestBuildTool } from "./best-build";
 import { checkItemTool } from "./check-item";
 import { sentenceOf } from "./common";
+import { compareGuideTool } from "./compare-guide";
 import { evaluateNodesTool } from "./evaluate-nodes";
 import { getBuildTool } from "./get-build";
 import { getGuideTool } from "./get-guide";
@@ -65,9 +66,10 @@ const appTools = (deps: ToolDeps): Tool[] => [
   setUniqueTool(deps),
   bestBuildTool(deps),
   checkItemTool(deps),
+  compareGuideTool(deps),
 ];
 
-/** The tools over these dependencies. `make` is for tests of the frame; the app uses the eighteen tools. */
+/** The tools over these dependencies. `make` is for tests of the frame; the app uses the nineteen tools. */
 export function createTools(deps: ToolDeps, make: (deps: ToolDeps) => Tool[] = appTools): Tools {
   const tools = make(deps);
   const byName = new Map(tools.map((t) => [t.name, t]));

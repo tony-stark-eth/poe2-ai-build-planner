@@ -10,6 +10,7 @@ import type { Candidate } from "../optimizer/types";
 import type { BuildState } from "../tree/build";
 import type { TreeGraph } from "../tree/model";
 import type { Points } from "../tree/rules";
+import type { CompareInput } from "../ui/guide-compare-view";
 import type { createOptimise } from "../ui/optimise";
 import type { NodeInfo } from "../ui/state";
 import type { JsonSchema, JsonValue, ToolInfo } from "./schema";
@@ -255,6 +256,11 @@ export interface ToolDeps {
    * rejects with the engine's own sentence when it cannot be measured. Absent: nothing can be checked.
    */
   checkItem?(text: string, slot?: WearSlot): Promise<ItemCheck | null>;
+  /**
+   * A guide's PoB2 code calculated beside the build on screen (`session.compareGuide`), as the two sides the dialog shows; null
+   * when there is no build to compare with. Rejects with the session's own sentence. Absent: nothing can be compared.
+   */
+  compareGuide?(code: string): Promise<CompareInput | null>;
   optimise: OptimiseHandle;
   guide: GuideHandle;
   rank: RankHandle;

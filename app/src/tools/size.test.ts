@@ -5,6 +5,7 @@ import { guideText } from "../guide/text";
 import {
   fakeAssistant,
   fakeCheckSlot,
+  fakeCompare,
   fakeDeps,
   fakeFindings,
   fakeGuide,
@@ -33,6 +34,7 @@ const INPUTS: Record<string, unknown> = {
   set_unique: { slot: "Helmet", name: "Item A" },
   best_build: { className: "Tester", wait: false },
   check_item: { text: "x".repeat(10000) },
+  compare_guide: { code: "x".repeat(200000) },
 };
 
 describe("the size of answers", () => {
@@ -77,6 +79,7 @@ describe("the size of answers", () => {
             }),
           ],
         }),
+      compareGuide: async () => fakeCompare({ skill: "s".repeat(80) }),
       assistant: fakeAssistant(),
       evaluate: async () => ({ ...fakeDeps().stats() }) as never,
     });
@@ -96,8 +99,8 @@ describe("the size of answers", () => {
       const answer = await tools.callTool(name, input);
       const size = JSON.stringify(answer.ok ? answer.result : answer.error).length;
       expect(size, `${name} ${JSON.stringify(input)}`).toBeLessThanOrEqual(MAX_ANSWER_CHARS);
-      // an answer over the limit is an error sentence, which is short: the two new tools must really answer
-      if (name === "get_uniques" || name === "check_item")
+      // an answer over the limit is an error sentence, which is short: these tools must really answer
+      if (name === "get_uniques" || name === "check_item" || name === "compare_guide")
         expect(answer.ok, JSON.stringify(answer)).toBe(true);
     }
     const whole = await tools.callTool("get_guide", {});

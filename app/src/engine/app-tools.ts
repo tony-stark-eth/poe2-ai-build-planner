@@ -9,6 +9,7 @@ import { record } from "../tree/history";
 import { searchNodes } from "../tree/search";
 import { showAssistantNotice } from "../ui/assistant-notice";
 import { openBuild, renameBuild } from "../ui/builds";
+import { compareInputOf } from "../ui/guide-compare-view";
 import { newBuildClasses } from "../ui/newbuild-skills";
 import { playerLevelOfOpen, storePlayerLevel } from "../ui/player-level";
 import { skillGroupName } from "../ui/skill-name";
@@ -296,6 +297,22 @@ export const tools = createTools({
     if (optimise.busy.peek()) throw new Error(OPTIMISE_RUNNING);
     const outcome = await session.checkItem(text, slot);
     return outcome.status === "ok" ? outcome.value : null;
+  },
+  compareGuide: async (code) => {
+    const answer = await session.compareGuide(code);
+    const stats = session.stats.peek();
+    const state = build.peek();
+    const g = graph.peek();
+    if (stats === null || state === null || g === null) return null;
+    return compareInputOf(
+      answer,
+      stats,
+      state,
+      g,
+      session.skillGroups.peek(),
+      session.mainSkill.peek(),
+      session.assumedGear.peek(),
+    );
   },
   optimise,
   assistant,
