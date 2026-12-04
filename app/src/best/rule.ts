@@ -18,7 +18,9 @@ import type { SkillFactsFile } from "../rules/skill-facts";
 // 14: the trigger skill gets Support Gems of its own.
 // 15: the filling spends every free point, the fit counts the resistance penalty of the level's act, and a result carries
 //     the stand-in measurements of its winner (`standIn`).
-export const BEST_RULE_VERSION = 16;
+// 16: each Support Gem and gear stat carries the number it adds (`adds`), measured with the others in place.
+// 17: a ring is measured against Ring 2 when Ring 1 holds a unique item (the place the fit puts it in).
+export const BEST_RULE_VERSION = 17;
 /** The character level the build is made for. */
 export const BEST_BUILD_LEVEL = 90;
 /** How many candidates are tried with a small budget. */
