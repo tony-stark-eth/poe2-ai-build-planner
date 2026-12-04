@@ -1271,19 +1271,27 @@ export function createSession(deps: SessionDeps) {
     const assumed = assumedOf(request, code.skeleton ? { ...code.made, gearPlan: undefined } : code.made);
     // the fit that follows the import starts a moment after the build shows: the gear controls stay disabled in between
     const holdFirst = pool?.fitCode ? holdFitting() : () => {};
+    const loading = runImport(
+      { xml: code.xml, code: code.made.code, assumed },
+      false,
+      {
+        t0,
+        newBuildLevel: request.level,
+      },
+      "new-build",
+      options.scratch === true,
+    );
+    // runImport counted this build before its first await: another build opened meanwhile gets no fit and no Optimise of this one
+    const owner = builds;
     return {
       error: null,
-      done: runImport(
-        { xml: code.xml, code: code.made.code, assumed },
-        false,
-        {
-          t0,
-          newBuildLevel: request.level,
-        },
-        "new-build",
-        options.scratch === true,
-      ).then(
+      done: loading.then(
         async () => {
+          if (owner !== builds) {
+            holdFirst();
+            made();
+            return;
+          }
           try {
             // the gear the engine made on the empty tree is chosen again the way every fit chooses it
             if (assumedGear.peek() !== null && engine.peek().kind === "ready" && pool?.fitCode) {

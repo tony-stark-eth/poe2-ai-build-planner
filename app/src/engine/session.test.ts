@@ -1781,6 +1781,42 @@ describe("opening another build in place", () => {
     expect(t.session.fitting.value).toBe(false);
   });
 
+  it("gives a New build that another opened build replaced while it loaded no fit of its own", async () => {
+    const t = setup();
+    await (await t.session.createBuild(made)).done;
+    const stored = await t.store.get(LAST_IMPORT_KEY);
+    let fits = 0;
+    const real = t.pool.fitCode.bind(t.pool);
+    t.pool.fitCode = async (r) => {
+      fits++;
+      return real(r);
+    };
+    // the new build's import waits until the opened build is on screen
+    let openB: () => void = () => {};
+    const load = t.pool.loadBuild.bind(t.pool);
+    let first = true;
+    t.pool.loadBuild = async (xml) => {
+      if (first) {
+        first = false;
+        await new Promise<void>((go) => {
+          openB = go;
+        });
+      }
+      return load(xml);
+    };
+    const second = await t.session.createBuild({ ...made, level: 50 });
+    await t.store.put(LAST_IMPORT_KEY, stored);
+    await t.session.reopen(performance.now());
+    await t.session.settled();
+    expect(t.session.assumedGear.value).not.toBeNull();
+    openB();
+    await second.done;
+    await vi.advanceTimersByTimeAsync(200);
+    await t.session.settled();
+    expect(fits).toBe(0);
+    expect(t.session.fitting.value).toBe(false);
+  });
+
   it("does not let a remake of the build before write over the opened build", async () => {
     const t = setup();
     await (await t.session.createBuild(made)).done;
