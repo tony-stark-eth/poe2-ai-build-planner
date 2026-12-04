@@ -160,17 +160,19 @@ describe("reachGroups", () => {
     });
   });
 
-  it("joins neighbours of the same level and keeps trailing small nodes", () => {
-    const out = reachGroups([
-      r(big(1, "A"), 5),
-      r(small(2), 5),
-      r(big(3, "B"), 5),
-      r(small(4), 7),
-      r(small(5), 8),
-    ]);
+  it("joins big neighbours of the same level that have no small node between them and keeps trailing small nodes", () => {
+    const out = reachGroups([r(big(1, "A"), 5), r(big(3, "B"), 5), r(small(4), 7), r(small(5), 8)]);
     expect(out.groups).toEqual([
-      { level: 5, names: ["A", "B"], small: 1 },
+      { level: 5, names: ["A", "B"], small: 0 },
       { level: 8, names: [], small: 2 },
+    ]);
+  });
+
+  it("does not join two big nodes of the same level with a small node between them", () => {
+    const out = reachGroups([r(big(1, "A"), 5), r(small(2), 5), r(big(3, "B"), 5)]);
+    expect(out.groups).toEqual([
+      { level: 5, names: ["A"], small: 0 },
+      { level: 5, names: ["B"], small: 1 },
     ]);
   });
 
