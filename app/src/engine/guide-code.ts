@@ -47,8 +47,8 @@ export interface GuideTrees {
 }
 
 export function guideTrees(xml: string): GuideTrees {
-  const tags = xml.match(/<Spec\b[^>]*>/g) ?? [];
-  const active = Number(attribute(xml.match(/<Tree\b[^>]*>/)?.[0] ?? "", "activeSpec"));
+  const tags = xml.match(/<Spec\b[^<>]*>/g) ?? [];
+  const active = Number(attribute(xml.match(/<Tree\b[^<>]*>/)?.[0] ?? "", "activeSpec"));
   // PoB2 takes the number or 1, and the last tree when the number is larger than the count (TreeTab:SetActiveSpec)
   const selected = tags[Number.isInteger(active) && active >= 1 ? Math.min(active, tags.length) - 1 : 0];
   const raw = selected ? attribute(selected, "title") : null;
