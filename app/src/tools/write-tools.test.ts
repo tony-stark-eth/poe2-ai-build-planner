@@ -477,14 +477,16 @@ describe("update_build", () => {
       live.supportChoices = [{ id: "s2", name: "Gem Two", leftOut: false }];
       return setSkill(id);
     };
-    const r = ok(await tools.callTool("update_build", { mainSkill: "other skill", leaveOutSupports: ["gem two"] }));
+    const r = ok(
+      await tools.callTool("update_build", { mainSkill: "other skill", leaveOutSupports: ["gem two"] }),
+    );
     expect(assistant.calls.filter((c) => /^set[A-Z]/.test(c))).toEqual(["setSkill:other", "setSupports:s2"]);
     expect(r.refused).toEqual([]);
   });
 
   it("does not write a node change built on a tree the player changed while it saved", async () => {
     const { tools, assistant, deps } = withMade();
-    const graph = deps.graph();
+    const graph = toolGraph();
     const base = deps.build() as ReturnType<typeof createBuild>;
     const other = allocateNodes(graph, base, [idx(graph, 103)]);
     const save = assistant.handle.saveVersion;
