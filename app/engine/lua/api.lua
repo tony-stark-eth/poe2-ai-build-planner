@@ -4393,8 +4393,10 @@ function engine_api.checkItem(text)
   local savedGroups = {}
   for i, g in ipairs(build.skillsTab.socketGroupList) do savedGroups[i] = g end
   local savedMain, savedCalcs = savedGroups[build.mainSocketGroup], savedGroups[build.calcsTab.input.skill_number]
+  local anyFull = false
   for _, p in ipairs(pending) do
     if p.full then
+      anyFull = true
       local w2control, w2id = slots["Weapon 2"], slots["Weapon 2"].selItemId
       if p.offhand then w2control:SetSelItemId(0) end
       local ok, err = pcall(function()
@@ -4405,6 +4407,8 @@ function engine_api.checkItem(text)
       end)
       if p.offhand then w2control:SetSelItemId(w2id) end
       if not ok then
+        -- the same order as below: the held items' granted groups come back with the first calculation
+        recalculate()
         restoreGroups(savedGroups, savedMain, savedCalcs)
         recalculate()
         error(err, 0)
@@ -4416,8 +4420,11 @@ function engine_api.checkItem(text)
     fullPending[#fullPending + 1] = p
   end
   recalculate()
-  restoreGroups(savedGroups, savedMain, savedCalcs)
-  recalculate()
+  -- only a full calculation can have moved a granted group; the misc calculator leaves the list alone
+  if anyFull then
+    restoreGroups(savedGroups, savedMain, savedCalcs)
+    recalculate()
+  end
   for _, p in ipairs(fullPending) do
     local lines, grants = uniqueLines(p.item)
     local current = p.current
