@@ -1049,3 +1049,82 @@ describe("the session: the plain result first, the stage after it", () => {
     expect(deps).toBeDefined();
   });
 });
+
+describe("failures that may pass", () => {
+  const key = bestKey("c1", "r1", "Tester", "typical");
+
+  it("fails the run and keeps no row when a search is stopped from outside, and tries the row again next time", async () => {
+    const store = kvBestStore(createMemoryStore());
+    const controller = new AbortController();
+    const { deps } = fakeDeps(baseScript(), controller);
+    const searched = deps.optimise;
+    let stopped = false;
+    deps.optimise = async (budget, options) => {
+      if (!stopped) {
+        stopped = true;
+        return { ok: false, error: "The search was stopped.", transient: true };
+      }
+      return searched(budget, options);
+    };
+    const first = await runBest(deps, request, store, controller.signal, () => {});
+    expect(first).toEqual({ kind: "failed", message: "The search was stopped." });
+    expect(Object.keys((await store.kept(key))?.pre ?? {})).toEqual([]);
+    const second = await runBest(deps, request, store, controller.signal, () => {});
+    expect(second.kind).toBe("done");
+  });
+
+  it("keeps no row for an engine error of the final round either", async () => {
+    const store = kvBestStore(createMemoryStore());
+    const controller = new AbortController();
+    const { deps } = fakeDeps(baseScript(), controller);
+    const applied = deps.apply;
+    let failed = false;
+    deps.apply = async () => {
+      if (!failed) {
+        failed = true;
+        return { ok: false, error: "The engine did not settle after the change.", transient: true };
+      }
+      return applied();
+    };
+    const first = await runBest(deps, request, store, controller.signal, () => {});
+    expect(first.kind).toBe("failed");
+    expect(Object.keys((await store.kept(key))?.final ?? {})).toEqual([]);
+    expect((await runBest(deps, request, store, controller.signal, () => {})).kind).toBe("done");
+  });
+
+  it("does not report a winner without a stored build as done, and rebuilds that row next time", async () => {
+    const mem = createMemoryStore();
+    const real = kvBestStore(mem);
+    let lose = true;
+    const store = {
+      ...real,
+      keepSnapshot: async (...a: Parameters<typeof real.keepSnapshot>) =>
+        lose ? undefined : real.keepSnapshot(...a),
+    };
+    const controller = new AbortController();
+    const { deps, log } = fakeDeps(baseScript(), controller);
+    const first = await runBest(deps, request, store, controller.signal, () => {});
+    expect(first.kind).toBe("failed");
+    expect(await real.result(key)).toBeNull();
+    expect(Object.keys((await real.kept(key))?.final ?? {})).toEqual([]);
+    lose = false;
+    const makes = log.makes.length;
+    const second = await runBest(deps, request, store, controller.signal, () => {});
+    expect(second.kind).toBe("done");
+    expect(log.makes.length).toBeGreaterThan(makes);
+  });
+
+  it("fails without a stored result when the unique-items stage throws, so the stage can be offered again", async () => {
+    const controller = new AbortController();
+    const { deps } = withUniquesDeps(baseScript(), { rowsFor: () => [], stage: n(1, 1) }, controller);
+    const store = kvBestStore(createMemoryStore());
+    const plain = await runBest(deps, request, store, controller.signal, () => {});
+    const plainResult = (plain as { result: BestResult }).result;
+    (deps.uniques as NonNullable<BestDeps["uniques"]>).measure = async () => {
+      throw new Error("boom");
+    };
+    const end = await runUniquesStage(deps, plainResult, store, controller.signal, () => {});
+    expect(end).toEqual({ kind: "failed", message: "The unique items could not be tried: boom" });
+    expect((await store.result(key))?.withUniques).toBeUndefined();
+  });
+});
