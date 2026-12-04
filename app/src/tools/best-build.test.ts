@@ -290,6 +290,24 @@ describe("best_build", () => {
       expect(one.stored).toEqual([{ id: "b9", level: null }]);
     });
 
+    it("does not hand a level named in a call that threw or was busy to a later call for another class", async () => {
+      const { deps, stored } = withLevel();
+      await call(deps, { className: "Nobody", playerLevel: 37 });
+      await call(deps, { className: "Tester" });
+      expect(stored.some((s) => s.level === 37)).toBe(false);
+    });
+
+    it("says nothing is saved when the answer has no build", async () => {
+      const best = fakeBest();
+      best.hooks.onStart = (request) => {
+        best.state.value = { kind: "ready", request, result: { ...result(), winner: null, entryId: null } };
+      };
+      const deps = fakeDeps({ assistant: fakeAssistant(), best: best.handle, sleep: async () => {} });
+      const answer = await call(deps, { className: "Tester" });
+      const next = (answer as unknown as { result: { next: string } }).result.next;
+      expect(next).toMatch(/No build was saved/);
+    });
+
     it("refuses a level outside 1 to 100 with a sentence and starts no run", async () => {
       const { deps } = withLevel();
       for (const bad of [0, 101, 3.5, "high"]) {
