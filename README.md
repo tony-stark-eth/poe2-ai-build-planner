@@ -119,6 +119,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
+- **4 Dec** · The assistant never reads numbers from before your last tap, and after an app update the list of usable skills is measured again.
 - **4 Dec** · Optimise keeps showing the checked numbers of its proposal, and clearing the level field no longer drops your build to level 1.
 - **4 Dec** · Opening another build while the planner is still choosing gear or remaking the current one no longer lets the old build overwrite the one you opened.
 - **4 Dec** · An assistant that changes your build no longer overwrites a change you make at the same moment, and never reads numbers that are still being calculated.
@@ -127,7 +128,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **4 Dec** · "Compare with a guide" is safer: a broken or oversized code is refused at once, and a phone with one engine always gets its own build back after a comparison.
 - **4 Dec** · Clearer screens before the freeze: more room for the skill list on a phone, a note on why the open build cannot be deleted, and the comparison says first how the two builds differ.
 - **4 Dec** · "Check an item" is more exact for weapons: an item that takes the place of one with a granted skill loses that skill in the numbers, a quiver comes off beside a weapon that is not a bow, and the off-hand stays where the game allows it.
-- **4 Dec** · A Support Gem that costs damage with the others in place now says so, instead of "almost nothing". Fixes before the freeze: an empty price list is never published, and the test builds only come from green runs.
 
 ## For developers
 
