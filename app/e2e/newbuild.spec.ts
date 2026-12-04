@@ -1156,6 +1156,8 @@ test.describe("leaving out support gems", () => {
   };
 
   test("a tap leaves a gem out, the engine chooses again, and a tap takes it back", async ({ page }) => {
+    // three fits in a row; under load on two cores it took 30 to 44 s of the default 60
+    test.setTimeout(120_000);
     await makeBuild(page);
     const toggle = page.getByTestId("supports-toggle");
     await expect(toggle).toHaveText("Support gems: Alpha Support, Beta Support and Gamma SupportChange");
