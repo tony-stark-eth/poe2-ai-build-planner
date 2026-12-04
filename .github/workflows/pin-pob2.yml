@@ -119,8 +119,14 @@ jobs:
             git -C "$RUNNER_TEMP/pob2" cat-file -e "$head^{commit}" 2>/dev/null || git -C "$RUNNER_TEMP/pob2" fetch -q origin "$head"
             head=$(git -C "$RUNNER_TEMP/pob2" rev-parse "$head^{commit}")
             base=$(git -C "$RUNNER_TEMP/pob2" merge-base "$head" origin/dev)
+            # keep mode keeps the note of the branch when it has one (a person may have set it there), else the one of main
+            branchnote=$oldnote
+            if git ls-remote --exit-code --heads origin "$BRANCH" > /dev/null 2>&1; then
+              git fetch -q origin "$BRANCH"
+              branchnote=$(git show "origin/$BRANCH:app/src/engine/pob-manifest.json" | node -p "JSON.parse(require('fs').readFileSync(0,'utf8')).dataNote ?? ''")
+            fi
             case "$INPUT_NOTE" in
-              "") note=$oldnote; mode="keep" ;;
+              "") note=$branchnote; mode="keep" ;;
               "-") note=""; mode="remove" ;;
               *) note=$INPUT_NOTE; mode="set" ;;
             esac
