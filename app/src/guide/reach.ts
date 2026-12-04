@@ -86,10 +86,9 @@ export function reachGroups(
   let smallLevel = 0;
   const push = (level: number, names: string[], folded: number) => {
     const last = groups.at(-1);
-    if (last && last.level === level) {
-      last.names.push(...names);
-      last.small += folded;
-    } else groups.push({ level, names, small: folded });
+    // join only when no small node lies between the two big ones, or the line would put them after the small nodes
+    if (last && last.level === level && folded === 0 && last.names.length > 0) last.names.push(...names);
+    else groups.push({ level, names, small: folded });
   };
   for (const { node, level } of reachable) {
     if (node.kind === "small") {
