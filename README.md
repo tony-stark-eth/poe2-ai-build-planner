@@ -119,6 +119,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
+- **4 Dec** · Unique items: an item the engine could not calculate is now counted as such, not as "did not help", and a second ring is measured in the place it would really go.
 - **4 Dec** · "Best build for a class" recovers from a one-off engine hiccup instead of giving up on a skill for good, and never says a build was saved when it was not.
 - **4 Dec** · "Compare with a guide" is safer: a broken or oversized code is refused at once, and a phone with one engine always gets its own build back after a comparison.
 - **4 Dec** · Clearer screens before the freeze: more room for the skill list on a phone, a note on why the open build cannot be deleted, and the comparison says first how the two builds differ.
@@ -127,7 +128,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **4 Dec** · An assistant connected over MCP can compare a guide's build with yours too (tool `compare_guide`); it only reads.
 - **4 Dec** · "Compare with a guide": paste a guide's Path of Building 2 code and see its damage, survival and resistances next to your build's, calculated by the same engine. Your build stays as it is.
 - **4 Dec** · When you type your level into the guide, the card "Where you are" also lists the passive nodes of your step that you cannot take yet, with the level from which you can.
-- **4 Dec** · The resistance tile says how far a resistance is under its maximum, and the maximum comes from Path of Building 2, so a raised maximum shows too.
 
 ## For developers
 
