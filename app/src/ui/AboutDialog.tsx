@@ -118,7 +118,7 @@ export function AboutDialog() {
             PoE2 Build Planner <span data-testid="about-version">{APP_VERSION}</span>
           </h2>
           <dl>
-            <dt>Calculations by</dt>
+            <dt>Numbers come from</dt>
             <dd>
               <ExternalLink href="https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2">
                 Path of Building 2
@@ -129,9 +129,10 @@ export function AboutDialog() {
               </ExternalLink>
               .
               <br />
-              Engine code <span data-testid="about-engine-id">{engineId ?? "..."}</span>.
+              Planner engine <span data-testid="about-engine-id">{engineId ?? "..."}</span> (name it in a bug
+              report).
               <br />
-              Based on the original at{" "}
+              Our copy follows the original at{" "}
               <ExternalLink
                 href={`https://github.com/${upstream.repo}/commit/${upstream.commit}`}
                 testId="about-pob-upstream"
@@ -140,7 +141,7 @@ export function AboutDialog() {
               </ExternalLink>
               {patches.length === 0
                 ? ", with no changes of our own."
-                : `, with ${patches.length} change${patches.length === 1 ? "" : "s"} of our own:`}
+                : `, with ${patches.length} small change${patches.length === 1 ? "" : "s"} of our own:`}
               {patches.length > 0 && (
                 <ul data-testid="about-patches">
                   {patches.map((p) => (
@@ -151,14 +152,15 @@ export function AboutDialog() {
             </dd>
             <dt>Passive tree</dt>
             <dd>
-              Version <span data-testid="about-tree-version">{tree.version}</span>, from{" "}
+              Version <span data-testid="about-tree-version">{tree.version}</span>, from the tree data
+              Grinding Gear Games publishes (
               <ExternalLink
                 href={`https://github.com/${TREE_REPO}/commit/${tree.commit}`}
                 testId="about-tree-commit"
               >
                 {short(tree.commit)}
               </ExternalLink>
-              .
+              ).
             </dd>
             <dt>Prices</dt>
             <dd data-testid="about-prices">
@@ -166,8 +168,8 @@ export function AboutDialog() {
               <ExternalLink href="https://poe.ninja/poe2/economy" testId="about-prices-link">
                 poe.ninja
               </ExternalLink>
-              . A workflow of this project collects them every three hours and publishes them on the project's
-              page; the app reads that page and never contacts poe.ninja. Prices are approximate.
+              . This project copies them every three hours. The app reads that copy and never contacts
+              poe.ninja. Prices are approximate.
             </dd>
             <TreeCheck />
           </dl>
