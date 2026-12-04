@@ -1,6 +1,8 @@
 // The leveling guide on screen: whether its dialog is open, how the blocks of the guide are laid out in it and what the
 // PDF is called. The words come from `guideBlocks`; nothing here formats a number.
 import { signal } from "@preact/signals";
+import type { UniqueFindings } from "../engine/unique-find";
+import type { UniqueState } from "../engine/unique-session";
 import {
   ABOUT_HEADING,
   ASSUMPTIONS_HEADING,
@@ -8,6 +10,15 @@ import {
   type GroupBlock,
   type GuideBlock,
 } from "../guide/blocks";
+
+/** The unique items to show in the guide: only findings measured for the build on screen, and never next to a guide of an older build. */
+export function currentFindings(
+  measured: UniqueState,
+  uniquesStale: boolean,
+  guideStale: boolean,
+): UniqueFindings | null {
+  return measured.kind === "ready" && !uniquesStale && !guideStale ? measured.findings : null;
+}
 
 /** Whether the dialog of the leveling guide is open. */
 export const guideOpen = signal(false);
