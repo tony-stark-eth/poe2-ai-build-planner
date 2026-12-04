@@ -47,6 +47,8 @@ class FakeWorker implements WorkerLike {
   failTypes = new Set<string>();
   /** The error text of a failed request, instead of "fake <type> failed". */
   failWith: string | undefined;
+  /** Build texts a loadBuild refuses (PoB2 answers an error for them). */
+  badXml = new Set<string>();
   private held: Request[] = [];
   /** Which tree and main skill this worker holds (what the fake PoB2 "knows"). */
   nodes = 0;
@@ -108,6 +110,10 @@ class FakeWorker implements WorkerLike {
     if (this.terminated) return;
     const measure = { calcMs: 1, memoryBytes: this.memory ?? 1000 + this.name, luaKb: 1 };
     const reply = (r: Reply) => this.onmessage?.({ data: r } as MessageEvent<Reply>);
+    if (m.type === "loadBuild" && this.badXml.has((m as { xml: string }).xml)) {
+      reply({ id: m.id, ok: false, type: m.type, error: "fake bad build" });
+      return;
+    }
     if (this.failTypes.has(m.type)) {
       reply({ id: m.id, ok: false, type: m.type, error: this.failWith ?? `fake ${m.type} failed` });
       return;
@@ -1000,6 +1006,28 @@ describe("EnginePool", () => {
       await vi.advanceTimersByTimeAsync(0);
       expect(workers).toHaveLength(3);
       expect(pool.memoryReport().restarts.memory).toBe(2);
+      pool.dispose();
+    });
+
+    it("never replays a rejected load: a helper is recycled once and no new worker starts on every call", async () => {
+      const { workers, start } = setup({ size: 2, recycleAfter: 3, candidateWeight: 1 }, (w) => {
+        w.badXml.add("<rejected/>");
+      });
+      const pool = await start();
+      await pool.loadBuild("<good/>");
+      await expect(pool.loadBuild("<rejected/>")).rejects.toThrow(/fake bad build/);
+      const one = [{ add: [1], remove: [] }];
+      for (let k = 0; k < 8; k++) {
+        await pool.evaluateMany(one).catch(() => {});
+        await settle();
+        await vi.advanceTimersByTimeAsync(0);
+      }
+      for (const w of workers.slice(2)) {
+        const loads = w.received.filter((m) => m.type === "loadBuild") as Array<{ xml?: string }>;
+        expect(loads.some((m) => m.xml === "<rejected/>")).toBe(false);
+      }
+      expect(pool.memoryReport().restarts.count).toBeLessThanOrEqual(2);
+      expect(workers.length).toBeLessThanOrEqual(4);
       pool.dispose();
     });
 
