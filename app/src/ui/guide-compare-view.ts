@@ -109,7 +109,7 @@ export function damageCell(stats: Stats, guide: boolean): string {
 
 const numberCell = (value: number | null | undefined): string => formatNumber(value);
 const percentCell = (value: number | null | undefined): string =>
-  value === null || value === undefined || !Number.isFinite(value) ? "-" : `${formatNumber(value)} %`;
+  value === null || value === undefined || !Number.isFinite(value) ? "-" : `${formatNumber(value)}%`;
 
 /** The parts of the "Not like for like" sentence, each only where it applies. */
 function differences(input: CompareInput): string[] {

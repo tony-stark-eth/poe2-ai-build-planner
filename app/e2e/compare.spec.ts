@@ -223,8 +223,8 @@ test.describe("Compare with a guide on a desktop", () => {
     await expect(guide("ehp")).toHaveText("99,000");
     await expect(guide("life")).toHaveText("5,000");
     await expect(mine("life")).toHaveText("4,321");
-    await expect(guide("chaos")).toHaveText("-30 %");
-    await expect(mine("fire")).toHaveText("75 %");
+    await expect(guide("chaos")).toHaveText("-30%");
+    await expect(mine("fire")).toHaveText("75%");
     await expect(page.getByTestId("compare-like")).toHaveText(
       `Not like for like: the guide's build is level 92, yours is level 60; the guide's code holds 2 passive trees and the planner calculated the one it has selected ("Final").`,
     );
