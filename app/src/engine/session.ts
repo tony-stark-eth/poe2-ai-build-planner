@@ -858,7 +858,13 @@ export function createSession(deps: SessionDeps) {
       // A build restored from the last session may differ from the imported one: bring the engine to it.
       if (keep) schedule(0);
     } catch (e) {
-      if (mine === seq) fail(e, () => void runImport(next, resume, undefined, origin));
+      // the retry keeps the context: a gear switch, a new build's level, a working build of a run
+      if (mine === seq)
+        fail(
+          e,
+          () =>
+            void runImport(next, resume, measure && { ...measure, t0: performance.now() }, origin, scratch),
+        );
     }
   }
 
