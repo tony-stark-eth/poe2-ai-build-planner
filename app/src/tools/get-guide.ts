@@ -140,6 +140,11 @@ export function getGuideTool(deps: ToolDeps): Tool {
           parts: { checkpoints: count, pages: pages.length },
         };
       };
+      /** No guide to hand over: a finished guide of an older build asks for a new run, anything else is busy. */
+      const noAnswer = (): JsonValue => {
+        const s = guide.state.peek();
+        return s.kind === "ready" && guide.stale.peek() ? { status: "superseded" } : { status: "busy" };
+      };
       /** What the state says now; `start` lets it begin a run when there is none. */
       const answer = (start: boolean): JsonValue => {
         const s = guide.state.peek();
@@ -154,11 +159,11 @@ export function getGuideTool(deps: ToolDeps): Tool {
         }
         if (s.kind === "ready" && !guide.stale.peek() && (!start || input.restart !== true))
           return readyAnswer();
-        if (!start) return { status: "busy" };
+        if (!start) return noAnswer();
         if (deps.optimise.phase.peek() === "running" || deps.rank.state.peek().kind === "running")
           return { status: "busy" };
         void guide.make();
-        return progress() ?? { status: "busy" };
+        return progress() ?? noAnswer();
       };
       const first = answer(true);
       if (input.wait === false || (first as { status?: string }).status !== "running") return first;
