@@ -63,8 +63,8 @@ describe("compareView rows", () => {
     expect(row("ascendancy")).toMatchObject({ mine: "None", guide: "Tester's Path" });
     expect(row("life")).toMatchObject({ mine: "4,000", guide: "5,000" });
     expect(row("ehp")?.mine).toBe("50,000");
-    expect(row("fire")?.mine).toBe("75 %");
-    expect(row("chaos")?.mine).toBe("-20 %");
+    expect(row("fire")?.mine).toBe("75%");
+    expect(row("chaos")?.mine).toBe("-20%");
   });
 
   it("shows a dash where a number is missing", () => {
