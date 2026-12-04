@@ -45,3 +45,13 @@ describe("guideTrees", () => {
     expect(guideTrees(three).selectedTitle).toBe("C");
   });
 });
+
+describe("quadratic input", () => {
+  it("reads an unclosed-tag flood fast", () => {
+    const xml = `<PathOfBuilding2>${"<Spec".repeat(200_000)}`;
+    const t0 = performance.now();
+    guideTrees(xml);
+    guideCodeRefusal(xml, "0_5");
+    expect(performance.now() - t0).toBeLessThan(500);
+  });
+});
