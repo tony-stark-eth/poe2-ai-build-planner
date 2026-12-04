@@ -100,7 +100,7 @@ The macOS package is new and has not been started on a real Mac yet. It is not s
 ## Progress
 
 <!-- status:start -->
-**First release (M0 to M5): 80 of 100 tasks done** `████████░░`
+**First release (M0 to M5): 81 of 101 tasks done** `████████░░`
 
 | | Milestone | Target (2026) | Tasks | State |
 |---|---|---|---|---|
@@ -109,7 +109,7 @@ The macOS package is new and has not been started on a real Mac yet. It is not s
 | M2 | Calculation engine | 5 Dec | `██████████` 11/11 | ✅ done |
 | M3 | Optimizer: best build for a class from a given level | 8 Dec | `██████████` 12/12 | ✅ done |
 | M4 | 1.0 data and packaging | 10 Dec | `██████░░░░` 5/8 | 🚧 in progress |
-| M4b | Leveling guide and AI assistant | 10 Dec | `████████░░` 37/46 | 🚧 in progress |
+| M4b | Leveling guide and AI assistant | 10 Dec | `████████░░` 38/47 | 🚧 in progress |
 | M5 | Launch day, version 0.1 | 11 Dec | `░░░░░░░░░░` 0/7 | ⏳ planned |
 | M6 | After launch: plan backwards from a skill, chat in the app, faster engine | about 24 Dec | `███░░░░░░░` 8/21 | 🚧 in progress |
 | M7 | Android polish | 10 Dec | `████████░░` 15/18 | 🚧 in progress |
@@ -119,6 +119,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
+- **4 Dec** · Clearer screens before the freeze: more room for the skill list on a phone, a note on why the open build cannot be deleted, and the comparison says first how the two builds differ.
 - **4 Dec** · "Check an item" is more exact for weapons: an item that takes the place of one with a granted skill loses that skill in the numbers, a quiver comes off beside a weapon that is not a bow, and the off-hand stays where the game allows it.
 - **4 Dec** · A Support Gem that costs damage with the others in place now says so, instead of "almost nothing". Fixes before the freeze: an empty price list is never published, and the test builds only come from green runs.
 - **4 Dec** · An assistant connected over MCP can compare a guide's build with yours too (tool `compare_guide`); it only reads.
@@ -127,7 +128,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **4 Dec** · The resistance tile says how far a resistance is under its maximum, and the maximum comes from Path of Building 2, so a raised maximum shows too.
 - **4 Dec** · The guide says, per step, the largest hit of each damage type you survive at full life, and warns when one element is clearly weaker. It is calculated against Path of Building 2's boss setting, not against a named boss: the planner has no boss data for the campaign.
 - **3 Dec** · Unique items that help your build now show an approximate price from poe.ninja and a link to the official trade site. The prices are a few hours old and the app says how old; the trade site shows what is offered now.
-- **3 Dec** · Every Support Gem now says what it adds ("about 18 % more damage with it"), and so does each stat in "Assumed gear". The guide names the number when a gem is new. The percentages do not add up, and the app says so.
 
 ## For developers
 
