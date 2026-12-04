@@ -17,7 +17,8 @@ permissions:
 concurrency:
   # github.workflow is the caller's name when called, so a release run never cancels the CI run of the same ref
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # only pull requests: a run on main must finish, because preview.yml publishes from it
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:
