@@ -22,6 +22,8 @@ export interface McpStatus {
 export interface McpRequest {
   id: number;
   body: string;
+  /** Milliseconds from receiving it; after that the caller has given up. Absent: no limit. */
+  timeout_ms?: number;
 }
 
 /** What the page needs from the shell. The e2e tests put a fake on `window.__plannerMcp`. */
@@ -81,15 +83,25 @@ export async function answerBody(body: string, tools: Tools): Promise<string | n
 }
 
 /** Requests answered one at a time, in the order they came. */
-export function createMcpQueue(answer: (body: string) => Promise<string | null>, reply: McpShell["reply"]) {
+export function createMcpQueue(
+  answer: (body: string) => Promise<string | null>,
+  reply: McpShell["reply"],
+  now: () => number = Date.now,
+) {
   let tail: Promise<void> = Promise.resolve();
   return {
     push(request: McpRequest): void {
       // a tool that waits for a long run answers its progress now, so that this request is not held until its client gives up
       nudgeWaiting();
+      // the shell answered its caller with a timeout at the deadline: a request that waits past it is not run, or a
+      // writing tool would change a build long after the caller was told it failed
+      const deadline = typeof request.timeout_ms === "number" ? now() + request.timeout_ms : null;
       tail = tail
-        .then(() => answer(request.body))
-        .then((body) => reply(request.id, body))
+        .then(() =>
+          deadline !== null && now() >= deadline
+            ? undefined
+            : answer(request.body).then((b) => reply(request.id, b)),
+        )
         .catch(() => undefined);
     },
   };

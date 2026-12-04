@@ -71,6 +71,40 @@ describe("the queue", () => {
   });
 });
 
+describe("the queue's deadline", () => {
+  it("does not run a request whose time passed while another one ran, and runs one still in time", async () => {
+    let clock = 0;
+    const started: string[] = [];
+    const replied: number[] = [];
+    let release: () => void = () => undefined;
+    const answer = (body: string) => {
+      started.push(body);
+      return body === "slow"
+        ? new Promise<string>((resolve) => {
+            release = () => resolve("done");
+          })
+        : Promise.resolve(body);
+    };
+    const queue = createMcpQueue(
+      answer,
+      async (id) => {
+        replied.push(id);
+      },
+      () => clock,
+    );
+    queue.push({ id: 1, body: "slow" });
+    queue.push({ id: 2, body: "late", timeout_ms: 100 });
+    queue.push({ id: 3, body: "in-time", timeout_ms: 1000 });
+    queue.push({ id: 4, body: "no-limit" });
+    await new Promise((r) => setTimeout(r, 5));
+    clock = 500;
+    release();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(started).toEqual(["slow", "in-time", "no-limit"]);
+    expect(replied).toEqual([1, 3, 4]);
+  });
+});
+
 describe("outside the desktop app", () => {
   it("there is no shell and the host does nothing", async () => {
     expect(await mcpShell()).toBeNull();
