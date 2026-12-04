@@ -2147,6 +2147,7 @@ button.about-close {
 }
 .builds-row {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 0.6rem;
   min-width: 0;
@@ -3286,4 +3287,17 @@ button.secondary.danger-text {
     font-size: 0.85rem;
     color: var(--text-2);
   }
+}
+
+.newbuild-dialog .import-error:empty {
+  min-height: 0;
+  margin: 0;
+}
+.newbuild-hint.newbuild-create-why {
+  color: var(--text-2);
+  font-size: 0.85rem;
+}
+.build-open-note {
+  margin: 0.3rem 0 0;
+  font-size: 0.8rem;
 }

@@ -384,7 +384,7 @@ export function NewBuildDialog() {
           </div>
         )}
         {path === "skill" && !busy && !chosen && (
-          <p class="newbuild-hint" data-testid="newbuild-create-why">
+          <p class="newbuild-hint newbuild-create-why" data-testid="newbuild-create-why">
             Choose a skill first
           </p>
         )}
