@@ -630,6 +630,32 @@ describe("branches of a proposal", () => {
     expect(t.optimise.busy.value).toBe(false);
   });
 
+  it("keeps the proposal's own (fitted) numbers as the totals while no branch is switched off", async () => {
+    const pool = new FakePool();
+    const t = await proposalWith({ pool });
+    const p = t.optimise.proposal.value;
+    const first = t.optimise.branches.value.find((b) => b.kind === "added");
+    expect(first).toBeDefined();
+    if (!first || !p) return;
+    // from now on the misc calculator answers other numbers than the proposal carries
+    const plain = pool.evaluateMany.bind(pool);
+    pool.evaluateMany = async (c) => {
+      const r = await plain(c);
+      return r.status === "ok"
+        ? { status: "ok", value: r.value.map((s) => (s ? { ...s, TotalDPS: (s.TotalDPS ?? 0) + 5000 } : s)) }
+        : r;
+    };
+    const key = `${first.kind}:${first.nodes[0]}`;
+    t.optimise.toggleBranch(key);
+    await vi.waitFor(() => expect(t.optimise.composition.value?.computing).toBe(false), { timeout: 3000 });
+    expect(t.optimise.composition.value?.totals.TotalDPS).not.toBe(p.result.stats.TotalDPS);
+    t.optimise.toggleBranch(key);
+    expect(t.optimise.composition.value?.totals).toBe(p.result.stats);
+    await vi.waitFor(() => expect(t.optimise.composition.value?.computing).toBe(false), { timeout: 3000 });
+    expect(t.optimise.composition.value?.totals).toBe(p.result.stats);
+    expect(t.optimise.composition.value?.figures.size).toBeGreaterThan(0);
+  });
+
   it("lists the ascendancy nodes of a proposal as a branch of their own that can be switched off, and the numbers follow", async () => {
     const world = buildGraph(
       makeTree({
