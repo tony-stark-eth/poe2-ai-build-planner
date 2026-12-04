@@ -1689,6 +1689,20 @@ describe("a new entry for an import and a new build", () => {
     await made.done;
     expect(t.newEntry.mock.calls[0]?.[0]).toMatchObject({ origin: "new-build" });
   });
+
+  it("keeps a working build of a run a working build when its failed import is retried", async () => {
+    const t = setup();
+    const good = t.pool.build;
+    t.pool.build = info({ className: "Nobody" });
+    await (await t.session.createBuild({ className: "Alpha", level: 40, skill: "a" }, { scratch: true }))
+      .done;
+    expect(t.session.engine.value.kind).toBe("error");
+    expect(t.newEntry).not.toHaveBeenCalled();
+    t.pool.build = good;
+    t.session.retryLast();
+    await vi.waitFor(() => expect(t.session.engine.value.kind).toBe("ready"));
+    expect(t.newEntry.mock.calls[0]?.[0]).toMatchObject({ origin: "new-build", scratch: true });
+  });
 });
 
 describe("opening another build in place", () => {
