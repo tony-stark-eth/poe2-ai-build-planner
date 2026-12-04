@@ -1605,6 +1605,28 @@ describe("the main skill is stored with the build", () => {
     await t.session.chooseMainSkill(2);
     expect(await t.store.get(LAST_IMPORT_KEY)).toMatchObject({ mainSkill: 2 });
   });
+
+  it("stores the choice and forgets the old skill's needs when a tree change is sent before the engine answers", async () => {
+    const t = setup();
+    t.pool.build = {
+      ...info(),
+      skillUse: { castTime: 1, cooldown: null, reach: ["melee"], needs: ["a"], description: null },
+    };
+    await (await t.session.importCode(await code())).done;
+    expect(t.session.skillUse.value).not.toBeNull();
+    t.pool.hold = true;
+    const choosing = t.session.chooseMainSkill(2);
+    edit(t.history, IDS.keystone);
+    await vi.advanceTimersByTimeAsync(60);
+    expect(t.pool.trees).toHaveLength(1);
+    t.pool.hold = false;
+    t.pool.release();
+    await choosing;
+    await t.session.settled();
+    expect(t.session.mainSkill.value).toBe(2);
+    expect(t.session.skillUse.value).toBeNull();
+    expect(await t.store.get(LAST_IMPORT_KEY)).toMatchObject({ mainSkill: 2 });
+  });
 });
 
 describe("a new entry for an import and a new build", () => {
