@@ -125,7 +125,9 @@ describe("the groups", () => {
     const v = findingsView(
       findings([row(), row({ verdict: "no" }), row({ verdict: "no", error: "failed", damageChange: null })]),
     );
-    expect(v.summary).toBe("10 items calculated in full, 299 looked at; 2 did not help");
+    expect(v.summary).toBe(
+      "10 items calculated in full, 299 looked at; 1 did not help; 1 could not be calculated",
+    );
     expect(findingsView(findings([row()], { measured: 1 })).summary).toBe(
       "1 item calculated in full, 299 looked at",
     );

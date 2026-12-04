@@ -219,6 +219,44 @@ describe("the unique-item job", () => {
     expect(s.findings.rows.at(-1)?.name).toBe("Helm 2");
   });
 
+  it("does not keep findings with a fit that threw, and counts only the fits that worked", async () => {
+    const { session, hooks, store } = setup();
+    hooks.failOn = "Helm 2";
+    await session.start();
+    await settle();
+    const s = session.state.peek();
+    if (s.kind !== "ready") throw new Error("not ready");
+    expect(s.findings.measured).toBe(s.findings.rows.length - 1);
+    expect(await store.get(findingsKey("k1"))).toBeUndefined();
+  });
+
+  it("fails when every fit threw", async () => {
+    const { session, store } = setup({
+      fit: () => Promise.reject(new Error("The engine said no.")),
+    });
+    await session.start();
+    await settle();
+    expect(session.state.peek()).toMatchObject({
+      kind: "failed",
+      message: "No unique item could be calculated.",
+    });
+    expect(await store.get(findingsKey("k1"))).toBeUndefined();
+  });
+
+  it("does not start the ranking when the build changed while the kept findings were looked up", async () => {
+    const { session, ranked, fingerprint, store } = setup();
+    const get = store.get.bind(store);
+    store.get = (async (k: string) => {
+      fingerprint.value = "fp2";
+      return get(k);
+    }) as typeof store.get;
+    await session.start();
+    await settle();
+    expect(ranked).toHaveLength(0);
+    expect(session.state.peek()).toEqual({ kind: "superseded" });
+    expect(await store.get(findingsKey("k1"))).toBeUndefined();
+  });
+
   it("answers a second call at once from memory and a new session from the store", async () => {
     const { session, ranked, store, fingerprint } = setup();
     await session.start();
