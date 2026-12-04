@@ -119,6 +119,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
+- **4 Dec** · A Support Gem that costs damage with the others in place now says so, instead of "almost nothing". Fixes before the freeze: an empty price list is never published, and the test builds only come from green runs.
 - **4 Dec** · An assistant connected over MCP can compare a guide's build with yours too (tool `compare_guide`); it only reads.
 - **4 Dec** · "Compare with a guide": paste a guide's Path of Building 2 code and see its damage, survival and resistances next to your build's, calculated by the same engine. Your build stays as it is.
 - **4 Dec** · When you type your level into the guide, the card "Where you are" also lists the passive nodes of your step that you cannot take yet, with the level from which you can.
@@ -127,7 +128,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **3 Dec** · Unique items that help your build now show an approximate price from poe.ninja and a link to the official trade site. The prices are a few hours old and the app says how old; the trade site shows what is offered now.
 - **3 Dec** · Every Support Gem now says what it adds ("about 18 % more damage with it"), and so does each stat in "Assumed gear". The guide names the number when a gem is new. The percentages do not add up, and the app says so.
 - **3 Dec** · Ready for launch day: when Path of Building gets the data of a new game version, a workflow prepares the update of the planner by itself, and a person only checks and releases it. The app now looks for a newer version every six hours.
-- **3 Dec** · "Check an item": paste an item copied in the game (Ctrl+C, game set to English) and see what it does for your build in every place it fits. It only measures; your build stays as it is. Flasks, charms and jewels come later; not yet tried with a real item from the game.
 
 ## For developers
 
