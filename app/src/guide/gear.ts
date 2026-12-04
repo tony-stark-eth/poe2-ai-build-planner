@@ -420,9 +420,17 @@ const ELEMENTS = ["fire", "cold", "lightning"] as const;
 
 const finiteOf = (v: number | null | undefined): v is number => typeof v === "number" && Number.isFinite(v);
 
+/** Elements whose largest hits lie this close together (a share of the largest) are one "elemental" value, the lowest of them. */
+export const ELEMENTS_EVEN_GAP = 0.01;
+
+function elementsEven(fire: number, cold: number, lightning: number): boolean {
+  const top = Math.max(fire, cold, lightning);
+  return top - Math.min(fire, cold, lightning) <= top * ELEMENTS_EVEN_GAP;
+}
+
 /**
- * The line under "Numbers": the largest hit survived at full life per damage type. The three elements read "elemental" when
- * they are equal; a value that is missing is left out; null when none is there. Ends with a full stop on purpose: the
+ * The line under "Numbers": the largest hit survived at full life per damage type. The three elements read "elemental" with
+ * the lowest of them when they lie within ELEMENTS_EVEN_GAP of each other; a value that is missing is left out; null when none is there. Ends with a full stop on purpose: the
  * phone flow reads lines of the numbers list as "Name: number".
  */
 export function maxHitLine(maxHit: MaxHit | undefined): string | null {
@@ -433,8 +441,8 @@ export function maxHitLine(maxHit: MaxHit | undefined): string | null {
   };
   add("physical", maxHit.physical);
   const [fire, cold, lightning] = [maxHit.fire, maxHit.cold, maxHit.lightning];
-  if (finiteOf(fire) && finiteOf(cold) && finiteOf(lightning) && fire === cold && cold === lightning)
-    add("elemental", fire);
+  if (finiteOf(fire) && finiteOf(cold) && finiteOf(lightning) && elementsEven(fire, cold, lightning))
+    add("elemental", Math.min(fire, cold, lightning));
   else {
     add("fire", fire);
     add("cold", cold);

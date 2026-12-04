@@ -300,6 +300,19 @@ describe("the largest hit survived", () => {
     ...over,
   });
 
+  it("says elemental with the lowest value when the elements lie within 1 % of each other, and names them apart above that", () => {
+    const base = { physical: 100, chaos: 50, enemy: null };
+    expect(maxHitLine({ ...base, fire: 9296, cold: 9295, lightning: 9295 })).toBe(
+      "Largest hit you survive at full life: physical 100, elemental 9,295, chaos 50.",
+    );
+    expect(maxHitLine({ ...base, fire: 1000, cold: 990, lightning: 1000 })).toBe(
+      "Largest hit you survive at full life: physical 100, elemental 990, chaos 50.",
+    );
+    expect(maxHitLine({ ...base, fire: 1000, cold: 989, lightning: 1000 })).toBe(
+      "Largest hit you survive at full life: physical 100, fire 1,000, cold 989, lightning 1,000, chaos 50.",
+    );
+  });
+
   it("says elemental when the three elements are equal, and ends with a full stop", () => {
     expect(maxHitLine(hit())).toBe(
       "Largest hit you survive at full life: physical 1,234, elemental 2,345, chaos 987.",
