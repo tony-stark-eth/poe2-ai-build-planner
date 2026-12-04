@@ -1559,7 +1559,11 @@ export class EnginePool {
       this.maybeRecycle(slot);
       return result;
     } catch (e) {
-      if (e instanceof EngineTimeoutError || e instanceof EngineWorkerError) {
+      if (
+        e instanceof EngineTimeoutError ||
+        e instanceof EngineWorkerError ||
+        (e instanceof EngineError && e.message.includes(POISONED))
+      ) {
         this.lose(slot, client);
         this.replace(slot);
       }

@@ -1480,6 +1480,22 @@ describe("EnginePool", () => {
         pool.dispose();
       });
 
+      it("replaces a helper whose command fails with the poison message outside compareGuide too", async () => {
+        const { workers, start } = setup({ size: 2 });
+        const pool = await start();
+        await pool.loadBuild("<screen/>");
+        ok(await pool.checkItem("x"));
+        await settle();
+        const helper = workers[1] as FakeWorker;
+        helper.failTypes.add("checkItem");
+        helper.failWith = "PoB2 reported an error and its state cannot be trusted: boom";
+        await pool.checkItem("y").catch(() => {});
+        await settle();
+        expect(helper.terminated).toBe(true);
+        expect(workers.length).toBe(3);
+        pool.dispose();
+      });
+
       it("passes the engine's own sentence on and keeps the worker", async () => {
         const { workers, start } = setup({ size: 2 });
         const pool = await start();
