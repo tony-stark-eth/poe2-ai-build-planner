@@ -349,8 +349,8 @@ export function aboutPercent(ratio: number): string | undefined {
 }
 
 /**
- * "about 11 % less damage" for a measured gain below 0 that rounds to 1 % or more, "under 1 % less damage" for a smaller loss;
- * undefined for 0 or more (the gain's own wording applies). The loss is how far the figure with the gem lies under the figure without it.
+ * "about 11 % less damage" for a measured gain below 0 that rounds to 1 % or more; undefined for a smaller loss and for 0
+ * or more (the gain's own wording applies, "almost nothing now" for a loss under 1 %). The loss is how far the figure with the gem lies under the figure without it.
  */
 export function aboutLoss(ratio: number): string | undefined {
   if (!(ratio < 0)) return undefined;
