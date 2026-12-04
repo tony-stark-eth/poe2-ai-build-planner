@@ -632,6 +632,8 @@ export function createSession(deps: SessionDeps) {
   /** Key of the tree last sent (or imported); a change of the build with another key is sent. */
   let syncedKey = "";
   let seq = 0;
+  /** Counts the builds put on screen (an import, a new build, an opened one): work begun for one build leaves the next alone. */
+  let builds = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let copyTimer: ReturnType<typeof setTimeout> | undefined;
   let retry: (() => void) | null = null;
@@ -767,6 +769,8 @@ export function createSession(deps: SessionDeps) {
     const g = deps.graph.value;
     if (!g) return;
     const mine = ++seq;
+    // another build replaces the one on screen; a gear switch keeps the build
+    if (!measure?.gearSwitch) builds++;
     clearTimeout(timer);
     timer = undefined;
     heldChoice = null;
@@ -1313,6 +1317,8 @@ export function createSession(deps: SessionDeps) {
     const h = deps.history.peek();
     if (!assumed || !imported || !g || !h)
       return { error: "Only a build made by the planner (New build) can change its level or main skill." };
+    // another build opened meanwhile is left alone
+    const owner = builds;
     const state = h.present;
     let skillId = change.skillId;
     if (skillId === undefined) {
@@ -1349,10 +1355,12 @@ export function createSession(deps: SessionDeps) {
       clearTimeout(timer);
       await send();
     } else await flushing;
+    if (owner !== builds) return { error: null };
     const t0 = performance.now();
     const before = engine.peek();
     engine.value = { kind: "calculating" };
     const code = await makeCode(request, true);
+    if (owner !== builds) return { error: null };
     if ("error" in code) {
       engine.value = before;
       return { error: code.error };
@@ -1368,6 +1376,7 @@ export function createSession(deps: SessionDeps) {
         t0,
         gearSwitch: true,
       });
+      if (owner !== builds) return { error: null };
       const now = engine.peek();
       if (now.kind === "error") return { error: now.message };
       if (!pool?.fitCode) return { error: null };
@@ -1375,7 +1384,7 @@ export function createSession(deps: SessionDeps) {
       if (fit.error === null || !code.skeleton) return fit;
       // a frame whose fit failed is no build to keep: the full one, as before
       const full = await makeCode(request);
-      if (!("error" in full))
+      if (!("error" in full) && owner === builds)
         await runImport({ xml: full.xml, code: full.made.code, assumed: shown(full) }, true, {
           t0,
           gearSwitch: true,
@@ -1400,6 +1409,8 @@ export function createSession(deps: SessionDeps) {
   ): Promise<{ error: string | null }> {
     const assumed = assumedGear.peek();
     if (!assumed || !imported) return { error: "This build has no assumed gear to change." };
+    // another build opened meanwhile is left alone: its engine part is not written with this one
+    const owner = builds;
     const t0 = performance.now();
     let before = engine.peek();
     let made: Outcome<NewBuildCode>;
@@ -1415,12 +1426,14 @@ export function createSession(deps: SessionDeps) {
         clearTimeout(timer);
         await send();
       } else await flushing;
+      if (owner !== builds) return { error: null };
       // the state to return to is the one after that tree change, not the one before it
       before = engine.peek();
       engine.value = { kind: "calculating" };
       made = await asking();
     } catch (e) {
       settle();
+      if (owner !== builds) return { error: null };
       engine.value = before;
       const first = message(e).split("\n")[0] ?? "";
       if (!/\.lua:\d+:/.test(first)) return { error: first };
@@ -1428,7 +1441,7 @@ export function createSession(deps: SessionDeps) {
       return { error: what.failed };
     }
     settle();
-    if (made.status !== "ok") return { error: null };
+    if (made.status !== "ok" || owner !== builds) return { error: null };
     if (made.value.skillDisabled !== null) {
       engine.value = before;
       return { error: `${what.disabled}: ${made.value.skillDisabled}` };
@@ -1444,6 +1457,7 @@ export function createSession(deps: SessionDeps) {
       engine.value = before;
       return { error: message(e) };
     }
+    if (owner !== builds) return { error: null };
     // the marker "picked again" is set by the re-pick alone and gone with every other change
     const { repicked: _old, companionsRepicked: _old2, ...base } = assumed;
     const after = next(made.value, base);
@@ -1564,8 +1578,10 @@ export function createSession(deps: SessionDeps) {
     if (!assumedGear.peek() || !imported) return { error: "This build has no assumed gear to change." };
     // `fitting` is true from this call on, not from the engine's request: a tap in between finds the controls disabled
     const release = holdFitting();
+    // a fit asked for one build is not made on another opened while it waited
+    const owner = builds;
     // fits run one after another: a call waits for the earlier ones and fits on what they left (its change on top)
-    const run = fitQueue.then(() => fitNow(change, use));
+    const run = fitQueue.then(() => fitNow(change, use, owner));
     fitQueue = run.then(
       () => undefined,
       () => undefined,
@@ -1591,10 +1607,16 @@ export function createSession(deps: SessionDeps) {
     };
   }
 
-  async function fitNow(change: FitChange, use?: NewBuildCode): Promise<{ error: string | null }> {
+  async function fitNow(
+    change: FitChange,
+    use: NewBuildCode | undefined,
+    owner: number,
+  ): Promise<{ error: string | null }> {
+    if (owner !== builds) return { error: null };
     if (!assumedGear.peek() || !imported) return { error: "This build has no assumed gear to change." };
     const penalty = await penaltyAtLevel(deps.history.peek()?.present.level ?? 0);
     await needsForMain();
+    if (owner !== builds) return { error: null };
     let key = "";
     let chose: string | null = null;
     const result = await changeAssumed(
@@ -1620,7 +1642,7 @@ export function createSession(deps: SessionDeps) {
         return assumedAfterFit(made, base, change);
       },
     );
-    if (result.error === null && key !== "") {
+    if (result.error === null && key !== "" && owner === builds) {
       fittedFor.value = key;
       // set after the import, which forgets the choice of the build it replaces
       heldChoice = chose;
@@ -1684,6 +1706,7 @@ export function createSession(deps: SessionDeps) {
    */
   function forgetBuild(): void {
     ++seq;
+    builds++;
     clearTimeout(timer);
     timer = undefined;
     retry = null;
