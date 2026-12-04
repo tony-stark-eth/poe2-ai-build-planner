@@ -173,6 +173,8 @@ export function createUniqueSession(deps: UniqueSessionDeps): UniqueSession {
         state.value = { kind: "ready", fingerprint: context.fingerprint, findings: hit };
         return;
       }
+      if (!live()) return;
+      if (deps.fingerprint.peek() !== context.fingerprint) return superseded();
       const rank = deps.rank(context, {
         signal: controller.signal,
         onProgress: (done, total) => progress("measuring", done, total),
@@ -185,6 +187,7 @@ export function createUniqueSession(deps: UniqueSessionDeps): UniqueSession {
       progress("fitting", 0, picks.length);
       let done = 0;
       let gone = false;
+      let thrown = 0;
       const stop = () => gone || controller.signal.aborted || !live();
       const rows = await inParallel(picks, deps.parallel(), stop, async (pick: UniquePick) => {
         const request = deps.fit(context, wearWith(context.worn, pick));
@@ -198,6 +201,7 @@ export function createUniqueSession(deps: UniqueSessionDeps): UniqueSession {
           }
           row = rowOf(pick, outcome.value, context.header);
         } catch (e) {
+          thrown++;
           row = failedRow(pick, message(e) || "The engine could not fit it");
         }
         done++;
@@ -207,17 +211,19 @@ export function createUniqueSession(deps: UniqueSessionDeps): UniqueSession {
       if (!live()) return;
       if (controller.signal.aborted) return;
       if (gone || rows.some((r) => r === undefined)) return superseded();
+      if (picks.length > 0 && thrown === picks.length) throw new Error("No unique item could be calculated.");
       const findings: UniqueFindings = {
         fingerprint: context.fingerprint,
         level: context.level,
         tier: context.tier,
         header: context.header,
         candidates: ranked.value.total,
-        measured: picks.length,
+        measured: picks.length - thrown,
         rows: orderRows(rows as UniqueRow[]),
       };
       // the build changed while the fits ran: they are right for the old build, kept under its key, but not what is on screen
-      await keep(context, findings);
+      // (a fit that threw may work next time: such findings are shown, not kept)
+      if (thrown === 0) await keep(context, findings);
       if (!live()) return;
       current = null;
       if (deps.fingerprint.peek() !== context.fingerprint) {

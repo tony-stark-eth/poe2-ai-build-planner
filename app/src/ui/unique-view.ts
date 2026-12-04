@@ -138,8 +138,9 @@ export function findingsView(findings: UniqueFindings): Extract<UniquesView, { k
     title: g.title,
     rows: findings.rows.filter((r) => r.verdict === g.verdict).map(rowView),
   })).filter((g) => g.rows.length > 0);
-  const didNotHelp = findings.rows.filter((r) => r.verdict === "no").length;
-  const summary = `${plural(findings.measured, "item", "items")} calculated in full, ${findings.candidates} looked at${didNotHelp > 0 ? `; ${didNotHelp} did not help` : ""}`;
+  const didNotHelp = findings.rows.filter((r) => r.verdict === "no" && r.error === undefined).length;
+  const failed = findings.rows.filter((r) => r.error !== undefined).length;
+  const summary = `${plural(findings.measured, "item", "items")} calculated in full, ${findings.candidates} looked at${didNotHelp > 0 ? `; ${didNotHelp} did not help` : ""}${failed > 0 ? `; ${failed} could not be calculated` : ""}`;
   return { kind: "ready", groups, none: groups.length === 0 ? UNIQUE_NONE_TEXT : null, summary };
 }
 
