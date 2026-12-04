@@ -182,6 +182,26 @@ startete; der Assistent versuchte es nach `get_rules` erneut. Das Werkzeug soll 
 las die Seiten des Leitfadens nicht, die Kurzform genügte ihm. Der vollständige Leitfaden wurde danach selbst Block für
 Block gelesen; was daraus folgt, steht in `docs/plan/M6-leitfaden-befunde.md`.
 
+## Fünfte Abnahme (4. Dezember, Opus, Stufe medium, main `6906169`): bestanden, dazu der Vergleich mit einem Guide
+
+Zwei Fragen gegen die Brücke, mit dem Stand nach den Fehlersuchen vor dem Einfrieren.
+
+- „Mach das beste Build für Witch ab Level 1“: `best_build` (24,9 s, Ergebnis lag schon vor) und `get_guide` (39,2 s),
+  kein Werkzeugfehler, 87 s, 0,31 USD. Antwort: Comet als Infernalist auf Level 90, rund 458.000 Schaden je Treffer und
+  13.548 effektive Lebenspunkte (vierte Abnahme: 7.998); Vergleich mit Ember Fusillade und Bonestorm; beim Leveln Spark,
+  Essence Drain, Ember Fusillade, Comet ab 41; die vier Aufstiegsknoten; die Version mit zwei Uniques (+43 % Schaden,
+  +47 % Überleben); von sich aus genannt: die Zahl gilt für ein Ziel.
+- Vergleich: eine der drei Referenz-Builds (Druid) als PoB2-Code, 11.300 Zeichen, eingefügt in den Satz „Vergleiche mein
+  Build mit diesem Guide“. `compare_guide` antwortete in 0,8 s mit beiden Seiten, Zahlen, `notLikeForLike` (angenommene
+  Ausrüstung gegen eigene Items, Level 90 gegen 100) und dem Satz zu den Einstellungen; kein Werkzeugfehler.
+
+Befunde: (A5-1) Von 202 Sekunden der zweiten Frage brauchte das Werkzeug unter eine; den Rest schrieb das Modell den
+eingefügten Code in den Aufruf ab. Für lange Codes ist der Dialog in der App der bessere Weg; ein Werkzeug, das den Code
+aus der Zwischenablage liest, wäre ein eigener Punkt nach dem Start. (A5-2) Die Guide-Seite hatte Leben 1 und keinen
+Energieschild; das ist PoB2s eigene Zahl für dieses Referenz-Build (`expected.json`: Life 1, Mana 5244), kein Fehler.
+Der Assistent gab sie ohne Erklärung weiter. (A5-3) Die Antwort trägt neben `damage` die Rohzahlen `TotalDPS` und
+`CombinedDPS`; der Assistent nahm richtig `damage` für beide Seiten. So gewollt (CLAUDE.md, „One damage figure“).
+
 ## Vergleich mit öffentlichen Guides (29. November, Stand der Seiten in Klammern)
 
 Gelesen (eigene Zusammenfassung, nichts kopiert; Mobalytics verweigert automatisches Lesen und wurde nicht umgangen):
