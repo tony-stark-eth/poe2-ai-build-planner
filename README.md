@@ -58,6 +58,7 @@ Every number comes from the calculation engine of [Path of Building 2](https://g
 - **Several builds.** The planner keeps a list of your builds: open, rename, copy and delete them; a new build or an import never replaces another.
 - **Import and export.** Paste a Path of Building 2 code, see damage, life and defences, change the tree, copy the build back out.
 - **Into the game.** "Export for the game" saves your build as a file for the build planner inside Path of Exile 2 (not yet tested in the game).
+- **Largest hit you survive.** Each step of the guide says the largest hit of each damage type your character survives at full life, and names an element that is clearly weaker than the others.
 - **Check an item.** In the game, hover over an item and press Ctrl+C, then paste it into "Check an item". The planner says whether it is better than what your build wears, with damage and survival before and after. The game must be set to English.
 - **Warnings that matter in the game.** The app says when skill and gear need more Strength, Dexterity or Intelligence than you have.
 - **The whole passive tree, smooth on a phone.** Search, shortest paths to far-away nodes, undo and redo.
@@ -109,7 +110,7 @@ The macOS package is new and has not been started on a real Mac yet. It is not s
 | M4 | 1.0 data and packaging | 10 Dec | `██████░░░░` 5/8 | 🚧 in progress |
 | M4b | Leveling guide and AI assistant | 10 Dec | `████████░░` 37/46 | 🚧 in progress |
 | M5 | Launch day, version 0.1 | 11 Dec | `░░░░░░░░░░` 0/7 | ⏳ planned |
-| M6 | After launch: plan backwards from a skill, chat in the app, faster engine | about 24 Dec | `███░░░░░░░` 6/19 | 🚧 in progress |
+| M6 | After launch: plan backwards from a skill, chat in the app, faster engine | about 24 Dec | `███░░░░░░░` 7/20 | 🚧 in progress |
 | M7 | Android polish | 10 Dec | `███████░░░` 13/18 | 🚧 in progress |
 <!-- status:end -->
 
@@ -117,6 +118,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
+- **4 Dec** · The guide says, per step, the largest hit of each damage type you survive at full life, and warns when one element is clearly weaker. It is calculated against Path of Building 2's boss setting, not against a named boss: the planner has no boss data for the campaign.
 - **3 Dec** · Unique items that help your build now show an approximate price from poe.ninja and a link to the official trade site. The prices are a few hours old and the app says how old; the trade site shows what is offered now.
 - **3 Dec** · Every Support Gem now says what it adds ("about 18 % more damage with it"), and so does each stat in "Assumed gear". The guide names the number when a gem is new. The percentages do not add up, and the app says so.
 - **3 Dec** · Ready for launch day: when Path of Building gets the data of a new game version, a workflow prepares the update of the planner by itself, and a person only checks and releases it. The app now looks for a newer version every six hours.
@@ -125,7 +127,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **2 Dec** · The new look reaches the desktop: numbers, the next step and the build's settings in a column beside the tree. Ctrl+Z and Ctrl+Y undo and redo.
 - **2 Dec** · New look for New build, the More menu and Optimise's proposal, which now shows cards instead of a table. While the engine starts or a build is being fitted, the app says so.
 - **2 Dec** · The search now spends every free point. A new build below the endgame counts the resistance penalty of its act. A guide made from a best build starts in about a minute instead of four.
-- **2 Dec** · Each guide step starts with where you are: your level, how many of the step's nodes you can take now, and which step this is.
 
 ## For developers
 
