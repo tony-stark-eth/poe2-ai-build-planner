@@ -166,13 +166,18 @@ jobs:
       - name: What Pages has now (index.json and the files it names)
         run: |
           mkdir -p "$RUNNER_TEMP/existing"
-          if curl -fsSL --retry 3 -o "$RUNNER_TEMP/existing/index.json" "$PAGES_URL/index.json"; then
-            for file in $(node -e 'const i=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));for(const e of i.files??[])console.log(e.file)' "$RUNNER_TEMP/existing/index.json"); do
-              curl -fsSL --retry 3 -o "$RUNNER_TEMP/existing/$file" "$PAGES_URL/$file" || echo "::warning::$file is gone from Pages"
-            done
-          else
+          # only a 404 means the first run; any other failure must stop here, or the deploy would wipe every published set
+          code=$(curl -sS --retry 3 -o "$RUNNER_TEMP/existing/index.json" -w '%{http_code}' "$PAGES_URL/index.json" || echo 000)
+          if [ "$code" = "404" ]; then
             rm -f "$RUNNER_TEMP/existing/index.json"
             echo "No index.json on Pages yet: the first run"
+          elif [ "$code" = "200" ]; then
+            for file in $(node -e 'const i=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));for(const e of i.files??[])console.log(e.file)' "$RUNNER_TEMP/existing/index.json"); do
+              curl -fsSL --retry 3 -o "$RUNNER_TEMP/existing/$file" "$PAGES_URL/$file" || { echo "::error::$file could not be read from Pages"; exit 1; }
+            done
+          else
+            echo "::error::Pages answered $code for index.json; stopping so that no published set is lost"
+            exit 1
           fi
       - uses: actions/download-artifact@v4
         with:
