@@ -301,6 +301,7 @@ const deps: BestDeps = {
       commit: POB_MANIFEST.commit,
       appVersion: APP_VERSION,
       factsId: facts?.factsId ?? null,
+      treeVersion: treeVersionOf(pack.rules),
     };
   },
   async make(args) {

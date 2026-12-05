@@ -106,6 +106,18 @@ describe("the rules", { skip: !clone && "POB2_CLONE is not set" }, () => {
       );
     });
 
+    it("has a skill fact file for the tree version of the pinned PoB2", () => {
+      // Without it the fixed rule stops (runBest: "No skill facts are stored"); same pattern as the campaign test above.
+      const dir = join(app, "src", "rules", "skill-facts");
+      const stored = readdirSync(dir)
+        .filter((f) => f.endsWith(".json"))
+        .map((f) => JSON.parse(readFileSync(join(dir, f), "utf8")).treeVersion);
+      assert.ok(
+        stored.includes(rules.gameVersion.latestTreeVersion),
+        `no file in src/rules/skill-facts for tree version ${rules.gameVersion.latestTreeVersion} (stored: ${stored.join(", ")})`,
+      );
+    });
+
     it("lists the resistance penalties, the classes and the assumptions", () => {
       const penalties = rules.resistancePenalty.entries;
       assert.ok(penalties.length >= 2);
