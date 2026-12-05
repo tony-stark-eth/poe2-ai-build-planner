@@ -114,6 +114,8 @@ Teil 2 ist eingespielt (Pull Request 57). Das Protokoll (MCP, Revision 2025-11-2
 | 6. bis 7. Dezember | Freigabekandidat 0.1.0-rc1, Test auf Windows und Telefon; Schritt 9, soweit Zeit bleibt |
 | ab 8. Dezember | Tag X: 1.0-Export einspielen, zweiter Freigabekandidat |
 
+Stand 5. Dezember: Freigabekandidat 1 ist der Probelauf 47513231036 von `release.yml` auf 282a6a2 (ohne Tag); die Testpakete liegen im Pre-Release `preview`. Die Patchnotizen zu 1.0 sind noch nicht da (angekündigt für den 7. Dezember).
+
 Es laufen höchstens zwei Aufträge gleichzeitig. Mechanische Arbeit geht an Agenten; Entwurf, Durchsicht der Bildschirmfotos und die letzte Prüfung bleiben beim technischen Leiter.
 
 ## Offen beim Auftraggeber
