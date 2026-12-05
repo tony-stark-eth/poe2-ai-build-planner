@@ -119,6 +119,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
+- **5 Dec** · When a new tree no longer holds all of a saved build, the old version is kept and the app says so.
 - **5 Dec** · Launch-day safety: the best-build rule stops instead of guessing when skill facts for a new game version are missing, and a failed check never hides the update notice.
 - **4 Dec** · About says in plain words where the numbers, the tree and the prices come from.
 - **4 Dec** · Plainer words: the app says "survival" instead of "effective hit points" and writes per cent as "5%".
@@ -127,7 +128,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **4 Dec** · Opening another build while the planner is still choosing gear or remaking the current one no longer lets the old build overwrite the one you opened.
 - **4 Dec** · An assistant that changes your build no longer overwrites a change you make at the same moment, and never reads numbers that are still being calculated.
 - **4 Dec** · Unique items: an item the engine could not calculate is now counted as such, not as "did not help", and a second ring is measured in the place it would really go.
-- **4 Dec** · "Best build for a class" recovers from a one-off engine hiccup instead of giving up on a skill for good, and never says a build was saved when it was not.
 
 ## For developers
 
