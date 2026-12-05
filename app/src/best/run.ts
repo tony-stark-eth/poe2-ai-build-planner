@@ -68,7 +68,14 @@ export interface BestDeps {
   /** The hand-written facts of the game version, null when there are none. */
   facts(): Promise<SkillFactsFile | null>;
   /** The rules id and the pinned PoB2 commit and the app version, for the key and the result. */
-  identity(): Promise<{ rulesId: string; commit: string; appVersion: string; factsId: string | null }>;
+  identity(): Promise<{
+    rulesId: string;
+    commit: string;
+    appVersion: string;
+    factsId: string | null;
+    /** The tree version the rules name, for the sentence when no skill facts are stored. */
+    treeVersion?: string | null;
+  }>;
   /** Makes the build in the working entry: the same as `create_build` (support gems and helper skills as the dialog does). */
   make(args: {
     className: string;
@@ -324,6 +331,12 @@ export async function runBest(
 
     // 2. candidates
     const facts = await deps.facts();
+    // without the facts the rain skills would no longer be set aside, and the result would be published as if they were
+    if (facts === null)
+      return {
+        kind: "failed",
+        message: `No skill facts are stored for tree version ${identity.treeVersion ?? "unknown"}.`,
+      };
     const byId = new Map(skills.value.map((s) => [s.id, s]));
     const found: Candidates = pickCandidates(rank.value, byId, deps.mains(className), facts);
     if (found.candidates.length === 0)

@@ -59,6 +59,8 @@ interface Script {
   abortAfterMakes?: number;
   /** The search of this kind ends by its safety clock (`stoppedEarly`). */
   clock?: "pre" | "full";
+  /** No skill facts are stored for the game version. */
+  noFacts?: boolean;
 }
 
 const n = (figure: number, ehp: number): BuildNumbers => ({
@@ -90,7 +92,8 @@ function fakeDeps(script: Script, controller: AbortController) {
       onProgress(1, 2);
       return { ok: true, value: script.rows };
     },
-    facts: async () => null,
+    facts: async () =>
+      script.noFacts ? null : { gameVersion: "0.0.1", treeVersion: "0_0", checked: "2026-01-01", facts: [] },
     identity: async () => ({ rulesId: "r1", commit: "c1", appVersion: "0.0.1", factsId: null }),
     make: async (args) => {
       log.makes.push(`${args.skillId}|${args.ascendancy ?? ""}`);
@@ -384,6 +387,13 @@ describe("runBest", () => {
     const { end, log } = await runOnce(script);
     expect(end).toMatchObject({ kind: "failed" });
     expect(log.ends).toEqual([null]);
+  });
+
+  it("fails before touching any build when no skill facts are stored", async () => {
+    const { end, log } = await runOnce({ ...baseScript(), noFacts: true });
+    expect(end).toEqual({ kind: "failed", message: "No skill facts are stored for tree version unknown." });
+    expect(log.begins).toBe(0);
+    expect(log.makes).toEqual([]);
   });
 
   it("fails before touching any build when no candidate is left", async () => {
