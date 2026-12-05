@@ -26,6 +26,8 @@ export interface LibraryEntry {
   readonly nextRev?: number;
   /** Set when an assistant changed the build: the number of the saved version from before its last change. */
   readonly assistant?: number;
+  /** Why the mark was set: "tree" when the tree on screen could not hold the build; absent means an assistant changed it. */
+  readonly assistantWhy?: "tree";
   /**
    * The level the player's character has (2 to 100), for the guide to mark their step. A display input: it is not part of the
    * build, so it changes neither the build's tree nor any fingerprint, and a copy keeps it.
@@ -120,7 +122,7 @@ export interface Library {
    */
   saveVersion(id: string): Promise<number | null>;
   /** Marks the build as changed by an assistant (the number of the version from before), or takes the mark off (null). */
-  markAssistant(id: string, rev: number | null): Promise<void>;
+  markAssistant(id: string, rev: number | null, why?: "tree"): Promise<void>;
   /** Puts a saved version back as the build's stored state and removes the version; false when it is not there. */
   restoreVersion(id: string, n: number): Promise<boolean>;
   /** The saved version, or null. */
@@ -370,7 +372,14 @@ export async function openLibrary(store: KeyValueStore, deps: LibraryDeps): Prom
         const engine = await store.get(engineKey(id));
         if (tree !== undefined) await store.put(treeKey(copyId), tree);
         if (engine !== undefined) await store.put(engineKey(copyId), engine);
-        const { deleted: _no, revs: _revs, nextRev: _next, assistant: _assistant, ...rest } = entry;
+        const {
+          deleted: _no,
+          revs: _revs,
+          nextRev: _next,
+          assistant: _assistant,
+          assistantWhy: _why,
+          ...rest
+        } = entry;
         index = {
           ...index,
           nextId: index.nextId + 1,
@@ -448,15 +457,19 @@ export async function openLibrary(store: KeyValueStore, deps: LibraryDeps): Prom
         for (const old of dropped) await store.delete(revKey(id, old));
         return n;
       }),
-    markAssistant: (id, rev) =>
+    markAssistant: (id, rev, why) =>
       queue(async () => {
         const entry = find(id);
         if (!entry) return;
-        const { assistant: _gone, ...rest } = entry;
+        const { assistant: _gone, assistantWhy: _why, ...rest } = entry;
         index = {
           ...index,
           entries: index.entries.map((e) =>
-            e.id === id ? (rev === null ? rest : { ...rest, assistant: rev }) : e,
+            e.id === id
+              ? rev === null
+                ? rest
+                : { ...rest, assistant: rev, ...(why === "tree" && { assistantWhy: "tree" as const }) }
+              : e,
           ),
         };
         await store.put(INDEX_KEY, index);
@@ -473,7 +486,7 @@ export async function openLibrary(store: KeyValueStore, deps: LibraryDeps): Prom
         if (v.tree !== undefined) await store.put(treeKey(id), v.tree);
         if (v.engine !== undefined) await store.put(engineKey(id), v.engine);
         else await store.delete(engineKey(id));
-        const { assistant: _gone, ...rest } = entry;
+        const { assistant: _gone, assistantWhy: _why, ...rest } = entry;
         const restored: LibraryEntry = {
           ...rest,
           name: v.name,

@@ -132,7 +132,7 @@ function Row(props: { entry: LibraryEntry; open: boolean }) {
         </span>
         {changedByAssistant && (
           <span class="build-assistant" data-testid="build-assistant-mark">
-            Changed by the assistant
+            {entry.assistantWhy === "tree" ? "Changed to fit this tree" : "Changed by the assistant"}
           </span>
         )}
       </button>

@@ -687,7 +687,7 @@ export function showStoredBuild(g: TreeGraph, stored: unknown): void {
 export async function keepIfLost(
   library: {
     saveVersion(id: string): Promise<number | null>;
-    markAssistant(id: string, rev: number | null): Promise<void>;
+    markAssistant(id: string, rev: number | null, why?: "tree"): Promise<void>;
   },
   id: string | null,
   g: TreeGraph,
@@ -696,7 +696,7 @@ export async function keepIfLost(
   if (id === null || !restoreLosesNodes(g, stored)) return;
   const rev = await library.saveVersion(id);
   if (rev === null) return;
-  await library.markAssistant(id, rev);
+  await library.markAssistant(id, rev, "tree");
   treeNotice.value = TREE_NOTICE_TEXT;
 }
 

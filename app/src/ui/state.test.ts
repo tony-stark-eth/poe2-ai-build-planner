@@ -12,8 +12,8 @@ function fakeLibrary(calls: string[]) {
       calls.push(`save:${id}`);
       return 3;
     },
-    markAssistant: async (id: string, rev: number | null) => {
-      calls.push(`mark:${id}:${rev}`);
+    markAssistant: async (id: string, rev: number | null, why?: "tree") => {
+      calls.push(`mark:${id}:${rev}:${why}`);
     },
   };
 }
@@ -23,7 +23,7 @@ describe("keepIfLost", () => {
     treeNotice.value = null;
     const calls: string[] = [];
     await keepIfLost(fakeLibrary(calls), "b1", graph, { ...base, nodes: [IDS.a, 99999] });
-    expect(calls).toEqual(["save:b1", "mark:b1:3"]);
+    expect(calls).toEqual(["save:b1", "mark:b1:3:tree"]);
     expect(treeNotice.value).toContain("not in this tree");
   });
 

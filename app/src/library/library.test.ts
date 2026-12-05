@@ -582,6 +582,21 @@ describe("saved versions", () => {
     expect((await indexOf(s)).entries.find((e) => e.id === id)?.assistant).toBeUndefined();
   });
 
+  it("stores the reason of a mark, clears it with the next mark and leaves it off a copy", async () => {
+    const { lib, s, id } = await withBuild();
+    await lib.saveVersion(id);
+    const entryOf = async (i: string) => (await indexOf(s)).entries.find((e) => e.id === i);
+    await lib.markAssistant(id, 1, "tree");
+    expect(await entryOf(id)).toMatchObject({ assistant: 1, assistantWhy: "tree" });
+    const copyId = (await lib.copy(id, "Copy")) as string;
+    expect((await entryOf(copyId))?.assistantWhy).toBeUndefined();
+    await lib.markAssistant(id, 1);
+    expect((await entryOf(id))?.assistantWhy).toBeUndefined();
+    await lib.markAssistant(id, 1, "tree");
+    await lib.markAssistant(id, null);
+    expect((await entryOf(id))?.assistantWhy).toBeUndefined();
+  });
+
   it("a copy starts without versions or mark, and an entry that is removed takes its versions along", async () => {
     const { s, lib, id } = await withBuild();
     await lib.saveVersion(id);
