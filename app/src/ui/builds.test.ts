@@ -31,6 +31,7 @@ vi.mock("./state", () => ({
   flushSave: async () => {},
   forgetDetachedClear: () => {},
   graph: signal({}),
+  keepIfLost: async () => {},
   showStoredBuild: () => {},
   source: signal({ version: "v" }),
 }));
