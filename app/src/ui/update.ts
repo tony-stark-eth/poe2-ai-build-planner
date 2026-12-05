@@ -60,7 +60,7 @@ export function checkDue(lastCheckMs: unknown, nowMs: number): boolean {
 
 export interface CheckDeps {
   store: KeyValueStore;
-  /** The answer of GitHub as JSON; null for any status that is not 200. Throws when there is no network. */
+  /** The answer of GitHub as JSON; null for 404 (no release yet). Throws on any other failure (no network, 403 rate limit, 5xx), which keeps the saved notice and the last-check time. */
   fetchLatest: () => Promise<unknown>;
   now: () => number;
   current: string;
@@ -106,7 +106,9 @@ export const updateNotice = signal<Update | null>(null);
 
 async function fetchLatest(): Promise<unknown> {
   const response = await fetch(LATEST_RELEASE_URL);
-  return response.ok ? await response.json() : null;
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return await response.json();
 }
 
 /** Starts after the app is up and never waits for the answer. */

@@ -130,6 +130,24 @@ describe("checkForUpdate", () => {
     expect(t.asked()).toBe(2);
   });
 
+  it("keeps the saved notice and the last-check time when GitHub refuses (403) and asks again next time", async () => {
+    let fail = false;
+    const t = setup(async () => {
+      if (fail) throw new Error("HTTP 403");
+      return release("v0.2.0");
+    });
+    expect((await checkForUpdate(t.deps))?.version).toBe("0.2.0");
+    const lastCheck = await t.store.get<number>("update:last-check");
+    t.advance(CHECK_EVERY_MS);
+    fail = true;
+    expect(await checkForUpdate(t.deps)).toBeNull();
+    expect(await t.store.get<number>("update:last-check")).toBe(lastCheck);
+    expect(await t.store.get<unknown>("update:available")).not.toBeNull();
+    fail = false;
+    expect((await checkForUpdate(t.deps))?.version).toBe("0.2.0");
+    expect(t.asked()).toBe(3);
+  });
+
   it("does not show a version the player dismissed, but a newer one", async () => {
     let tag = "v0.2.0";
     const t = setup(async () => release(tag));
