@@ -13,6 +13,7 @@ import {
   flushSave,
   forgetDetachedClear,
   graph,
+  keepIfLost,
   showStoredBuild,
   source,
 } from "./state";
@@ -106,6 +107,7 @@ function showBuild(id: string, force: boolean): Promise<void> {
     if (!force) await flushSave();
     const stored = await library.readTree(id);
     if (!(await library.setOpen(version, id))) return;
+    await keepIfLost(library, id, g, stored);
     showStoredBuild(g, stored);
     forgetDetachedClear();
     classJump.value++;
@@ -176,7 +178,9 @@ export function restoreVersion(id: string, rev: number): Promise<boolean> {
     if (!(await library.restoreVersion(id, rev))) return;
     done = true;
     if (open) {
-      showStoredBuild(g, await library.readTree(id));
+      const restored = await library.readTree(id);
+      await keepIfLost(library, id, g, restored);
+      showStoredBuild(g, restored);
       forgetDetachedClear();
       classJump.value++;
       clearTargets();

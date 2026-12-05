@@ -24,3 +24,13 @@ export function showAssistantNotice(change: AssistantChange): void {
 export function closeAssistantNotice(): void {
   assistantNotice.value = null;
 }
+
+/** A one-line notice that a stored build did not fit the tree and its old version was kept; null when there is none. */
+export const treeNotice = signal<string | null>(null);
+
+export const TREE_NOTICE_TEXT =
+  "Some nodes of this build are not in this tree. The old version is kept: open Builds and choose 'Restore the version before'.";
+
+export function closeTreeNotice(): void {
+  treeNotice.value = null;
+}

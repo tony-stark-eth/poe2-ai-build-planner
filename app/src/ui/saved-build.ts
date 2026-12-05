@@ -93,3 +93,15 @@ export function restoreBuild(graph: TreeGraph, raw: unknown): BuildState | null 
   }
   return state;
 }
+
+/**
+ * True when a stored build is valid but this tree cannot hold all of it: its class is missing, or some of its node ids
+ * are gone or no longer connected. Data of another shape is not "lost", it is not a build.
+ */
+export function restoreLosesNodes(graph: TreeGraph, raw: unknown): boolean {
+  if (!isSavedBuild(raw)) return false;
+  const state = restoreBuild(graph, raw);
+  if (state === null) return true;
+  const kept = new Set(saveBuild(graph, state).nodes);
+  return raw.nodes.some((id) => !kept.has(id));
+}

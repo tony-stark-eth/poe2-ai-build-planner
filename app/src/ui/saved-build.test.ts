@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { IDS, ix, makeWorld } from "../../tests/helpers/world";
 import { allocate, createBuild, setAscendancy, setAttribute } from "../tree/build";
-import { restoreBuild, restorePins, saveBuild } from "./saved-build";
+import { restoreBuild, restoreLosesNodes, restorePins, saveBuild } from "./saved-build";
 
 const graph = makeWorld();
 
@@ -67,5 +67,21 @@ describe("marks stored with the build", () => {
     expect([...back.avoided]).toEqual([ids[1]]);
     expect(restorePins(graph, { version: 1 }).kept.size).toBe(0);
     expect(restorePins(graph, null).avoided.size).toBe(0);
+  });
+});
+
+describe("restoreLosesNodes", () => {
+  const base = { version: 1, className: "Alpha", ascendancy: null, level: 1, attributes: [] };
+  it("is true for a missing class, a dropped id and an unconnected node", () => {
+    expect(restoreLosesNodes(graph, { ...base, className: "Gone", nodes: [IDS.a] })).toBe(true);
+    expect(restoreLosesNodes(graph, { ...base, nodes: [IDS.a, 99999] })).toBe(true);
+    expect(restoreLosesNodes(graph, { ...base, nodes: [IDS.a, IDS.behindBeta] })).toBe(true);
+  });
+  it("is false for a build that restores fully and for data that is no build", () => {
+    let b = createBuild(0, 30);
+    b = allocate(graph, b, ix(graph, IDS.attribute));
+    expect(restoreLosesNodes(graph, JSON.parse(JSON.stringify(saveBuild(graph, b))))).toBe(false);
+    expect(restoreLosesNodes(graph, undefined)).toBe(false);
+    expect(restoreLosesNodes(graph, { nope: 1 })).toBe(false);
   });
 });

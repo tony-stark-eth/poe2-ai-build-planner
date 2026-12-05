@@ -47,10 +47,11 @@ import {
   requestFor,
 } from "../tree/targets";
 import { compareTreeIds, joinNotes, type TreeComparison, treeDifferenceSentence } from "../tree/tree-check";
+import { TREE_NOTICE_TEXT, treeNotice } from "./assistant-notice";
 import { computeStepLooks, stepView } from "./guide-step-view";
 import { newBuildClasses } from "./newbuild-skills";
 import { applyPin, NO_PINS, type PinAction, pinAction, pins, prune } from "./pins";
-import { restoreBuild, restorePins, type SavedBuild, saveBuild } from "./saved-build";
+import { restoreBuild, restoreLosesNodes, restorePins, type SavedBuild, saveBuild } from "./saved-build";
 
 export type Status =
   | { kind: "loading" }
@@ -679,6 +680,26 @@ export function showStoredBuild(g: TreeGraph, stored: unknown): void {
   targets.value = [];
 }
 
+/**
+ * Before a stored tree is shown: when this tree cannot hold all of it, the stored tree is kept as a version first
+ * (the save effect would write the cut build over it) and the player is told. Must finish before `showStoredBuild`.
+ */
+export async function keepIfLost(
+  library: {
+    saveVersion(id: string): Promise<number | null>;
+    markAssistant(id: string, rev: number | null): Promise<void>;
+  },
+  id: string | null,
+  g: TreeGraph,
+  stored: unknown,
+): Promise<void> {
+  if (id === null || !restoreLosesNodes(g, stored)) return;
+  const rev = await library.saveVersion(id);
+  if (rev === null) return;
+  await library.markAssistant(id, rev);
+  treeNotice.value = TREE_NOTICE_TEXT;
+}
+
 export async function load(): Promise<void> {
   status.value = { kind: "loading" };
   try {
@@ -696,7 +717,9 @@ export async function load(): Promise<void> {
     const library = await openAppLibrary(source.peek().version);
     publishIndex(library);
     const openId = library.activeId(source.peek().version);
-    showStoredBuild(g, openId === null ? undefined : await library.readTree(openId));
+    const stored = openId === null ? undefined : await library.readTree(openId);
+    await keepIfLost(library, openId, g, stored);
+    showStoredBuild(g, stored);
     status.value = {
       kind: "ready",
       counts: countTree(data),
