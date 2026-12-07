@@ -20,7 +20,9 @@ import type { SkillFactsFile } from "../rules/skill-facts";
 //     the stand-in measurements of its winner (`standIn`).
 // 16: each Support Gem and gear stat carries the number it adds (`adds`), measured with the others in place.
 // 17: a ring is measured against Ring 2 when Ring 1 holds a unique item (the place the fit puts it in).
-export const BEST_RULE_VERSION = 17;
+// 18: no change of the rule; raised at the freeze of 6 December so that the published builds are calculated again with
+//     exactly the code version 0.1.0 ships (the key does not know the app's code).
+export const BEST_RULE_VERSION = 18;
 /** The character level the build is made for. */
 export const BEST_BUILD_LEVEL = 90;
 /** How many candidates are tried with a small budget. */

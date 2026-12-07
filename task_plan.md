@@ -171,7 +171,7 @@ Fertig, wenn: ein neuer Build (Klasse, Aufstieg, Skill) in der App und über den
 
 Detailplan mit den Zusagen je Ereignis, den Aufgaben des Auftraggebers mit Datum und der Reihenfolge der Veröffentlichungen: `docs/plan/M5-starttag.md`.
 
-- [ ] Version 0.1.0 für 0.5.5 veröffentlichen (8. Dezember, nach Einfrieren und Freigabekandidat; der Auftraggeber schaltet frei)
+- [ ] Version 0.1.0 für 0.5.5 veröffentlichen (8. Dezember, nach Einfrieren und Freigabekandidat; der Auftraggeber schaltet frei). Eingefroren am 7. Dezember mittags (einen halben Tag später als geplant): `BEST_RULE_VERSION` 18, damit der Workflow alle Klassen mit dem Stand von 0.1.0 neu rechnet; danach nur Fehler, Texte und Daten
 - [ ] 1.0-Baum ohne Zahlen, sobald GGGs Export vorliegt (Baum-Modus)
 - [ ] Am 10. Dezember: `pin-pob2.yml` einmal mit `dry_run` starten und die Variable `POB2_AUTO_PIN` auf `on` setzen (bis dahin läuft der Workflow nur von Hand)
 - [ ] PoB2-Stand mit dem 1.0-Baum einspielen, sobald er vorliegt; jede Ausgabe nennt die Spielversion von Baum und Gem-Daten

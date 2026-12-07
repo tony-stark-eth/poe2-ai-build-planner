@@ -145,3 +145,12 @@ Was von Hand für 0.5.5 gepflegt wird, ist am 11. Dezember überholt; was zur La
 dem Start: der Weg zur Ausrüstung mit der Faktendatei zu den Crafting-Währungen und dem Link zu Craft of Exile, „What changes
 here“ je Stufe, der Test der `.build`-Datei im Spiel (der Knopf bleibt mit Hinweis), die Kurzform der Skill-Regeln, die zweite
 Runde in `checkpoint`, ein nachladbares Verzeichnis der Datenstände, macOS.
+
+## 1.0: sechs Akte, keine Interludes (Stand 7. Dezember)
+
+Vorab bekannt (poe2db, Übersetzung der chinesischen Patchnotizen von Tencent; GGGs eigene Notizen fehlen noch): Akte 5 und 6 kommen hinzu, die drei Interludes fallen weg, ihre dauerhaften Belohnungen (Spirit, Leben, Punkte des zweiten Waffensets) wandern in andere Quests, wohin ist offen. Durchsicht des Codes (Agent, nur gelesen):
+
+- Folgt von selbst: die Stufen „End of Act N“ (`actEnds` läuft über `acts.act1`, `acts.act2` … bis eine Angabe fehlt), Abzug der Widerstände je Akt (Bezeichnung „Act N“ aus PoB2), Quest-Belohnungen und `questsUpTo` (aus PoB2, nach Gebietslevel), die Punkte des Waffensets je Level (Summe über PoB2s Quests).
+- Muss angepasst werden: `ASCENDANCY_STEP_LEVELS` in `app/src/guide/checkpoints.ts` (Ende von Akt 3, Level 65, Level 75: Aufbau von 0.5), `SUPPORT_SOCKET_STEPS` in `api.lua` (ändert die Regel-Kennung), die Datei der Skill-Fakten für die neue Baumversion, `sources.ts` und `LEGACY_BUILD_VERSION`.
+- Tests mit neuen Erwartungen: `session.test.ts` (echte Datei `0_5`, bleibt), `onebuild.spec.ts` (Fall „act3“, live), `checkpoints.test.ts` (Aufstiegsstufen), `mcp.spec.ts` (letzte Stufe Level 60).
+- Die Datei der Kampagnen-Fakten für 1.0 braucht: `acts.act1` bis `acts.act6` (erstes und letztes Gebietslevel; am wichtigsten), `acts.order` (sechs Akte), `endgame.waystonetier` (sonst fehlt „Start of maps“), `ascendancy.sekhemasentrance` (ohne sie sind alle Aufstiegspunkte 0), `ascendancy.first`, `ascendancy.structure`. Unter `unconfirmed`: woher die Aufstiegspunkte 3 bis 8 kommen, solange die Quellen es nicht sagen.
