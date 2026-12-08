@@ -159,7 +159,7 @@ test("fewer than MIN_LISTINGS drops out", () => {
 });
 
 test("an answer without a currency gives no result", async () => {
-  const plan = { ...plain, UniqueWeapons: ok({ core: { primary: "gone", items: [] }, lines: [] }) };
+  const plan = { ...plain, UniqueWeapons: ok({ core: { primary: "gone", items: [] }, lines: [line("Testblade", "Invented Sword", 12, 9)] }) };
   const { fetch, calls } = fake(plan);
   const answer = await fetchPrices({ fetch });
   assert.equal(answer.result, "failed");
