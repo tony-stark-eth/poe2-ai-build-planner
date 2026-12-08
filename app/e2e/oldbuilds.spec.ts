@@ -59,16 +59,21 @@ function seed(page: Page, puts: Record<string, unknown>, drop: string[]): Promis
  * the engine part under the old engine key, no library and no choice of version. The next start is on the newest version.
  */
 async function startWithOldStore(page: Page): Promise<void> {
-  await page.addInitScript((list) => {
-    (window as unknown as Record<string, unknown>).__plannerSources = list;
-  }, [NEW, OLD]);
+  await page.addInitScript(
+    (list) => {
+      (window as unknown as Record<string, unknown>).__plannerSources = list;
+    },
+    [NEW, OLD],
+  );
   await plainEngine(page);
   await serveFixture(page);
   await page.goto("/");
   await ready(page);
   // a stored tree as the app writes it, made on the fixture tree (both versions serve it)
   await clickNode(page, N.A1);
-  await expect.poll(async () => (await libraryBuild(page, NEW.version)).tree).toMatchObject({ nodes: [N.A1] });
+  await expect
+    .poll(async () => (await libraryBuild(page, NEW.version)).tree)
+    .toMatchObject({ nodes: [N.A1] });
   const { tree } = await libraryBuild(page, NEW.version);
   await seed(page, { [buildKey(OLD.version)]: tree, "engine:last-import": ENGINE_PART }, [
     "library:",
@@ -89,7 +94,9 @@ test.describe("builds of an older game version", () => {
 
     const notice = page.getByTestId("old-builds-notice");
     await expect(notice).toBeVisible();
-    await expect(page.getByTestId("old-builds-text")).toHaveText("Your build for game version 0.5.5 is kept.");
+    await expect(page.getByTestId("old-builds-text")).toHaveText(
+      "Your build for game version 0.5.5 is kept.",
+    );
     const button = page.getByTestId("old-builds-open");
     await expect(button).toHaveText("Open it");
     expect((await button.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
@@ -114,6 +121,7 @@ test.describe("builds of an older game version", () => {
   test("the hint goes once a build is started on the new version, and the Builds list opens the old version", async ({
     page,
   }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
     await startWithOldStore(page);
     const notice = page.getByTestId("old-builds-notice");
     await expect(notice).toBeVisible();
@@ -122,17 +130,50 @@ test.describe("builds of an older game version", () => {
     expect(await allocatedIds(page)).toEqual([N.A1]);
 
     await openMore(page);
-    await page.getByTestId("builds-open").click();
+    await page.getByTestId("builds-more").click();
     await expect(page.getByTestId("builds-dialog")).toBeVisible();
     await expect(page.getByTestId("builds-other")).toContainText("1 build for game version 0.5.5");
     const open = page.getByTestId("builds-other-open");
     await expect(open).toHaveText("Open 0.5.5");
+    expect((await open.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+    const sizes = await page
+      .getByTestId("builds-other")
+      .evaluate((el) =>
+        [el, ...el.querySelectorAll("*")].map((e) => Number.parseFloat(getComputedStyle(e).fontSize)),
+      );
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(12);
     await open.click();
     await expect(page.getByTestId("data-version")).toHaveText(OLD.version);
     await ready(page);
     expect(await allocatedIds(page)).toEqual([N.A1]);
     // the new version keeps the build started there, and no hint shows on the older version
     await expect(notice).toHaveCount(0);
-    await expect.poll(async () => (await libraryBuild(page, NEW.version)).tree).toMatchObject({ nodes: [N.A1] });
+    await expect
+      .poll(async () => (await libraryBuild(page, NEW.version)).tree)
+      .toMatchObject({ nodes: [N.A1] });
+  });
+
+  test("an empty build left on the older version is no reason for the hint", async ({ page }) => {
+    await page.addInitScript(
+      (list) => {
+        (window as unknown as Record<string, unknown>).__plannerSources = list;
+      },
+      [NEW, OLD],
+    );
+    await plainEngine(page);
+    await serveFixture(page);
+    await page.goto("/");
+    await ready(page);
+    // a look at the older version and back, without planning anything there
+    await page.getByTestId("tree-mode-switch").click();
+    await expect(page.getByTestId("data-version")).toHaveText(OLD.version);
+    await ready(page);
+    await expect.poll(async () => (await libraryBuild(page, OLD.version)).id).not.toBeNull();
+    await openMore(page);
+    await page.getByTestId("version-select").selectOption(NEW.version);
+    await expect(page.getByTestId("data-version")).toHaveText(NEW.version);
+    await ready(page);
+    await page.waitForTimeout(500);
+    await expect(page.getByTestId("old-builds-notice")).toHaveCount(0);
   });
 });
