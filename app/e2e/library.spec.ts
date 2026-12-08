@@ -1,5 +1,15 @@
 import { expect, type Page, test } from "@playwright/test";
-import { allocatedIds, libraryBuild, N, nodePoint, plainEngine, ready, serveFixture } from "./support";
+import { buildKey } from "../src/data/tree-version";
+import {
+  allocatedIds,
+  ENGINE_VERSION,
+  libraryBuild,
+  N,
+  nodePoint,
+  plainEngine,
+  ready,
+  serveFixture,
+} from "./support";
 
 async function clickNode(page: Page, id: number) {
   await page.evaluate(
@@ -46,8 +56,8 @@ test("a store as today's app leaves it (no index) is taken over, and the build i
   await clickNode(page, N.A1);
   await expect.poll(async () => (await libraryBuild(page)).tree).toMatchObject({ nodes: [N.A1] });
   const { tree } = await libraryBuild(page);
-  // Rewind the store to the old layout: the tree under the old key, no library at all.
-  await seed(page, { "build:current:0.5.5": tree }, "library:");
+  // Rewind the store to the old layout: the tree under the old key of the version on screen, no library at all.
+  await seed(page, { [buildKey(ENGINE_VERSION)]: tree }, "library:");
   expect((await libraryBuild(page)).id).toBeNull();
   await page.reload();
   await ready(page);
