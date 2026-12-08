@@ -33,7 +33,13 @@ param(
   # Version of pathofexile-dat. "latest" follows the schema updates on launch day; the manifest names the exact one.
   [string]$ToolVersion = "latest",
   # Tables and columns to export (JSON). Empty means tables.json next to this script.
-  [string]$TablesFile = ""
+  [string]$TablesFile = "",
+  # Folder with pob-files.txt and pob-regex.txt (made by pob-file-lists.mjs from a PoB2 clone). When given, the
+  # raw files Path of Building 2's own exporter reads are extracted too, with zao/ooz bun_extract_file, into
+  # <work>\pob-raw. Needs an install (Bundles2), not -Patch.
+  [string]$PobLists = "",
+  # Skip pathofexile-dat and only extract the raw files for PoB2's exporter.
+  [switch]$PobOnly
 )
 
 Set-StrictMode -Version 3
@@ -80,27 +86,29 @@ function Find-SteamGame {
   return $null
 }
 
-# 1. Runtime: Bun when it is there (bunx --bun), else Node.js 22 (npx)
-$bun = Get-Command bun -ErrorAction SilentlyContinue
-$npx = Get-Command npx.cmd -ErrorAction SilentlyContinue
-if ($null -ne $bun) {
-  $runtime = "bun " + (& $bun.Source --version).Trim()
-  $runner = $bun.Source
-  $runnerArgs = @("x", "--bun")
-} elseif ($null -ne $npx) {
-  $nodeVersion = (& node --version).Trim()
-  if ([int]($nodeVersion.TrimStart("v").Split(".")[0]) -lt 22) { Stop-With "Node.js $nodeVersion is too old; pathofexile-dat needs 22 or newer." }
-  $runtime = "node $nodeVersion"
-  $runner = $npx.Source
-  $runnerArgs = @("--yes")
-} else {
-  Stop-With "Neither Bun nor Node.js was found. Install one: winget install Oven-sh.Bun (or OpenJS.NodeJS.LTS), then open a new window."
+# 1. Runtime: Bun when it is there (bunx --bun), else Node.js 22 (npx) (not needed with -PobOnly)
+if (-not $PobOnly) {
+  $bun = Get-Command bun -ErrorAction SilentlyContinue
+  $npx = Get-Command npx.cmd -ErrorAction SilentlyContinue
+  if ($null -ne $bun) {
+    $runtime = "bun " + (& $bun.Source --version).Trim()
+    $runner = $bun.Source
+    $runnerArgs = @("x", "--bun")
+  } elseif ($null -ne $npx) {
+    $nodeVersion = (& node --version).Trim()
+    if ([int]($nodeVersion.TrimStart("v").Split(".")[0]) -lt 22) { Stop-With "Node.js $nodeVersion is too old; pathofexile-dat needs 22 or newer." }
+    $runtime = "node $nodeVersion"
+    $runner = $npx.Source
+    $runnerArgs = @("--yes")
+  } else {
+    Stop-With "Neither Bun nor Node.js was found. Install one: winget install Oven-sh.Bun (or OpenJS.NodeJS.LTS), then open a new window."
+  }
+  # The exact version is resolved once and named in the manifest, so a result can be made again.
+  try {
+    $toolExact = (Invoke-RestMethod -UseBasicParsing "https://registry.npmjs.org/pathofexile-dat/$ToolVersion").version
+  } catch { $toolExact = $null }
+  if (-not $toolExact) { Stop-With "The npm registry did not answer for pathofexile-dat@$ToolVersion (no network?)." }
 }
-# The exact version is resolved once and named in the manifest, so a result can be made again.
-try {
-  $toolExact = (Invoke-RestMethod -UseBasicParsing "https://registry.npmjs.org/pathofexile-dat/$ToolVersion").version
-} catch { $toolExact = $null }
-if (-not $toolExact) { Stop-With "The npm registry did not answer for pathofexile-dat@$ToolVersion (no network?)." }
 
 # 2. Source: an install or a patch version
 if ($Patch -and $GameDir) { Stop-With "Pass either -GameDir or -Patch, not both." }
@@ -119,6 +127,59 @@ if (-not $Patch) {
   }
 }
 if ($Patch -and $Patch -notmatch '^4\.\d+\.\d+(\.\d+)?$') { Stop-With "-Patch must look like 4.4.0.1 (Path of Exile 2 versions start with 4)." }
+if ($PobOnly -and -not $PobLists) { Stop-With "-PobOnly needs -PobLists <folder>." }
+if ($PobLists) {
+  if ($Patch) { Stop-With "-PobLists reads an install; bun_extract_file cannot read GGG's patch server." }
+  foreach ($name in @("pob-files.txt", "pob-regex.txt")) {
+    if (-not (Test-Path (Join-Path $PobLists $name))) { Stop-With "$name not found in $PobLists (make it with pob-file-lists.mjs)." }
+  }
+  $PobLists = (Resolve-Path $PobLists).Path
+}
+
+# Raw files for Path of Building 2's exporter (zao/ooz, pinned release, checked by SHA-256)
+$OozVersion = "v0.2.4"
+$OozZipSha256 = "e6d7e728a8b02d2203a80f41bdf8f13c524afda2d393773930b8dfc0afd94af4"
+function Export-PobRaw([string]$work) {
+  $oozDir = Join-Path $OutRoot "ooz-$OozVersion"
+  $extractor = Join-Path $oozDir "bun_extract_file.exe"
+  if (-not (Test-Path $extractor)) {
+    $zip = Join-Path $OutRoot "ooz-$OozVersion.zip"
+    $url = "https://github.com/zao/ooz/releases/download/$OozVersion/bun-$($OozVersion.TrimStart('v'))-x64-Release.zip"
+    Write-Host "Downloading $url ..."
+    $ProgressPreference = "SilentlyContinue"
+    Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $zip
+    $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+    if ($hash -ne $OozZipSha256) { Remove-Item $zip; Stop-With "ooz $OozVersion has another SHA-256 than expected ($hash); not used." }
+    Expand-Archive -Force -Path $zip -DestinationPath $oozDir
+  }
+  $raw = Join-Path $work "pob-raw"
+  New-Item -ItemType Directory -Force -Path $raw | Out-Null
+  $logs = @()
+  # The extractor writes its progress to stderr; Windows PowerShell 5.1 would stop on that, so cmd runs it.
+  foreach ($part in @(@{ list = "pob-files.txt"; flag = "" }, @{ list = "pob-regex.txt"; flag = "--regex " })) {
+    $log = Join-Path $work ("ooz-" + [IO.Path]::GetFileNameWithoutExtension($part.list) + ".log")
+    $listPath = Join-Path $PobLists $part.list
+    cmd /c "cd /d `"$raw`" && `"$extractor`" extract-files $($part.flag)`"$GameDir`" . < `"$listPath`" > `"$log`" 2>&1"
+    if ($LASTEXITCODE -ne 0) { Stop-With "bun_extract_file stopped (exit $LASTEXITCODE), see $log." }
+    # [string]: Get-Content adds PSPath and other properties that ConvertTo-Json would write out.
+    $logs += [string](Get-Content $log -Tail 1)
+  }
+  $count = @(Get-ChildItem -Recurse -File $raw).Count
+  if ($count -eq 0) { Stop-With "bun_extract_file extracted nothing, see the ooz logs in $work." }
+  return [ordered]@{ tool = "zao/ooz $OozVersion bun_extract_file"; folder = "pob-raw"; files = $count; log = $logs }
+}
+
+if ($PobOnly) {
+  $work = Join-Path $OutRoot (Get-Date -Format "yyyy-MM-dd_HHmm")
+  New-Item -ItemType Directory -Force -Path $work | Out-Null
+  $pob = Export-PobRaw $work
+  $manifest = [ordered]@{ made = (Get-Date).ToString("s"); source = "install"; pob = $pob }
+  [System.IO.File]::WriteAllText((Join-Path $work "manifest.json"), ($manifest | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding $false))
+  Write-Host ""
+  Write-Host "Done. Raw files for PoB2's exporter: $(Join-Path $work 'pob-raw') ($($pob.files) files)" -ForegroundColor Green
+  Write-Host "This is game data: keep it out of the repository."
+  exit 0
+}
 
 # 3. Tables
 if (-not (Test-Path $TablesFile)) { Stop-With "Tables file not found: $TablesFile" }
@@ -176,6 +237,7 @@ $manifest = [ordered]@{
   runtime = $runtime
   files = @($files | ForEach-Object { [ordered]@{ name = $_.Name; sha256 = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower() } })
 }
+if ($PobLists) { $manifest.pob = Export-PobRaw $work }
 [System.IO.File]::WriteAllText((Join-Path $work "manifest.json"), ($manifest | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding $false))
 
 $summary = New-Object System.Collections.Generic.List[string]

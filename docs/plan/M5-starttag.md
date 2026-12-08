@@ -168,3 +168,21 @@ Der Auftraggeber hat die Regel „kein Data Mining“ aufgehoben. Ablauf:
 Probelauf am 8. Dezember auf 0.5.5 per SSH auf dem Laptop (Steam auf `D:\SteamLibrary`, Bun 1.4.5 als Ordner unter `C:\poe2-datamine`, 3 Sekunden): Die Stufen der Gruppen G1 bis G3 und die Höchststufe von G4 stimmen mit `0.5.5.json` überein, die Interludes (P1 bis P3) liegen bei 54 bis 56. Gefunden und behoben dabei drei Fehler von Windows PowerShell 5.1 (`$PSScriptRoot` in Vorgaben leer, JSON-Liste wird zu `{value, Count}` und das Werkzeug exportiert still nichts, Liste als ein Objekt in der Pipeline). Die Spalte `Act` taugt nicht zum Gruppieren (Test- und Endspiel-Gebiete in Akt 1), die Kennung der Gebiete schon.
 
 Ausgelesen werden zuerst nur `WorldAreas`, `Acts` und `GrantedSkillSocketNumbers` (`scripts/datamine/tables.json`). Mehr nur bei Bedarf, Spalten nach dem Schema.
+
+### Daten für PoB2 selbst erzeugen (8. Dezember)
+
+Frage des Auftraggebers: Lassen sich Skills, Gems, Uniques und der Baum der Aufstiegsklassen auslesen, um im Fork einen Pull Request vorzubereiten? PoB2 erzeugt `src/Data/**` mit eigenen Export-Skripten (`src/Export/Scripts`, sonst eine Windows-Oberfläche „Dat View“), die rohe `.datc64`-, `.csd`-, `.ot`- und `.it`-Dateien lesen. Der Weg:
+
+1. `node scripts/datamine/pob-file-lists.mjs <PoB2-Klon> <Ordner>` schreibt `pob-files.txt` und `pob-regex.txt` aus `GGPKClass:GetNeededFiles` des Klons (am Starttag: Kopf von `dev`).
+2. Auf dem Laptop `poe2-datamine.ps1 -PobLists <Ordner>` (mit `-PobOnly` ohne `pathofexile-dat`): lädt zao/ooz v0.2.4 (SHA-256 geprüft) und entpackt nach `<Ausgabe>\pob-raw`. Probe auf 0.5: 3.656 Dateien, 155 MB, rund 80 Sekunden.
+3. Die Dateien per `ssh … tar` in den Scratchpad, dann `WORK=<Scratchpad-Ordner> scripts/datamine/pob-export/run.sh <PoB2-Klon> <pob-raw>`: die Export-Skripte unverändert unter LuaJIT im Test-Image von PoB2, rund 20 Sekunden.
+4. Diff prüfen, Branch `datamine/<Version>` im Fork, Pull Request gegen `planner`. In die App (Pin) erst nach Freigabe des Auftraggebers.
+
+Probe am 8. Dezember (Dateien von 0.5 vom Laptop, Klon am gepinnten Stand `601768bd1`): 21 von 24 Skripten laufen, 667 geschriebene Dateien, davon 662 bis aufs Byte gleich. Fünf unterscheiden sich nur durch einen neueren Patch (sechs neue Verstecke in `WorldAreas.lua`, ein Text, ein Skill eines Monsters). Zweimal wiederholt und in anderer Reihenfolge der Skripte: gleicher Diff.
+
+Was nicht geht oder Handarbeit bleibt:
+
+- `passivetree` und `assets` brauchen `passiveskillgraph.psg`, `uiimages1.txt` und alle Sprite-Bilder des Baums, die SimpleGraphic zu Texturen packt; ohne Oberfläche kommen die Koordinaten nicht bytegleich heraus. Den Baum liefert weiter GGGs Export (`passivetree_ggg`) oder PoB2 selbst.
+- Neue Uniques: PoB2 pflegt ihre Mod-Listen von Hand (`src/Export/Uniques/*.lua`), das Skript `uModsToText` macht nur Text daraus.
+- Neue Gems: Die Skill-Dateien entstehen aus Vorlagen (`src/Export/Skills/*.txt`); ein neuer Gem braucht dort einen Eintrag.
+- Risiko wie beim Schema von `pathofexile-dat`: Ändert 1.0 den Aufbau einer Tabelle, muss `src/Export/spec.lua` nachziehen, sonst liest der Exporter Spalten falsch.
