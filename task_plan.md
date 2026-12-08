@@ -188,6 +188,7 @@ Detailplan mit den Zusagen je Ereignis, den Aufgaben des Auftraggebers mit Datum
 - [x] Vorbereitung auf 1.0 (8. Dezember): Fakten-Dateien je Version ohne Codeänderung, Regel-Prüfung für geänderte Fakten, Preise warten nur auf das Veröffentlichen der besten Builds, Liga wählbar (`PRICES_LEAGUE`)
 - [x] Fakten-Dateien 1.0 als Entwurf aus GGGs Patch Notes (8. Dezember), Ablauf vom 10. bis 18. Dezember in `docs/plan/M5-starttag.md`
 - [x] Probe des Versionswechsels auf 1.0 (8. Dezember): GGGs 1.0-Export bei PoB2 auf 0.5 und erster Pin eines PoB2 mit `1_0` (nachgemacht), Tests danach ohne feste Version
+- [x] Builds älterer Spielversionen beim ersten Start auf 1.0 (8. Dezember): die Übernahme eines alten Speichers gibt den Engine-Teil dem Baum, zu dem er gehört (vorher einem neuen, leeren Eintrag der neuen Version); Hinweis „Your build(s) for game version … kept“ mit Knopf zum Wechseln, solange der Build der neuen Version unberührt ist; Knopf je Version im Builds-Dialog
 - [ ] Fehler vom Starttag und Hotfixes des Baums
 
 ### M6 Nach dem Start (bis etwa 24. Dezember)
