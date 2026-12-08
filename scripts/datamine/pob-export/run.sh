@@ -13,8 +13,13 @@
 #   script ...              names from src/Export/Scripts; none means the GUI's
 #                           "Run All" order.
 #
+#                           A name that starts with "/extra/" is a script of
+#                           our own, read from the folder EXTRA.
+#
 # Environment: WORK (a folder for the copy of the game files and the log;
-# default: a new folder under ${TMPDIR:-/tmp}), IMAGE (default PoB2's test image).
+# default: a new folder under ${TMPDIR:-/tmp}), IMAGE (default PoB2's test image),
+# EXTRA (a folder of own scripts, mounted read-only at /extra), OUT (a folder
+# own scripts may write to, mounted at /out).
 #
 # Game files and the generated data are game data: keep both out of this
 # repository.
@@ -38,16 +43,28 @@ fi
 cp -r "$RAW" "$WORK/ggpk"
 chmod -R u+w "$WORK/ggpk"
 
+EXTRA_DIR=""
+if [ -n "${EXTRA:-}" ]; then
+	EXTRA_DIR=$(cd "$EXTRA" && pwd)
+fi
+OUT_DIR=""
+if [ -n "${OUT:-}" ]; then
+	mkdir -p "$OUT"
+	OUT_DIR=$(cd "$OUT" && pwd)
+fi
+
 echo "work folder: $WORK" >&2
 touch "$WORK/started"
 sleep 1
 set +e
 docker run --rm --security-opt no-new-privileges \
 	--user "$(id -u):$(id -g)" \
-	-e HOME=/tmp -e PWD=/workdir/src/Export \
+	-e HOME=/tmp -e PWD=/workdir/src/Export -e DUMP_TABLES \
 	-v "$CLONE":/workdir \
 	-v "$WORK/ggpk":/workdir/src/Export/ggpk \
 	-v "$HERE":/harness:ro \
+	${EXTRA_DIR:+-v "$EXTRA_DIR":/extra:ro} \
+	${OUT_DIR:+-v "$OUT_DIR":/out} \
 	-w /workdir/src/Export \
 	"$IMAGE" luajit /harness/export.lua "$@" 2>"$WORK/stderr.log" | tee "$WORK/stdout.log" | grep '^@@'
 status=$(grep -c '^@@ .* error ' "$WORK/stdout.log")

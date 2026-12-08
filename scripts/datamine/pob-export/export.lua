@@ -177,7 +177,8 @@ for _, script in ipairs(order) do
 	firstErrorLine = nil
 	local start = GetTime()
 	-- PLoadModule returns the error message or nil; pcall only guards us.
-	local _, err = pcall(PLoadModule, "Scripts/" .. script .. ".lua")
+	local path = script:match("^/extra/") and script or ("Scripts/" .. script .. ".lua")
+	local _, err = pcall(PLoadModule, path)
 	if err then
 		failed = failed + 1
 		stdoutPrint("@@ " .. script .. " error " .. (tostring(err):gsub("\n.*", "")))
