@@ -65,6 +65,18 @@ jobs:
       - name: Every live spec file runs in a group of the live job
         working-directory: .
         run: node scripts/ci-live-coverage.mjs
+      # Best-build results are kept and published under a key without the facts id: a changed fact file must raise
+      # BEST_RULE_VERSION (plan docs/plan/M6-vorab.md).
+      - name: Fact files changed only together with BEST_RULE_VERSION
+        if: github.event_name == 'pull_request'
+        working-directory: .
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          # the checkout is the merge commit with one parent's history cut off: the base needs its history to be compared
+          git fetch --no-tags --unshallow origin || git fetch --no-tags origin "$BASE_SHA"
+          node --test scripts/rule-version-check.test.mjs
+          node scripts/rule-version-check.mjs "$BASE_SHA"
 
   check:
     needs: changes

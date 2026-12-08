@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { BASE, chooseUnit, currencyOf, fetchPrices, MIN_LISTINGS, pickItems, probe, TYPES, unitsOf, USER_AGENT } from "./prices.mjs";
+import { BASE, chooseLeague, chooseUnit, currencyOf, fetchPrices, MIN_LISTINGS, pickItems, probe, TYPES, unitsOf, USER_AGENT } from "./prices.mjs";
 
 // every league, item and currency here is invented
 const line = (name, base, price, listingCount, corrupted = false) => ({
@@ -291,4 +291,29 @@ test("a previous file of the old shape cannot serve a 304: no validators are sen
   const answer = await fetchPrices({ fetch, previous: old, now: fixedNow });
   assert.equal(answer.result, "failed");
   assert.equal(calls[1].headers["if-none-match"], undefined);
+});
+
+test("the league: named one, else the first that is no side league", () => {
+  const list = [
+    { id: "hc-id", name: "Hardcore Test" },
+    { id: "ssf-id", name: "SSF Test" },
+    { id: "main-id", name: "Main Test" },
+    { id: "other-id", name: "Other" },
+  ];
+  assert.deepEqual(chooseLeague(list), { id: "main-id", name: "Main Test" });
+  assert.deepEqual(chooseLeague(list, "OTHER"), { id: "other-id", name: "Other" });
+  assert.deepEqual(chooseLeague(list, "hc-id"), { id: "hc-id", name: "Hardcore Test" });
+  assert.equal(chooseLeague(list, "nope"), null);
+  assert.deepEqual(chooseLeague([list[0], list[1]]), { id: "hc-id", name: "Hardcore Test" });
+  assert.equal(chooseLeague([]), null);
+  assert.equal(chooseLeague(null), null);
+});
+
+test("a league that is asked for and missing ends the run after one request", async () => {
+  const { fetch, calls } = fake(plain);
+  const answer = await fetchPrices({ fetch, leagueWanted: "nope" });
+  assert.equal(answer.result, "failed");
+  assert.equal(calls.length, 1);
+  const good = await fetchPrices({ fetch: fake(plain).fetch, leagueWanted: "second-id", now: fixedNow });
+  assert.equal(good.file.league.id, "second-id");
 });

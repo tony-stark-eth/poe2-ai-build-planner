@@ -7,9 +7,9 @@
 # best/index.json and every file the index names from the live site and aborts when one is missing, because a deployment
 # without them would delete every best build for every player.
 #
-# gate:    has no concurrency group. It runs the script's tests, stops when best-builds.yml runs or waits (its publish job is in
-#          the group "pages", and a job that enters the group would push a waiting publish out, so this one must not be
-#          queued at all then), takes the price file Pages holds now, runs scripts/prices.mjs (four requests, conditional on
+# gate:    has no concurrency group. It runs the script's tests, stops only while best-builds.yml's publish job is queued or
+#          running (it is in the group "pages", and a job that enters the group would push a waiting publish out, so this one
+#          must not be queued then; the compute jobs of a run last hours and do not matter), takes the price file Pages holds now, runs scripts/prices.mjs (four requests, conditional on
 #          the last published file) and says go=true only when the prices changed.
 # deploy:  only after go=true, in the group "pages" (the one best-builds.yml's publish job is in), one at a time. It puts the
 #          new price file next to the best builds taken from the live site, checks the folder before uploading, deploys, and
@@ -52,14 +52,21 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       - name: Tests of the price script
         run: node --test scripts/prices.test.mjs
-      - name: Is best-builds.yml running or waiting?
+      - name: Is the Pages publish job of best-builds.yml queued or running?
         id: busy
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          busy=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow best-builds.yml --limit 30 --json status \
-            --jq '[.[] | select(.status != "completed")] | length')
-          echo "Runs of best-builds.yml that are not completed: $busy"
+          # Only the publish job is in the group "pages"; the compute jobs can run for hours and do not matter here.
+          # A run whose jobs do not exist yet has no publish job, so it does not count.
+          busy=0
+          for run in $(gh run list --repo "$GITHUB_REPOSITORY" --workflow best-builds.yml --limit 30 --json databaseId,status \
+            --jq '.[] | select(.status != "completed") | .databaseId'); do
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" \
+              --jq '[.jobs[] | select(.name == "publish" and .status != "completed")] | length')
+            busy=$((busy + n))
+          done
+          echo "Publish jobs of best-builds.yml that are queued or running: $busy"
           if [ "$busy" != "0" ]; then echo "busy=true" >> "$GITHUB_OUTPUT"; else echo "busy=false" >> "$GITHUB_OUTPUT"; fi
       - name: The price file Pages holds now
         id: previous
@@ -75,6 +82,9 @@ jobs:
           fi
       - name: Ask poe.ninja (four requests)
         id: fetch
+        env:
+          # optional repository variable: the league by id or name; without it the first league that is no side league
+          PRICES_LEAGUE: ${{ vars.PRICES_LEAGUE }}
         run: |
           if [ "${{ steps.busy.outputs.busy }}" = "true" ]; then
             echo "best-builds.yml is busy: no prices this time"
