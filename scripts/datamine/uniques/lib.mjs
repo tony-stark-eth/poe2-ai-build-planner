@@ -119,7 +119,11 @@ export function parseBases(clone) {
     const text = readFileSync(join(dir, file), "utf8");
     for (const m of text.matchAll(/itemBases\["((?:[^"\\]|\\.)*)"\] = \{\n([\s\S]*?)\n\}/g)) {
       const body = m[2];
-      const str = (k) => body.match(new RegExp(`\\b${k} = "((?:[^"\\\\]|\\\\.)*)"`))?.[1] ?? null;
+      // Lua string escapes: "\n" separates the lines of a base's implicits.
+      const str = (k) =>
+        body
+          .match(new RegExp(`\\b${k} = "((?:[^"\\\\]|\\\\.)*)"`))?.[1]
+          ?.replace(/\\(.)/g, (_, c) => (c === "n" ? "\n" : c)) ?? null;
       bases.set(m[1], {
         name: m[1],
         file: file.slice(0, -4),

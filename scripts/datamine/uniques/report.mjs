@@ -19,6 +19,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { baseCandidates, modPool, reworkedUniques } from "./diff.mjs";
+import { guessInput, guessMods } from "./guess.mjs";
 import { gameUniques, guessBaseFromVisual, parseBases, parseExportUniques, parseModFile, readJsonl } from "./lib.mjs";
 
 const { values: args } = parseArgs({
@@ -47,6 +48,11 @@ const oldNames = new Set(oldU.map((u) => u.name));
 const fresh = game.filter((g) => !oldNames.has(g.name));
 const pool = modPool({ oldUniques: oldU, oldMods, newMods, rowOf });
 const rework = reworkedUniques({ oldUniques: oldU, oldMods, newMods });
+const guessed = guessMods({
+  fresh,
+  oldNames: [...oldNames],
+  mods: guessInput({ newMods, modRows: readJsonl(join(args.dump, "mods.jsonl")), pool }),
+});
 
 const md = [];
 const draft = ["-- Draft entries for src/Export/Uniques, made by scripts/datamine/uniques/report.mjs.", "-- Game data: do not commit.", ""];
@@ -57,9 +63,14 @@ for (const g of fresh.sort((a, b) => a.stashType.localeCompare(b.stashType) || a
   const guess = guessBaseFromVisual(g.visual, baseItemTypes);
   const cands = baseCandidates(g.stashType, bases, g.visual);
   md.push(`| ${g.name} | ${g.stashType} | ${g.visual} | ${guess.join(", ") || "?"} | ${guess.length ? "" : cands.length} |`);
+  const placed = guessed.byItem.get(g.name) ?? [];
+  const sure = placed.filter((p) => p.tier === "name");
   draft.push(
     `-- ${g.stashType}${guess.length ? "" : `; base unknown, ${cands.length > 12 ? `${cands.length} candidates` : `candidates: ${cands.join(", ")}`}`}`,
-    "-- mods: run from-copy.mjs on the item's Ctrl+Alt+C text",
+    "-- mods: run from-copy.mjs on the item's Ctrl+Alt+C text, or poe2db.mjs once poe2db lists the item",
+    ...sure.map((p) => `-- sure (${p.why}): ${p.id}`),
+    ...placed.filter((p) => p.tier !== "name").map((p) => `-- guessed, not used (${p.why}; 0 of 13 right on 0.5): ${p.id}`),
+    ...(sure.length ? ["-- the sure mods may belong to variants of the item and the list is not complete, so they stay outside the block"] : []),
     "[[",
     g.name,
     guess[0] ?? "?",
