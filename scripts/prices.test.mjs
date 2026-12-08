@@ -325,7 +325,7 @@ test("every overview empty, with or without core: a file with the league and no 
     leagues: leaguesOk,
     UniqueWeapons: ok({ core: { primary: "test-orb", items: [], rates: {} }, lines: [] }, { etag: "w1", "last-modified": "Fri, 11 Dec 2026 10:00:00 GMT" }),
     UniqueArmours: emptyOk({ etag: "a1" }),
-    UniqueAccessories: ok({}, { etag: "c1" }),
+    UniqueAccessories: ok({ lines: [] }, { etag: "c1" }),
   };
   const { fetch, calls } = fake(plan);
   const answer = await fetchPrices({ fetch, now: fixedNow });
@@ -369,4 +369,14 @@ test("three 304 on empty slices mean unchanged", async () => {
   const answer = await fetchPrices({ fetch, previous: first.file });
   assert.equal(answer.result, "unchanged");
   assert.deepEqual(calls.slice(1).map((c) => c.headers["if-none-match"]), ["w1", "a1", "c1"]);
+});
+
+test("an answer with no lines field fails, with or without core", async () => {
+  for (const body of [{}, { core: core() }, { lines: null }, { core: core(), lines: "none" }]) {
+    const plan = { ...plain, UniqueArmours: ok(body) };
+    const answer = await fetchPrices({ fetch: fake(plan).fetch, now: fixedNow });
+    assert.equal(answer.result, "failed");
+  }
+  const answer = await fetchPrices({ fetch: fake({ ...plain, UniqueArmours: ok({ core: core() }) }).fetch });
+  assert.match(answer.error, /no lines in the answer/);
 });

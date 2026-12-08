@@ -163,8 +163,8 @@ export async function fetchPrices({ fetch, previous = null, leagueWanted = null,
     }
     if (response.status !== 200) return failed(`${type}: HTTP ${response.status}`);
     const body = await response.json();
-    // a league that has just started (or ended) lists nothing: an empty slice, with or without `core`, gives no rows and no currency
-    if (isObject(body) && (body.lines === undefined || (Array.isArray(body.lines) && body.lines.length === 0))) {
+    // a league that has just started (or ended) lists nothing: an empty slice (`lines` is an empty list), with or without `core`, gives no rows and no currency
+    if (isObject(body) && Array.isArray(body.lines) && body.lines.length === 0) {
       parts[type] = [];
       const lastModified = response.headers.get("last-modified") ?? "";
       sources[type] = { etag: response.headers.get("etag") ?? "", lastModified, count: 0 };
