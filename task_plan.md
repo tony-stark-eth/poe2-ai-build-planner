@@ -183,6 +183,7 @@ Detailplan mit den Zusagen je Ereignis, den Aufgaben des Auftraggebers mit Datum
 - [x] Exporter von PoB2 ohne Oberfläche (`scripts/datamine/pob-export/`, 8. Dezember): Rohdateien per `-PobLists`, Probe auf 0.5 gegen den gepinnten Stand bis aufs Byte gleich außer fünf Dateien mit neuerem Patch; Baum und Bilder nicht
 - [x] Baum samt Aufstiegsklassen aus eigenen Spieldaten (`texture.lua`, `mathfix.lua`, 8. Dezember): nur mit Dateien vom Laptop in einem Durchgang bis aufs Byte gleich, Bildblätter eingeschlossen
 - [x] Neue Uniques aus eigenen Spieldaten (`scripts/datamine/uniques/`, 8. Dezember): Bericht aus den Dateien plus Itemtext mit Strg+Alt+C; auf 0.4 zu 0.5 Text und Spannen bei 56 von 56 neuen Uniques richtig, mit echtem Itemtext noch ungeprüft
+- [x] Neue Gems aus eigenen Spieldaten (`gem-templates.lua`, 8. Dezember): Vorlagen für PoB2s Skript `skills` aus den Tabellen; Probe 17 von 38 Einträgen bis aufs Byte gleich, 2 bis auf die Reihenfolge der Flags, Rest braucht Handarbeit
 - [ ] Fehler vom Starttag und Hotfixes des Baums
 
 ### M6 Nach dem Start (bis etwa 24. Dezember)
