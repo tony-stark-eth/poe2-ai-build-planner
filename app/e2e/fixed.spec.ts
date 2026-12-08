@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
+import { TREE_SOURCE } from "../src/data/sources";
 
 // Invented data in the shape of the export; real game data never enters the repository.
 const fixture = readFileSync(new URL("../tests/fixtures/tree.json", import.meta.url), "utf8");
@@ -18,7 +19,7 @@ test("shows the counts from the intercepted export", async ({ page }) => {
   await expect(page.getByTestId("node-count")).toHaveText("8");
   await expect(page.getByTestId("edge-count")).toHaveText("6");
   await expect(page.getByTestId("class-count")).toHaveText("2");
-  await expect(page.getByTestId("data-version")).toHaveText("0.5.5");
+  await expect(page.getByTestId("data-version")).toHaveText(TREE_SOURCE.version);
   await expect(page.getByTestId("data-origin")).toHaveText("network");
   await expect(page.getByTestId("disclaimer")).toHaveText(
     "Not affiliated with or endorsed by Grinding Gear Games.",

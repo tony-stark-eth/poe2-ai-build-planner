@@ -1,5 +1,8 @@
+import { readFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 import { expect, type Locator, type Page } from "@playwright/test";
+import { TREE_SOURCES } from "../src/data/sources";
+import { engineKnowsTree, type ManifestPaths } from "../src/data/tree-version";
 
 // Everything here is invented: no game data and no game art enter the repository.
 
@@ -10,6 +13,19 @@ export const PUBLISHED_URL = "https://tony-stark-eth.github.io/poe2-ai-build-pla
 /** The price file (GitHub Pages); fixed specs answer 404 too. */
 export const PRICES_URL = "https://tony-stark-eth.github.io/poe2-ai-build-planner/prices/uniques.json";
 const cors = { "access-control-allow-origin": "*" };
+
+const MANIFEST = JSON.parse(
+  readFileSync(new URL("../src/engine/pob-manifest.json", import.meta.url), "utf8"),
+) as ManifestPaths;
+const FIRST_KNOWN = TREE_SOURCES.findIndex((s) => engineKnowsTree(s, MANIFEST));
+/**
+ * The tree sources the specs run on: from the newest one the pinned PoB2 knows. When GGG's export for a new game version is
+ * in `sources.ts` before PoB2 knows its tree (launch day), the app starts in tree mode, which has specs of its own
+ * (treemode.spec.ts); every other spec runs on the version with numbers, as the player gets it with "Use ... with numbers".
+ */
+export const ENGINE_SOURCES = FIRST_KNOWN < 0 ? TREE_SOURCES : TREE_SOURCES.slice(FIRST_KNOWN);
+/** The game version the specs run on (see ENGINE_SOURCES). */
+export const ENGINE_VERSION = (ENGINE_SOURCES[0] ?? TREE_SOURCES[0])?.version ?? "";
 
 interface Spec {
   id: number;
@@ -197,6 +213,13 @@ export async function serveFixture(
   options: { atlas?: boolean; tree?: string } = {},
 ): Promise<void> {
   const body = options.tree ?? fixtureTree();
+  if (ENGINE_SOURCES.length !== TREE_SOURCES.length) {
+    // a spec that sets the hook itself (tree mode, tree check) keeps its own list
+    await page.addInitScript((list) => {
+      const w = window as unknown as Record<string, unknown>;
+      if (w.__plannerSources === undefined) w.__plannerSources = list;
+    }, ENGINE_SOURCES);
+  }
   await page.route(PUBLISHED_URL, (route) => route.fulfill({ status: 404, headers: cors, body: "" }));
   await page.route(PRICES_URL, (route) => route.fulfill({ status: 404, headers: cors, body: "" }));
   await page.route(DATA_URL, (route) =>
@@ -432,7 +455,7 @@ export function storedValue(page: Page, key: string): Promise<unknown> {
 /** The tree and the engine part the library holds for the open build of a game version (both undefined when there is none). */
 export function libraryBuild(
   page: Page,
-  gameVersion = "0.5.5",
+  gameVersion = ENGINE_VERSION,
 ): Promise<{ id: string | null; tree: unknown; engine: unknown }> {
   return page.evaluate(
     (version) =>
