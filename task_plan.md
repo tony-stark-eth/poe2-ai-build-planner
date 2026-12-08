@@ -184,7 +184,7 @@ Detailplan mit den Zusagen je Ereignis, den Aufgaben des Auftraggebers mit Datum
 - [x] Baum samt Aufstiegsklassen aus eigenen Spieldaten (`texture.lua`, `mathfix.lua`, 8. Dezember): nur mit Dateien vom Laptop in einem Durchgang bis aufs Byte gleich, Bildblätter eingeschlossen
 - [x] Neue Uniques aus eigenen Spieldaten (`scripts/datamine/uniques/`, 8. Dezember): Bericht aus den Dateien plus Itemtext mit Strg+Alt+C; auf 0.4 zu 0.5 Text und Spannen bei 56 von 56 neuen Uniques richtig, mit echtem Itemtext noch ungeprüft
 - [x] Unique-Mods ohne Kopie (8. Dezember, `docs/plan/M5-starttag.md`): aus den Mod-Kennungen allein 20 von 20 sicheren Zuordnungen richtig, aber nur bei 4 von 56 Items, also kein Ersatz; aus poe2db.tw (`poe2db.mjs`, eine Anfrage für alle Items) 49 von 56 neuen und 378 von 410 Einträgen mit gleichen Texten und Spannen. Vor 1.0 hat poe2db für neue Uniques keine Spannen; am Starttag Übersicht neu holen, für den Rest bleibt die Kopie
-- [x] Neue Gems aus eigenen Spieldaten (`gem-templates.lua`, 8. Dezember): Vorlagen für PoB2s Skript `skills` aus den Tabellen; Probe 17 von 38 Einträgen bis aufs Byte gleich, 2 bis auf die Reihenfolge der Flags, Rest braucht Handarbeit
+- [x] Neue Gems aus eigenen Spieldaten (`gem-templates.lua`, 8. Dezember): Vorlagen für PoB2s Skript `skills` aus den Tabellen; Probe 17 von 38 Einträgen bis aufs Byte gleich, 2 bis auf die Reihenfolge der Flags, Rest braucht Handarbeit; zweite Runde lernt aus den gehaltenen Einträgen (`statMap`, Flags, `#from item`, Datei): in fünf Runden über alle Gems 541 von 1.109 gleich statt 450
 - [ ] Fehler vom Starttag und Hotfixes des Baums
 
 ### M6 Nach dem Start (bis etwa 24. Dezember)
