@@ -1,0 +1,190 @@
+{
+  "gameVersion": "1.0.0",
+  "treeVersion": "1_0",
+  "checked": "2026-12-08",
+  "facts": [
+    {
+      "id": "acts.newacts",
+      "topic": "acts",
+      "statement": "Acts 5 and 6 are new in 1.0 and hold 24 areas between them.",
+      "values": { "firstNewAct": 5, "lastNewAct": 6, "newAreas": 24 },
+      "source": "https://pathofexile2.com/community/post/683",
+      "sourcePatch": "1.0.0",
+      "sourceDate": "2026-12-08"
+    },
+    {
+      "id": "acts.order",
+      "topic": "acts",
+      "statement": "The campaign has six acts. The interludes are gone; the patch notes say their content was moved to other parts of the game.",
+      "values": { "acts": 6, "interludes": 0 },
+      "source": "https://pathofexile2.com/community/post/683",
+      "sourcePatch": "1.0.0",
+      "sourceDate": "2026-12-08"
+    },
+    {
+      "id": "gems.sekhemasspiritgem",
+      "topic": "gems",
+      "statement": "The first defeat of Rattlecage, the Earthbreaker in the Trial of the Sekhemas drops an Uncut Spirit Gem.",
+      "values": {},
+      "source": "https://pathofexile2.com/community/post/683",
+      "sourcePatch": "1.0.0",
+      "sourceDate": "2026-12-08"
+    }
+  ],
+  "unconfirmed": [
+    {
+      "id": "acts.act1",
+      "topic": "acts",
+      "found": "In 0.5.5 Act 1 covered area levels 1 to 15. The 1.0.0 notes give no area levels and say that campaign experience was adjusted so that characters fall behind the monsters less often.",
+      "why": "No source names the area levels of 1.0 yet; the game files of 1.0 will, on launch day.",
+      "source": "https://pathofexile2.com/community/post/683"
+    },
+    {
+      "id": "acts.act2",
+      "topic": "acts",
+      "found": "In 0.5.5 Act 2 covered area levels 16 to 31. The 1.0.0 notes give no area levels.",
+      "why": "No source names the area levels of 1.0 yet.",
+      "source": "https://pathofexile2.com/community/post/683"
+    },
+    {
+      "id": "acts.act3",
+      "topic": "acts",
+      "found": "In 0.5.5 Act 3 covered area levels 33 to 45. The 1.0.0 notes give no area levels.",
+      "why": "No source names the area levels of 1.0 yet.",
+      "source": "https://pathofexile2.com/community/post/683"
+    },
+    {
+      "id": "acts.act4",
+      "topic": "acts",
+      "found": "In 0.5.5 Act 4 covered area levels 46 to 53. The 1.0.0 notes give no area levels.",
+      "why": "No source names the area levels of 1.0 yet.",
+      "source": "https://pathofexile2.com/community/post/683"
+    },
+    {
+      "id": "acts.act5",
+      "topic": "acts",
+      "found": "Act 5 is new in 1.0. No source names its area levels.",
+      "why": "Not yet played or published.",
+      "source": "https://pathofexile2.com/community/post/683"
+    },
+    {
+      "id": "acts.act6",
+      "topic": "acts",
+      "found": "Act 6 is new in 1.0. No source names its area levels.",
+      "why": "Not yet played or published.",
+      "source": "https://pathofexile2.com/community/post/683"
+    },
+    {
+      "id": "acts.interluderewards",
+      "topic": "acts",
+      "found": "The 1.0.0 notes switch off six quests of the interludes and say that the interludes' content moved elsewhere. In 0.5.5 some interlude quests gave lasting rewards.",
+      "why": "The notes do not say which quests give those rewards now; Path of Building 2's quest data will, once it knows 1.0.",
+      "source": "https://pathofexile2.com/community/post/683"
+    },
+    {
+      "id": "ascendancy.first",
+      "topic": "ascendancy",
+      "found": "In 0.5.5 the first trial gave points 1 and 2, the Trial of the Sekhemas from Act 2, the Trial of Chaos from Act 3. The 1.0.0 notes change details of the Sekhemas but not the points or where the trials are.",
+      "why": "Not stated for 1.0.",
+      "source": "https://pathofexile2.com/community/post/683"
+    },
+    {
+      "id": "ascendancy.sekhemasentrance",
+      "topic": "ascendancy",
+      "found": "In 0.5.5 the entrance to the Trial of the Sekhemas was in Act 2 at area level 22. The 1.0.0 notes do not name its place, and campaign experience was adjusted.",
+      "why": "Not stated for 1.0; the game files of 1.0 will name the area and its level.",
+      "source": "https://pathofexile2.com/community/post/683"
+    },
+    {
+      "id": "ascendancy.steps",
+      "topic": "ascendancy",
+      "found": "For 0.5 the sources disagreed on which step gives points 3 to 8. The 1.0.0 notes do not speak of it.",
+      "why": "Open since 0.5.5.",
+      "source": "https://pathofexile2.com/community/post/683"
+    },
+    {
+      "id": "ascendancy.structure",
+      "topic": "ascendancy",
+      "found": "In 0.5.5 a character earned 8 ascendancy points in 4 steps of 2. The 1.0.0 notes add four ascendancy classes but do not mention the number of points.",
+      "why": "Not stated for 1.0.",
+      "source": "https://pathofexile2.com/community/post/683"
+    },
+    {
+      "id": "endgame.waystonetier",
+      "topic": "endgame",
+      "found": "In 0.5.5 tier 1 waystones were at area level 65, up to tier 16 at 80. The 1.0.0 notes rebuild the Atlas tree and make waystones show their monster level, but give no levels.",
+      "why": "Not stated for 1.0.",
+      "source": "https://pathofexile2.com/community/post/683"
+    },
+    {
+      "id": "gems.firstavailable",
+      "topic": "gems",
+      "found": "For 0.5.5, quests in Act 1 and Act 2 were said to give uncut skill and support gems. The 1.0.0 notes do not list quest rewards.",
+      "why": "Open since 0.5.5.",
+      "source": "https://pathofexile2.com/community/post/683"
+    },
+    {
+      "id": "gems.uncutdroplevels",
+      "topic": "gems",
+      "found": "In 0.5.5 uncut skill and support gems had drop level 4, uncut spirit gems 12. The 1.0.0 notes do not mention drop levels.",
+      "why": "Not stated for 1.0.",
+      "source": "https://pathofexile2.com/community/post/683"
+    },
+    {
+      "id": "gems.uncutskillrange",
+      "topic": "gems",
+      "found": "In 0.5.5 uncut skill gems existed for levels 1 to 20. The 1.0.0 notes let the Hooded One turn a gem back into an uncut gem of the same level, but name no range.",
+      "why": "Not stated for 1.0.",
+      "source": "https://pathofexile2.com/community/post/683"
+    },
+    {
+      "id": "itemlevel.rule",
+      "topic": "itemLevel",
+      "found": "Item level follows the area level, with a bonus for stronger monsters; unofficial sources for 0.5 differ on the bonus. The 1.0.0 notes do not speak of it.",
+      "why": "Open since 0.5.5.",
+      "source": "https://pathofexile2.com/community/post/683"
+    },
+    {
+      "id": "spirit.gear",
+      "topic": "spirit",
+      "found": "For 0.5.5 Spirit came from quests and gear. The 1.0.0 notes lower the Spirit of several unique items and give no rule per gear slot.",
+      "why": "Not stated for 1.0.",
+      "source": "https://pathofexile2.com/community/post/683"
+    },
+    {
+      "id": "supportsockets.campaign",
+      "topic": "supportSockets",
+      "found": "For 0.5 the campaign was said to give at least one Lesser Jeweller's Orb as a fixed drop.",
+      "why": "Open since 0.5.5; the 1.0.0 notes do not speak of it.",
+      "source": "https://pathofexile2.com/community/post/683"
+    },
+    {
+      "id": "supportsockets.greater",
+      "topic": "supportSockets",
+      "found": "In 0.5.5 a Greater Jeweller's Orb set a skill gem to 4 support sockets, drop level 45. The 1.0.0 notes do not mention Jeweller's Orbs.",
+      "why": "Not stated for 1.0.",
+      "source": "https://pathofexile2.com/community/post/683"
+    },
+    {
+      "id": "supportsockets.lesser",
+      "topic": "supportSockets",
+      "found": "In 0.5.5 a Lesser Jeweller's Orb set a skill gem to 3 support sockets, drop level 25. The 1.0.0 notes do not mention Jeweller's Orbs.",
+      "why": "Not stated for 1.0.",
+      "source": "https://pathofexile2.com/community/post/683"
+    },
+    {
+      "id": "supportsockets.perfect",
+      "topic": "supportSockets",
+      "found": "In 0.5.5 a Perfect Jeweller's Orb set a skill gem to 5 support sockets, drop level 65. The 1.0.0 notes do not mention Jeweller's Orbs.",
+      "why": "Not stated for 1.0.",
+      "source": "https://pathofexile2.com/community/post/683"
+    },
+    {
+      "id": "supportsockets.start",
+      "topic": "supportSockets",
+      "found": "In 0.5.5 a skill gem started with 2 support sockets. The 1.0.0 notes do not mention the number.",
+      "why": "Not stated for 1.0; the game files of 1.0 will give the sockets by gem level.",
+      "source": "https://pathofexile2.com/community/post/683"
+    }
+  ]
+}

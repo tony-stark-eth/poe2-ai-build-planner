@@ -1,0 +1,85 @@
+{
+  "gameVersion": "1.0.0",
+  "treeVersion": "1_0",
+  "checked": "2026-12-08",
+  "facts": [
+    {
+      "skill": "Living Bomb",
+      "statement": "The explosion needs enough other damage on the same enemy.",
+      "source": "The planner's own reading for game version 0.5.5, carried over: the 1.0.0 patch notes (https://pathofexile2.com/community/post/683, 2026-12-08) only make the limit of one seed count per enemy; the engine's figure does not include that condition."
+    },
+    {
+      "skill": "Bone Cage",
+      "statement": "The spikes hit only enemies that walk into them.",
+      "source": "The planner's own reading for game version 0.5.5, carried over: the 1.0.0 patch notes (https://pathofexile2.com/community/post/683, 2026-12-08) change only a quality effect of one ascendancy; the engine's figure does not include that condition."
+    },
+    {
+      "skill": "Snap",
+      "statement": "The blast needs a frozen, shocked or ignited enemy to consume.",
+      "source": "The planner's own reading for game version 0.5.5, carried over: the 1.0.0 patch notes (https://pathofexile2.com/community/post/683, 2026-12-08) change its cast time, remove its cooldown and let it consume Freeze more than once on rare and unique enemies, but it still consumes an ailment; the engine's figure does not include that condition."
+    },
+    {
+      "skill": "Firestorm",
+      "statement": "The figure counts every bolt of the storm as a hit on the same enemy, while the bolts are spread over the area.",
+      "source": "The planner's own reading for game version 0.5.5, carried over: the 1.0.0 patch notes (https://pathofexile2.com/community/post/683, 2026-12-08) change only its damage and the Fire Infusion bonus; the engine's figure does not include that condition."
+    },
+    {
+      "skill": "Icestorm",
+      "statement": "The figure counts every bolt of the storm as a hit on the same enemy, while the bolts are spread over the area.",
+      "source": "The planner's own reading for game version 0.5.5, carried over: the 1.0.0 patch notes (https://pathofexile2.com/community/post/683, 2026-12-08) do not mention the skill; the engine's figure does not include that condition."
+    },
+    {
+      "skill": "Rain of Arrows",
+      "statement": "The figure counts every arrow of the rain as a hit on the same enemy, while the arrows are spread over the area.",
+      "source": "The planner's own reading for game version 0.5.5, carried over: the 1.0.0 patch notes (https://pathofexile2.com/community/post/683, 2026-12-08) make it fire more often with a Frenzy Charge and improve where the arrows land, but they still fall over an area; the engine's figure does not include that condition."
+    },
+    {
+      "skill": "Thunderstorm",
+      "statement": "The figure counts every lightning strike of the storm as a hit on the same enemy, while the strikes are spread over the area.",
+      "source": "The planner's own reading for game version 0.5.5, carried over: the 1.0.0 patch notes (https://pathofexile2.com/community/post/683, 2026-12-08) change only its quality effect; the engine's figure does not include that condition."
+    },
+    {
+      "skill": "Raging Spirits",
+      "statement": "The spirits appear only when you cast a Fire Spell yourself; how many are out depends on how often you cast.",
+      "source": "The planner's own reading for game version 0.5.5, carried over: the 1.0.0 patch notes (https://pathofexile2.com/community/post/683, 2026-12-08) move it to the Witch's page of gem cutting and fix spirits that appeared for spells that are not Fire spells; the engine's figure counts the spirits as present.",
+      "needs": { "types": ["Fire", "Spell"], "verb": "cast" }
+    },
+    {
+      "skill": "Incinerate",
+      "statement": "The flames burn fuel that builds only from mana you spend on other skills, and none builds while you channel.",
+      "source": "The planner's own reading for game version 0.5.5, carried over: the 1.0.0 patch notes (https://pathofexile2.com/community/post/683, 2026-12-08) change only its damage and its movement penalty; the engine's figure counts the fuel as present."
+    },
+    {
+      "skill": "Bloodhound's Mark",
+      "statement": "The explosion comes only when the marked enemy is heavily stunned, or dies after losing enough blood.",
+      "source": "The planner's own reading for game version 0.5.5, carried over: the 1.0.0 patch notes (https://pathofexile2.com/community/post/683, 2026-12-08) do not mention the skill; the engine's figure does not include that condition."
+    },
+    {
+      "skill": "Magnetic Salvo",
+      "statement": "The missiles do their full damage only next to arrows or bolts that your other Lightning Attacks left behind.",
+      "source": "The planner's own reading for game version 0.5.5, carried over: the 1.0.0 patch notes (https://pathofexile2.com/community/post/683, 2026-12-08) do not mention the skill; the engine's figure does not include that condition."
+    },
+    {
+      "skill": "Walking Calamity",
+      "statement": "The skill is ready only after you kept gaining Rage on a full Rage meter, and it works only in Bear form.",
+      "source": "The planner's own reading for game version 0.5.5, carried over: the 1.0.0 patch notes (https://pathofexile2.com/community/post/683, 2026-12-08) change only a quality effect of one ascendancy and fix modifiers to Glory gain for it; the engine's figure does not include that condition."
+    },
+    {
+      "skill": "Hexblast",
+      "statement": "The blast needs a curse on the enemy, and before half of the curse's time has run it deals 65% less damage over half the area.",
+      "source": "The 1.0.0 patch notes (https://pathofexile2.com/community/post/683, 2026-12-08), in own words: the wait for half of the curse's time is no longer required and became a penalty instead; the planner assumes the engine's figure is the full blast, to be checked against the first Path of Building 2 with the gems of 1.0."
+    }
+  ],
+  "supports": [
+    {
+      "support": "Minion Pact I",
+      "statement": "The gain needs a minion with enough life, and every use drains that minion.",
+      "source": "The planner's own reading for game version 0.5.5, carried over: the 1.0.0 patch notes (https://pathofexile2.com/community/post/683, 2026-12-08) do not mention the Support Gem; the engine's figure counts the gain whenever the build has a minion."
+    },
+    {
+      "support": "Minion Pact II",
+      "statement": "The gain needs a minion with enough life, and every use drains that minion.",
+      "source": "The planner's own reading for game version 0.5.5, carried over: the 1.0.0 patch notes (https://pathofexile2.com/community/post/683, 2026-12-08) do not mention the Support Gem; the engine's figure counts the gain whenever the build has a minion."
+    }
+  ]
+}
