@@ -1,12 +1,17 @@
 import { sha256Hex } from "../engine/files";
-import facts055 from "./skill-facts/0.5.5.json?raw";
 
 /**
  * Skills whose damage figure assumes something the data does not say: one hand-written sentence per skill, in own words,
  * one file per game version (loaded like the campaign facts, never another version's). The fixed rule "best build for a
  * class" sets these skills aside as needing preparation. Skills are named as Path of Building 2 names them.
+ * Every file of the folder counts, in the order of its name: a new game version is a new file there and nothing else,
+ * the same folder the engine test reads when it asks for a file of the pinned tree version.
  */
-const FILES: readonly string[] = [facts055];
+const FILES: readonly string[] = Object.entries(
+  import.meta.glob<string>("./skill-facts/*.json", { query: "?raw", import: "default", eager: true }),
+)
+  .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+  .map(([, text]) => text);
 
 /**
  * What a skill needs of another skill the player uses on their own: the PoB2 skill type names the triggering skill must all

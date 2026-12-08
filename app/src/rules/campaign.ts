@@ -1,13 +1,18 @@
 import { sha256Hex } from "../engine/files";
-import facts055 from "./campaign/0.5.5.json?raw";
 
 /**
  * The campaign facts Path of Building 2 does not hold (level range of the acts, ascendancy trials, support sockets,
  * endgame entry): one hand-curated file per game version, each line in own words with its source. This is the third
  * exception to "no game data in the repository" (CLAUDE.md). A file of an older game version stays, so that a guide
  * made for it can be made again; a correction changes the file's id, which every answer names.
+ * Every file of the folder counts, in the order of its name: a new game version is a new file there and nothing else,
+ * the same folder the engine test reads when it asks for a file of the pinned tree version.
  */
-const FILES: readonly string[] = [facts055];
+const FILES: readonly string[] = Object.entries(
+  import.meta.glob<string>("./campaign/*.json", { query: "?raw", import: "default", eager: true }),
+)
+  .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+  .map(([, text]) => text);
 
 export const CAMPAIGN_TOPICS = [
   "acts",
