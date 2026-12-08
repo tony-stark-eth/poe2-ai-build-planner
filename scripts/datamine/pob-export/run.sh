@@ -11,7 +11,8 @@
 #                           as made from the lists of GGPKData:GetNeededFiles.
 #                           It is copied first and never written to.
 #   script ...              names from src/Export/Scripts; none means the GUI's
-#                           "Run All" order.
+#                           "Run All" order. /harness/<file>.lua runs a script
+#                           of this folder instead (gem-templates.lua).
 #
 #                           A name that starts with "/extra/" is a script of
 #                           our own, read from the folder EXTRA.
@@ -28,7 +29,7 @@
 # The orbit line PNGs come from GIMP and NVIDIA's texture tools, which the
 # exporter only calls on Windows: they are not made here.
 #
-# Environment: WORK (a folder for the copy of the game files and the log;
+# Environment: POBX_* (passed on to the scripts), WORK (a folder for the copy of the game files and the log;
 # default: a new folder under ${TMPDIR:-/tmp}), IMAGE (default PoB2's test image),
 # EXTRA (a folder of own scripts, mounted read-only at /extra), OUT (a folder
 # own scripts may write to, mounted at /out), ZSTD_DIR (where zstd 1.5.7 is
@@ -88,8 +89,11 @@ fi
 touch "$WORK/started"
 sleep 1
 set +e
+# Variables named POBX_* reach the scripts (our own scripts read their options there).
+env | grep '^POBX_' >"$WORK/env" || true
 docker run --rm --security-opt no-new-privileges \
 	--user "$(id -u):$(id -g)" \
+	--env-file "$WORK/env" \
 	-e HOME=/tmp -e PWD=/workdir/src/Export -e DUMP_TABLES \
 	-v "$CLONE":/workdir \
 	-v "$WORK/ggpk":/workdir/src/Export/ggpk \

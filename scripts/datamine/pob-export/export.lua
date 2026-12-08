@@ -9,6 +9,8 @@
 --
 -- Arguments: script names to run, in that order, or nothing for the GUI's
 -- "Run All" order (statdesc first, then the list from the last to the first).
+-- A name that starts with /harness/ (this folder, e.g. /harness/gem-templates.lua)
+-- or /extra/ (the folder EXTRA of run.sh) is a script of ours, run by its path.
 -- Each script ends with one line on stdout:  @@ <name> ok <seconds>
 --                                        or  @@ <name> error <first line>
 --
@@ -182,7 +184,8 @@ for _, script in ipairs(order) do
 	firstErrorLine = nil
 	local start = GetTime()
 	-- PLoadModule returns the error message or nil; pcall only guards us.
-	local path = script:match("^/extra/") and script or ("Scripts/" .. script .. ".lua")
+	-- A name that starts with /extra/ or /harness/ is a script of ours, not one of PoB2's.
+	local path = (script:match("^/extra/") or script:match("^/harness/")) and script or ("Scripts/" .. script .. ".lua")
 	local _, err = pcall(PLoadModule, path)
 	if err then
 		failed = failed + 1

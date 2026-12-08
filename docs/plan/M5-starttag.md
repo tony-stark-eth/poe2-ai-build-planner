@@ -184,7 +184,7 @@ Was nicht geht oder Handarbeit bleibt:
 
 - `passivetree` und `assets` laufen seit dem 8. Dezember auch (siehe unten); nur die PNG-Bilder der Bahnlinien macht PoB2 mit GIMP und NVIDIAs Werkzeugen unter Windows, sie bleiben wie committet.
 - Neue Uniques: PoB2 pflegt ihre Mod-Listen von Hand (`src/Export/Uniques/*.lua`), das Skript `uModsToText` macht nur Text daraus. Eigene Lösung siehe unten.
-- Neue Gems: Die Skill-Dateien entstehen aus Vorlagen (`src/Export/Skills/*.txt`); ein neuer Gem braucht dort einen Eintrag.
+- Neue Gems: Die Skill-Dateien entstehen aus Vorlagen (`src/Export/Skills/*.txt`); ein neuer Gem braucht dort einen Eintrag. Eigene Lösung siehe unten.
 - Risiko wie beim Schema von `pathofexile-dat`: Ändert 1.0 den Aufbau einer Tabelle, muss `src/Export/spec.lua` nachziehen, sonst liest der Exporter Spalten falsch.
 
 ### Baum samt Aufstiegsklassen aus eigenen Spieldaten (8. Dezember)
@@ -217,3 +217,11 @@ Gemessen als echter Versionswechsel (alt: PoB2 v0.15.0 mit den Daten von 0.4, Ei
 - Durch PoB2s eigenes `uModsToText`: zwei von drei Einträgen gleich bis auf die Zeile `League`, der dritte hatte die eingebaute Mod doppelt, weil dem Test-Text die Marke „(implicit)“ fehlte, die eine echte Kopie trägt.
 
 Grenze: Der Itemtext der Messung ist aus PoB2s Daten erzeugt; eine echte Kopie aus PoE2 mit Strg+Alt+C ist noch nicht gesehen. Erster Schritt am Starttag: ein bekanntes Unique kopieren und mit `from-copy.mjs` prüfen.
+
+### Neue Gems aus eigenen Spieldaten (8. Dezember)
+
+PoB2 macht die Skill-Daten (`src/Data/Skills/*.lua`, `Gems.lua`) mit seinem Skript `skills` aus Vorlagen in `src/Export/Skills/*.txt`; ein Gem ohne Eintrag dort fehlt in den Daten. `scripts/datamine/pob-export/gem-templates.lua` schreibt für jeden Gem der Tabellen ohne Eintrag einen: `#skill`, ein `#set` je sichtbarem Wertesatz, `#flags` aus den Skill-Typen, `#mods`, `#skillEnd`, `#from tree` für Skills aus Knoten, eingefügt in die Datei und an die Stelle, an der PoB2s Wartende ihn hinschreiben würden. Lauf: `POBX_GEMS_MODE=write run.sh <Klon> <Rohdateien> /harness/gem-templates.lua skills` (ohne `POBX_GEMS_MODE` nur Bericht). Gems, die die Tabellen als unbenutzt oder nicht veröffentlicht zeigen, überspringt es und nennt sie.
+
+Probe (`gem-rehearse.mjs`, Dateien von 0.5 vom Laptop, Klon am gepinnten Stand `601768bd1`): 30 Gems aus den Vorlagen nehmen, neu schreiben lassen, `skills` laufen lassen und mit den committeten Daten vergleichen. Von mir selbst wiederholt mit gleichem Ergebnis: 17 von 38 Einträgen geben bis aufs Byte gleiche Daten, 2 weitere nur mit anderer Reihenfolge der Flags; `Gems.lua` gleich, kein Eintrag außerhalb der Stichprobe verändert. Über alle Gems: Supports ohne Handarbeit 158 von 173 gleich, aktive Skills 158 von 257. Die Flags stimmen ganz bei 53 %, die Haupt-Flags (attack, spell, melee, projectile, minion, totem) bei 82 %. Im Lauf des Agenten auf den Dateien von 0.5 meldete es 64 neue Gems; alle laden und rechnen in einem Build (`gem-calc-check.sh`), 32 mit einer Zahl über 0.
+
+Was Handarbeit bleibt: `statMap`-Blöcke in Lua, `#baseMod`, `#minionList`, `#from item` (nur als Hinweis gemeldet), Flags für Fläche und Dauer bei manchen Skills. Ein erzeugter Eintrag ist ein Anfang für den Pull Request im Fork, kein fertiger; die Zahlen eines neuen Skills ohne Handarbeit können fehlen oder falsch sein, darum gehen sie erst mit Freigabe des Auftraggebers in die App.
