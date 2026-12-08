@@ -12,7 +12,8 @@
   which the tool does not read: pass -Patch <version> instead, then the tool downloads the bundles it
   needs from GGG's patch server (patch-poe2.poecdn.com).
 
-  Windows PowerShell 5.1 or PowerShell 7. Needs Node.js 22 or newer (winget install OpenJS.NodeJS.LTS).
+  Windows PowerShell 5.1 or PowerShell 7. Runs pathofexile-dat with Bun when it is on the PATH
+  (winget install Oven-sh.Bun), else with Node.js 22 or newer.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File .\poe2-datamine.ps1
@@ -31,12 +32,14 @@ param(
   [string]$OutRoot = (Join-Path $HOME "poe2-datamine"),
   # Version of pathofexile-dat. "latest" follows the schema updates on launch day; the manifest names the exact one.
   [string]$ToolVersion = "latest",
-  # Tables and columns to export (JSON). Defaults to tables.json next to this script.
-  [string]$TablesFile = (Join-Path $PSScriptRoot "tables.json")
+  # Tables and columns to export (JSON). Empty means tables.json next to this script.
+  [string]$TablesFile = ""
 )
 
 Set-StrictMode -Version 3
 $ErrorActionPreference = "Stop"
+# Windows PowerShell 5.1 leaves $PSScriptRoot empty in parameter defaults, so the default is set here.
+if (-not $TablesFile) { $TablesFile = Join-Path $PSScriptRoot "tables.json" }
 
 function Stop-With([string]$message) {
   Write-Host ""
@@ -77,18 +80,27 @@ function Find-SteamGame {
   return $null
 }
 
-# 1. Node.js
-$node = Get-Command node -ErrorAction SilentlyContinue
-if ($null -eq $node) { Stop-With "Node.js is missing. Install it with: winget install OpenJS.NodeJS.LTS (then open a new window)." }
-$nodeVersion = (& node --version).Trim()
-if ([int]($nodeVersion.TrimStart("v").Split(".")[0]) -lt 22) { Stop-With "Node.js $nodeVersion is too old; pathofexile-dat needs 22 or newer." }
+# 1. Runtime: Bun when it is there (bunx --bun), else Node.js 22 (npx)
+$bun = Get-Command bun -ErrorAction SilentlyContinue
 $npx = Get-Command npx.cmd -ErrorAction SilentlyContinue
-$npm = Get-Command npm.cmd -ErrorAction SilentlyContinue
-if ($null -eq $npx -or $null -eq $npm) { Stop-With "npx.cmd or npm.cmd was not found next to Node.js." }
+if ($null -ne $bun) {
+  $runtime = "bun " + (& $bun.Source --version).Trim()
+  $runner = $bun.Source
+  $runnerArgs = @("x", "--bun")
+} elseif ($null -ne $npx) {
+  $nodeVersion = (& node --version).Trim()
+  if ([int]($nodeVersion.TrimStart("v").Split(".")[0]) -lt 22) { Stop-With "Node.js $nodeVersion is too old; pathofexile-dat needs 22 or newer." }
+  $runtime = "node $nodeVersion"
+  $runner = $npx.Source
+  $runnerArgs = @("--yes")
+} else {
+  Stop-With "Neither Bun nor Node.js was found. Install one: winget install Oven-sh.Bun (or OpenJS.NodeJS.LTS), then open a new window."
+}
 # The exact version is resolved once and named in the manifest, so a result can be made again.
-$toolExact = (& $npm.Source view "pathofexile-dat@$ToolVersion" version 2>$null | Select-Object -Last 1)
-if (-not $toolExact) { Stop-With "npm could not find pathofexile-dat@$ToolVersion (no network?)." }
-$toolExact = "$toolExact".Trim().Trim("'")
+try {
+  $toolExact = (Invoke-RestMethod -UseBasicParsing "https://registry.npmjs.org/pathofexile-dat/$ToolVersion").version
+} catch { $toolExact = $null }
+if (-not $toolExact) { Stop-With "The npm registry did not answer for pathofexile-dat@$ToolVersion (no network?)." }
 
 # 2. Source: an install or a patch version
 if ($Patch -and $GameDir) { Stop-With "Pass either -GameDir or -Patch, not both." }
@@ -110,7 +122,11 @@ if ($Patch -and $Patch -notmatch '^4\.\d+\.\d+(\.\d+)?$') { Stop-With "-Patch mu
 
 # 3. Tables
 if (-not (Test-Path $TablesFile)) { Stop-With "Tables file not found: $TablesFile" }
-$tables = Get-Content $TablesFile -Raw | ConvertFrom-Json
+$tablesText = Get-Content $TablesFile -Raw -Encoding UTF8
+# Assigned before @(): Windows PowerShell 5.1 sends a JSON array down a pipeline as one object.
+$parsedTables = ConvertFrom-Json $tablesText
+$tables = @($parsedTables)
+if ($tables.Count -eq 0) { Stop-With "$TablesFile names no table." }
 
 # 4. Working folder
 $stamp = Get-Date -Format "yyyy-MM-dd_HHmm"
@@ -120,22 +136,23 @@ New-Item -ItemType Directory -Force -Path $work | Out-Null
 # pathofexile-dat takes the PoE2 schema only when the path contains "Path of Exile 2" (an Epic folder does not),
 # so it reads the game through a junction of that name. The junction is removed afterwards, never its target.
 $junction = $null
-$config = [ordered]@{ translations = @("English"); tables = $tables }
 if ($Patch) {
-  $config.Insert(0, "patch", $Patch)
+  $sourceLine = '"patch": ' + (ConvertTo-Json $Patch)
 } else {
   $junction = Join-Path $work "Path of Exile 2"
   New-Item -ItemType Junction -Path $junction -Target $GameDir | Out-Null
-  $config.Insert(0, "steam", $junction)
+  $sourceLine = '"steam": ' + (ConvertTo-Json $junction)
 }
-$configJson = $config | ConvertTo-Json -Depth 6
+# The table list goes in as written: Windows PowerShell 5.1 would turn an array read by ConvertFrom-Json
+# into {"value": [...], "Count": n}, and the tool then exports nothing without an error.
+$configJson = "{`n  $sourceLine,`n  `"translations`": [`"English`"],`n  `"tables`": $($tablesText.Trim())`n}`n"
 [System.IO.File]::WriteAllText((Join-Path $work "config.json"), $configJson, (New-Object System.Text.UTF8Encoding $false))
 
 # 5. Export
 Write-Host "Exporting to $work ..."
 Push-Location $work
 try {
-  & $npx.Source --yes "pathofexile-dat@$toolExact"
+  & $runner @runnerArgs "pathofexile-dat@$toolExact"
   $exitCode = $LASTEXITCODE
 } finally {
   Pop-Location
@@ -148,12 +165,15 @@ if ($exitCode -ne 0) {
 
 # 6. Manifest and summary
 $outDir = Join-Path $work "tables\English"
+# The tool can end with exit 0 and no file (a config it did not understand), so every table is checked.
+$missing = @($tables | Where-Object { -not (Test-Path (Join-Path $outDir ($_.name + ".json"))) } | ForEach-Object { $_.name })
+if ($missing.Count -gt 0) { Stop-With ("pathofexile-dat wrote no file for: " + ($missing -join ", ") + ". See its output above.") }
 $files = @(Get-ChildItem -Path $outDir -Filter *.json)
 $manifest = [ordered]@{
   made = (Get-Date).ToString("s")
   source = $(if ($Patch) { "patch $Patch (patch-poe2.poecdn.com)" } else { "install" })
   tool = "pathofexile-dat@$toolExact"
-  node = $nodeVersion
+  runtime = $runtime
   files = @($files | ForEach-Object { [ordered]@{ name = $_.Name; sha256 = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower() } })
 }
 [System.IO.File]::WriteAllText((Join-Path $work "manifest.json"), ($manifest | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding $false))
@@ -164,23 +184,36 @@ $areasFile = Join-Path $outDir "WorldAreas.json"
 if (Test-Path $areasFile) {
   $areas = Get-Content $areasFile -Raw -Encoding UTF8 | ConvertFrom-Json
   $summary.Add("")
-  $summary.Add("Area levels per act (towns, hideouts and map areas left out):")
-  $areas | Where-Object { -not $_.IsTown -and -not $_.IsHideout -and -not $_.IsMapArea -and $_.AreaLevel -gt 0 } |
-    Group-Object Act | Sort-Object { [int]$_.Name } | ForEach-Object {
+  # Grouped by the id (G<n>_ an act, P<n>_ an interlude in 0.5): the column Act also puts test and endgame areas
+  # in act 1. Checked on 0.5.5: the highest levels per group equal the campaign facts of 0.5.5.
+  $summary.Add("Area levels per campaign group, by area id (towns, hideouts and level 0 left out):")
+  $areas | Where-Object { $_.Id -match '^[A-Z]\d+_' -and -not $_.IsTown -and -not $_.IsHideout -and $_.AreaLevel -gt 0 } |
+    Group-Object { ($_.Id -split '_')[0] } | Sort-Object { $_.Name.Substring(0, 1) }, { [int]$_.Name.Substring(1) } | ForEach-Object {
       $levels = $_.Group | Measure-Object AreaLevel -Minimum -Maximum
-      $summary.Add(("  act {0}: levels {1} to {2}, {3} areas" -f $_.Name, $levels.Minimum, $levels.Maximum, $levels.Count))
+      $acts = ($_.Group | Select-Object -ExpandProperty Act -Unique) -join ","
+      $summary.Add(("  {0}: levels {1} to {2}, {3} areas, column Act {4}" -f $_.Name, $levels.Minimum, $levels.Maximum, $levels.Count, $acts))
     }
+  $actsFile = Join-Path $outDir "Acts.json"
+  if (Test-Path $actsFile) {
+    $actRows = Get-Content $actsFile -Raw -Encoding UTF8 | ConvertFrom-Json
+    $summary.Add("")
+    $summary.Add("Acts table:")
+    $actRows | ForEach-Object { $summary.Add(("  {0} | number {1} | endgame {2}" -f $_.Id, $_.ActNumber, $_.IsEndGame)) }
+  }
   $summary.Add("")
   $summary.Add("Areas whose id or name speaks of a trial or an ascendancy:")
-  $areas | Where-Object { "$($_.Id) $($_.Name)" -match 'Trial|Sekhema|Chaos|Ascend|Labyrinth' } | ForEach-Object {
-    $summary.Add(("  {0} | {1} | act {2} | level {3}" -f $_.Id, $_.Name, $_.Act, $_.AreaLevel))
-  }
+  $areas | Where-Object { "$($_.Id) $($_.Name)" -match 'Trial|Sekhema|Chaos|Ascend|Labyrinth' -and -not $_.IsHideout } |
+    Group-Object Name | ForEach-Object {
+      $first = $_.Group[0]
+      $summary.Add(("  {0} | {1} | act {2} | level {3} | {4} areas" -f $first.Id, $_.Name, $first.Act, $first.AreaLevel, $_.Count))
+    }
 }
 $socketsFile = Join-Path $outDir "GrantedSkillSocketNumbers.json"
 if (Test-Path $socketsFile) {
   $summary.Add("")
   $summary.Add("Support sockets by gem level (GrantedSkillSocketNumbers):")
-  Get-Content $socketsFile -Raw -Encoding UTF8 | ConvertFrom-Json | ForEach-Object {
+  $sockets = Get-Content $socketsFile -Raw -Encoding UTF8 | ConvertFrom-Json
+  $sockets | ForEach-Object {
     $summary.Add(("  level {0}: {1}" -f $_.Level, $_.Sockets))
   }
 }
