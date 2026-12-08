@@ -1,10 +1,11 @@
 // Every name, id and text here is invented.
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { modPool, reworkedUniques } from "./diff.mjs";
+import { convertItem } from "./entry.mjs";
 import {
   buildIndex,
   grantedSkillName,
@@ -13,6 +14,7 @@ import {
   makeRank,
   matchLines,
   normaliseItemLine,
+  parseBases,
   parseCopyText,
   parseModFile,
   parseUniqueBlock,
@@ -166,4 +168,59 @@ test("diff: new ids, clusters of special mods, reworks by numbers or wording", (
       ["FakeWord1", "wording"],
     ],
   );
+});
+
+const fakeClone = (basesLua) => {
+  const dir = mkdtempSync(join(tmpdir(), "uniques-clone-"));
+  mkdirSync(join(dir, "src/Data/Bases"), { recursive: true });
+  writeFileSync(join(dir, "src/Data/Bases/fake.lua"), basesLua);
+  return dir;
+};
+
+test("bases: a Lua line break in the implicit splits its lines", () => {
+  const clone = fakeClone('itemBases["Test Base"] = {\n\ttype = "Helmet",\n\timplicit = "+(5-8) to Glow\\nGrants Skill: Level (1-20) Fake Skill",\n\treq = { level = 10, },\n}\n');
+  const b = parseBases(clone).get("Test Base");
+  assert.deepEqual(b.implicit.split("\n"), ["+(5-8) to Glow", "Grants Skill: Level (1-20) Fake Skill"]);
+  assert.equal(b.reqLevel, 10);
+});
+
+test("entry: the base's implicit and skill drop out, a unique implicit with other ranges stays, a triggered skill counts once", () => {
+  const clone = fakeClone('itemBases["Test Base"] = {\n\ttype = "Helmet",\n\timplicit = "+(5-8) to Glow\\nGrants Skill: Level (1-20) Fake Skill",\n}\n');
+  const newMods = modFile([
+    mod("FakeGlowImplicit1", ["+(10-12) to Glow"]),
+    mod("FakeShine1", ["(15-30)% more Shine"]),
+    mod("FakeTrigger1", ["Trigger Other Skill on Hit"]),
+  ]);
+  const ctx = {
+    newMods,
+    pool: { newIds: new Set(), ids: new Set() },
+    index: buildIndex(newMods),
+    bases: parseBases(clone),
+    known: new Map(),
+    otherNames: [],
+    granted: new Map([
+      ["Fake Skill", ["FakeBaseSkill1"]],
+      ["Other Skill", ["FakeTrigger1"]],
+    ]),
+    hasDump: true,
+  };
+  const item = (implicits) => ({
+    name: "Test Crown",
+    base: "Test Base",
+    reqLevel: 20,
+    implicits,
+    lines: ["20(15-30)% more Shine", "Trigger Other Skill on Hit"],
+    granted: ["Grants Skill: Level 20 Fake Skill", "Grants Skill: Level 20 Other Skill"],
+  });
+  const plain = convertItem(item(["+6(5-8) to Glow"]), ctx);
+  assert.deepEqual(
+    plain.picks.map((p) => p.id),
+    ["FakeShine1", "FakeTrigger1"],
+  );
+  const own = convertItem(item(["+11(10-12) to Glow"]), ctx);
+  assert.deepEqual(
+    own.picks.map((p) => p.id),
+    ["FakeGlowImplicit1", "FakeShine1", "FakeTrigger1"],
+  );
+  assert.match(own.text, /^Implicits: 1$/m);
 });

@@ -27,6 +27,7 @@ import {
   requiredLevel,
 } from "./lib.mjs";
 import { modPool, reworkedUniques } from "./diff.mjs";
+import { guessInput, guessMods } from "./guess.mjs";
 
 const { values: args } = parseArgs({
   options: { old: { type: "string" }, new: { type: "string" }, dump: { type: "string" }, mods: { type: "string" } },
@@ -243,3 +244,49 @@ for (const u of newU) {
 const noText = newU.flatMap((u) => u.current).filter((m) => !newMods.has(m.id));
 console.log("G. granted skills");
 console.log(`  item mods without stat text: ${noText.length}; of them granting a skill: ${gAll}; skill name names one mod: ${pct(gOne, gAll)}; right mod picked: ${pct(gRight, gAll)}`);
+
+// H. Mods to new items from the files alone (guess.mjs), no copy of the item
+const freshGame = game.filter((g) => !oldNames.has(g.name));
+const guess = guessMods({
+  fresh: freshGame,
+  oldNames: [...oldNames],
+  mods: guessInput({ newMods, modRows: readJsonl(join(args.dump, "mods.jsonl")), pool }),
+});
+const truthOf = new Map(truthNew.map((u) => [u.name, new Set(u.mods.map((m) => m.id))]));
+const tiers = new Map();
+let gRightAll = 0;
+let gWrongAll = 0;
+let gMissAll = 0;
+let gTruthAll = 0;
+const perItem = [];
+for (const u of truthNew) {
+  const want = new Set(u.current.filter((m) => newMods.has(m.id)).map((m) => m.id));
+  const got = guess.byItem.get(u.name) ?? [];
+  let right = 0;
+  let wrong = 0;
+  for (const g of got) {
+    const t = tiers.get(g.tier) ?? { n: 0, ok: 0 };
+    t.n++;
+    // Right for the tier: a mod of the item in any variant.
+    if (truthOf.get(u.name).has(g.id)) t.ok++;
+    else wrong++;
+    if (want.has(g.id)) right++;
+    tiers.set(g.tier, t);
+  }
+  const missing = [...want].filter((id) => !got.some((g) => g.id === id)).length;
+  gRightAll += right;
+  gWrongAll += wrong;
+  gMissAll += missing;
+  gTruthAll += want.size;
+  perItem.push({ right, wrong, missing, want: want.size });
+}
+// Assignments to the game names PoB2 never took up cannot be checked.
+const unchecked = freshGame.filter((g) => !truthOf.has(g.name)).reduce((n, g) => n + (guess.byItem.get(g.name)?.length ?? 0), 0);
+console.log("H. mods of new unique items guessed from the files (no copy)");
+for (const tier of ["name", "guessed"]) {
+  const t = tiers.get(tier) ?? { n: 0, ok: 0 };
+  console.log(`  ${tier}: ${t.n} placed, right ${pct(t.ok, t.n)}`);
+}
+console.log(`  placed on names PoB2 never took up (not checkable): ${unchecked}; special mods left unplaced: ${guess.unplaced.length}`);
+console.log(`  per item, over the ${truthNew.length} new items (mods with text, current variant): right ${pct(gRightAll, gTruthAll)}, wrong ${gWrongAll} (not a mod of the item in any variant), missing ${gMissAll}`);
+console.log(`  items with every mod right and none wrong: ${perItem.filter((p) => p.missing === 0 && p.wrong === 0).length}; with at least one right: ${perItem.filter((p) => p.right > 0).length}; with none placed: ${perItem.filter((p) => p.right + p.wrong === 0).length}`);
