@@ -14,7 +14,7 @@ if [ -n "${3:-}" ]; then
 	BASEARGS="-v $(cd "$(dirname "$3")" && pwd)/$(basename "$3"):/base.xml:ro -e BASE=/base.xml"
 fi
 IMAGE=${IMAGE:-ghcr.io/pathofbuildingcommunity/pathofbuilding-tests:latest}
-docker run --rm --security-opt no-new-privileges \
+flock "${XDG_RUNTIME_DIR:-$HOME/.cache}/poe2-planner-docker.lock" docker run --rm --memory="${PLANNER_DOCKER_MEMORY:-6g}" --memory-swap="${PLANNER_DOCKER_MEMORY:-6g}" --security-opt no-new-privileges \
 	--user "$(id -u):$(id -g)" \
 	-e HOME=/tmp -e CI=true -e GEMS="$GEMS" $BASEARGS \
 	-v "$CLONE":/workdir:ro \
