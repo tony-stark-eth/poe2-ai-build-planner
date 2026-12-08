@@ -283,8 +283,20 @@ Die Zeilen unten heißen wie im aktuellen Skript (Gruppen nach Präfix der Kennu
 
 Fallen beim Umziehen von `unconfirmed` nach `facts`:
 
-- **Quelle.** `campaign.test.ts` verlangt für jede Quelle `^https://`. Die Regel aus CLAUDE.md („game files <version>“) fällt damit durch. Vor dem 11. Dezember entscheiden: Der Test muss „game files <Version>“ zulassen (Codeänderung nach dem Einfrieren). Eine URL, die für Spieldateien stimmt, gibt es nicht; ohne die Änderung bleibt ein Wert aus den Spieldateien unter `unconfirmed`.
+- **Quelle.** Erledigt am 8. Dezember: `campaign.test.ts` lässt neben `https://` auch „game files <Version>“ zu (wie CLAUDE.md es vorsieht).
 - **Akte nur alle zusammen.** `actEnds` hört beim ersten fehlenden Akt auf. Akt 1 bis 4 ohne 5 und 6 würden die Kampagne nach Akt 4 enden lassen. `ascendancy.sekhemasentrance` nur zusammen mit Akt 1 bis 3, sonst entfällt der Aufstiegsschritt am Ende von Akt 3.
 - **Eine Kennung nie in beiden Listen.** Der Test prüft das.
 - **Rule version.** Ist `1.0.0.json` dann schon auf `main`, ist jede Korrektur eine Änderung, und `scripts/rule-version-check.mjs` verlangt ein höheres `BEST_RULE_VERSION`.
 - **Datei ohne Akt-Fakten.** Mit `1_0` gepinnt und noch ohne Akte rechnet der Leitfaden in Zehnerstufen, mit dem Widerstandsabzug des Endgames auf jeder Stufe und ohne Aufstiegspunkte. Der Satz „There are no campaign facts …“ erscheint aber nur, wenn gar keine Datei da ist. Darum die Akte vor dem ersten Pin mit `1_0` eintragen.
+
+## Ablauf vom 10. bis 18. Dezember (Nachträge 8. Dezember)
+
+Reihenfolge, damit kein Schritt an einem fehlenden vorigen scheitert:
+
+1. **10. Dezember:** Repository-Variable `POB2_AUTO_PIN` auf `on` setzen (`gh variable set POB2_AUTO_PIN --body on`). Am 8. Dezember ist sie noch nicht gesetzt.
+2. **11. Dezember ab 08:00:** Data Mining wie oben, dann zusätzlich der Bericht von `gem-templates.lua` über die Rohdateien von 1.0 (neue Gems mit Vorlage, Anteil Handarbeit). Neue Werte von `ActiveSkillType` (etwa Stealth oder Haltungen) prüfen: gehört einer in `GATE_NEEDS` (`app/src/best/rule.ts`), braucht es eine Änderung samt höherem `BEST_RULE_VERSION`.
+3. **11. bis 18. Dezember:** Fork-Sync stündlich statt alle sechs Stunden. Ohne Änderung am Workflow: `gh workflow run sync-pob2-fork.yml` je Stunde von Hand oder aus einem Cron auf dem Entwicklungsrechner. Danach wieder nur der Zeitplan.
+4. **Pin auf `1_0` nur mit allen sechs Akten** in `campaign/1.0.0.json` unter `facts` (siehe „Akte nur alle zusammen“).
+5. **Feste Annahmen nach dem Pin prüfen:** `QUEST_POINTS` (24) und `ASCENDANCY_POINTS_MAX` (8) in `app/src/tree/rules.ts` gelten nur ohne Regeln der Engine. Mit `rules-dump` gegen die Quest-Punkte und den Aufstiegs-Höchstwert von 1.0 vergleichen; weicht einer ab, die Konstante mit Quelle anpassen.
+6. **Tests mit festem Stand 0.5.5:** Ein Pin auf `1_0` ändert erwartete Werte in Tests, die `0.5.5` oder `0_5` fest nennen (unter anderem `e2e/fixed.spec.ts`, `e2e/treemode.spec.ts`, `e2e/treecheck.spec.ts`, `e2e/support.ts`, `e2e/mcp.spec.ts` und der Test der Kennzahlen; viele Treffer der Suche nach `0_5` sind dagegen Bild- und Pfadnamen). Die Probe des Versionswechsels mit einem nachgemachten `1_0` zeigt, welche das sind.
+
