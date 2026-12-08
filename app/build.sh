@@ -2,6 +2,7 @@
 # Usage: ./build.sh web | lint | test | e2e | assistant-bridge | linux | android | image
 # Everything runs in Docker; nothing is installed on the host.
 set -euo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../scripts/docker-guard.sh" # memory limit and one container at a time
 cd "$(dirname "$0")"
 
 IMAGE=poe2-planner-app:latest

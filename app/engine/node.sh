@@ -5,6 +5,7 @@
 # Usage: node.sh <clone> <build.xml>... -- <script.mjs> [arguments before the build files]
 # The build files appear as /builds/N.xml and are appended to the script's arguments.
 set -euo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../scripts/docker-guard.sh" # memory limit and one container at a time
 HERE=$(cd "$(dirname "$0")" && pwd)
 APP=$(dirname "$HERE")
 CLONE=$1; shift

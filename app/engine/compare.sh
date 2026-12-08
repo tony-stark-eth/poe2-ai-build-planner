@@ -6,6 +6,7 @@
 # <name>.expected.json next to it with the LuaJIT numbers and the PoB2 commit; they are checked on every run,
 # and WRITE_EXPECTED=1 rewrites them from this LuaJIT run.
 set -uo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../scripts/docker-guard.sh" # memory limit and one container at a time
 HERE=$(cd "$(dirname "$0")" && pwd)
 APP=$(dirname "$HERE")
 ROOT=$(cd "$APP/.." && pwd)
