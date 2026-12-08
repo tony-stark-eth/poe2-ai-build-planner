@@ -181,6 +181,7 @@ Detailplan mit den Zusagen je Ereignis, den Aufgaben des Auftraggebers mit Datum
 - [ ] Fakten zur Kampagne für 1.0 (sechs Akte), sobald belastbare Quellen da sind
 - [x] Skript für Data Mining am Starttag (`scripts/datamine/poe2-datamine.ps1`, 8. Dezember); Ausführung durch den Auftraggeber ab 11. Dezember 08:00 MEZ
 - [x] Exporter von PoB2 ohne Oberfläche (`scripts/datamine/pob-export/`, 8. Dezember): Rohdateien per `-PobLists`, Probe auf 0.5 gegen den gepinnten Stand bis aufs Byte gleich außer fünf Dateien mit neuerem Patch; Baum und Bilder nicht
+- [x] Neue Uniques aus eigenen Spieldaten (`scripts/datamine/uniques/`, 8. Dezember): Bericht aus den Dateien plus Itemtext mit Strg+Alt+C; auf 0.4 zu 0.5 Text und Spannen bei 56 von 56 neuen Uniques richtig, mit echtem Itemtext noch ungeprüft
 - [ ] Fehler vom Starttag und Hotfixes des Baums
 
 ### M6 Nach dem Start (bis etwa 24. Dezember)

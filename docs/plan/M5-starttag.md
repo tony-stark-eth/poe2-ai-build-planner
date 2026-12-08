@@ -183,6 +183,24 @@ Probe am 8. Dezember (Dateien von 0.5 vom Laptop, Klon am gepinnten Stand `60176
 Was nicht geht oder Handarbeit bleibt:
 
 - `passivetree` und `assets` brauchen `passiveskillgraph.psg`, `uiimages1.txt` und alle Sprite-Bilder des Baums, die SimpleGraphic zu Texturen packt; ohne Oberfläche kommen die Koordinaten nicht bytegleich heraus. Den Baum liefert weiter GGGs Export (`passivetree_ggg`) oder PoB2 selbst.
-- Neue Uniques: PoB2 pflegt ihre Mod-Listen von Hand (`src/Export/Uniques/*.lua`), das Skript `uModsToText` macht nur Text daraus.
+- Neue Uniques: PoB2 pflegt ihre Mod-Listen von Hand (`src/Export/Uniques/*.lua`), das Skript `uModsToText` macht nur Text daraus. Eigene Lösung siehe unten.
 - Neue Gems: Die Skill-Dateien entstehen aus Vorlagen (`src/Export/Skills/*.txt`); ein neuer Gem braucht dort einen Eintrag.
 - Risiko wie beim Schema von `pathofexile-dat`: Ändert 1.0 den Aufbau einer Tabelle, muss `src/Export/spec.lua` nachziehen, sonst liest der Exporter Spalten falsch.
+
+### Neue Uniques aus eigenen Spieldaten (8. Dezember)
+
+Die Spieldateien halten Name (`UniqueStashLayout` mit `Words`), Itemklasse und den Text, die Spannen und die Stufe jedes Mods, aber keine Verbindung von Unique zu Mods: Die steht auf GGGs Servern. Die Basis steht nur für ältere Rüstungen und Waffen indirekt da (über die Grafik-Kennung). Darum zwei Schritte:
+
+1. Bericht aus den Dateien: `scripts/datamine/uniques/dump.lua` schreibt die nötigen Tabellen als JSON-Zeilen (`EXTRA=scripts/datamine/uniques OUT=<Scratchpad> run.sh <Klon> <Rohdateien> /extra/dump.lua`), `report.mjs --old <PoB2 der letzten Version> --dump <Ordner> --mods <neue ModItemExclusive.lua>` listet neue Namen, neue Mods und bekannte Uniques mit geändertem Mod-Text und schreibt Entwürfe. Die neue `ModItemExclusive.lua` machen PoB2s Skripte `statdesc mods` auf einer Kopie des Klons.
+2. Itemtext aus dem Spiel: Der Auftraggeber kopiert jedes neue Unique einmal mit Strg+Alt+C (zeigt die Spanne jedes Mods), `from-copy.mjs` macht daraus fertige Einträge für `src/Export/Uniques/*.lua`. Von Hand bleiben `Variant`, `League` und `Source`.
+
+Gemessen als echter Versionswechsel (alt: PoB2 v0.15.0 mit den Daten von 0.4, Eingabe: Dateien von 0.5, Wahrheit: gepinnter Stand `601768bd1`; `measure.mjs`, nennt keine Namen):
+
+- Namen: 433 von 433 gefunden, alle 56 neuen von 0.5 (64 neue Namen in den Dateien, 8 davon hat PoB2 nie aufgenommen).
+- Basis aus der Grafik-Kennung: 262 von 274 Vermutungen richtig, aber nur 7 Vermutungen für die 56 neuen (neue Basen des Endgames); Ringe, Amulette und Gürtel bekommen keine.
+- Zuordnung der Mods ohne Kopie geht nicht: Die 648 neuen Mod-Kennungen halten 192 der 285 Mods der neuen Uniques, benachbarte Zeilen mischen Items.
+- Geänderte bekannte Uniques: Der Bericht findet 12 von 26 Änderungen (12 von 14 Treffern richtig); die anderen bekamen neue Kennungen bei gleichem Text und zeigen sich nur in einer Kopie.
+- Vom Itemtext zum Eintrag: mit Strg+Alt+C Text und Spannen bei 56 von 56 neuen Uniques und 273 von 273 Mods richtig (die Kennung bei 250; die übrigen haben unter anderer Kennung gleichen Text und gleiche Spanne, PoB2 rechnet gleich). Mit Strg+C allein nur 28 von 56. Gewährte Skills 42 von 42.
+- Durch PoB2s eigenes `uModsToText`: zwei von drei Einträgen gleich bis auf die Zeile `League`, der dritte hatte die eingebaute Mod doppelt, weil dem Test-Text die Marke „(implicit)“ fehlte, die eine echte Kopie trägt.
+
+Grenze: Der Itemtext der Messung ist aus PoB2s Daten erzeugt; eine echte Kopie aus PoE2 mit Strg+Alt+C ist noch nicht gesehen. Erster Schritt am Starttag: ein bekanntes Unique kopieren und mit `from-copy.mjs` prüfen.
