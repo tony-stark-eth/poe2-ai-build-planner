@@ -105,20 +105,37 @@ function previousSlice(previous, type) {
 }
 
 /**
+ * The league to ask for. `wanted` (env PRICES_LEAGUE) names one by id or name, case ignored; without it the first entry that is
+ * no hardcore, solo self-found or ruthless league, else the first entry. Null when the list holds nothing usable, or when
+ * `wanted` names no league (a wrong setting must fail, not quietly price another league).
+ */
+export function chooseLeague(leagues, wanted = null) {
+  const list = Array.isArray(leagues)
+    ? leagues.filter((l) => isObject(l) && typeof l.id === "string" && typeof l.name === "string")
+    : [];
+  if (typeof wanted === "string" && wanted.trim() !== "") {
+    const w = wanted.trim().toLowerCase();
+    const hit = list.find((l) => l.id.toLowerCase() === w) ?? list.find((l) => l.name.toLowerCase() === w);
+    return hit ? { id: hit.id, name: hit.name } : null;
+  }
+  const side = /hardcore|\bhc\b|ssf|solo|ruthless/i;
+  const hit = list.find((l) => !side.test(l.id) && !side.test(l.name)) ?? list[0];
+  return hit ? { id: hit.id, name: hit.name } : null;
+}
+
+/**
  * One run. `fetch` takes (url, { headers }) and answers { status, headers: { get }, json() }. Answers `{ result: "unchanged" }`,
  * `{ result: "changed", file }` or `{ result: "failed", error }`. After a failure no further request is made.
  */
-export async function fetchPrices({ fetch, previous = null, userAgent = USER_AGENT, now = () => new Date() }) {
+export async function fetchPrices({ fetch, previous = null, leagueWanted = null, userAgent = USER_AGENT, now = () => new Date() }) {
   const headers = { "user-agent": userAgent, accept: "application/json" };
   const failed = (error) => ({ result: "failed", error });
 
   const leaguesResponse = await fetch(`${BASE}/leagues`, { headers });
   if (leaguesResponse.status !== 200) return failed(`leagues: HTTP ${leaguesResponse.status}`);
   const leagues = await leaguesResponse.json();
-  const first = Array.isArray(leagues) ? leagues[0] : null;
-  if (!isObject(first) || typeof first.id !== "string" || typeof first.name !== "string")
-    return failed("leagues: no league in the answer");
-  const league = { id: first.id, name: first.name };
+  const league = chooseLeague(leagues, leagueWanted);
+  if (!league) return failed(leagueWanted ? "leagues: the league asked for is not in the answer" : "leagues: no league in the answer");
 
   // the recorded validators only hold for the league they were asked for
   const sameLeague = isObject(previous) && isObject(previous.league) && previous.league.id === league.id;
@@ -231,7 +248,7 @@ async function main() {
       previous = null;
     }
   }
-  const answer = await fetchPrices({ fetch, previous });
+  const answer = await fetchPrices({ fetch, previous, leagueWanted: process.env.PRICES_LEAGUE ?? null });
   if (answer.result === "failed") {
     console.error(`No prices: ${answer.error}`);
     process.exitCode = 1;
