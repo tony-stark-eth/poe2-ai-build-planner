@@ -317,3 +317,56 @@ test("a league that is asked for and missing ends the run after one request", as
   const good = await fetchPrices({ fetch: fake(plain).fetch, leagueWanted: "second-id", now: fixedNow });
   assert.equal(good.file.league.id, "second-id");
 });
+
+const emptyOk = (headers = {}) => ok({ lines: [] }, headers);
+
+test("every overview empty, with or without core: a file with the league and no rows", async () => {
+  const plan = {
+    leagues: leaguesOk,
+    UniqueWeapons: ok({ core: { primary: "test-orb", items: [], rates: {} }, lines: [] }, { etag: "w1", "last-modified": "Fri, 11 Dec 2026 10:00:00 GMT" }),
+    UniqueArmours: emptyOk({ etag: "a1" }),
+    UniqueAccessories: ok({}, { etag: "c1" }),
+  };
+  const { fetch, calls } = fake(plan);
+  const answer = await fetchPrices({ fetch, now: fixedNow });
+  assert.equal(answer.result, "changed");
+  assert.equal(calls.length, 4);
+  assert.equal(answer.file.league.name, "First league");
+  assert.deepEqual(answer.file.currencies, []);
+  assert.deepEqual(answer.file.items, []);
+  assert.equal(answer.file.dataTime, "2026-12-11T10:00:00Z");
+  assert.deepEqual(answer.file.sources.UniqueArmours, { etag: "a1", lastModified: "", count: 0 });
+});
+
+test("empty and full overviews mixed: the full ones give the rows and the currency", async () => {
+  const plan = { ...plain, UniqueArmours: emptyOk({ etag: "a1" }) };
+  const answer = await fetchPrices({ fetch: fake(plan).fetch, now: fixedNow });
+  assert.equal(answer.result, "changed");
+  assert.deepEqual(answer.file.items.map((i) => i[0]), ["Testblade", "Testring"]);
+  assert.deepEqual(answer.file.currencies, [{ id: "test-orb", name: "Test Orb" }]);
+  assert.equal(answer.file.sources.UniqueArmours.count, 0);
+});
+
+test("lines without a currency still fail", async () => {
+  const plan = { ...plain, UniqueArmours: ok({ lines: [line("Testcrown", "Invented Crown", 3, 7)] }) };
+  const answer = await fetchPrices({ fetch: fake(plan).fetch, now: fixedNow });
+  assert.equal(answer.result, "failed");
+  assert.match(answer.error, /currency/);
+});
+
+test("two different currencies still fail", async () => {
+  const other = { ...core(), primary: "other" };
+  const plan = { ...plain, UniqueArmours: ok(overview([line("Testcrown", "Invented Crown", 3, 7)], other)) };
+  const answer = await fetchPrices({ fetch: fake(plan).fetch, now: fixedNow });
+  assert.equal(answer.result, "failed");
+});
+
+test("three 304 on empty slices mean unchanged", async () => {
+  const plan = { leagues: leaguesOk, UniqueWeapons: emptyOk({ etag: "w1" }), UniqueArmours: emptyOk({ etag: "a1" }), UniqueAccessories: emptyOk({ etag: "c1" }) };
+  const first = await fetchPrices({ fetch: fake(plan).fetch, now: fixedNow });
+  const notModified = { status: 304, headers: {}, body: null };
+  const { fetch, calls } = fake({ leagues: leaguesOk, UniqueWeapons: notModified, UniqueArmours: notModified, UniqueAccessories: notModified });
+  const answer = await fetchPrices({ fetch, previous: first.file });
+  assert.equal(answer.result, "unchanged");
+  assert.deepEqual(calls.slice(1).map((c) => c.headers["if-none-match"]), ["w1", "a1", "c1"]);
+});

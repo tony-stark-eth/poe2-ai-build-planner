@@ -28,7 +28,7 @@ export function readPrices(value: unknown): PricesFile | null {
     if (!isObject(value) || value.format !== 2) return null;
     const { league, currencies, dataTime, items } = value;
     if (!isObject(league) || !isText(league.id) || !isText(league.name)) return null;
-    if (!Array.isArray(currencies) || currencies.length === 0) return null;
+    if (!Array.isArray(currencies)) return null;
     const names: string[] = [];
     for (const c of currencies) {
       if (!isObject(c) || !isText(c.name)) return null;
@@ -36,6 +36,8 @@ export function readPrices(value: unknown): PricesFile | null {
     }
     if (!isText(dataTime) || !Number.isFinite(Date.parse(dataTime))) return null;
     if (!Array.isArray(items)) return null;
+    // a league without listings has no currencies; a file that has rows needs them
+    if (currencies.length === 0 && items.length > 0) return null;
     const rows: PriceRow[] = [];
     for (const row of items) {
       if (!Array.isArray(row) || row.length !== 4) return null;
@@ -103,6 +105,8 @@ export function isOld(dataTime: string, now: number): boolean {
 /** The sentence under the list: file known, or null for "the file could not be loaded". */
 export function pricesNote(file: PricesFile | null, now: number): string {
   if (file === null) return "No prices: the price list could not be loaded.";
+  if (file.items.length === 0)
+    return `poe.ninja lists no prices for the ${file.league.name} league yet. The trade site shows what is offered now.`;
   const age = ageText(file.dataTime, now);
   const tail = "The trade site shows what is offered now.";
   return isOld(file.dataTime, now)
