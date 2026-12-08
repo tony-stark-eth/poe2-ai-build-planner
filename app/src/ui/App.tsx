@@ -12,6 +12,7 @@ import { Header } from "./Header";
 import { ImportDialog } from "./ImportDialog";
 import { ItemCheckDialog } from "./ItemCheckDialog";
 import { NewBuildDialog } from "./NewBuildDialog";
+import { OldBuildsNotice } from "./OldBuildsNotice";
 import { isPhone } from "./phone";
 import { focusSearch } from "./Search";
 import { StatsBar } from "./StatsBar";
@@ -136,6 +137,7 @@ export function App() {
       {debug && <DebugPanel onClose={() => setDebug(false)} />}
       <AboutDialog />
       <AssistantNotice />
+      <OldBuildsNotice />
       <UpdateNotice />
       <footer>
         <p data-testid="disclaimer">Not affiliated with or endorsed by Grinding Gear Games.</p>
