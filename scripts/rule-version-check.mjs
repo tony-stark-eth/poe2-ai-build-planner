@@ -1,6 +1,8 @@
 // A change of the fact files changes what the best-build rule finds, but their id is not part of the key a result is kept and
 // published under (`bestKey`: commit, rules id, class, tier, BEST_RULE_VERSION). So such a change must raise BEST_RULE_VERSION,
-// or players would be served results calculated with the old facts.
+// or players would be served results calculated with the old facts. A file that is only added does not count: it is the
+// file of a new game version (campaign.ts and skill-facts.ts pick the file of the pinned tree version), so it changes no
+// result of the version that is pinned now, and the pin that moves to it changes the key anyway.
 //
 //   node scripts/rule-version-check.mjs <base ref>    compares HEAD with the merge base (CI, pull requests only)
 import { execFileSync } from "node:child_process";
@@ -25,7 +27,7 @@ function main() {
   if (!base) throw new Error("usage: node scripts/rule-version-check.mjs <base ref>");
   const git = (...args) => execFileSync("git", args, { encoding: "utf8" });
   const range = `${base}...HEAD`;
-  const files = git("diff", "--name-only", range).split("\n").filter(Boolean);
+  const files = git("diff", "--name-only", "--diff-filter=a", range).split("\n").filter(Boolean);
   const { ok, watched } = check(files, git("diff", range, "--", VERSION_FILE));
   if (!ok) {
     console.error(`::error::${watched.join(", ")} changed, but BEST_RULE_VERSION in ${VERSION_FILE} was not raised.`);
