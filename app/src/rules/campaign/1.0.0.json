@@ -24,7 +24,7 @@
     {
       "id": "gems.sekhemasspiritgem",
       "topic": "gems",
-      "statement": "The first defeat of Rattlecage, the Earthbreaker in the Trial of the Sekhemas drops an Uncut Spirit Gem.",
+      "statement": "Beating Rattlecage in the Trial of the Sekhemas for the first time is a source of an Uncut Spirit Gem.",
       "values": {},
       "source": "https://pathofexile2.com/community/post/683",
       "sourcePatch": "1.0.0",
@@ -84,7 +84,7 @@
     {
       "id": "ascendancy.first",
       "topic": "ascendancy",
-      "found": "In 0.5.5 the first trial gave points 1 and 2, the Trial of the Sekhemas from Act 2, the Trial of Chaos from Act 3. The 1.0.0 notes change details of the Sekhemas but not the points or where the trials are.",
+      "found": "In 0.5.5 the first trial gave points 1 and 2, the Trial of the Sekhemas from Act 2, the Trial of Chaos from Act 3. The 1.0.0 notes change details of the Sekhemas and do not mention the points or where the trials are.",
       "why": "Not stated for 1.0.",
       "source": "https://pathofexile2.com/community/post/683"
     },
