@@ -1,0 +1,5 @@
+[
+  { "name": "WorldAreas", "columns": ["Id", "Name", "Act", "IsTown", "HasWaypoint", "AreaLevel", "IsMapArea", "IsHideout", "MaxLevel"] },
+  { "name": "Acts", "columns": ["Id", "UI_Title", "ActNumber", "IsEndGame", "WorldAreaMap", "WorldAreaTown"] },
+  { "name": "GrantedSkillSocketNumbers", "columns": ["Level", "Sockets"] }
+]
