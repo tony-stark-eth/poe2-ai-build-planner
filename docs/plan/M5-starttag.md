@@ -256,3 +256,35 @@ Zweite Runde (8. Dezember, Agent mit Opus): Der Generator lernt jetzt aus den Ei
 Was übernommen wird: Ein `statMap`-Block eines Stats wird übernommen, wenn alle gehaltenen Einträge mit Block für diesen Stat denselben schreiben (Namen und Kennungen des eigenen Gems als Platzhalter, so passen die Stufen I, II, III einer Familie zueinander) und mindestens die Hälfte der Einträge mit diesem Stat einen haben; ein Block mit `effectType` „Aura“ oder „Curse“ nur in einen Skill dieser Art. In fünf Runden 150 Blöcke wie von Hand, 7 mit anderem Text (ein Wert, der zwischen zwei Skills einer Familie abweicht), 12 dort, wo der Eintrag von Hand keinen Block hat (meist ein Geschwister-Eintrag, der ihn hat); 431 Blöcke von Hand haben kein Gegenstück und bleiben Handarbeit. Die Bäume (Tiefe 3, Entropie, die Regel-Flags als Merkmal) helfen nur bei `area` und `projectile`; für alle Flags verloren sie gegen die Regeln. Die Reihenfolge der Flags aus den gehaltenen Zeilen zu lernen verlor in fünf Runden (146 → 141 gleich), weil die Zeilen von Hand sich widersprechen; verworfen. Über alle fünf Runden wurden 98 Einträge neu gleich und 7 vorher gleiche ungleich (6 durch einen übernommenen Block, den der Eintrag von Hand nicht hat, 1 durch `#from item`). Die 64 neuen Gems aus den Dateien von 0.5 laden und rechnen weiter alle (`gem-calc-check.sh`, gleiche Zahlen wie vorher).
 
 Was Handarbeit bleibt und warum: `#minionList` (die Namen sind PoB2s eigene, keine Tabelle verbindet einen Skill mit seinem Monster; `MinionType` nennt nur Grenzwerte), der Anzeigename im `#skill` (nur 4 von 9 vergleichbaren Einträgen haben einen, kein Muster), `#baseMod` und Lua außerhalb von `statMap` (Rechenlogik), `statMap`-Blöcke ohne Gegenstück, `#from item` in der Datei „other“ (dort sind die gehaltenen Einträge geteilt; die Tabelle `Mods` verweist auf keinen der Skills), die Flags `duration` und `channelRelease` (weder Regel noch Baum treffen die Einträge von Hand verlässlich). Ein erzeugter Eintrag ist ein Anfang für den Pull Request im Fork, kein fertiger; die Zahlen eines neuen Skills ohne Handarbeit können fehlen oder falsch sein, darum gehen sie erst mit Freigabe des Auftraggebers in die App.
+
+## Fakten-Dateien 1.0 als Entwurf (8. Dezember)
+
+`app/src/rules/campaign/1.0.0.json` und `app/src/rules/skill-facts/1.0.0.json` (Baumversion `1_0`) liegen bereit, damit der erste PoB2-Stand mit `1_0` nicht am Engine-Test scheitert. Solange PoB2 `0_5` meldet, ändern sie nichts. Quelle sind GGGs Patch Notes 1.0.0 (https://pathofexile2.com/community/post/683, 8. Dezember; die Seite baut sich erst im Browser auf). Bestätigt und deshalb unter `facts`: sechs Akte, keine Interludes, Akt 5 und 6 mit zusammen 24 Gebieten, und ein Uncut Spirit Gem beim ersten Sieg über Rattlecage in der Trial of the Sekhemas. Alles andere, was der Code liest, steht unter `unconfirmed`, und zwar unter der Kennung, die es als Fakt tragen wird. Die Patch Notes nennen keine Gebietslevel und keine Aufstiegspunkte. Sie sagen nur, dass die Erfahrung in der Kampagne angepasst wurde.
+
+Skill-Fakten: Rapid Shot fällt weg, weil die Armbrust laut Patch Notes nicht mehr überhitzt. Hexblast ist neu formuliert: Der Fluch muss nicht mehr halb abgelaufen sein, bis dahin macht der Skill aber 65 % weniger Schaden auf halber Fläche. Die übrigen Fakten sind aus 0.5.5 übernommen, und jede Quelle sagt, was die Patch Notes am Skill ändern und was nicht. Offen: Die Patch Notes sprechen bei Walking Calamity von Glory, der Satz von 0.5.5 von Rage. Das ist am Spiel zu prüfen.
+
+### Was das Data Mining am 11. Dezember füllt
+
+Befehl auf dem Laptop, sobald 1.0 heruntergeladen ist (Steam-Installation, Bun liegt in `C:\poe2-datamine`):
+
+```
+powershell -ExecutionPolicy Bypass -File scripts\datamine\poe2-datamine.ps1
+```
+
+Danach `summary.txt` aus `%USERPROFILE%\poe2-datamine\<Datum>` per `scp` in den Scratchpad holen, nie ins Repository.
+
+| Kennung in `1.0.0.json` | Feld | Zeile in `summary.txt` (Tabelle) |
+|---|---|---|
+| `acts.act1` bis `acts.act6` | `firstAreaLevel`, `lastAreaLevel` | „Area levels per campaign group“ (`WorldAreas`, nach Präfix der Kennung `G1_` …). Welches Präfix Akt 5 und 6 tragen, zeigt die Zeile „Acts table“ (`Acts`). Bei 0.5.5 stimmten die Höchststufen aller Gruppen, die Mindeststufe aber nur bei G1 bis G3. |
+| `acts.order` | `acts` | „Acts table“, nur zur Gegenprobe; der Fakt steht schon. |
+| `ascendancy.sekhemasentrance` | `act`, `areaLevel` | „Areas whose id or name speaks of a trial“ (`WorldAreas`): Level aus der Zeile, Akt über das Präfix der Kennung, nicht über die Spalte `Act`. `keyDropLevel` liefern die drei Tabellen nicht. |
+| `supportsockets.start` | `sockets` | „Support sockets by gem level“ (`GrantedSkillSocketNumbers`), Wert auf Gem-Stufe 1. |
+| `endgame.waystonetier`, `ascendancy.first`, `ascendancy.structure`, `supportsockets.lesser`/`greater`/`perfect`, `gems.*` | — | Nicht in `tables.json`. Bleiben offen, bis eine Quelle es sagt, oder die Tabelle kommt in `tables.json` dazu (Waystones und Jeweller's Orbs stehen in `BaseItemTypes`; Spalten nach dem Schema prüfen). |
+
+Fallen beim Umziehen von `unconfirmed` nach `facts`:
+
+- **Quelle.** `campaign.test.ts` verlangt für jede Quelle `^https://`. Die Regel aus CLAUDE.md („game files <version>“) fällt damit durch. Vor dem 11. Dezember entscheiden: Entweder lockert der Test die Regel (Codeänderung nach dem Einfrieren), oder die Quelle bleibt eine URL und „game files 1.0.0“ steht im Satz.
+- **Akte nur alle zusammen.** `actEnds` hört beim ersten fehlenden Akt auf. Akt 1 bis 4 ohne 5 und 6 würden die Kampagne nach Akt 4 enden lassen. `ascendancy.sekhemasentrance` nur zusammen mit Akt 1 bis 3, sonst entfällt der Aufstiegsschritt am Ende von Akt 3.
+- **Eine Kennung nie in beiden Listen.** Der Test prüft das.
+- **Rule version.** Ist `1.0.0.json` dann schon auf `main`, ist jede Korrektur eine Änderung, und `scripts/rule-version-check.mjs` verlangt ein höheres `BEST_RULE_VERSION`.
+- **Datei ohne Akt-Fakten.** Mit `1_0` gepinnt und noch ohne Akte rechnet der Leitfaden in Zehnerstufen, mit dem Widerstandsabzug des Endgames auf jeder Stufe und ohne Aufstiegspunkte. Der Satz „There are no campaign facts …“ erscheint aber nur, wenn gar keine Datei da ist. Darum die Akte vor dem ersten Pin mit `1_0` eintragen.
