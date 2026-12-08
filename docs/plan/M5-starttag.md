@@ -182,10 +182,23 @@ Probe am 8. Dezember (Dateien von 0.5 vom Laptop, Klon am gepinnten Stand `60176
 
 Was nicht geht oder Handarbeit bleibt:
 
-- `passivetree` und `assets` brauchen `passiveskillgraph.psg`, `uiimages1.txt` und alle Sprite-Bilder des Baums, die SimpleGraphic zu Texturen packt; ohne Oberfläche kommen die Koordinaten nicht bytegleich heraus. Den Baum liefert weiter GGGs Export (`passivetree_ggg`) oder PoB2 selbst.
+- `passivetree` und `assets` laufen seit dem 8. Dezember auch (siehe unten); nur die PNG-Bilder der Bahnlinien macht PoB2 mit GIMP und NVIDIAs Werkzeugen unter Windows, sie bleiben wie committet.
 - Neue Uniques: PoB2 pflegt ihre Mod-Listen von Hand (`src/Export/Uniques/*.lua`), das Skript `uModsToText` macht nur Text daraus. Eigene Lösung siehe unten.
 - Neue Gems: Die Skill-Dateien entstehen aus Vorlagen (`src/Export/Skills/*.txt`); ein neuer Gem braucht dort einen Eintrag.
 - Risiko wie beim Schema von `pathofexile-dat`: Ändert 1.0 den Aufbau einer Tabelle, muss `src/Export/spec.lua` nachziehen, sonst liest der Exporter Spalten falsch.
+
+### Baum samt Aufstiegsklassen aus eigenen Spieldaten (8. Dezember)
+
+`passivetree` und `assets` laden Sprite-Bilder über SimpleGraphic (DDS lesen, zu Blättern stapeln, als `.dds.zst` speichern). Ohne Oberfläche ersetzt `scripts/datamine/pob-export/texture.lua` diese Textur-Klasse von außen (DDS-Kopf wie gli, Formatnamen wie SimpleGraphic, Speichern mit `ZSTD_compress` Stufe 3). Zwei Fallen, beide gemessen:
+
+- zstd muss 1.5.7 sein wie in SimpleGraphic; 1.5.5 und 1.5.6 geben andere `.zst`-Bytes. `run.sh` baut 1.5.7 einmal aus dem GitHub-Release (SHA-256 geprüft, `ZSTD_DIR` hält den Bau).
+- Die musl-Bibliothek im Test-Image von PoB2 rundet `sin`, `cos` und `atan2` manchmal in der letzten Stelle anders; eine Gruppe einer Aufstiegsklasse bekam dadurch ein anderes `y` in `tree.lua`. `mathfix.lua` rechnet die drei korrekt gerundet.
+
+`pob-file-lists.mjs` nimmt jetzt `art/uiimages1.txt` und zehn Muster für die Baumdatei (`.psg`) und die Bild-Ordner auf, so dass ein Durchgang auf dem Laptop alles holt. Fehlt ein Bild (neuer Ordner in 1.0), endet der Lauf mit einem Fehler, und `<work>/asked.txt` nennt die Dateien für einen zweiten Durchgang.
+
+Probe nur mit Dateien vom Laptop (0.5.5, gepinnter Stand `601768bd1`): ein Durchgang mit `-PobLists -PobOnly`, 15.316 Dateien, 1,2 GB, rund 4 Minuten Auspacken und 4 Minuten Kopieren. `tree.lua`, `tree.json`, alle 29 Bildblätter des Baums, `Assets.lua`, `SkillAssets.lua` und dessen 6 Blätter bis aufs Byte gleich; „Run All“ schreibt 718 Dateien mit denselben fünf Abweichungen durch den neueren Patch. Das ganze Ordner-Muster für die UI-Bilder hätte 32.431 Dateien und 5,7 GB geholt.
+
+Ein erster Lauf des Agenten mit Dateien vom Patch-Server (gleiche Version, Tabellen bytegleich) ist verworfen: Auf Wunsch des Auftraggebers kommen Spieldateien nur vom Laptop, weil genau das am Starttag um 08:00 vorliegt.
 
 ### Neue Uniques aus eigenen Spieldaten (8. Dezember)
 

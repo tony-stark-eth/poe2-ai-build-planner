@@ -25,6 +25,11 @@ __callbackTable__ = {}
 dofile("../_SimpleGraphic.def.lua")
 local vfs = dofile(harness .. "/vfs.lua")
 vfs.cwd = cwd
+-- SimpleGraphic's Texture (DDS load, stack, save) for the tree's sprite sheets.
+local texture = dofile(harness .. "/texture.lua")
+-- Correctly rounded sin, cos and atan2 (musl's are not always; see mathfix.lua).
+-- Before PoB2 loads, so that its local aliases take these.
+dofile(harness .. "/mathfix.lua").install()
 
 function GetVirtualScreenSize()
 	return 1920, 1080
@@ -197,5 +202,14 @@ for _, wanted in ipairs(vfs.wanted) do
 end
 if #vfs.log > 0 then
 	stdoutPrint("@@ refused or noted by the file shim: " .. #vfs.log)
+end
+if texture.loaded > 0 or #texture.log > 0 then
+	stdoutPrint(string.format("@@ textures: %d loaded, %d sheets saved, zstd %s, %d notes (see stderr)",
+		texture.loaded, texture.saved, tostring(texture.zstdVersion), #texture.log))
+	if texture.missing > 0 then
+		failed = failed + 1
+		stdoutPrint(string.format("@@ textures error %d image files missing: their sheets and coordinates are wrong."
+			.. " Extract the files in <work>/asked.txt from the installed game and run again.", texture.missing))
+	end
 end
 os.exit(failed == 0 and 0 or 1)
