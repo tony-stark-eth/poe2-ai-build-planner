@@ -144,6 +144,7 @@ export async function fetchPrices({ fetch, previous = null, leagueWanted = null,
   let currency = null;
   let stamp = null;
   let anyNew = false;
+  let linesSeen = false;
   for (const type of TYPES) {
     const known = sameLeague && isObject(previous.sources) ? previous.sources[type] : null;
     const kept = sameLeague ? previousSlice(previous, type) : null;
@@ -162,12 +163,23 @@ export async function fetchPrices({ fetch, previous = null, leagueWanted = null,
     }
     if (response.status !== 200) return failed(`${type}: HTTP ${response.status}`);
     const body = await response.json();
+    // a league that has just started (or ended) lists nothing: an empty slice, with or without `core`, gives no rows and no currency
+    if (isObject(body) && (body.lines === undefined || (Array.isArray(body.lines) && body.lines.length === 0))) {
+      parts[type] = [];
+      const lastModified = response.headers.get("last-modified") ?? "";
+      sources[type] = { etag: response.headers.get("etag") ?? "", lastModified, count: 0 };
+      const modified = Date.parse(lastModified);
+      if (Number.isFinite(modified) && (stamp === null || modified > stamp)) stamp = modified;
+      anyNew = true;
+      continue;
+    }
     const units = unitsOf(body);
     const here = units?.primary;
     if (!here) return failed(`${type}: the answer does not name its currency`);
     if (currency && currency.id !== here.id) return failed(`${type}: another currency than the other overviews`);
     currency = here;
     if (!isObject(body) || !Array.isArray(body.lines)) return failed(`${type}: no lines in the answer`);
+    linesSeen = true;
     parts[type] = pickItems(body.lines).map(([name, base, value]) => {
       const { unit, price } = chooseUnit(value, units);
       return [name, base, price, unit];
@@ -182,8 +194,8 @@ export async function fetchPrices({ fetch, previous = null, leagueWanted = null,
   if (!anyNew) return { result: "unchanged" };
   // at least one overview was new, so the run knows its primary currency; the units are the ones some item uses, the primary first
   const rows = TYPES.flatMap((t) => parts[t]);
-  // an empty list would replace the published one and the app rejects it; a renamed field looks the same, so the run goes red instead
-  if (rows.length === 0) return failed("no item passed the filter in any overview: thin listings or a renamed field");
+  // lines that all fall away look like a renamed field, so the run goes red; overviews that held no lines at all are a league without listings
+  if (rows.length === 0 && linesSeen) return failed("no item passed the filter in any overview: thin listings or a renamed field");
   const used = new Map();
   for (const row of rows) if (!used.has(row[3].id)) used.set(row[3].id, row[3]);
   const currencies = [...used.values()].sort((a, b) => (b.id === currency.id) - (a.id === currency.id));

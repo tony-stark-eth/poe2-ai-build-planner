@@ -31,6 +31,17 @@ const file = readPrices(good) as PricesFile;
 const noon = Date.parse("2026-12-11T12:00:00Z");
 const HOUR = 3_600_000;
 
+describe("readPrices, a league without listings", () => {
+  it("accepts no currencies when there are no items", () => {
+    const empty = readPrices({ ...good, currencies: [], items: [] });
+    expect(empty?.items).toEqual([]);
+    expect(empty?.league.id).toBe("test-league");
+  });
+  it("still refuses no currencies with items", () => {
+    expect(readPrices({ ...good, currencies: [] })).toBeNull();
+  });
+});
+
 describe("readPrices", () => {
   it("reads a sound file", () => {
     expect(file.league.name).toBe("Test league");
@@ -129,6 +140,14 @@ describe("sentences", () => {
     expect(pricesNote(file, noon + 48 * HOUR)).toBe(
       "Prices from poe.ninja for the Test league league, 2 days old, so they may be out of date. The trade site shows what is offered now.",
     );
+  });
+  it("a league without listings", () => {
+    const empty = readPrices({ ...good, currencies: [], items: [] }) as PricesFile;
+    expect(pricesNote(empty, noon + 500 * HOUR)).toBe(
+      "poe.ninja lists no prices for the Test league league yet. The trade site shows what is offered now.",
+    );
+    expect(priceLine(empty, "Testblade", "Invented Sword")).toBe("No price on poe.ninja");
+    expect(priceOf(empty, "Testblade", "Invented Sword")).toBeNull();
   });
   it("no file", () => {
     expect(pricesNote(null, noon)).toBe("No prices: the price list could not be loaded.");
