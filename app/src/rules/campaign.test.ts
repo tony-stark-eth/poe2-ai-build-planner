@@ -57,7 +57,8 @@ describe("the stored campaign fact files", () => {
           expect(fact.statement.length, fact.id).toBeGreaterThan(0);
           expect(fact.statement.length, fact.id).toBeLessThanOrEqual(240);
           for (const value of Object.values(fact.values)) expect(typeof value, fact.id).toBe("number");
-          expect(fact.source, fact.id).toMatch(/^https:\/\/\S+$/);
+          // a web page, or the game files of a version read with scripts/datamine (CLAUDE.md, "Data mining")
+          expect(fact.source, fact.id).toMatch(/^(https:\/\/\S+|game files \d+(\.\d+)+)$/);
           expect(fact.sourcePatch.length, fact.id).toBeGreaterThan(0);
           expect(fact.sourceDate === "not shown" || DAY.test(fact.sourceDate), fact.id).toBe(true);
         }
@@ -71,7 +72,7 @@ describe("the stored campaign fact files", () => {
           expect(gap.found.length, gap.id).toBeGreaterThan(0);
           expect(gap.found.length, gap.id).toBeLessThanOrEqual(300);
           expect(gap.why.length, gap.id).toBeGreaterThan(0);
-          expect(gap.source, gap.id).toMatch(/^https:\/\/\S+$/);
+          expect(gap.source, gap.id).toMatch(/^(https:\/\/\S+|game files \d+(\.\d+)+)$/);
         }
       });
 
