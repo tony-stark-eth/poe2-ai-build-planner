@@ -53,6 +53,8 @@ case "$MODE" in
     # BEST_EXPORT, BEST_CLASS: the best-build export (e2e/bestexport.spec.ts): keys, run, takeover or real, and the class.
     # E2E_RETRIES: retries of a failed spec in that case (default 2).
     # E2E_CPUS: CPU limit of the Playwright container (0.5 is about a phone's speed for the engine).
+    # E2E_FIXED: spec files (space separated): only the fixed specs of those files run. E2E_REPEAT=<n> repeats them n times
+    # on four workers, to find a flake that one green run hides (run it with E2E_CPUS=2).
     OUT_ARGS=()
     if [ -n "${E2E_OUT:-}" ]; then
       mkdir -p "$E2E_OUT"
@@ -65,7 +67,11 @@ case "$MODE" in
     if [ -n "${E2E_CPUS:-}" ]; then CPU_ARGS=(--cpus "$E2E_CPUS"); fi
     E2E_CMD='npm run e2e && npm run e2e:live'
     if [ -n "${E2E_ONLY:-}" ]; then E2E_CMD='npx playwright test --grep @live --retries="${E2E_RETRIES:-2}" "$E2E_ONLY"'; fi
-    docker run --rm --ipc=host --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=1 -e E2E_ONLY="${E2E_ONLY:-}" -e BEST_EXPORT="${BEST_EXPORT:-}" -e BEST_CLASS="${BEST_CLASS:-}" -e BEST_STAGE_FILE="${BEST_STAGE_FILE:-}" -e E2E_RETRIES="${E2E_RETRIES:-2}" ${CPU_ARGS[@]+"${CPU_ARGS[@]}"} ${OUT_ARGS[@]+"${OUT_ARGS[@]}"} ${FILE_ARGS[@]+"${FILE_ARGS[@]}"} \
+    if [ -n "${E2E_FIXED:-}" ]; then
+      E2E_CMD='npx playwright test --grep-invert @live $E2E_FIXED'
+      if [ -n "${E2E_REPEAT:-}" ]; then E2E_CMD="$E2E_CMD"' --repeat-each="$E2E_REPEAT" --workers=4'; fi
+    fi
+    docker run --rm --ipc=host --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=1 -e E2E_ONLY="${E2E_ONLY:-}" -e E2E_FIXED="${E2E_FIXED:-}" -e E2E_REPEAT="${E2E_REPEAT:-}" -e BEST_EXPORT="${BEST_EXPORT:-}" -e BEST_CLASS="${BEST_CLASS:-}" -e BEST_STAGE_FILE="${BEST_STAGE_FILE:-}" -e E2E_RETRIES="${E2E_RETRIES:-2}" ${CPU_ARGS[@]+"${CPU_ARGS[@]}"} ${OUT_ARGS[@]+"${OUT_ARGS[@]}"} ${FILE_ARGS[@]+"${FILE_ARGS[@]}"} \
       -v "$PWD":/app -v "$PWD/../spikes/pob2-headless":/reference-builds:ro -e REFERENCE_BUILD=/reference-builds/sample-build-realistic.xml \
       -w /app "$PLAYWRIGHT_IMAGE" bash -euo pipefail -c "$E2E_CMD" ;;
   assistant-bridge)
