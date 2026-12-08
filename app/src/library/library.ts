@@ -237,6 +237,21 @@ async function highestId(store: KeyValueStore): Promise<number> {
   return highest;
 }
 
+/** Orders game versions such as "0.5.5" and "1.0.0" by their numbers, oldest first; other parts compare as text. */
+export function compareVersions(a: string, b: string): number {
+  const pa = a.split(".");
+  const pb = b.split(".");
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const x = pa[i] ?? "";
+    const y = pb[i] ?? "";
+    const nx = /^\d+$/.test(x) ? Number(x) : Number.NaN;
+    const ny = /^\d+$/.test(y) ? Number(y) : Number.NaN;
+    const d = Number.isNaN(nx) || Number.isNaN(ny) ? (x < y ? -1 : x > y ? 1 : 0) : nx - ny;
+    if (d !== 0) return d;
+  }
+  return 0;
+}
+
 /** Builds the index of the app's old keys and writes the copies. The index itself is written by the caller, last. */
 async function takeOver(store: KeyValueStore, deps: LibraryDeps): Promise<LibraryIndex> {
   const listed = (await store.keys(TREE_PREFIX)).map((k) => k.slice(TREE_PREFIX.length));
@@ -258,7 +273,11 @@ async function takeOver(store: KeyValueStore, deps: LibraryDeps): Promise<Librar
   }
   const engine = await store.get(LEGACY_ENGINE_KEY);
   if (engine !== undefined) {
-    let id = active[deps.chosenVersion];
+    // The engine part belongs to a stored tree: the one of the version on screen when it has one, else the newest stored.
+    // A first start on a new game version must not part the old build from its engine part.
+    const stored = [...versions].sort(compareVersions);
+    const owner = versions.has(deps.chosenVersion) ? deps.chosenVersion : stored[stored.length - 1];
+    let id = owner === undefined ? undefined : active[owner];
     if (id === undefined) {
       id = `b${n++}`;
       entries.push(newEntry(id, deps.chosenVersion, undefined, deps.now()));
@@ -270,6 +289,20 @@ async function takeOver(store: KeyValueStore, deps: LibraryDeps): Promise<Librar
 }
 
 export const DEFAULT_BUILD_NAME = DEFAULT_NAME;
+
+/**
+ * An untouched build: the name it started with, nothing allocated, no engine part. A new build takes such an entry over
+ * instead of adding one, and it does not count as a build the player kept.
+ */
+export function isUntouched(name: string, allocated: number, engine: unknown): boolean {
+  return name === DEFAULT_NAME && allocated === 0 && engine === undefined;
+}
+
+/** How many nodes a stored tree allocates (0 for anything that is not a tree). */
+export function storedNodeCount(tree: unknown): number {
+  const nodes = typeof tree === "object" && tree !== null ? (tree as { nodes?: unknown }).nodes : undefined;
+  return Array.isArray(nodes) ? nodes.length : 0;
+}
 
 export async function openLibrary(store: KeyValueStore, deps: LibraryDeps): Promise<Library> {
   const stored = await store.get(INDEX_KEY);

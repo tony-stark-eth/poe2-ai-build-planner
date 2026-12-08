@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { createMemoryStore, type KeyValueStore } from "../data/kv";
 import {
+  compareVersions,
   engineKey,
   INDEX_KEY,
+  isUntouched,
   type LibraryEntry,
   type LibraryIndex,
   openLibrary,
   proposeName,
+  storedNodeCount,
   treeKey,
 } from "./library";
 
@@ -118,17 +121,42 @@ describe("takeover of the build of today's app", () => {
     expect(await s.keys("library:engine:")).toEqual([]);
   });
 
-  it("makes an entry with the engine part only for a version without a tree", async () => {
+  it("gives the engine part to the stored tree when the first start is on a new game version", async () => {
     const s = createMemoryStore();
     await s.put("build:current:0.5.5", tree(80));
     await s.put("engine:last-import", engine);
     const lib = await openLibrary(s, deps("1.0.0"));
-    expect(lib.activeId("1.0.0")).toBe("b2");
-    expect(await lib.readEngine("b2")).toEqual(engine);
-    expect(await lib.readTree("b2")).toBeUndefined();
-    expect(await lib.readEngine("b1")).toBeUndefined();
-    const entry = (await indexOf(s)).entries[1];
-    expect(entry).toMatchObject({ gameVersion: "1.0.0", className: "", ascendancy: "", level: 0 });
+    expect(lib.activeId("0.5.5")).toBe("b1");
+    expect(await lib.readTree("b1")).toEqual(tree(80));
+    expect(await lib.readEngine("b1")).toEqual(engine);
+    expect(lib.activeId("1.0.0")).toBeNull();
+    const index = await indexOf(s);
+    expect(index.entries.map((e) => e.id)).toEqual(["b1"]);
+    expect(index.nextId).toBe(2);
+    expect(await s.keys("library:engine:")).toEqual([engineKey("b1")]);
+  });
+
+  it("gives the engine part to the legacy tree when the first start is on a new game version", async () => {
+    const s = createMemoryStore();
+    await s.put("build:current", tree(70));
+    await s.put("engine:last-import", engine);
+    const lib = await openLibrary(s, deps("1.0.0"));
+    expect(lib.activeId("0.5.5")).toBe("b1");
+    expect(await lib.readEngine("b1")).toEqual(engine);
+    expect(lib.activeId("1.0.0")).toBeNull();
+  });
+
+  it("gives the engine part to the newest stored version by number when the version on screen has no tree", async () => {
+    const s = createMemoryStore();
+    await s.put("build:current:0.5.5", tree(80));
+    await s.put("build:current:0.10.0", tree(30, "Monk"));
+    await s.put("engine:last-import", engine);
+    const lib = await openLibrary(s, deps("1.0.0"));
+    const newest = lib.activeId("0.10.0") as string;
+    expect(await lib.readTree(newest)).toEqual(tree(30, "Monk"));
+    expect(await lib.readEngine(newest)).toEqual(engine);
+    expect(await lib.readEngine(lib.activeId("0.5.5") as string)).toBeUndefined();
+    expect(lib.activeId("1.0.0")).toBeNull();
   });
 
   it("takes only an engine part when no tree is stored", async () => {
@@ -176,6 +204,19 @@ describe("takeover of the build of today's app", () => {
     expect(await inner.keys("library:")).toEqual([...keysAfterStop, INDEX_KEY].sort());
     expect((await indexOf(inner)).entries.map((e) => e.id)).toEqual(["b1", "b2"]);
     expect(await lib.readTree("b1")).toEqual(tree(80));
+    expect(await lib.readEngine("b1")).toEqual(engine);
+  });
+
+  it("runs again after a stop on a new game version, and the engine part stays with its tree", async () => {
+    const { store: failing, inner } = spyStore(true);
+    await inner.put("build:current:0.5.5", tree(80));
+    await inner.put("engine:last-import", engine);
+    await expect(openLibrary(failing, deps("1.0.0"))).rejects.toThrow("disk full");
+    const keysAfterStop = await inner.keys("library:");
+    expect(keysAfterStop).toEqual([engineKey("b1"), treeKey("b1")].sort());
+    const lib = await openLibrary(inner, deps("1.0.0"));
+    expect(await inner.keys("library:")).toEqual([...keysAfterStop, INDEX_KEY].sort());
+    expect((await indexOf(inner)).entries.map((e) => e.id)).toEqual(["b1"]);
     expect(await lib.readEngine("b1")).toEqual(engine);
   });
 
@@ -620,5 +661,33 @@ describe("saved versions", () => {
     expect(await s.get(engineKey(other))).toEqual(engine);
     await lib.writeEngineOf("nope", engine);
     expect(await s.get(engineKey("nope"))).toBeUndefined();
+  });
+});
+
+describe("compareVersions", () => {
+  it("orders game versions by their numbers", () => {
+    expect(["1.0.0", "0.10.0", "0.5.5", "0.5"].sort(compareVersions)).toEqual([
+      "0.5",
+      "0.5.5",
+      "0.10.0",
+      "1.0.0",
+    ]);
+    expect(compareVersions("1.0.0", "1.0.0")).toBe(0);
+    expect(compareVersions("1.0.0b", "1.0.0a")).toBeGreaterThan(0);
+  });
+});
+
+describe("an untouched build", () => {
+  it("has the default name, no node and no engine part", () => {
+    expect(isUntouched("My build", 0, undefined)).toBe(true);
+    expect(isUntouched("Witch, Spark", 0, undefined)).toBe(false);
+    expect(isUntouched("My build", 1, undefined)).toBe(false);
+    expect(isUntouched("My build", 0, engine)).toBe(false);
+  });
+
+  it("counts the nodes of a stored tree, and nothing for what is not one", () => {
+    expect(storedNodeCount(tree(10))).toBe(3);
+    expect(storedNodeCount(undefined)).toBe(0);
+    expect(storedNodeCount({ nodes: "x" })).toBe(0);
   });
 });

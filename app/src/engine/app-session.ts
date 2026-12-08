@@ -4,7 +4,7 @@ import { pobTreeFolder } from "../data/tree-version";
 import { pointsAtLevel } from "../guide/checkpoints";
 import { type GuideDeps, type GuideOptions, type GuideOutcome, makeGuide } from "../guide/make";
 import { appLibrary } from "../library/app-library";
-import { DEFAULT_BUILD_NAME, proposeName } from "../library/library";
+import { isUntouched, proposeName } from "../library/library";
 import { publishIndex } from "../library/library-state";
 import { heldKeystones } from "../optimizer/anchors";
 import { type EvaluationPool, PoolEvaluator } from "../optimizer/pool-evaluator";
@@ -166,9 +166,7 @@ export async function openBuildIsUntouched(): Promise<boolean> {
   const open = library.index().entries.find((e) => e.id === library.activeId(source.peek().version));
   return (
     open !== undefined &&
-    open.name === DEFAULT_BUILD_NAME &&
-    (build.peek()?.allocated.size ?? 0) === 0 &&
-    (await library.readEngine(open.id)) === undefined
+    isUntouched(open.name, build.peek()?.allocated.size ?? 0, await library.readEngine(open.id))
   );
 }
 
