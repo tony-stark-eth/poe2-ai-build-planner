@@ -1,7 +1,7 @@
 // Tests of the trigger skill createBuild and checkpoint choose for a main skill that needs another skill (`needs`) on the
 // WebAssembly engine under Node. Skills are found by name only to make a request; every number comes from the engine.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -288,8 +288,18 @@ describe("the trigger skill", { skip: !clone && "POB2_CLONE is not set" }, () =>
   }
 
   describe("Support Gems the planner holds a note about", () => {
-    const facts = JSON.parse(readFileSync(join(app, "src", "rules", "skill-facts", "0.5.5.json"), "utf8"));
-    const held = facts.supports.map((x) => x.support).sort();
+    // the fact file of the tree version the pinned PoB2 holds, as the app chooses it
+    let held = [];
+    before(() => {
+      const version = run("return latestTreeVersion");
+      const dir = join(app, "src", "rules", "skill-facts");
+      const facts = readdirSync(dir)
+        .filter((f) => f.endsWith(".json"))
+        .map((f) => JSON.parse(readFileSync(join(dir, f), "utf8")))
+        .find((f) => f.treeVersion === version);
+      assert.ok(facts, `no file in src/rules/skill-facts for tree version ${version}`);
+      held = facts.supports.map((x) => x.support).sort();
+    });
     const request = (level, extra = {}) =>
       spirits(level, { supports: undefined, needs: NEEDS, needsGate: GATE, ...extra });
 
