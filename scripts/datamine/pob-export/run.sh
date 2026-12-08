@@ -82,7 +82,7 @@ if [ ! -f "$ZSTD_DIR/lib/libzstd.so.$ZSTD_VERSION" ]; then
 	echo "$ZSTD_SHA256  $tarball" | sha256sum -c - >/dev/null || { echo "zstd tarball checksum mismatch" >&2; exit 2; }
 	tar -xzf "$tarball" -C "$ZSTD_DIR" --strip-components=1
 	rm "$tarball"
-	docker run --rm --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
+	flock "${XDG_RUNTIME_DIR:-$HOME/.cache}/poe2-planner-docker.lock" docker run --rm --memory="${PLANNER_DOCKER_MEMORY:-6g}" --memory-swap="${PLANNER_DOCKER_MEMORY:-6g}" --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
 		-v "$ZSTD_DIR":/zstd -w /zstd/lib "$IMAGE" make -s -j4 lib-release >/dev/null
 fi
 
@@ -91,7 +91,7 @@ sleep 1
 set +e
 # Variables named POBX_* reach the scripts (our own scripts read their options there).
 env | grep '^POBX_' >"$WORK/env" || true
-docker run --rm --security-opt no-new-privileges \
+flock "${XDG_RUNTIME_DIR:-$HOME/.cache}/poe2-planner-docker.lock" docker run --rm --memory="${PLANNER_DOCKER_MEMORY:-6g}" --memory-swap="${PLANNER_DOCKER_MEMORY:-6g}" --security-opt no-new-privileges \
 	--user "$(id -u):$(id -g)" \
 	--env-file "$WORK/env" \
 	-e HOME=/tmp -e PWD=/workdir/src/Export -e DUMP_TABLES \
