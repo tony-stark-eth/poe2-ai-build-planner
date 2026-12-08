@@ -57,6 +57,7 @@ This machine has no display. Test user interface code in headless Chromium; rend
 app/build.sh lint      # Biome and tsc
 app/build.sh test      # Vitest
 app/build.sh e2e       # Playwright in headless Chromium: fixed specs, then the live spec against the real export
+E2E_FIXED="e2e/a.spec.ts e2e/b.spec.ts" app/build.sh e2e   # only the fixed specs of those files; E2E_REPEAT=25 E2E_CPUS=2 repeats them on four workers
 app/build.sh web       # also: linux, android
 app/build.sh rust-test # cargo test in app/src-tauri (the local MCP server and its stdio bridge)
 E2E_OUT=<dir> app/build.sh assistant-bridge   # acceptance with a real assistant: the real app's tools over MCP on 127.0.0.1:47830 until <dir>/stop appears
