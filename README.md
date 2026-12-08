@@ -100,7 +100,7 @@ The macOS package is new and has not been started on a real Mac yet. It is not s
 ## Progress
 
 <!-- status:start -->
-**First release (M0 to M5): 81 of 101 tasks done** `████████░░`
+**First release (M0 to M5): 82 of 102 tasks done** `████████░░`
 
 | | Milestone | Target (2026) | Tasks | State |
 |---|---|---|---|---|
@@ -110,7 +110,7 @@ The macOS package is new and has not been started on a real Mac yet. It is not s
 | M3 | Optimizer: best build for a class from a given level | 8 Dec | `██████████` 12/12 | ✅ done |
 | M4 | 1.0 data and packaging | 10 Dec | `██████░░░░` 5/8 | 🚧 in progress |
 | M4b | Leveling guide and AI assistant | 10 Dec | `████████░░` 38/47 | 🚧 in progress |
-| M5 | Launch day, version 0.1 | 11 Dec | `░░░░░░░░░░` 0/7 | ⏳ planned |
+| M5 | Launch day, version 0.1 | 11 Dec | `█░░░░░░░░░` 1/8 | 🚧 in progress |
 | M6 | After launch: plan backwards from a skill, chat in the app, faster engine | about 24 Dec | `███░░░░░░░` 8/21 | 🚧 in progress |
 | M7 | Android polish | 10 Dec | `████████░░` 15/18 | 🚧 in progress |
 <!-- status:end -->

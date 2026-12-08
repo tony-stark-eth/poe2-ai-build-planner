@@ -132,6 +132,7 @@ Nachtrag aus den neun weiteren Videos des Kanals seit der Keynote (Fragestunde, 
 | 5. Dezember | Endgültigen Android-Schlüssel festlegen und verwahren | Ein Wechsel nach 0.1 erzwingt bei jedem Nutzer die Neuinstallation und löscht seine Build-Liste |
 | 6. und 7. Dezember | Freigabekandidat auf Windows und Telefon | |
 | 8. Dezember | Veröffentlichung 0.1.0 freischalten | |
+| 11. Dezember ab 08:00 MEZ | `scripts/datamine/poe2-datamine.ps1` auf dem Laptop laufen lassen, sobald 1.0 heruntergeladen ist, und `summary.txt` schicken | Akt-Stufen, Prüfungen der Aufstiegsklassen und Sockel der Support Gems für die Fakten-Datei von 1.0 |
 
 ## Modell-Budget
 
@@ -154,3 +155,14 @@ Vorab bekannt (poe2db, Übersetzung der chinesischen Patchnotizen von Tencent; G
 - Muss angepasst werden: `ASCENDANCY_STEP_LEVELS` in `app/src/guide/checkpoints.ts` (Ende von Akt 3, Level 65, Level 75: Aufbau von 0.5), `SUPPORT_SOCKET_STEPS` in `api.lua` (ändert die Regel-Kennung), die Datei der Skill-Fakten für die neue Baumversion, `sources.ts` und `LEGACY_BUILD_VERSION`.
 - Tests mit neuen Erwartungen: `session.test.ts` (echte Datei `0_5`, bleibt), `onebuild.spec.ts` (Fall „act3“, live), `checkpoints.test.ts` (Aufstiegsstufen), `mcp.spec.ts` (letzte Stufe Level 60).
 - Die Datei der Kampagnen-Fakten für 1.0 braucht: `acts.act1` bis `acts.act6` (erstes und letztes Gebietslevel; am wichtigsten), `acts.order` (sechs Akte), `endgame.waystonetier` (sonst fehlt „Start of maps“), `ascendancy.sekhemasentrance` (ohne sie sind alle Aufstiegspunkte 0), `ascendancy.first`, `ascendancy.structure`. Unter `unconfirmed`: woher die Aufstiegspunkte 3 bis 8 kommen, solange die Quellen es nicht sagen.
+
+## Data Mining am Starttag (entschieden 8. Dezember)
+
+Der Auftraggeber hat die Regel „kein Data Mining“ aufgehoben. Ablauf:
+
+1. 11. Dezember ab 08:00 MEZ (Realms aus, 1.0 lädt herunter): Auf dem Laptop `powershell -ExecutionPolicy Bypass -File scripts\datamine\poe2-datamine.ps1` starten. Das Skript findet eine Steam- oder Epic-Installation selbst; eine Installation ohne Steam (`Content.ggpk`) liest das Werkzeug nicht, dann `-Patch <Version>` (lädt nur die nötigen Bündel vom Patch-Server von GGG).
+2. Es braucht Node.js 22 (`winget install OpenJS.NodeJS.LTS`) und nutzt `pathofexile-dat` (SnosMe/poe-dat-viewer) mit dem Schema von poe-tool-dev/dat-schema. Am Starttag kann das Schema hinter dem Spiel liegen: Dann bricht das Werkzeug ab oder liest Spalten falsch, und es hilft nur Warten auf ein neues Schema.
+3. Ausgabe unter `%USERPROFILE%\poe2-datamine\<Datum>`: die Tabellen als JSON, `manifest.json` (Werkzeug-Version, SHA-256) und `summary.txt` (Stufen je Akt, Gebiete mit Prüfungen, Sockel nach Gem-Stufe). Nur `summary.txt` kommt zu mir, in den Scratchpad, nie ins Repository.
+4. Daraus schreibe ich die Fakten-Datei von 1.0 von Hand, Quelle „game files <Version>“, und die Änderungen aus dem Abschnitt „1.0: sechs Akte“ oben. Was die Tabellen nicht sicher sagen, kommt unter `unconfirmed`.
+
+Ausgelesen werden zuerst nur `WorldAreas`, `Acts` und `GrantedSkillSocketNumbers` (`scripts/datamine/tables.json`). Mehr nur bei Bedarf, Spalten nach dem Schema.

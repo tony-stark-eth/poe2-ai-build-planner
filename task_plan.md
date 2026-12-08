@@ -17,6 +17,7 @@ Grundlage ist der Bericht `reports/PoE2 KI Build Planner Marktanalyse.md` und di
 | KI | Das Sprachmodell rechnet nie. Es übersetzt Ziele und erklärt Ergebnisse. Die App funktioniert auch ohne. Mehrere Zugänge über dieselbe Werkzeug-Schnittstelle: MCP-Server am Desktop (Claude Desktop und andere MCP-Clients, kein Schlüssel nötig) und Gespräch in der App mit eigenem Schlüssel (OpenRouter und andere OpenAI-kompatible Dienste, auch lokale Modelle) | Grundsatz gesetzt; Zugänge Wunsch des Auftraggebers vom 28. November, Reihenfolge ist Vorschlag. Am 29. November entschieden: Der Assistent darf Builds anlegen und bestehende ändern, sobald es die Build-Bibliothek gibt; bis dahin lesen die Werkzeuge nur |
 | Lizenz | MIT, wie PoB2 und die Browser-Portierungen. Erwogen und verworfen: PolyForm Noncommercial und AGPL, denn GGGs Richtlinie verbietet Einnahmen ohnehin, auch Dritten | entschieden vom Auftraggeber am 28. November |
 | Einnahmen | Keine. GGGs Richtlinie erlaubt sie grundsätzlich nicht | gesetzt |
+| Data Mining | Der Auftraggeber liest am Starttag Tabellen aus dem eigenen installierten Spiel (oder vom Patch-Server von GGG) mit `scripts/datamine/poe2-datamine.ps1` aus, damit die Fakten-Dateien für 1.0 vor PoB2 und den Patchnotizen entstehen. Die Ausgabe ist Spieldaten: nie ins Repository, nie auf Pages, nie in die App; Fakten daraus in eigenen Worten mit der Quelle „game files <Version>“. Die App liest weiterhin keine Spieldateien | entschieden vom Auftraggeber am 8. Dezember (vorher ausgeschlossen) |
 | Maßstab und Freigaben | Am 11. Dezember erzeugt die App einen Leitfaden, der den besten öffentlichen Guides entspricht. Produktumfang, Reihenfolge und handgepflegte Faktendateien je Spielversion entscheidet der CTO selbst und berichtet danach; eine Idee des Auftraggebers kommt zuerst ins Zielbild, dann in einen Detailplan, dann in die Umsetzung | Auftraggeber am 29. November („Frag nicht mehr, du darfst alles“, „erst planen“). Unberührt: keine Sperre fremder Seiten umgehen, keine fremden Texte kopieren |
 
 ## Äußere Termine
@@ -25,7 +26,8 @@ Grundlage ist der Bericht `reports/PoE2 KI Build Planner Marktanalyse.md` und di
 |---|---|---|
 | um 4. Dezember | Patchnotizen für 1.0 | laut Maxroll |
 | um 8. Dezember | GGGs Baum-Export für 1.0 | Schätzung nach dem Muster von 0.5 |
-| 11. Dezember | Start von 1.0; PoB2 mit dem 1.0-Baum | bei 0.5 kam der Baum am Starttag |
+| 11. Dezember, 08:00 MEZ | Realms aus, 12 Stunden zum Herunterladen von 1.0; ab dann Data Mining möglich | GGG, Beitrag 586 |
+| 11. Dezember, 20:00 MEZ | Start von 1.0; PoB2 mit dem 1.0-Baum | Uhrzeit laut GGG, Beitrag 586; bei 0.5 kam der Baum am Starttag |
 | um 17. Dezember | PoB2 mit den 1.0-Gems | bei 0.5 sechs Tage nach dem Start |
 | um 24. Dezember | PoB2 mit den 1.0-Unikaten | bei 0.5 dreizehn Tage nach dem Start |
 
@@ -177,6 +179,7 @@ Detailplan mit den Zusagen je Ereignis, den Aufgaben des Auftraggebers mit Datum
 - [ ] PoB2-Stand mit dem 1.0-Baum einspielen, sobald er vorliegt; jede Ausgabe nennt die Spielversion von Baum und Gem-Daten
 - [ ] PoB2-Stand mit den 1.0-Gems einspielen (um 17. Dezember): volle Leitfäden, Rangliste, neue Klassen
 - [ ] Fakten zur Kampagne für 1.0 (sechs Akte), sobald belastbare Quellen da sind
+- [x] Skript für Data Mining am Starttag (`scripts/datamine/poe2-datamine.ps1`, 8. Dezember); Ausführung durch den Auftraggeber ab 11. Dezember 08:00 MEZ
 - [ ] Fehler vom Starttag und Hotfixes des Baums
 
 ### M6 Nach dem Start (bis etwa 24. Dezember)
