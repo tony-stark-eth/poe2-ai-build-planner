@@ -186,6 +186,7 @@ Detailplan mit den Zusagen je Ereignis, den Aufgaben des Auftraggebers mit Datum
 - [x] Unique-Mods ohne Kopie (8. Dezember, `docs/plan/M5-starttag.md`): aus den Mod-Kennungen allein 20 von 20 sicheren Zuordnungen richtig, aber nur bei 4 von 56 Items, also kein Ersatz; aus poe2db.tw (`poe2db.mjs`, eine Anfrage für alle Items) 49 von 56 neuen und 378 von 410 Einträgen mit gleichen Texten und Spannen. Vor 1.0 hat poe2db für neue Uniques keine Spannen; am Starttag Übersicht neu holen, für den Rest bleibt die Kopie
 - [x] Neue Gems aus eigenen Spieldaten (`gem-templates.lua`, 8. Dezember): Vorlagen für PoB2s Skript `skills` aus den Tabellen; Probe 17 von 38 Einträgen bis aufs Byte gleich, 2 bis auf die Reihenfolge der Flags, Rest braucht Handarbeit; zweite Runde lernt aus den gehaltenen Einträgen (`statMap`, Flags, `#from item`, Datei): in fünf Runden über alle Gems 541 von 1.109 gleich statt 450
 - [x] Vorbereitung auf 1.0 (8. Dezember): Fakten-Dateien je Version ohne Codeänderung, Regel-Prüfung für geänderte Fakten, Preise warten nur auf das Veröffentlichen der besten Builds, Liga wählbar (`PRICES_LEAGUE`)
+- [x] Fakten-Dateien 1.0 als Entwurf aus GGGs Patch Notes (8. Dezember), Ablauf vom 10. bis 18. Dezember in `docs/plan/M5-starttag.md`
 - [ ] Fehler vom Starttag und Hotfixes des Baums
 
 ### M6 Nach dem Start (bis etwa 24. Dezember)
