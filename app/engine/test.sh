@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Translator tests on the WebAssembly engine under Node, in Docker. Usage: app/engine/test.sh <PoB2 clone>
 set -euo pipefail
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../scripts/docker-guard.sh" # memory limit and one container at a time
 HERE=$(cd "$(dirname "$0")" && pwd)
 APP=$(dirname "$HERE")
 CLONE=$(cd "${1:?path of the PoB2 clone}" && pwd)
@@ -13,4 +14,4 @@ for VAR in TRIGGER_BASELINE_API UNIQUES_BASELINE_API; do
   fi
 done
 docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e POB2_CLONE=/clone "${EXTRA[@]}" -v "$APP":/app:ro -v "$CLONE":/clone:ro \
-  -w /app poe2-planner-app:latest node --stack-size=4000 --test ${ENGINE_TEST_FILES:-"engine/test/*.test.mjs"}
+  -w /app poe2-planner-app:latest node --stack-size=4000 --test --test-concurrency="${TEST_CONCURRENCY:-4}" ${ENGINE_TEST_FILES:-"engine/test/*.test.mjs"}

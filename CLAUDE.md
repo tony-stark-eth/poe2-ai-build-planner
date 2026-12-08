@@ -45,6 +45,8 @@ spikes/tauri2-wasm/engine/browser-test.sh    # engine in a Web Worker in headles
 spikes/tauri2-wasm/app/build.sh android      # Tauri 2 test app as APK (also: linux, web); everything runs in Docker
 ```
 
+Containers on this machine: every script that starts one sources `scripts/docker-guard.sh` (the `sh` scripts of the datamine take the same flags inline): `docker run` gets `--memory=6g --memory-swap=6g` (`PLANNER_DOCKER_MEMORY`) and waits for a lock shared by all worktrees and agents, so only one container of the planner runs at a time; GitHub's runners are left out. `engine/test.sh` runs at most four test files at once (`TEST_CONCURRENCY`). The reason: an engine test run without a limit took 16.7 GB and a run like it froze the machine on 8 December 2026, which also runs other heavy stacks. Never start a container of this project around these scripts, and never two test runs at once, also not from several worktrees or subagents; a brief for a subagent says so.
+
 This machine has no display. Test user interface code in headless Chromium; rendering speed can only be measured on a real device. On a phone-size screen no text is under 12 px (0.8 rem; the root font is 15 px) and every control is at least 44 px high; `e2e/newbuild.spec.ts` ("360 px phone") measures both.
 
 ## App
