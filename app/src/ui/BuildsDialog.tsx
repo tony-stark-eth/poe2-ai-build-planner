@@ -10,11 +10,13 @@ import {
   openBuild,
   openEntry,
   otherVersionBuilds,
+  otherVersions,
   renameBuild,
   restoreBeforeAssistant,
   undoDelete,
 } from "./builds";
-import { graph } from "./state";
+import { otherVersionText } from "./old-builds-view";
+import { chooseVersion, graph } from "./state";
 
 /** "Class / Ascendancy · Level n · Skill", without what is empty. */
 function summary(entry: LibraryEntry): string {
@@ -185,6 +187,7 @@ export function BuildsDialog() {
   const open = buildsOpen.value;
   const rows = buildRows.value;
   const others = otherVersionBuilds.value;
+  const versions = otherVersions.value;
   const openId = openEntry.value?.id;
   const dialog = useRef<HTMLDialogElement>(null);
 
@@ -210,9 +213,31 @@ export function BuildsDialog() {
         ))}
       </ul>
       {others > 0 && (
-        <p class="builds-other" data-testid="builds-other">
-          {others === 1 ? "1 build for another game version" : `${others} builds for other game versions`}
-        </p>
+        <div class="builds-other" data-testid="builds-other">
+          {versions.length === 0 ? (
+            <p class="builds-other-plain">
+              {others === 1 ? "1 build for another game version" : `${others} builds for other game versions`}
+            </p>
+          ) : (
+            versions.map((v) => (
+              <p key={v.version} class="builds-other-version">
+                <span>{otherVersionText(v)}</span>
+                <button
+                  type="button"
+                  class="secondary"
+                  data-testid="builds-other-open"
+                  data-version={v.version}
+                  onClick={() => {
+                    closeBuilds();
+                    void chooseVersion(v.version);
+                  }}
+                >
+                  Open {v.version}
+                </button>
+              </p>
+            ))
+          )}
+        </div>
       )}
       <div class="dialog-buttons builds-buttons">
         <button

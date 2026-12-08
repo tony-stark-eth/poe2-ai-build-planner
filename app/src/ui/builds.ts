@@ -6,7 +6,9 @@ import { appLibrary } from "../library/app-library";
 import { type LibraryEntry, MAX_NAME } from "../library/library";
 import { libraryIndex, publishIndex } from "../library/library-state";
 import { assistantNotice, closeAssistantNotice } from "./assistant-notice";
+import { versionsWithBuilds } from "./old-builds-view";
 import {
+  availableSources,
   classJump,
   clearTargets,
   engineOn,
@@ -49,6 +51,15 @@ export const otherVersionBuilds = computed(
   () =>
     (libraryIndex.value?.entries ?? []).filter((e) => e.gameVersion !== source.value.version && !e.deleted)
       .length,
+);
+
+/** The other game versions the app offers that hold builds, newest first (each one a button in the dialog). */
+export const otherVersions = computed(() =>
+  versionsWithBuilds(
+    libraryIndex.value?.entries ?? [],
+    availableSources().map((s) => s.version),
+    source.value.version,
+  ),
 );
 
 export function openBuilds(): void {
