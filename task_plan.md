@@ -187,6 +187,7 @@ Detailplan mit den Zusagen je Ereignis, den Aufgaben des Auftraggebers mit Datum
 - [x] Neue Gems aus eigenen Spieldaten (`gem-templates.lua`, 8. Dezember): Vorlagen für PoB2s Skript `skills` aus den Tabellen; Probe 17 von 38 Einträgen bis aufs Byte gleich, 2 bis auf die Reihenfolge der Flags, Rest braucht Handarbeit; zweite Runde lernt aus den gehaltenen Einträgen (`statMap`, Flags, `#from item`, Datei): in fünf Runden über alle Gems 541 von 1.109 gleich statt 450
 - [x] Vorbereitung auf 1.0 (8. Dezember): Fakten-Dateien je Version ohne Codeänderung, Regel-Prüfung für geänderte Fakten, Preise warten nur auf das Veröffentlichen der besten Builds, Liga wählbar (`PRICES_LEAGUE`)
 - [x] Fakten-Dateien 1.0 als Entwurf aus GGGs Patch Notes (8. Dezember), Ablauf vom 10. bis 18. Dezember in `docs/plan/M5-starttag.md`
+- [x] Probe des Versionswechsels auf 1.0 (8. Dezember): GGGs 1.0-Export bei PoB2 auf 0.5 und erster Pin eines PoB2 mit `1_0` (nachgemacht), Tests danach ohne feste Version
 - [ ] Fehler vom Starttag und Hotfixes des Baums
 
 ### M6 Nach dem Start (bis etwa 24. Dezember)
