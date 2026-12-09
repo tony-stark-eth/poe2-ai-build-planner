@@ -684,15 +684,38 @@ describe("filling free points", () => {
     expect(ids(other.state.allocated)).toContain(102);
   });
 
-  it("breaks a tie by node and does nothing for the balanced goal or without a budget", async () => {
+  it("breaks a tie by node and does nothing without a budget", async () => {
     const tie: FakeModel = { damage: { 602: -5, 702: -3 }, defence: { 102: 10, 202: 10, 302: 10 } };
     const r = await fillFrom(tie, {}, 6);
     expect(ids(r.state.allocated)).toEqual([101, 102, 601, 602, 701, 702]);
-    const both = await fillFrom(tie, { goal: { kind: "balanced" } });
-    expect(both.fill).toBeUndefined();
     const off = await fillFrom(tie, { fillEvaluations: 0 });
     expect(off.fill).toBeUndefined();
     expect(ids(off.state.allocated)).toEqual([601, 602, 701, 702]);
+  });
+
+  it("spends the free points of the balanced goal too, where neither figure falls, and names no figure", async () => {
+    // no take raises either figure: the points go to takes that lower neither (the owner's run left one point free)
+    const r = await fillFrom({ damage: { 602: -5, 702: -3 } }, { goal: { kind: "balanced" } });
+    expect(ids(r.state.allocated).length).toBe(8);
+    expect(r.fill).toMatchObject({ spent: 4, gained: 0, figure: null });
+    expect(r.stats.TotalDPS).toBe(92);
+    expect(r.stats.TotalEHP).toBe(100);
+    const again = await fillFrom({ damage: { 602: -5, 702: -3 } }, { goal: { kind: "balanced" } });
+    expect(ids(again.state.allocated)).toEqual(ids(r.state.allocated));
+    // 102 keeps the score (115/92 times 80/100 is 1) but lowers survival: never a neutral take, although it is the first by node
+    const trade = await fillFrom(
+      { damage: { 602: -5, 702: -3, 102: 23 }, defence: { 102: -20 } },
+      { goal: { kind: "balanced" } },
+    );
+    expect(ids(trade.state.allocated)).not.toContain(102);
+    expect(trade.stats.TotalEHP).toBe(100);
+    // a take that raises the score is taken first
+    const gain = await fillFrom(
+      { damage: { 602: -5, 702: -3 }, defence: { 302: 10 } },
+      { goal: { kind: "balanced" } },
+    );
+    expect(ids(gain.state.allocated)).toContain(302);
+    expect(gain.fill?.gained).toBe(2);
   });
 
   it("fills a defence goal with the damage figure, counts its own trees and gives the same tree every time", async () => {
