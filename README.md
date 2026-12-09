@@ -119,19 +119,14 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
-<<<<<<< HEAD
-- **9 Dec** · Optimise with the goal "Both" now spends every passive and ascendancy point, and the assistant's short guide names the small ascendancy nodes of each step.
+- **9 Dec** · Optimise with the goal "Both" also fills free passive and ascendancy points, and the assistant's short guide names the small ascendancy nodes of each step.
 - **9 Dec** · A new build made while another build is being opened now waits for it, and only ever takes the place of an empty, never-used build.
 - **9 Dec** · The assistant tools say which game version the numbers are for, say how a long run reports its progress, and the guide shows right under a step's points when the timing of an ascendancy point is only assumed.
-=======
-- **9 Dec** · Optimise with the goal "Both" also fills free passive and ascendancy points, and the assistant's short guide names the small ascendancy nodes of each step.
->>>>>>> f29f94e (Optimise in rounds: test that the last pass fills free points for Both too)
 - **8 Dec** · Unique item prices no longer break when a league has no listings yet: the app says so and the trade link still works.
 - **8 Dec** · On a new game version the planner says that your builds of the older version are kept, and one tap opens them.
 - **5 Dec** · When a new tree no longer holds all of a saved build, the old version is kept and the app says so.
 - **5 Dec** · Launch-day safety: the best-build rule stops instead of guessing when skill facts for a new game version are missing, and a failed check never hides the update notice.
 - **4 Dec** · About says in plain words where the numbers, the tree and the prices come from.
-- **4 Dec** · Plainer words: the app says "survival" instead of "effective hit points" and writes per cent as "5%".
 
 ## For developers
 
