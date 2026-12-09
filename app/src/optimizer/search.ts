@@ -94,7 +94,8 @@ export interface SearchOptions {
   /**
    * Trees the filling after the clean-up may try, on top of `maxEvaluations`: while points of a pool are free, they go to the
    * take that raises the other figure (goal damage: total effective hit points; goal defence: the damage figure) most per
-   * point, as long as the goal's own score does not fall. Nothing for the goal balanced. Default 0 (none).
+   * point, as long as the goal's own score does not fall. The goal balanced has no other figure: its points go to a take that
+   * raises its score, else to one that lowers neither figure. Default 0 (none).
    */
   fillEvaluations?: number;
   /**
@@ -112,8 +113,8 @@ export interface FillReport {
   spent: number;
   /** Points of small nodes it took on their own because they do raise the goal's figure (a take aims at a notable and never sees them). */
   gained: number;
-  /** The figure they were spent for. */
-  figure: "defence" | "damage";
+  /** The figure they were spent for; null for the goal balanced, which spends them only where neither figure falls. */
+  figure: "defence" | "damage" | null;
 }
 
 /** What the clean-up at the end of a search did. */
@@ -598,12 +599,18 @@ export async function optimise(
   // 5. Filling. Points that no take with a gain of the goal's figure can use stay free, and a player sees that as a defect. They
   // go to the take that raises the other figure most per point, as long as the goal's own score does not fall; ties by node id.
   // When no take raises either figure, they go to the cheapest take that lowers neither (see the tiers below).
+  // The goal balanced has no other figure (its score holds both): no second tier, and a take of the third lowers neither figure.
   // A take that gained nothing before is not tried again in this phase.
   let fill: FillReport | undefined;
   const fillLimit = options.fillEvaluations ?? 0;
-  if (fillLimit > 0 && reason !== "aborted" && reason !== "timeout" && options.goal.kind !== "balanced") {
-    const figure = options.goal.kind === "damage" ? "defence" : "damage";
-    const key = options.goal.kind === "damage" ? "TotalEHP" : (options.goal.damageKey ?? "TotalDPS");
+  if (fillLimit > 0 && reason !== "aborted" && reason !== "timeout") {
+    const balanced = options.goal.kind === "balanced";
+    const damageKey = options.goal.damageKey ?? "TotalDPS";
+    const figure = balanced ? null : options.goal.kind === "damage" ? "defence" : "damage";
+    const key = options.goal.kind === "damage" ? "TotalEHP" : damageKey;
+    /** The relative change of one figure from `was` to `now`; 0 when either is missing. */
+    const change = (was: number | null, now: number | null): number =>
+      now === null || was === null ? 0 : was > 0 ? now / was - 1 : now - was;
     const report: FillReport = { evaluations: 0, spent: 0, gained: 0, figure };
     const smalls = ascendancySmalls(space);
     const room = (): number => fillLimit - report.evaluations;
@@ -644,13 +651,18 @@ export async function optimise(
           continue;
         }
         const primaryGain = s.score - (at.score ?? -Infinity);
-        const otherGain = now === null || was === null ? 0 : was > 0 ? now / was - 1 : now - was;
+        const otherGain = balanced ? 0 : change(was, now);
+        // balanced: neither figure may fall (the score is their product, so one could fall while the score holds)
+        const neither = balanced
+          ? change(at.stats[damageKey], s.stats[damageKey]) >= -NEGLIGIBLE &&
+            change(at.stats.TotalEHP, s.stats.TotalEHP) >= -NEGLIGIBLE
+          : otherGain >= -NEGLIGIBLE;
         const tier =
           primaryGain > NEGLIGIBLE
             ? 3
             : otherGain > NEGLIGIBLE
               ? 2
-              : options.neutralFill !== false && otherGain >= -NEGLIGIBLE
+              : options.neutralFill !== false && neither
                 ? 1
                 : 0;
         if (tier === 0) {

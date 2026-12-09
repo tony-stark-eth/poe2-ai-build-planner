@@ -538,7 +538,8 @@ export function createOptimise(deps: OptimiseDeps): {
       base,
       limits: startLimits,
       filled:
-        result.fill && result.fill.spent > 0
+        // the goal balanced spends free points only where neither figure falls: no line that names a figure
+        result.fill && result.fill.spent > 0 && result.fill.figure !== null
           ? { points: result.fill.spent, figure: result.fill.figure }
           : null,
     };

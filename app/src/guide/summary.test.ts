@@ -38,6 +38,19 @@ describe("guideSummary", () => {
     expect(cps[0]?.supportGemsGone).toBeUndefined();
   });
 
+  it("names the small ascendancy nodes of a step, also when the step takes no bigger one", () => {
+    const summary = guideSummary(assembleGuide(input()));
+    const cps = summary.checkpoints as Array<Record<string, unknown>>;
+    // the third step takes one small ascendancy node only: it was an empty list before
+    expect(cps[2]).toMatchObject({
+      points: { ascendancy: 3 },
+      ascendancyNodes: [],
+      smallAscendancy: ["Node 103"],
+    });
+    expect(cps[1]).toMatchObject({ ascendancyNodes: ["Node 101"], smallAscendancy: ["Node 102"] });
+    expect(cps[0]?.smallAscendancy).toBeUndefined();
+  });
+
   it("says per minion with the limit for a minion skill", () => {
     const summary = guideSummary(assembleGuide(bigInput({ kind: "per minion", limit: 7 })));
     expect(summary).toMatchObject({ damageKind: "per minion", minionLimit: 7 });

@@ -57,7 +57,10 @@ function numbersOf(s: GuideSection): { [key: string]: number | null } | null {
   return out;
 }
 
-/** One checkpoint in short: level, label, points, the big nodes by name, Support Gems, helper skills, the numbers. */
+/**
+ * One checkpoint in short: level, label, points, the big nodes by name (and the small ascendancy nodes), Support Gems, helper
+ * skills, the numbers.
+ */
 function checkpointSummary(sections: readonly GuideSection[], index: number): Json {
   const s = sections[index] as GuideSection;
   // The Support Gems are named in full at the first checkpoint with numbers and after that only where they change.
@@ -76,6 +79,10 @@ function checkpointSummary(sections: readonly GuideSection[], index: number): Js
     nodes: bigNames(s.passiveNodes),
     ascendancyNodes: bigNames(s.ascendancyNodes),
     smallPassives: s.passiveNodes.filter((n) => n.kind === "small").length,
+    // the ascendancy's small nodes by name: few, and a step may spend its new points on them alone (the way to a later notable)
+    ...(s.ascendancyNodes.some((n) => n.kind === "small") && {
+      smallAscendancy: s.ascendancyNodes.filter((n) => n.kind === "small").map((n) => n.name),
+    }),
     ...(a && {
       gemLevel: a.gemLevel,
       ...(first && { supportGems: a.supports.map((g) => g.name) }),
