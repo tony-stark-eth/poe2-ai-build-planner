@@ -79,6 +79,20 @@ class FramedPool implements EvaluationPool {
   };
 }
 
+/** Only the first two arms are worth anything: the other nodes change neither figure. */
+class TwoArmsPool extends FramedPool {
+  override async evaluateMany(candidates: readonly NodeChange[]): Promise<Outcome<(Stats | null)[]>> {
+    const worth = (id: number): number => (id < 300 ? id / 10 : 0);
+    return {
+      status: "ok",
+      value: candidates.map((c) => {
+        const gain = c.add.reduce((a, b) => a + worth(b), 0) - c.remove.reduce((a, b) => a + worth(b), 0);
+        return statsOf({ CombinedDPS: 100 + gain, TotalDPS: 100 + gain, TotalEHP: 100 });
+      }),
+    };
+  }
+}
+
 /** The fits in the order they are asked for: the figure the checked tree gets and what the fit chose. */
 interface Script {
   value: number;
@@ -87,9 +101,15 @@ interface Script {
 
 function setup(
   script: Script[],
-  options: { screenChoice?: string | null; canRound?: boolean; setBack?: Promise<void> } = {},
+  options: {
+    screenChoice?: string | null;
+    canRound?: boolean;
+    setBack?: Promise<void>;
+    pool?: FramedPool;
+    free?: number;
+  } = {},
 ) {
-  const pool = new FramedPool();
+  const pool = options.pool ?? new FramedPool();
   if (options.setBack) {
     const record = pool.setFrame;
     const held = options.setBack;
@@ -114,7 +134,7 @@ function setup(
     graph: signal(graph),
     build,
     pool: () => pool,
-    freePoints: signal(5),
+    freePoints: signal(options.free ?? 5),
     freeAscendancyPoints: signal(0),
     outside: signal(new Set<number>()),
     fit,
@@ -229,6 +249,25 @@ describe("optimise in rounds", () => {
       "three rounds",
     ]);
     expect(t.optimise.proposal.value?.result.stats.TotalDPS).toBe(1100);
+  });
+
+  it("spends the points no node with an effect can use in the last pass, also for the goal Both", async () => {
+    for (const goal of ["damage", "balanced"] as const) {
+      const t = setup([{ value: 150, choice: "screen" }], { pool: new TwoArmsPool(), free: 6 });
+      t.optimise.open();
+      t.optimise.movable.value = 10;
+      t.optimise.goal.value = goal;
+      t.optimise.start({ budget: BUDGET });
+      await reaches(t.optimise, "proposal");
+      const p = t.optimise.proposal.value;
+      // the two arms with a value cost four of the six points; the other two go to an arm without an effect in the last pass
+      const held = (id: number) => p?.result.state.allocated.has(graph.indexById.get(id) as number);
+      expect([101, 102, 201, 202].every(held)).toBe(true);
+      expect(p?.result.state.allocated.size).toBe(6);
+      expect(p?.result.fill?.spent).toBe(2);
+      // Both names no figure the points went to
+      expect(p?.filled).toEqual(goal === "balanced" ? null : { points: 2, figure: "defence" });
+    }
   });
 
   it("shows the round with the best checked figure, and the earlier one on a tie", async () => {
