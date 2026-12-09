@@ -731,6 +731,44 @@ describe("filling free points", () => {
   });
 });
 
+describe("filling many free points with a small budget", () => {
+  it("tries again only the takes that can still beat the best, so a budget of 60 trees spends six points among 40 takes", async () => {
+    // forty arms of a small node and a notable: no node changes a figure, so every take is neutral
+    const nodes: { id: number; start?: number[]; name?: string; kind?: "notable" }[] = [
+      { id: 1, start: [0], name: "START" },
+    ];
+    const edges: [number, number][] = [];
+    for (let k = 1; k <= 40; k++) {
+      nodes.push({ id: 1000 + k }, { id: 2000 + k, kind: "notable" });
+      edges.push([1, 1000 + k], [1000 + k, 2000 + k]);
+    }
+    const wide = buildGraph(makeTree({ nodes, edges }));
+    const start = createBuild(0, 10);
+    const run = () => {
+      let t = 0;
+      return optimise(wide, start, {
+        evaluator: new FakeEvaluator(wide, start, { damage: {} }),
+        goal: { kind: "damage" },
+        seed: 1,
+        clock: () => t++,
+        ignoreClock: true,
+        maxEvaluations: 1,
+        limits: { passive: 6 },
+        fillEvaluations: 60,
+      });
+    };
+    const r = await run();
+    // trying every take in every step (40, then 39) leaves the budget empty after two takes: two points stayed free
+    expect(points(wide, r.state).passive.used).toBe(6);
+    expect(r.fill?.spent).toBe(6);
+    expect(r.fill?.evaluations).toBeLessThanOrEqual(60);
+    // the cheapest takes by node id, the same every time
+    const idsOf = (nodes: Iterable<number>) => [...nodes].map((i) => wide.nodes[i]?.id).sort();
+    expect(idsOf(r.state.allocated)).toEqual([1001, 1002, 1003, 2001, 2002, 2003]);
+    expect(idsOf((await run()).state.allocated)).toEqual(idsOf(r.state.allocated));
+  });
+});
+
 describe("filling with a small node of the ascendancy", () => {
   it("takes a small node on its own when it raises the goal's figure, and counts its point apart", async () => {
     // a take aims at a notable: 902 leads nowhere and 901 adds nothing, so only the filling can find 902
