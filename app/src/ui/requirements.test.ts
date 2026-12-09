@@ -6,6 +6,7 @@ import {
   requirementsRechosenText,
   requirementsShortText,
   requirementText,
+  shownMissing,
 } from "./requirements";
 
 const stats = (o: Record<string, number | null>) =>
@@ -103,5 +104,22 @@ describe("requirementsRechosenText", () => {
   it("is null when nothing changes", () => {
     expect(requirementsRechosenText(undefined)).toBeNull();
     expect(requirementsRechosenText([])).toBeNull();
+  });
+});
+
+describe("shownMissing", () => {
+  it("counts from the numbers the proposal shows, not from the search's own count", () => {
+    // the search's frame missed 3 Strength and 142 Intelligence; the fit's numbers meet both
+    const fitted = stats({ Str: 17, ReqStr: 15, Dex: 20, ReqDex: 0, Int: 220, ReqInt: 157 });
+    expect(shownMissing(fitted, { str: 3, dex: 0, int: 142 })).toEqual({ str: 0, dex: 0, int: 0 });
+    expect(requirementsShortText(shownMissing(fitted, { str: 3, dex: 0, int: 142 }) as never)).toBeNull();
+    const short = stats({ Str: 10, ReqStr: 15, Dex: 20, ReqDex: 0, Int: 100, ReqInt: 157 });
+    expect(shownMissing(short, { str: 3, dex: 0, int: 142 })).toEqual({ str: 5, dex: 0, int: 57 });
+  });
+
+  it("keeps the search's count where the shown numbers carry no requirement figures", () => {
+    const none = stats({ Str: 10, Dex: 20, Int: 100 });
+    expect(shownMissing(none, { str: 3, dex: 0, int: 142 })).toEqual({ str: 3, dex: 0, int: 142 });
+    expect(shownMissing(none, undefined)).toBeUndefined();
   });
 });

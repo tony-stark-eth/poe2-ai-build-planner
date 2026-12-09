@@ -19,7 +19,12 @@ import {
 } from "./order-rows";
 import { NO_PINS, pins, pinsText } from "./pins";
 import { bestIsZero, bestText, checkingText, preparingText, rechooseText, roundText } from "./progress-text";
-import { requirementsChosenText, requirementsRechosenText, requirementsShortText } from "./requirements";
+import {
+  requirementsChosenText,
+  requirementsRechosenText,
+  requirementsShortText,
+  shownMissing,
+} from "./requirements";
 import { changedRows } from "./stat-pairs";
 import { graph } from "./state";
 
@@ -500,10 +505,12 @@ function ProposalView(props: { proposal: Proposal }) {
   const rechosenText = requirementsRechosenText(
     rechosenOf(proposal.base, optimise.composed.value ?? proposal.result.state),
   );
+  // what the shown numbers still lack (the fit's for a made build); the search's own count only where they carry no figures
+  const shownGap = shownMissing(totals, requirements?.missing);
   const shortText = changed
     ? requirementsShortText(attributeGaps(totals))
-    : requirements
-      ? requirementsShortText(requirements.missing)
+    : shownGap
+      ? requirementsShortText(shownGap)
       : null;
   const shown = optimise.shown.value;
   const over = (optimise.pointsLine.value?.over ?? 0) > 0;

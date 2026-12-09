@@ -5,7 +5,12 @@ import { points } from "../tree/build";
 import { type Proposal, plainMessage } from "../ui/optimise";
 import { gainText, stepGain } from "../ui/order-rows";
 import { rechooseText } from "../ui/progress-text";
-import { requirementsChosenText, requirementsRechosenText, requirementsShortText } from "../ui/requirements";
+import {
+  requirementsChosenText,
+  requirementsRechosenText,
+  requirementsShortText,
+  shownMissing,
+} from "../ui/requirements";
 import { barNumbers, damageFields, describeNodes, KIND_SENTENCE, sourceLine } from "./common";
 import type { JsonValue } from "./schema";
 import { type Tool, type ToolDeps, ToolError } from "./types";
@@ -160,7 +165,9 @@ function requirementFields(p: Proposal): { [key: string]: JsonValue } {
   const r = p.result.requirements;
   const changes = rechosenOf(p.base, p.result.state);
   const rechosen = requirementsRechosenText(changes);
-  const short = r ? requirementsShortText(r.missing) : null;
+  // from the numbers the proposal shows (the fit's for a made build), not the search's own
+  const missing = shownMissing(p.result.stats, r?.missing);
+  const short = missing ? requirementsShortText(missing) : null;
   const chosen = r ? requirementsChosenText(r.chosen) : null;
   if (!rechosen && !short && !chosen) return {};
   return {

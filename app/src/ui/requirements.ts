@@ -55,6 +55,22 @@ export function requirementsChosenText(chosen: AttributeCounts): string | null {
   return parts.length === 0 ? null : `${joined(parts)}, so you can use your skill and gear.`;
 }
 
+/**
+ * What a proposal still lacks, from the numbers it shows: for a build the planner made those are the fit's (gear and Support
+ * Gems chosen again for the tree), which can meet what the search's own numbers missed, so the search's count would say
+ * "short" for a build that lacks nothing after Apply. The search's count stands only where the shown numbers carry no
+ * requirement figures.
+ */
+export function shownMissing(
+  stats: Stats,
+  searched: AttributeCounts | undefined,
+): AttributeCounts | undefined {
+  const known = [stats.ReqStr, stats.ReqDex, stats.ReqInt, stats.Str, stats.Dex, stats.Int].every(
+    (v) => typeof v === "number" && Number.isFinite(v),
+  );
+  return known ? attributeGaps(stats) : searched;
+}
+
 /** The warning when free points ran out before every requirement was met, or null when nothing is missing. */
 export function requirementsShortText(missing: AttributeCounts): string | null {
   const parts = listOf(missing, (count, name) => `${count} ${name}`);
