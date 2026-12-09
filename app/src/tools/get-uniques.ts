@@ -2,7 +2,7 @@ import type { UniqueFindings, UniqueRow } from "../engine/unique-find";
 import { damageFields, KIND_SENTENCE } from "./common";
 import { type JsonValue, READS } from "./schema";
 import { type Tool, type ToolDeps, ToolError } from "./types";
-import { onNudge, TOOL_WAIT_SECONDS } from "./waiting";
+import { CALL_AGAIN_SENTENCE, onNudge, TOOL_WAIT_SECONDS } from "./waiting";
 
 /** The longest `get_uniques` waits for the run (see `TOOL_WAIT_SECONDS`). */
 export const UNIQUES_WAIT_SECONDS = TOOL_WAIT_SECONDS;
@@ -89,7 +89,10 @@ export function getUniquesTool(deps: ToolDeps): Tool {
       "The answer also says what the build wears now (`wears`). Rows with verdict `no` are only counted unless `all: true`. " +
       KIND_SENTENCE +
       " The run takes about a minute or two on a desktop (more on a phone): the call waits up to 45 seconds and then answers " +
-      '{ status: "running", phase, done, total }; call again, it keeps running. `wait: false` answers at once. Findings are kept for the build ' +
+      '{ status: "running", phase, done, total, note }; call again, it keeps running. `phase` is measuring (every item alone) or ' +
+      "fitting (the few most promising worn, each a calculation of the whole build), and `done` of `total` counts within that phase. " +
+      CALL_AGAIN_SENTENCE +
+      " `wait: false` answers at once. Findings are kept for the build " +
       "as it is; after any change of the build the next call measures again. " +
       'Answers { status: "ready", candidates, measured, wears, shown, rows, assumptions }; { status: "busy" } while Optimise, the leveling ' +
       'guide, a skill ranking or the best-build rule runs (try again after it ends); { status: "failed", message }. ' +
@@ -130,7 +133,7 @@ export function getUniquesTool(deps: ToolDeps): Tool {
       const progress = (): JsonValue | null => {
         const s = uniques.state.peek();
         return s.kind === "running"
-          ? { status: "running", phase: s.phase, done: s.done, total: s.total }
+          ? { status: "running", phase: s.phase, done: s.done, total: s.total, note: CALL_AGAIN_SENTENCE }
           : null;
       };
       const answer = (): JsonValue => {

@@ -3,6 +3,7 @@
 // that the player can take it back, show a notice in the app, and delete nothing. Every number they answer with comes from
 // the engine, through the same summary `get_build` gives.
 import { type GearTier, WEAR_SLOTS, type WearSlot } from "../engine/protocol";
+import { DEFAULT_BUILD_NAME } from "../library/library";
 import { changedChoices } from "../optimizer";
 import {
   type Attribute,
@@ -166,7 +167,10 @@ export function createBuildTool(deps: ToolDeps): Tool {
       "Makes a new build from nothing, the way the New build dialog does, saves it as a new entry in the player's list and opens " +
       "it. Takes the class, the ascendancy (optional), the character level, the main skill by its name, the gear tier " +
       '("starter", "typical" or "strong"; assumed gear, default typical) and helperSkills (curses, marks, buffs the planner ' +
-      "chooses; default true). Nothing existing is changed or deleted. An unknown name is answered with the valid ones. " +
+      "chooses; default true). When the open build is still empty (named " +
+      `"${DEFAULT_BUILD_NAME}", nothing allocated, never calculated), the new build takes over its entry and its id instead of ` +
+      "adding one; that empty build is saved first, so Undo brings it back. Any other build stays as it was. " +
+      "An unknown name is answered with the valid ones. " +
       "Answers what get_build answers for the new build; the planner shows a notice with an Undo. " +
       KIND_SENTENCE +
       " " +

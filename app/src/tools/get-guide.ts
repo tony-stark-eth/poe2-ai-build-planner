@@ -5,7 +5,7 @@ import { GUIDE_WAIT_SENTENCE } from "../guide/wait";
 import { KIND_SENTENCE } from "./common";
 import type { JsonValue } from "./schema";
 import { type Tool, type ToolDeps, ToolError } from "./types";
-import { onNudge, TOOL_WAIT_SECONDS } from "./waiting";
+import { CALL_AGAIN_SENTENCE, onNudge, TOOL_WAIT_SECONDS } from "./waiting";
 
 /** The longest `get_guide` waits for the run (see `TOOL_WAIT_SECONDS`); the desktop pipe itself gives up after 150 seconds. */
 export const GUIDE_WAIT_SECONDS = TOOL_WAIT_SECONDS;
@@ -25,7 +25,11 @@ export function getGuideTool(deps: ToolDeps): Tool {
       "build's level, with checkpoints at the ends of the acts (or every tenth level). " +
       GUIDE_WAIT_SENTENCE +
       " The call starts it and returns when the guide is ready or after 45 seconds, with the progress " +
-      '{ status: "running", phase, done, total, note } if it is not ready yet (then call again; it keeps running). `wait: false` ' +
+      '{ status: "running", phase, done, total, note } if it is not ready yet (then call again; it keeps running). `phase` is ' +
+      "the part being made (order: the order of the points; stand-in: the skills to play before the main skill; checkpoints: " +
+      "the steps, each calculated in full), and `done` of `total` counts within that part only. " +
+      CALL_AGAIN_SENTENCE +
+      " `wait: false` " +
       'answers at once. A ready guide comes in three forms. (1) No input: { status: "ready", summary, parts }, the guide in ' +
       "short: per checkpoint the level, the points, the big nodes in order by name, the Support Gems, the helper skills that " +
       "are new or gone and the numbers, then the gear the numbers assume (`gear`: stat priorities, base and mods per slot, resistances against their caps), how to play and the assumptions; `parts` says how many checkpoints and pages " +

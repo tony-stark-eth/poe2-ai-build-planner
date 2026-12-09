@@ -294,3 +294,37 @@ Nach den Quest-Belohnungen (P7), weil beide `checkpoint` in `api.lua` ändern; d
 - Offen: Der Auslöser hat keine Support Gems. Die Wahl nach eigener Schadenszahl bevorzugt nicht den schnellsten
   Zauber. Wird der Name der Gruppe in PoB2 von Hand geändert, gilt sie nach dem Laden wieder als Helfer-Skill.
   Weitere Skills nach demselben Muster haben noch kein `needs`.
+
+## Desktop-Test 9. Dezember
+
+Erster Test des Auftraggebers mit Claude Desktop über MCP gegen die installierte App (9. Dezember). Build: Witch /
+Infernalist, Raging Spirits, Level 100, Stufe typical; Optimise mit Ziel „both“ und „damage“, Leitfaden gemacht; der
+Assistent bekam als Auslöser Ember Fusillade, als Helfer Vulnerability und Pain Offering. Wir sind im Einfrieren vor dem
+Start: jetzt nur Fehler, Texte und Daten.
+
+| Nr. | Befund | Entscheidung |
+|---|---|---|
+| 1 | Die Tools kennen nur 0.5.5 und warnen nicht, wenn nach 1.0 gefragt wird; `get_rules` nennt ein verwirrendes `liveTargetVersion: "0_1"`. | Jetzt (Text): `get_rules` antwortet `numbersFor` (die neueste Baumversion, die das gepinnte PoB2 kennt, und die Spielversion der Kampagnen-Fakten, beides zur Laufzeit gelesen) mit dem Satz, dass es für eine spätere Version keine Daten gibt und was der Assistent dann sagt, und erklärt `liveTargetVersion` (PoB2s Marke für das Format neuer Build-Dateien, keine Spielversion). Der Text der Engine-Regeln bleibt unverändert, sonst änderten sich `rulesId` und jeder Schlüssel der besten Builds. Die Beschreibung von `get_build` sagt dasselbe zu `treeVersion`. |
+| 2 | `create_build` ersetzte einen Build, obwohl die Beschreibung sagte, nichts Bestehendes ändere sich: der neue Build bekam die Id b1, „My build“ war weg. | Jetzt (Text). Im Code geprüft: übernommen wird nur ein unberührter Build (Name „My build“, nichts verteilt, nie gerechnet: `isUntouched` in `library.ts`, `openNewEntry` in `app-session.ts`), und `make` in `app-tools.ts` sichert ihn vorher als Version, „Undo“ holt ihn zurück. Kein Datenverlust; die Beschreibung sagt das jetzt so. |
+| 3 | Der Auslöser für Raging Spirits wird nach seiner eigenen Schadenszahl gewählt (Ember Fusillade); für die Geister zählt die Zahl der Zauber je Sekunde. | In Prüfung (eigener Agent). |
+| 4 | Schaden je Geist: nur „per minion“ und Grenze 10, nicht wie viele Geister bei dieser Zauberrate stehen. Wunsch: Schätzung der Geister und des Gesamtschadens. | Abgelehnt als Schätzung: jede Zahl kommt aus PoB2, das Modell rechnet nie. Nur wenn PoB2 selbst die Zahl der stehenden Geister liefert, zeigen wir sie (nach dem Start prüfen). |
+| 5 | Ein Aufstiegspunkt blieb frei: Optimise mit „both“ ließ 1 von 8 Punkten liegen, nur der Lauf mit „damage“ vergab ihn. | In Prüfung (eigener Agent, Nachstellung). |
+| 6 | Rolle uneinheitlich: `get_skill_rules` nennt Raging Spirits „buff“, gerechnet wird aber Schaden von Dienern. | In Prüfung (eigener Agent). |
+| 7 | Pain Offering als Helfer mit +40 bis 80 % gewählt; nicht geprüft oder gekennzeichnet, ob es die kurzlebigen Geister opfern kann. | In Prüfung (eigener Agent). |
+| 8 | Lücke im Leitfaden: auf Level 45 steigen die Aufstiegspunkte von 2 auf 4, aber es stehen keine Knoten dabei. | In Prüfung (eigener Agent, Nachstellung). |
+| 9 | Spirit zeigt nur die Summe (100), nicht reserviert und frei. | Nach dem Start. |
+| 10 | Abfragen: Optimise und Leitfaden brauchten je etwa zehn Aufrufe; ein Prozentwert oder die Restzeit wäre schöner. | Jetzt (Text): Die Beschreibungen der langen Tools (`optimise`, `get_guide`, `rank_skills`, `get_uniques`, `best_build`) sagen, dass mehrere Antworten „running“ normal sind, sofort wieder aufrufen, dem Spieler den Schritt nennen, und was `step`, `phase`, `done` und `total` zählen (nur den laufenden Teil, kein Anteil der Zeit). `rank_skills` und `get_uniques` tragen denselben Satz als `note` in der Antwort. Keine Zeitangaben (Regel des Projekts: die Teile sind nicht gleich lang). Restzeit oder Prozent über den ganzen Lauf: nach dem Start. |
+| 11 | Die Zeitpunkte der Aufstiegspunkte sind „unconfirmed“ geschätzt; gut, sollte für Spieler im Text des Leitfadens sichtbarer sein. | Jetzt (Text): Die Zeile zu angenommenen Aufstiegspunkten steht direkt unter den Punkten des Schritts (vorher nach der Knotenliste) und sagt in einfachen Worten, dass der Zeitpunkt eine Annahme des Leitfadens ist und für diese Spielversion nicht bestätigt. `GUIDE_FORMAT` 35. |
+
+### Stand
+
+- 1, 2, 10 und 11 mit dem Pull Request „MCP tools: game version, empty build, polling, assumed ascendancy points“
+  (Zweig `agent/mcp-texts`, 9. Dezember).
+- Nebenbefund zu 1: `gameVersionOf` in `app/src/guide/make.ts` nimmt für den Kopf des Leitfadens `liveTargetVersion`,
+  wenn keine Kampagnen-Fakten da sind; dann stünde dort „0_1“. Mit Fakten für 0.5 und 1.0 tritt es nicht auf; nicht im
+  Einfrieren geändert, nach dem Start auf `latestTreeVersion` umstellen.
+- Restfenster zu 2: Zwischen `setOpen` und `showStoredBuild` beim Öffnen eines Builds liest die Prüfung „nichts
+  verteilt“ noch den alten Baum auf dem Bildschirm. Ein `create_build` genau in diesem Moment könnte einen Build mit dem
+  Standardnamen und einem Baum, aber ohne Engine-Teil übernehmen. `make` sichert vorher eine Version nur, wenn seine
+  eigene, frühere Prüfung denselben Befund hatte. Nur bei gleichzeitigem Tippen in der App und Aufruf des Tools; nach dem
+  Start: beide Prüfungen auf den gespeicherten Baum stützen (wie `ui/old-builds.ts`).

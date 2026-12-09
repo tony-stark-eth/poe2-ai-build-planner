@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeTree } from "../../tests/helpers/make-tree";
+import { DEFAULT_BUILD_NAME } from "../library/library";
 import type { SearchResult } from "../optimizer/search";
 import { allocateNodes, createBuild } from "../tree/build";
 import { buildGraph } from "../tree/model";
@@ -83,6 +84,19 @@ describe("the writing tools as a set", () => {
       .tools.listTools()
       .find((t) => t.name === "create_build");
     expect(create?.description).toContain("create_build, then optimise, then apply_proposal, then get_guide");
+  });
+
+  it("say that create_build takes over only an empty default build, and that Undo brings it back", () => {
+    // Desktop test of 9 December: the description said nothing existing changes, yet an empty "My build" became the new one.
+    const create = setup()
+      .tools.listTools()
+      .find((t) => t.name === "create_build");
+    expect(create?.description).toContain(
+      `named "${DEFAULT_BUILD_NAME}", nothing allocated, never calculated`,
+    );
+    expect(create?.description).toMatch(/takes over its entry and its id/);
+    expect(create?.description).toMatch(/Undo brings it back/);
+    expect(create?.description).not.toMatch(/Nothing existing is changed/);
   });
 
   it("answer with a sentence when the app has no library", async () => {
