@@ -29,8 +29,13 @@ Beim Leveln, vor allem in den ersten Akten, zeigt der Leitfaden je Schritt eine 
 
 ## Unbestätigt
 
-- **Syntax.** Keine Quelle von GGG nennt sie. Werkzeuge der Spieler und ein Beispiel im offiziellen Forum (PoE1, Thread 3724296) nutzen Anführungszeichen, `|` für oder, `!` für nicht und `$`. Darum nur diese Teilmenge: Stücke in Anführungszeichen, mit `|` verbunden, keine anderen Sonderzeichen.
-- **Händlerfenster.** Dass das Suchfeld auch im Händlerfenster reguläre Ausdrücke nimmt, belegt keine gelesene Quelle; Spieler wünschen es im Forum, Video-Guides zeigen es. Die Abnahme im Spiel klärt beides.
+- **Syntax: keine Quelle von GGG, aber gelebte Praxis.** Das quelloffene Werkzeug poe.re (https://github.com/veiset/poe.re, `poe2/src/pages/vendor/VendorResult.ts`, zuletzt gepflegt am 8. Dezember 2026, Lizenz AGPL-3.0) erzeugt Händler-Suchen für PoE2 so:
+  - Jedes Stück steht in Anführungszeichen. Ein Leerzeichen zwischen zwei Stücken heißt „und“, `|` in einem Stück „oder“.
+  - In einem Stück gilt ein regulärer Ausdruck mit `.`, `+`, `*`, `\d`, `[...]`, `(...)`, `\b`, `^` und `$` (`^`/`$` je Textzeile des Items, z. B. `"^\+.*ills$"`).
+  - Getroffen werden auch die Kopfzeilen des Item-Texts: `Item Class: …` (`"s: (gl|boo)"`), `Rarity: …` (`"y: r"`), `Requires: Level …` (`"s: level (\d{1,2})\b"`) und `Item Level: …`.
+  - Laufgeschwindigkeit zum Beispiel als `"(20|30)% i.+mov"`, Leben als `"\d.+m life"`.
+- **Folge für den Plan.** Wir schreiben eigenen Code (AGPL-Code wird nicht übernommen) und nutzen nur diese Teilmenge. Ein Stück je gewünschtem Mod mit `|` verbunden, optional ein zweites Stück für die Item-Klasse der Waffe. Die Stücke entstehen aus PoB2s Mod-Text zur Laufzeit.
+- **Händlerfenster.** Das Werkzeug ist ausdrücklich für Händler gemacht. Die Abnahme im Spiel prüft es trotzdem einmal.
 
 ## Abnahme
 
