@@ -64,6 +64,8 @@ class FakePool implements EvaluationPool {
   needInt = 0;
   /** When set, nodePower waits for it. */
   gate: Promise<void> | null = null;
+  /** When set, only these node ids add damage; every other node adds nothing. */
+  valued: ReadonlySet<number> | null = null;
 
   async evaluateMany(candidates: readonly NodeChange[]): Promise<Outcome<(Stats | null)[]>> {
     this.batches.push(candidates.map((c) => ({ ...c })));
@@ -72,7 +74,9 @@ class FakePool implements EvaluationPool {
     return {
       status: "ok",
       value: candidates.map((c) => {
-        const gain = c.add.reduce((a, b) => a + b, 0) / 10 - c.remove.reduce((a, b) => a + b, 0) / 10;
+        const worth = (id: number): number => (this.valued === null || this.valued.has(id) ? id : 0);
+        const gain =
+          c.add.reduce((a, b) => a + worth(b), 0) / 10 - c.remove.reduce((a, b) => a + worth(b), 0) / 10;
         return statsOf({
           CombinedDPS: this.baseOf.CombinedDPS ? 100 + gain : 0,
           TotalDPS: 100 + gain,
@@ -603,6 +607,57 @@ describe("optimiser run", () => {
       // the tree holds two attribute nodes: 20 of the 30 needed
       expect(result.requirements?.missing).toEqual({ str: 0, dex: 0, int: 20 });
       expect(result.requirements?.chosen.int).toBe(2);
+    });
+
+    it("fills the points the fallback search leaves free, as the first search does", async () => {
+      // four attribute nodes on the start, and three arms of a small node and a notable; only two notables add damage.
+      // Intelligence is short: the attribute nodes go in first (the fallback), the search takes the two notables, and the
+      // third notable, which adds nothing, takes the last two points only when the fallback search fills
+      const attrs = [601, 602, 603, 604];
+      const arms = [701, 702, 703];
+      const world = buildGraph(
+        makeTree({
+          nodes: [
+            { id: 1, start: [0], name: "START" },
+            ...attrs.map((id) => ({ id, attribute: true })),
+            ...arms.flatMap((id) => [{ id }, { id: id + 100, kind: "notable" as const }]),
+          ],
+          edges: [
+            ...attrs.map((id): [number, number] => [1, id]),
+            ...arms.flatMap((id): [number, number][] => [
+              [1, id],
+              [id, id + 100],
+            ]),
+          ],
+        }),
+      );
+      const fake = pool(40);
+      fake.valued = new Set([801, 802]);
+      useGraph = world;
+      try {
+        const { run, seen } = setup(fake);
+        await run.start(createBuild(0, 20), {
+          goal: "damage",
+          meetRequirements: true,
+          limits: { passive: 10 },
+          budget: {
+            evaluations: 100,
+            priorNodes: 100,
+            fallbackEvaluations: 50,
+            secondEvaluations: 0,
+            cleanupEvaluations: 0,
+            fillEvaluations: 100,
+            safetyMs: 600_000,
+          },
+        });
+        const result = finished(seen);
+        const ids = [...result.state.allocated].map((i) => world.nodes[i]?.id).sort();
+        // the fallback's result: every attribute node, both notables with damage, and the third arm
+        expect(ids).toEqual([601, 602, 603, 604, 701, 702, 703, 801, 802, 803]);
+        expect(points(world, result.state).passive.used).toBe(10);
+      } finally {
+        useGraph = graph;
+      }
     });
 
     it("reports zeros when nothing is missing, and nothing without the option", async () => {
