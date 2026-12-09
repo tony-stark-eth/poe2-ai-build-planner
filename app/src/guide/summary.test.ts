@@ -1,8 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { bigInput } from "./big-fixture";
-import { input } from "./fixtures";
-import { assembleGuide } from "./guide";
-import { checkpointData, guidePages, guideSummary, PAGE_CHARS } from "./summary";
+import { gearCheck, gearFacts, gearPlan, input } from "./fixtures";
+import { assembleGuide, type Guide } from "./guide";
+import {
+  checkpointData,
+  guidePages,
+  guideSummary,
+  PAGE_CHARS,
+  SHORTENED,
+  SUMMARY_CHARS,
+  summaryWithin,
+} from "./summary";
 import { guideText } from "./text";
 
 describe("guideSummary", () => {
@@ -143,5 +151,70 @@ describe("guideSummary with a stand-in skill", () => {
       { from: 1, to: 4, skill: "Stand In", supportGems: ["Gem A"] },
       { from: 5, to: 20, skill: "Skill Z" },
     ]);
+  });
+});
+
+/** The big guide with `copies` times its checkpoints and twelve gear slots of long invented mods. */
+function biggerGuide(copies: number): Guide {
+  const guide = assembleGuide(bigInput());
+  const piece = gearPlan()[0] as NonNullable<Guide["gear"]>["pieces"][number];
+  return {
+    ...guide,
+    sections: Array.from({ length: copies }, () => guide.sections).flat(),
+    gear: {
+      tier: "typical",
+      pieces: Array.from({ length: 12 }, (_, i) => ({
+        ...piece,
+        slot: `Invented Slot ${i}`,
+        mods: Array.from({ length: 6 }, (_, k) => ({
+          ...(piece.mods[1] as (typeof piece.mods)[number]),
+          id: `m${i}.${k}`,
+          text: `Invented stat number ${k} of slot ${i} with a long line of words ${"w".repeat(60)}`,
+        })),
+      })),
+      check: gearCheck(),
+      facts: gearFacts(),
+    },
+  };
+}
+
+describe("summaryWithin", () => {
+  it("gives a summary that fits as it is", () => {
+    const summary = guideSummary(assembleGuide(bigInput()));
+    expect(summaryWithin(summary)).toBe(summary);
+  });
+
+  it("leaves the gear per slot out first, then shortens the checkpoints, and says where the parts are", () => {
+    const guide = biggerGuide(3);
+    const full = guideSummary(guide, 35);
+    expect(JSON.stringify(full).length).toBeGreaterThan(20000);
+    const short = summaryWithin(full);
+    expect(JSON.stringify(short).length).toBeLessThanOrEqual(SUMMARY_CHARS);
+    expect(short.shortened).toEqual(expect.arrayContaining([SHORTENED.gear]));
+    expect((short.gear as Record<string, unknown>).slots).toBeUndefined();
+    expect((short.gear as Record<string, unknown>).priorities).toEqual(
+      full.gear && (full.gear as Record<string, unknown>).priorities,
+    );
+    // every checkpoint is still there, the build and the step the player is in too
+    expect((short.checkpoints as unknown[]).length).toBe(27);
+    expect(short.build).toEqual(full.build);
+    expect(short.youAreHere).toEqual(full.youAreHere);
+  });
+
+  it("goes down to the level of each checkpoint for a guide far too big, and stays within the limit", () => {
+    const full = guideSummary(biggerGuide(20));
+    const short = summaryWithin(full);
+    expect(JSON.stringify(short).length).toBeLessThanOrEqual(SUMMARY_CHARS);
+    expect(short.shortened).toEqual([
+      SHORTENED.gear,
+      SHORTENED.checkpoints,
+      SHORTENED.rest,
+      SHORTENED.minimal,
+    ]);
+    expect((short.checkpoints as Array<Record<string, unknown>>)[0]).toEqual({
+      checkpoint: 1,
+      level: 10,
+      label: "End of Act 1",
+    });
   });
 });

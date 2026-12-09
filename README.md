@@ -119,6 +119,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
+- **9 Dec** · An assistant always gets the leveling guide in short, also for a long guide: the summary leaves out what does not fit and says where to find it.
 - **9 Dec** · Optimise no longer leaves passive or ascendancy points free on a new build: the filling of free points tries again only the nodes that can still help.
 - **9 Dec** · Optimise with the goal "Both" also fills free passive and ascendancy points, and the assistant's short guide names the small ascendancy nodes of each step.
 - **9 Dec** · A new build made while another build is being opened now waits for it, and only ever takes the place of an empty, never-used build.
