@@ -21,10 +21,16 @@ Beim Leveln, vor allem in den ersten Akten, zeigt der Leitfaden je Schritt eine 
 - `get_guide` liefert sie je Schritt mit, wenn sie angefragt wird.
 - Ein Satz sagt, dass die Suche nur mit englischem Spiel funktioniert.
 
-## Unbestätigt (nicht aus dem Gedächtnis festlegen)
+## Belegt (Recherche 9. Dezember)
 
-- Ob das Suchfeld der Händler in PoE2 reguläre Ausdrücke annimmt, mit welcher Syntax (`|`, Anführungszeichen, `!`) und wie viele Zeichen es fasst. Werkzeuge anderer zeigen, dass es geht, aber Grenze und Syntax sind hier nicht belegt. Wiki-Scraping ist nicht erlaubt.
-- Die Grenze wird eine Konstante mit Quelle, erst nach dem Test im Spiel.
+- **Grenze 250 Zeichen.** GGGs Patch Notes 0.5.0: „Increased the maximum character limit of search textboxes to 250 characters.“ (gelesen über poe2db, Seite `Version_0.5.0`, 9. Dezember). Die Patch Notes 1.0.0 ändern daran nichts. Davor waren es 48 Zeichen (Vorschlag im offiziellen Forum, Thread 3855389, September 2025). Leerzeichen zählen mit. `VENDOR_SEARCH_LIMIT = 250` mit dieser Quelle.
+- **Treffer auf den erweiterten Text.** Ebenfalls 0.5.0: „Searching by an item's text will now match the advanced description format.“ Die Suche sieht also auch den Text der erweiterten Ansicht (Alt).
+- **Nur englisch.** 1.0.0 erlaubt englische Suchbegriffe in anderen Sprachen nur für die Passivbäume, nicht für Items. Der Satz „nur mit englischem Spiel“ bleibt.
+
+## Unbestätigt
+
+- **Syntax.** Keine Quelle von GGG nennt sie. Werkzeuge der Spieler und ein Beispiel im offiziellen Forum (PoE1, Thread 3724296) nutzen Anführungszeichen, `|` für oder, `!` für nicht und `$`. Darum nur diese Teilmenge: Stücke in Anführungszeichen, mit `|` verbunden, keine anderen Sonderzeichen.
+- **Händlerfenster.** Dass das Suchfeld auch im Händlerfenster reguläre Ausdrücke nimmt, belegt keine gelesene Quelle; Spieler wünschen es im Forum, Video-Guides zeigen es. Die Abnahme im Spiel klärt beides.
 
 ## Abnahme
 
