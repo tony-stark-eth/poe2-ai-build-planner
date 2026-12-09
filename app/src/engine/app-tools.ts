@@ -1,6 +1,7 @@
 import { appLibrary } from "../library/app-library";
 import { MAX_NAME } from "../library/library";
 import { libraryIndex, publishIndex } from "../library/library-state";
+import { listSettled } from "../library/list-gate";
 import { PoolEvaluator } from "../optimizer/pool-evaluator";
 import { createTools } from "../tools";
 import type { AssistantDeps, AssistantEntry } from "../tools/types";
@@ -142,6 +143,8 @@ const assistant: AssistantDeps = {
   async make(request) {
     const g = graph.peek();
     if (!g) return { error: "The passive tree is not loaded yet." };
+    // a build being opened in the list meanwhile: the open entry and the screen are the same build only after it
+    await listSettled();
     const library = await appLibrary();
     const previousId = library.activeId(versionNow());
     await flushSave();
