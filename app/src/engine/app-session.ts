@@ -6,7 +6,7 @@ import { type GuideDeps, type GuideOptions, type GuideOutcome, makeGuide } from 
 import { appLibrary } from "../library/app-library";
 import { proposeName } from "../library/library";
 import { publishIndex } from "../library/library-state";
-import { untouchedOpenId, withList } from "../library/list-gate";
+import { takeInList, untouchedOpenId } from "../library/list-gate";
 import { heldKeystones } from "../optimizer/anchors";
 import { type EvaluationPool, PoolEvaluator } from "../optimizer/pool-evaluator";
 import { record } from "../tree/history";
@@ -185,7 +185,7 @@ export const scratch: { id: string | null } = { id: null };
  */
 function openNewEntry(entry: NewEntry): Promise<void> {
   // never interleaved with opening another build: in between, the screen is not yet the open entry's
-  return withList(() => takeNewEntry(entry));
+  return takeInList(entry.current, () => takeNewEntry(entry));
 }
 
 async function takeNewEntry(entry: NewEntry): Promise<void> {

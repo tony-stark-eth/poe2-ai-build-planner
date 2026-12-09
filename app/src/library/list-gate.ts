@@ -19,6 +19,18 @@ export function withList<T>(job: () => Promise<T>): Promise<T> {
 }
 
 /**
+ * Runs `take` inside the lock unless the build it is for was replaced while it waited (`current` answers false): opening
+ * another build replaces the session's build inside the lock, and an entry made after that would be the library's open
+ * entry while the screen shows the opened build.
+ */
+export function takeInList(current: (() => boolean) | undefined, take: () => Promise<void>): Promise<void> {
+  return withList(async () => {
+    if (current && !current()) return;
+    await take();
+  });
+}
+
+/**
  * The open entry of the version when it is untouched, else null: the name it started with, no engine part, and no node
  * in its stored tree nor on screen (`isUntouchedOpen`). Answers the id it judged, so that the caller takes over exactly
  * that entry. Call it inside `withList`, where the open entry and the screen are the same build.

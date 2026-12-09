@@ -1663,6 +1663,22 @@ describe("a new entry for an import and a new build", () => {
     expect(entry?.state.level).toBe(50);
   });
 
+  it("says whether its build is still the session's: no longer after another build was opened meanwhile", async () => {
+    // review of the race fix (9 December): an open of another build in the list replaces the session's build while the
+    // import waits for the list; the entry must not be made then, or the opened build would write into it
+    const t = setup();
+    const answers: boolean[] = [];
+    t.newEntry.mockImplementation(async (entry: NewEntry) => {
+      answers.push(entry.current?.() ?? true);
+      void t.session.reopen(performance.now());
+      answers.push(entry.current?.() ?? true);
+    });
+    const before = present(t.history);
+    await (await t.session.importCode(await code())).done;
+    expect(answers).toEqual([true, false]);
+    expect(present(t.history)).toBe(before);
+  });
+
   it("is not announced for a resume, so the stored build stays in its entry", async () => {
     const t = setup();
     await t.store.put(LAST_IMPORT_KEY, { version: 1, xml: XML, code: "c" });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { untouchedOpenId, withList } from "./list-gate";
+import { takeInList, untouchedOpenId, withList } from "./list-gate";
 
 const later = () => {
   let release: () => void = () => {};
@@ -66,6 +66,40 @@ describe("the list lock", () => {
     const check = expect(failed).rejects.toThrow("boom");
     expect(await withList(async () => "next")).toBe("next");
     await check;
+  });
+});
+
+describe("taking an entry for a new build", () => {
+  it("takes it when its build is still the session's", async () => {
+    let taken = false;
+    await takeInList(
+      () => true,
+      async () => {
+        taken = true;
+      },
+    );
+    expect(taken).toBe(true);
+  });
+
+  it("takes none when an open of another build replaced its build while it waited for the lock", async () => {
+    // review of the race fix (9 December): the open replaces the session's build inside the lock (reopen)
+    let current = true;
+    const stored = later();
+    const opening = withList(async () => {
+      await stored.promise;
+      current = false;
+    });
+    let taken = false;
+    const take = takeInList(
+      () => current,
+      async () => {
+        taken = true;
+      },
+    );
+    stored.release();
+    await opening;
+    await take;
+    expect(taken).toBe(false);
   });
 });
 
