@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { bigInput } from "../guide/big-fixture";
 import { assembleGuide } from "../guide/guide";
+import { guideSummary, SUMMARY_CHARS } from "../guide/summary";
 import { guideText } from "../guide/text";
 import {
   fakeAssistant,
@@ -106,6 +107,20 @@ describe("the size of answers", () => {
     const whole = await tools.callTool("get_guide", {});
     expect(whole.ok).toBe(true);
     expect(whole.ok && JSON.stringify(whole.result).length).toBeLessThan(10000);
+  });
+
+  it("answers the summary of a guide too big for one answer, shortened, instead of an error", async () => {
+    const guide = assembleGuide(bigInput());
+    const many = { ...guide, sections: Array.from({ length: 8 }, () => guide.sections).flat() };
+    expect(JSON.stringify(guideSummary(many)).length).toBeGreaterThan(MAX_ANSWER_CHARS);
+    const fake = fakeGuide({ kind: "ready", guide: many, text: guideText(many), madeFor: "x" });
+    const tools = createTools(fakeDeps({ guide: fake.handle }));
+    const answer = await tools.callTool("get_guide", {});
+    expect(answer.ok, JSON.stringify(answer).slice(0, 300)).toBe(true);
+    const result = answer.ok ? (answer.result as { summary: { shortened?: string[] } }) : null;
+    expect(result?.summary.shortened?.length).toBeGreaterThan(0);
+    // the summary's own limit leaves room for the answer around it
+    expect(SUMMARY_CHARS + 200).toBeLessThanOrEqual(MAX_ANSWER_CHARS);
   });
 
   it("turns an answer over the limit into an error that names a smaller request", async () => {

@@ -1,5 +1,5 @@
 import { isMarkingLevel, MAX_PLAYER_LEVEL } from "../guide/blocks";
-import { checkpointData, guidePages, guideSummary } from "../guide/summary";
+import { checkpointData, guidePages, guideSummary, summaryWithin } from "../guide/summary";
 import { guideText } from "../guide/text";
 import { GUIDE_WAIT_SENTENCE } from "../guide/wait";
 import { KIND_SENTENCE } from "./common";
@@ -33,7 +33,7 @@ export function getGuideTool(deps: ToolDeps): Tool {
       'answers at once. A ready guide comes in three forms. (1) No input: { status: "ready", summary, parts }, the guide in ' +
       "short: per checkpoint the level, the points, the big nodes in order by name, the Support Gems, the helper skills that " +
       "are new or gone and the numbers, then the gear the numbers assume (`gear`: stat priorities, base and mods per slot, resistances against their caps), how to play and the assumptions; `parts` says how many checkpoints and pages " +
-      "there are. Tell the player the summary in your own words and offer the full guide in the app (Leveling guide, copy as " +
+      "there are; a summary too long for one answer is shortened, and `shortened` says what it left out and where it is. Tell the player the summary in your own words and offer the full guide in the app (Leveling guide, copy as " +
       "text, save as PDF). (2) `checkpoint: n` (1 to the number of checkpoints): that checkpoint in full, as data (every " +
       "node with its kind, gear, quest rewards). (3) `page: n`: the guide as Markdown text, in pages of at most 12,000 " +
       "characters, with `page` and `pages`. Data and text never come together. Every number comes from Path of Building 2; " +
@@ -140,7 +140,8 @@ export function getGuideTool(deps: ToolDeps): Tool {
         }
         return {
           status: "ready",
-          summary: guideSummary(s.guide, marking, found) as JsonValue,
+          // shortened part by part when it would pass the answer limit (a guide with many steps and a measured gear plan)
+          summary: summaryWithin(guideSummary(s.guide, marking, found)) as JsonValue,
           parts: { checkpoints: count, pages: pages.length },
         };
       };

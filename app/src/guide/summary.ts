@@ -180,6 +180,90 @@ export function guideSummary(
   };
 }
 
+/**
+ * The most characters of JSON the summary may have: the tools' limit (`MAX_ANSWER_CHARS`, 20,000) less room for the answer
+ * around it (`status`, `parts`, about 60 characters). A test holds the two together. The summary of a real level-100 guide
+ * was 17,790 to 19,103 characters (9 December), so a guide with more steps or measured unique items can pass it.
+ */
+export const SUMMARY_CHARS = 19800;
+
+/** What `summaryWithin` says for each part it shortened, in the order it shortens them. */
+export const SHORTENED = {
+  gear: 'The gear per slot is left out to keep this answer short: it is in the guide\'s text (page: n, the part "Gear").',
+  checkpoints:
+    "Each checkpoint is given in short (level, points, big nodes, damage): ask for one in full with checkpoint: n.",
+  rest: "How to play and the assumptions are left out to keep this answer short: they are in the guide's text (page: n).",
+  minimal:
+    "The checkpoints are given by level only to keep this answer short: ask for one in full with checkpoint: n, or for the text with page: n.",
+} as const;
+
+const sizeOf = (value: Json): number => JSON.stringify(value).length;
+
+/** A checkpoint of the summary with its level, points, big nodes and damage only. */
+function shortCheckpoint(cp: Json): Json {
+  if (cp === null || typeof cp !== "object" || Array.isArray(cp)) return cp;
+  const keep = [
+    "checkpoint",
+    "level",
+    "label",
+    "points",
+    "spent",
+    "standInSkill",
+    "mainSkillFromHere",
+    "nodes",
+    "ascendancyNodes",
+    "smallAscendancy",
+  ];
+  const out: { [key: string]: Json } = {};
+  for (const key of keep) if (cp[key] !== undefined) out[key] = cp[key] as Json;
+  const numbers = cp.numbers;
+  if (numbers && typeof numbers === "object" && !Array.isArray(numbers) && numbers.damage !== undefined)
+    out.damage = numbers.damage as Json;
+  return out;
+}
+
+/**
+ * The summary within `limit` characters: as `guideSummary` gives it when it fits, else shortened part by part (the gear per
+ * slot, then the checkpoints to their core, then how to play and the assumptions, then the checkpoints to their level), each
+ * step named in `shortened` with where the left-out part is. The build, the step the player is in and the parts' counts stay.
+ */
+export function summaryWithin(
+  summary: { [key: string]: Json },
+  limit: number = SUMMARY_CHARS,
+): { [key: string]: Json } {
+  if (sizeOf(summary) <= limit) return summary;
+  const shortened: string[] = [];
+  let out: { [key: string]: Json } = { ...summary };
+  const fits = (): boolean => sizeOf({ ...out, shortened }) <= limit;
+  const gear = out.gear;
+  if (gear && typeof gear === "object" && !Array.isArray(gear) && gear.slots !== undefined) {
+    const { slots: _slots, ...rest } = gear;
+    out = { ...out, gear: rest };
+    shortened.push(SHORTENED.gear);
+    if (fits()) return { ...out, shortened };
+  }
+  if (Array.isArray(out.checkpoints)) {
+    out = { ...out, checkpoints: out.checkpoints.map(shortCheckpoint) };
+    shortened.push(SHORTENED.checkpoints);
+    if (fits()) return { ...out, shortened };
+  }
+  const { howToPlay: _howToPlay, assumptions: _assumptions, ...withoutRest } = out;
+  out = withoutRest;
+  shortened.push(SHORTENED.rest);
+  if (fits()) return { ...out, shortened };
+  if (Array.isArray(out.checkpoints))
+    out = {
+      ...out,
+      checkpoints: out.checkpoints.map((cp) =>
+        cp !== null && typeof cp === "object" && !Array.isArray(cp)
+          ? { checkpoint: cp.checkpoint ?? null, level: cp.level ?? null, label: cp.label ?? null }
+          : cp,
+      ),
+    };
+  shortened.push(SHORTENED.minimal);
+  return { ...out, shortened };
+}
+
 /** A change as a percent with one decimal, or null where the engine has none. */
 const percentOf = (ratio: number | null): number | null =>
   ratio === null ? null : Math.round(ratio * 1000) / 10;
