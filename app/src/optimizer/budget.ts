@@ -32,6 +32,8 @@ export interface RunBudget {
  * 6 % short on the Sorceress. 150 nodes is the smallest prior within 1 % of asking for all near nodes (identical results on
  * all six; filled builds have 565 to 938 near nodes, and 150 saves 3 to 8 seconds of prior). The fallback and the second
  * search get a quarter of the main count. The clean-up gets 300 trees: one pass over the leaf nodes of a full tree is about 120.
+ * The filling gets 800 trees: its first step tries every take once (about 430 on a level-100 Witch with 30 points free), the
+ * later steps only the takes that can still beat the best (600 trees in all there; 200 left 19 passive and 6 ascendancy points free).
  * Each round of Optimise (see `ui/optimise.ts`) has this budget again.
  */
 export const OPTIMISE_BUDGET: RunBudget = {
@@ -40,6 +42,6 @@ export const OPTIMISE_BUDGET: RunBudget = {
   fallbackEvaluations: 500,
   secondEvaluations: 500,
   cleanupEvaluations: 300,
-  fillEvaluations: 200,
+  fillEvaluations: 800,
   safetyMs: 600_000,
 };
