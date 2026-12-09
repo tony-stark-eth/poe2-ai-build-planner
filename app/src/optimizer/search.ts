@@ -161,6 +161,10 @@ interface Scored {
 }
 
 const NEGLIGIBLE = 1e-12;
+/** The take the filling chooses in a step, with what it gives. */
+type FillPick = { s: Scored; rate: number; key: number; tier: number; cost: number };
+/** Trees the filling calculates at once. */
+const FILL_BATCH = 16;
 /** Restart tries in a row that were not searched (no move, refused start) after which the search ends. */
 const MAX_FAILED_STARTS = 40;
 
@@ -609,6 +613,8 @@ export async function optimise(
     const room = (): number => fillLimit - report.evaluations;
     let at = best as Scored;
     const useless = new Set<number>();
+    /** The tier and rate of each take when it was last calculated (in an earlier step, against another tree). */
+    const last = new Map<number, { tier: number; rate: number }>();
     while (room() > 0 && !options.signal?.aborted) {
       const free = freePoints(space, at.state);
       if (free.passive <= 0 && free.ascendancy <= 0) break;
@@ -621,27 +627,18 @@ export async function optimise(
         if (move) moves.push({ move, take });
       }
       if (moves.length === 0) break;
-      // only the trees that are not known cost a tree of the filling's own
-      const fresh = moves.filter((m) => !cache.has(keyOf(m.move.state))).slice(0, room());
-      const chosen = new Set([...fresh, ...moves.filter((m) => cache.has(keyOf(m.move.state)))]);
-      const before = evaluations;
-      await score(
-        [...chosen].map((m) => m.move.state),
-        true,
-      );
-      report.evaluations += evaluations - before;
       const was = at.stats[key];
       // a take that raises the goal's own figure comes first (a small node alone), then the one that raises the other figure most
       // Three tiers: a take that raises the goal's own figure, then one that raises the other figure, then one that lowers
       // neither (its rate is 0, so the cheapest comes first, ties by node id): a point left free is worth more than a node
       // that does nothing, and a player sees a free point as a defect.
-      let pick: { s: Scored; rate: number; key: number; tier: number; cost: number } | null = null;
-      for (const m of chosen) {
+      let pick = null as FillPick | null;
+      const judge = (m: { move: Move; take: TakeCandidate }): void => {
         const s = cache.get(keyOf(m.move.state));
         const now = s?.stats[key] ?? null;
         if (!s || s.score === null || s.score < (at.score ?? -Infinity) - NEGLIGIBLE) {
           useless.add(m.take.key);
-          continue;
+          return;
         }
         const primaryGain = s.score - (at.score ?? -Infinity);
         const otherGain = now === null || was === null ? 0 : was > 0 ? now / was - 1 : now - was;
@@ -655,9 +652,10 @@ export async function optimise(
                 : 0;
         if (tier === 0) {
           useless.add(m.take.key);
-          continue;
+          return;
         }
         const rate = tier === 1 ? 0 : (tier === 3 ? primaryGain : otherGain) / Math.max(1, m.take.cost);
+        last.set(m.take.key, { tier, rate });
         const better =
           pick === null ||
           tier > pick.tier ||
@@ -667,6 +665,53 @@ export async function optimise(
               : rate > pick.rate + NEGLIGIBLE ||
                 (Math.abs(rate - pick.rate) <= NEGLIGIBLE && m.take.key < pick.key)));
         if (better) pick = { s, rate, key: m.take.key, tier, cost: m.take.cost };
+      };
+      // Lazy: a take calculated in an earlier step is tried again in the order of what it gave then, and the step stops at the
+      // first one whose earlier figures cannot beat the pick (a take rarely gives more after another one was taken). Takes not
+      // calculated yet come first, cheapest first.
+      const lastOf = (m: { take: TakeCandidate }) => last.get(m.take.key);
+      const order = [...moves].sort((a, b) => {
+        const x = lastOf(a);
+        const y = lastOf(b);
+        if (!x || !y) return x === y ? a.take.cost - b.take.cost || a.take.key - b.take.key : x ? 1 : -1;
+        if (x.tier !== y.tier) return y.tier - x.tier;
+        if (x.tier !== 1 && Math.abs(x.rate - y.rate) > NEGLIGIBLE) return y.rate - x.rate;
+        return a.take.cost - b.take.cost || a.take.key - b.take.key;
+      });
+      const cannotBeat = (m: { take: TakeCandidate }): boolean => {
+        const x = lastOf(m);
+        if (!pick || !x) return false;
+        if (x.tier !== pick.tier) return x.tier < pick.tier;
+        if (x.tier === 1)
+          return m.take.cost > pick.cost || (m.take.cost === pick.cost && m.take.key > pick.key);
+        return (
+          x.rate < pick.rate - NEGLIGIBLE ||
+          (Math.abs(x.rate - pick.rate) <= NEGLIGIBLE && m.take.key > pick.key)
+        );
+      };
+      let next = 0;
+      while (next < order.length && !options.signal?.aborted) {
+        if (cannotBeat(order[next] as (typeof order)[number])) break;
+        // a batch of a fixed size, so that the order of the calculations does not depend on the number of helper engines;
+        // only the trees that are not known cost a tree of the filling's own
+        const batch: typeof order = [];
+        let fresh = 0;
+        while (next < order.length && batch.length < FILL_BATCH) {
+          const m = order[next] as (typeof order)[number];
+          const known = cache.has(keyOf(m.move.state));
+          if (!known && fresh >= room()) break;
+          if (!known) fresh++;
+          batch.push(m);
+          next++;
+        }
+        if (batch.length === 0) break;
+        const before = evaluations;
+        await score(
+          batch.map((m) => m.move.state),
+          true,
+        );
+        report.evaluations += evaluations - before;
+        for (const m of batch) judge(m);
       }
       if (pick === null) break;
       for (const i of pick.s.state.allocated)

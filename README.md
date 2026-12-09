@@ -119,6 +119,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
+- **9 Dec** · Optimise no longer leaves passive or ascendancy points free on a new build: the filling of free points tries again only the nodes that can still help.
 - **8 Dec** · Unique item prices no longer break when a league has no listings yet: the app says so and the trade link still works.
 - **8 Dec** · On a new game version the planner says that your builds of the older version are kept, and one tap opens them.
 - **5 Dec** · When a new tree no longer holds all of a saved build, the old version is kept and the app says so.
@@ -126,7 +127,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **4 Dec** · About says in plain words where the numbers, the tree and the prices come from.
 - **4 Dec** · Plainer words: the app says "survival" instead of "effective hit points" and writes per cent as "5%".
 - **4 Dec** · The assistant never reads numbers from before your last tap, and after an app update the list of usable skills is measured again.
-- **4 Dec** · Optimise keeps showing the checked numbers of its proposal, and clearing the level field no longer drops your build to level 1.
 
 ## For developers
 
