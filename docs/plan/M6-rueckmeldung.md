@@ -318,8 +318,9 @@ Start: jetzt nur Fehler, Texte und Daten.
 
 ### Stand
 
-- 1, 2, 10 und 11 mit dem Pull Request „MCP tools: game version, empty build, polling, assumed ascendancy points“
-  (Zweig `agent/mcp-texts`, 9. Dezember).
+- 1, 2, 10 und 11 mit Pull Request 197 (Zweig `agent/mcp-texts`, 9. Dezember). `numbersFor` nennt die Version der
+  Regeln; die Zahlen eines Builds gehören zu dessen eigener Baumversion (`treeVersion` in `get_build`), die der
+  Spieler älter gewählt haben kann.
 - Nebenbefund zu 1: `gameVersionOf` in `app/src/guide/make.ts` nimmt für den Kopf des Leitfadens `liveTargetVersion`,
   wenn keine Kampagnen-Fakten da sind; dann stünde dort „0_1“. Mit Fakten für 0.5 und 1.0 tritt es nicht auf; nicht im
   Einfrieren geändert, nach dem Start auf `latestTreeVersion` umstellen.
