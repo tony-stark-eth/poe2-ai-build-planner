@@ -47,7 +47,7 @@ vi.mock("./state", () => ({
 }));
 
 const { openBuild, restoreVersion } = await import("./builds");
-const { listSettled } = await import("../library/list-gate");
+const { withList } = await import("../library/list-gate");
 
 describe("restoreVersion", () => {
   beforeEach(() => {
@@ -72,23 +72,25 @@ describe("opening a build and a new build at the same moment", () => {
     releaseSetOpen = null;
   });
 
-  it("lets a new build wait until the screen shows the entry the library names", async () => {
+  it("gives a new build its entry only after the screen shows the entry the library names", async () => {
     // desktop test of 9 December: between setOpen and showStoredBuild the library names the new entry while the screen
     // still shows the old tree; create_build there judged one entry by another's tree
     const opening = openBuild("a");
     await vi.waitFor(() => expect(calls).toContain("setOpen"));
     expect(active).toBe("a");
-    let settled = false;
-    const waiting = listSettled().then(() => {
-      settled = true;
-      calls.push("settled");
+    // the step that gives a new build its entry (openNewEntry, the safety save of create_build) goes through `withList`
+    let judged: string | null = null;
+    const newBuild = withList(async () => {
+      judged = active;
+      calls.push("new build");
     });
     await Promise.resolve();
-    expect(settled).toBe(false);
+    expect(judged).toBeNull();
     releaseSetOpen?.();
     await opening;
-    await waiting;
+    await newBuild;
     expect(calls.indexOf("show")).toBeGreaterThan(-1);
-    expect(calls.indexOf("settled")).toBeGreaterThan(calls.indexOf("show"));
+    expect(calls.indexOf("new build")).toBeGreaterThan(calls.indexOf("show"));
+    expect(judged).toBe("a");
   });
 });

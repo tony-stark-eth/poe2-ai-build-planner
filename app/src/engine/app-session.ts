@@ -4,9 +4,9 @@ import { pobTreeFolder } from "../data/tree-version";
 import { pointsAtLevel } from "../guide/checkpoints";
 import { type GuideDeps, type GuideOptions, type GuideOutcome, makeGuide } from "../guide/make";
 import { appLibrary } from "../library/app-library";
-import { isUntouchedOpen, proposeName } from "../library/library";
+import { proposeName } from "../library/library";
 import { publishIndex } from "../library/library-state";
-import { listSettled } from "../library/list-gate";
+import { untouchedOpenId, withList } from "../library/list-gate";
 import { heldKeystones } from "../optimizer/anchors";
 import { type EvaluationPool, PoolEvaluator } from "../optimizer/pool-evaluator";
 import { record } from "../tree/history";
@@ -162,22 +162,11 @@ async function startPool(onProgress: (p: StartProgress) => void): Promise<PoolLi
 }
 
 /**
- * True when the open build is still untouched: nothing allocated in its stored tree nor on screen, the name it started
- * with, no engine part. Waits for a change of the list first (`listSettled`), so that entry and screen are the same build.
+ * The open entry when it is still untouched (nothing allocated in its stored tree nor on screen, the name it started with,
+ * no engine part), else null. Call it inside `withList`, so that the open entry and the screen are the same build.
  */
-export async function openBuildIsUntouched(): Promise<boolean> {
-  await listSettled();
-  const library = await appLibrary();
-  const open = library.index().entries.find((e) => e.id === library.activeId(source.peek().version));
-  return (
-    open !== undefined &&
-    isUntouchedOpen(
-      open.name,
-      await library.readTree(open.id),
-      build.peek()?.allocated.size ?? 0,
-      await library.readEngine(open.id),
-    )
-  );
+export async function untouchedOpenEntry(): Promise<string | null> {
+  return untouchedOpenId(await appLibrary(), source.peek().version, () => build.peek()?.allocated.size ?? 0);
 }
 
 /**
@@ -194,9 +183,12 @@ export const scratch: { id: string | null } = { id: null };
  * is written first. An open build that is still untouched (nothing allocated, no engine part, the name it started with)
  * is taken over instead, so that no empty "My build" stays in the list.
  */
-async function openNewEntry(entry: NewEntry): Promise<void> {
-  // while another build is being opened, the screen is not yet the open entry's: a save now would land in the wrong one
-  await listSettled();
+function openNewEntry(entry: NewEntry): Promise<void> {
+  // never interleaved with opening another build: in between, the screen is not yet the open entry's
+  return withList(() => takeNewEntry(entry));
+}
+
+async function takeNewEntry(entry: NewEntry): Promise<void> {
   const g = graph.peek();
   if (!g) return;
   await flushSave();
@@ -230,11 +222,10 @@ async function openNewEntry(entry: NewEntry): Promise<void> {
   const ascendancy = g.ascendancies[entry.state.ascendancyIndex]?.name ?? null;
   const name = proposeName(library.index().entries, version, className, ascendancy, entry.skillName);
   const tree = saveBuild(g, entry.state);
-  const openId = library.activeId(version);
-  const untouched = await openBuildIsUntouched();
+  const untouched = await untouchedOpenEntry();
   let id: string;
-  if (untouched && openId !== null) {
-    id = openId;
+  if (untouched !== null) {
+    id = untouched;
     await library.retake(id, { name, origin: entry.origin });
     await library.writeTree(version, tree);
     await library.writeEngine(version, entry.engine);

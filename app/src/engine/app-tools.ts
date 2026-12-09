@@ -1,7 +1,7 @@
 import { appLibrary } from "../library/app-library";
 import { MAX_NAME } from "../library/library";
 import { libraryIndex, publishIndex } from "../library/library-state";
-import { listSettled } from "../library/list-gate";
+import { withList } from "../library/list-gate";
 import { PoolEvaluator } from "../optimizer/pool-evaluator";
 import { createTools } from "../tools";
 import type { AssistantDeps, AssistantEntry } from "../tools/types";
@@ -35,13 +35,13 @@ import { APP_VERSION } from "../version";
 import {
   guideSession,
   heldEntryId,
-  openBuildIsUntouched,
   optimise,
   optimiseAvailable,
   rankSession,
   searchPool,
   session,
   uniqueSession,
+  untouchedOpenEntry,
   whenRepicked,
   yieldUniques,
 } from "./app-session";
@@ -143,14 +143,17 @@ const assistant: AssistantDeps = {
   async make(request) {
     const g = graph.peek();
     if (!g) return { error: "The passive tree is not loaded yet." };
-    // a build being opened in the list meanwhile: the open entry and the screen are the same build only after it
-    await listSettled();
     const library = await appLibrary();
-    const previousId = library.activeId(versionNow());
-    await flushSave();
-    // an untouched open build is taken over by the new one: save what it was first, so that Undo can bring it back
-    const rev =
-      previousId !== null && (await openBuildIsUntouched()) ? await library.saveVersion(previousId) : null;
+    // an untouched open build is taken over by the new one: save what it was first, so that Undo can bring it back. Not
+    // interleaved with opening another build (`withList`), where the open entry and the screen are not yet the same build.
+    const { previousId, rev } = await withList(async () => {
+      await flushSave();
+      const untouched = await untouchedOpenEntry();
+      return {
+        previousId: untouched ?? library.activeId(versionNow()),
+        rev: untouched !== null ? await library.saveVersion(untouched) : null,
+      };
+    });
     const made = await session.createBuild({
       className: request.className,
       ...(request.ascendancy ? { ascendancyName: request.ascendancy } : {}),

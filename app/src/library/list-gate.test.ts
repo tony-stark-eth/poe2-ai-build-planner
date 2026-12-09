@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { listSettled, trackListChange } from "./list-gate";
+import { untouchedOpenId, withList } from "./list-gate";
 
 const later = () => {
   let release: () => void = () => {};
@@ -9,49 +9,92 @@ const later = () => {
   return { promise, release };
 };
 
-describe("the list gate", () => {
-  it("is settled at once when no change of the list runs", async () => {
-    await expect(listSettled()).resolves.toBeUndefined();
-  });
+const engine = { version: 1, xml: "<x/>", code: "c" };
 
-  it("waits for a running change and passes its result through", async () => {
-    const job = later();
-    const tracked = trackListChange(job.promise.then(() => 7));
-    let settled = false;
-    const waiting = listSettled().then(() => {
-      settled = true;
-    });
-    await Promise.resolve();
-    expect(settled).toBe(false);
-    job.release();
-    expect(await tracked).toBe(7);
-    await waiting;
-    expect(settled).toBe(true);
-  });
+/** Two entries of version "v": "a" untouched, "b" with the default name, a stored tree and no engine part. */
+function fakeLibrary() {
+  let active = "a";
+  const trees: Record<string, unknown> = { a: { nodes: [] }, b: { nodes: [1, 2, 3] } };
+  const engines: Record<string, unknown> = {};
+  return {
+    open: (id: string) => {
+      active = id;
+    },
+    setEngine: (id: string) => {
+      engines[id] = engine;
+    },
+    index: () => ({
+      version: 1 as const,
+      nextId: 3,
+      active: { v: active },
+      entries: [
+        { id: "a", name: "My build", gameVersion: "v" },
+        { id: "b", name: "My build", gameVersion: "v" },
+      ] as never,
+    }),
+    activeId: () => active,
+    readTree: async (id: string) => trees[id],
+    readEngine: async (id: string) => engines[id],
+  };
+}
 
-  it("does not reject when the change fails", async () => {
-    const tracked = trackListChange(Promise.reject(new Error("boom")));
-    const failed = expect(tracked).rejects.toThrow("boom");
-    await expect(listSettled()).resolves.toBeUndefined();
-    await failed;
-  });
-
-  it("also waits for a change that starts while it waits", async () => {
+describe("the list lock", () => {
+  it("runs jobs one after another and passes each result through", async () => {
     const first = later();
-    const second = later();
-    trackListChange(first.promise);
-    let settled = false;
-    const waiting = listSettled().then(() => {
-      settled = true;
+    const order: string[] = [];
+    const one = withList(async () => {
+      await first.promise;
+      order.push("one");
+      return 1;
     });
-    trackListChange(second.promise);
+    const two = withList(async () => {
+      order.push("two");
+      return 2;
+    });
+    await Promise.resolve();
+    expect(order).toEqual([]);
     first.release();
-    await first.promise;
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(settled).toBe(false);
-    second.release();
-    await waiting;
-    expect(settled).toBe(true);
+    expect(await two).toBe(2);
+    expect(await one).toBe(1);
+    expect(order).toEqual(["one", "two"]);
+  });
+
+  it("goes on after a failed job", async () => {
+    const failed = withList(async () => {
+      throw new Error("boom");
+    });
+    const check = expect(failed).rejects.toThrow("boom");
+    expect(await withList(async () => "next")).toBe("next");
+    await check;
+  });
+});
+
+describe("the untouched open entry", () => {
+  it("answers the id of an open entry with the default name, no node and no engine part", async () => {
+    const library = fakeLibrary();
+    expect(await untouchedOpenId(library, "v", () => 0)).toBe("a");
+    expect(await untouchedOpenId(library, "v", () => 4)).toBeNull();
+    library.setEngine("a");
+    expect(await untouchedOpenId(library, "v", () => 0)).toBeNull();
+  });
+
+  it("judges the entry the library names on its stored tree, also while the screen still shows an empty build", async () => {
+    const library = fakeLibrary();
+    library.open("b");
+    expect(await untouchedOpenId(library, "v", () => 0)).toBeNull();
+  });
+
+  it("inside the lock judges the build an open in progress ends with, not the one before it", async () => {
+    // desktop test of 9 December: create_build landed while another build was being opened
+    const library = fakeLibrary();
+    const stored = later();
+    const opening = withList(async () => {
+      await stored.promise;
+      library.open("b");
+    });
+    const judged = withList(() => untouchedOpenId(library, "v", () => 0));
+    stored.release();
+    await opening;
+    expect(await judged).toBeNull();
   });
 });
