@@ -298,6 +298,21 @@ export function isUntouched(name: string, allocated: number, engine: unknown): b
   return name === DEFAULT_NAME && allocated === 0 && engine === undefined;
 }
 
+/**
+ * Whether the open build is untouched, judged on its stored tree and on the screen together: both must hold no node. The
+ * screen alone is not enough: while another build is being opened, the library already names the new entry and the
+ * screen still shows the old tree (desktop test of 9 December). The stored tree alone is not enough either: the screen can
+ * be ahead of the last save.
+ */
+export function isUntouchedOpen(
+  name: string,
+  storedTree: unknown,
+  onScreen: number,
+  engine: unknown,
+): boolean {
+  return isUntouched(name, Math.max(storedNodeCount(storedTree), onScreen), engine);
+}
+
 /** How many nodes a stored tree allocates (0 for anything that is not a tree). */
 export function storedNodeCount(tree: unknown): number {
   const nodes = typeof tree === "object" && tree !== null ? (tree as { nodes?: unknown }).nodes : undefined;

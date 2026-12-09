@@ -5,6 +5,7 @@ import {
   engineKey,
   INDEX_KEY,
   isUntouched,
+  isUntouchedOpen,
   type LibraryEntry,
   type LibraryIndex,
   openLibrary,
@@ -683,6 +684,17 @@ describe("an untouched build", () => {
     expect(isUntouched("Witch, Spark", 0, undefined)).toBe(false);
     expect(isUntouched("My build", 1, undefined)).toBe(false);
     expect(isUntouched("My build", 0, engine)).toBe(false);
+  });
+
+  it("is judged as the open build on its stored tree and on the screen together", () => {
+    // the window of the desktop test: the library names an entry with a tree while the screen shows an empty one
+    expect(isUntouchedOpen("My build", tree(10), 0, undefined)).toBe(false);
+    // the screen ahead of the last save
+    const empty = tree(1, "Witch", { nodes: [] });
+    expect(isUntouchedOpen("My build", empty, 2, undefined)).toBe(false);
+    expect(isUntouchedOpen("My build", empty, 0, undefined)).toBe(true);
+    expect(isUntouchedOpen("My build", undefined, 0, undefined)).toBe(true);
+    expect(isUntouchedOpen("My build", undefined, 0, engine)).toBe(false);
   });
 
   it("counts the nodes of a stored tree, and nothing for what is not one", () => {

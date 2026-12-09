@@ -5,6 +5,7 @@ import { optimise, session } from "../engine/app-session";
 import { appLibrary } from "../library/app-library";
 import { type LibraryEntry, MAX_NAME } from "../library/library";
 import { libraryIndex, publishIndex } from "../library/library-state";
+import { trackListChange } from "../library/list-gate";
 import { assistantNotice, closeAssistantNotice } from "./assistant-notice";
 import { versionsWithBuilds } from "./old-builds-view";
 import {
@@ -77,13 +78,18 @@ let busy = false;
 async function once(job: () => Promise<void>): Promise<void> {
   if (busy) return;
   busy = true;
-  try {
-    await job();
-  } catch {
-    // the list stays as it was; the player can try again
-  } finally {
-    busy = false;
-  }
+  // a new build waits for the change (`listSettled`): opening a build moves the open entry before the screen follows
+  await trackListChange(
+    (async () => {
+      try {
+        await job();
+      } catch {
+        // the list stays as it was; the player can try again
+      } finally {
+        busy = false;
+      }
+    })(),
+  );
 }
 
 /**

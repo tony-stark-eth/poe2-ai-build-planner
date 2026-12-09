@@ -119,6 +119,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
+- **9 Dec** · Making a new build while another one is being opened can no longer take over a saved build by mistake.
 - **9 Dec** · The assistant tools say which game version the numbers are for, say how a long run reports its progress, and the guide shows right under a step's points when the timing of an ascendancy point is only assumed.
 - **8 Dec** · Unique item prices no longer break when a league has no listings yet: the app says so and the trade link still works.
 - **8 Dec** · On a new game version the planner says that your builds of the older version are kept, and one tap opens them.
@@ -126,7 +127,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **5 Dec** · Launch-day safety: the best-build rule stops instead of guessing when skill facts for a new game version are missing, and a failed check never hides the update notice.
 - **4 Dec** · About says in plain words where the numbers, the tree and the prices come from.
 - **4 Dec** · Plainer words: the app says "survival" instead of "effective hit points" and writes per cent as "5%".
-- **4 Dec** · The assistant never reads numbers from before your last tap, and after an app update the list of usable skills is measured again.
 
 ## For developers
 
