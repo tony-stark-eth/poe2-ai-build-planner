@@ -190,6 +190,7 @@ Detailplan mit den Zusagen je Ereignis, den Aufgaben des Auftraggebers mit Datum
 - [x] Fakten-Dateien 1.0 als Entwurf aus GGGs Patch Notes (8. Dezember), Ablauf vom 10. bis 18. Dezember in `docs/plan/M5-starttag.md`
 - [x] Probe des Versionswechsels auf 1.0 (8. Dezember): GGGs 1.0-Export bei PoB2 auf 0.5 und erster Pin eines PoB2 mit `1_0` (nachgemacht), Tests danach ohne feste Version
 - [x] Builds älterer Spielversionen beim ersten Start auf 1.0 (8. Dezember): die Übernahme eines alten Speichers gibt den Engine-Teil dem Baum, zu dem er gehört (vorher einem neuen, leeren Eintrag der neuen Version); Hinweis „Your build(s) for game version … kept“ mit Knopf zum Wechseln, solange der Build der neuen Version unberührt ist; Knopf je Version im Builds-Dialog
+- [x] Engine läuft auf dem Kopf von `planner` (`0ed218c`, 9. Dezember, Issue #191): PoB2 schlüsselt `data.itemBases` seit #2652 nach GGGs Basis-Id statt nach Namen; `api.lua` liest beide Formen (Name aus `base.name`, gleichnamige Basen mit der Zeile `Base Type Id`), auf dem gepinnten Stand byte-gleich
 - [ ] Fehler vom Starttag und Hotfixes des Baums
 
 ### M6 Nach dem Start (bis etwa 24. Dezember)

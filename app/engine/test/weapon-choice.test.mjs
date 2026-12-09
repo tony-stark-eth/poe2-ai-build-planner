@@ -16,14 +16,20 @@ const clone = process.env.POB2_CLONE;
 const TOP = `
 function topBases(baseType, level, n)
   local list = {}
-  for name, base in pairs(data.itemBases) do
+  -- keyed by name in older PoB2, by base type id with the name in base.name since its same-name bases change
+  for key, base in pairs(data.itemBases) do
+    local name = base.name or key
     local implicit = base.implicit or ""
     if base.type == baseType and (base.req.level or 0) <= level and not base.tags.runeforged and not base.tags.not_for_sale
       and not base.tags.demigods and not name:find("^Runemastered") and not implicit:find("Modifiers? allowed") then
-      list[#list + 1] = { name = name, req = base.req.level or 0 }
+      list[#list + 1] = { name = name, key = key, req = base.req.level or 0 }
     end
   end
-  table.sort(list, function(a, b) if a.req ~= b.req then return a.req > b.req end return a.name < b.name end)
+  table.sort(list, function(a, b)
+    if a.req ~= b.req then return a.req > b.req end
+    if a.name ~= b.name then return a.name < b.name end
+    return a.key < b.key
+  end)
   local out = {}
   for i = 1, math.min(n, #list) do out[i] = list[i].name end
   return table.concat(out, "|")

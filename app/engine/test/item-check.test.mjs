@@ -29,6 +29,19 @@ const UTILITY = [
 ];
 
 const HELPERS = `
+-- PoB2's bases by the name the game writes: older PoB2 keys data.itemBases by name; since its same-name bases change by
+-- base type id, with the name in base.name and one default base per name (data.getItemBase).
+local basesByName
+local function bases()
+  if not basesByName then
+    basesByName = {}
+    for key, base in pairs(data.itemBases) do
+      local name = base.name or key
+      basesByName[name] = data.getItemBase and data.getItemBase(name) or base
+    end
+  end
+  return basesByName
+end
 local report = dofile("/engine/report.lua")
 function classList()
   local out = {}
@@ -102,14 +115,14 @@ function grantingText(slotName)
   local item = build.itemsTab.items[control.selItemId]
   if not item then return "" end
   local names = {}
-  for name, base in pairs(data.itemBases) do
+  for name, base in pairs(bases()) do
     if base.type == item.base.type and type(base.implicit) == "string" and base.implicit:find("Grants Skill") and base.implicit ~= item.base.implicit then
       names[#names + 1] = name
     end
   end
   table.sort(names)
   if #names == 0 then return "" end
-  local implicit = data.itemBases[names[1]].implicit:gsub("%(%d+%-%d+%)", "20")
+  local implicit = bases()[names[1]].implicit:gsub("%(%d+%-%d+%)", "20")
   return table.concat({ "Item Class: " .. item.base.type, "Rarity: Rare", "Tester's Pick", names[1], "--------", "Item Level: 80", "--------", implicit .. " (implicit)" }, "\\n")
 end
 -- the full numbers with the text worn in a slot and the old item put back
@@ -135,7 +148,7 @@ end
 -- an identified rare's text; and an off-hand base put in Weapon 2 so that the pair can be measured
 function unlistedOneHandText()
   local names = {}
-  for name, base in pairs(data.itemBases) do
+  for name, base in pairs(bases()) do
     if not base.armour and not base.flask and not base.charm and not data.weaponTypeInfo[base.type]
       and base.tags and base.tags.onehand and not base.tags.twohand then
       names[#names + 1] = name
@@ -143,7 +156,7 @@ function unlistedOneHandText()
   end
   table.sort(names)
   for _, name in ipairs(names) do
-    local base = data.itemBases[name]
+    local base = bases()[name]
     local text = table.concat({ "Item Class: " .. base.type, "Rarity: Rare", "Tester's Pick", name, "--------", "Item Level: 80" }, "\\n")
     local item = new("Item"):Item(text)
     if item.base and build.itemsTab:IsItemValidForSlot(item, "Weapon 1") then return text end
@@ -152,13 +165,13 @@ function unlistedOneHandText()
 end
 function holdOffhand()
   local names = {}
-  for name, base in pairs(data.itemBases) do
+  for name, base in pairs(bases()) do
     if base.armour and (base.type == "Shield" or base.type == "Focus") then names[#names + 1] = name end
   end
   table.sort(names)
   local w2 = build.itemsTab.slots["Weapon 2"]
   for _, name in ipairs(names) do
-    local base = data.itemBases[name]
+    local base = bases()[name]
     local text = table.concat({ "Item Class: " .. base.type, "Rarity: Rare", "Tester's Guard", name, "--------", "Item Level: 80" }, "\\n")
     local item = new("Item"):Item(text)
     if item.base and build.itemsTab:IsItemValidForSlot(item, "Weapon 2") then
@@ -178,7 +191,7 @@ function grantedGroupCount()
   return n
 end
 local function baseTextOf(name, title)
-  local base = data.itemBases[name]
+  local base = bases()[name]
   local lines = { "Item Class: " .. base.type, "Rarity: Rare", title, name, "--------", "Item Level: 80" }
   if type(base.implicit) == "string" and base.implicit:find("Grants Skill") then
     lines[#lines + 1] = "--------"
@@ -194,7 +207,7 @@ local function wear(slotName, text)
 end
 local function namesOf(typeName, wantGrant)
   local names = {}
-  for name, base in pairs(data.itemBases) do
+  for name, base in pairs(bases()) do
     if base.type == typeName and (type(base.implicit) == "string" and base.implicit:find("Grants Skill") and true or false) == wantGrant then
       names[#names + 1] = name
     end
@@ -206,7 +219,7 @@ end
 function holdGrantingOffhand()
   local rods = namesOf("Sceptre", true)
   -- an aura changes the numbers; prefer the sceptres that grant one
-  local function aura(name) return data.itemBases[name].implicit:find("Purity") and 0 or 1 end
+  local function aura(name) return bases()[name].implicit:find("Purity") and 0 or 1 end
   table.sort(rods, function(x, y) if aura(x) ~= aura(y) then return aura(x) < aura(y) end return x < y end)
   for _, name in ipairs(rods) do
     local item = new("Item"):Item(baseTextOf(name, "Tester's Rod"))
@@ -250,7 +263,7 @@ function holdBowAndQuiver()
   wear("Weapon 2", baseTextOf(quivers[1], "Tester's Quiver"))
   fullNow()
   local names = {}
-  for name, base in pairs(data.itemBases) do
+  for name, base in pairs(bases()) do
     if not base.armour and not base.flask and not base.charm and base.type ~= "Bow" and base.type ~= "Quiver"
       and base.tags and base.tags.onehand and not base.tags.twohand and (data.weaponTypeInfo[base.type] or {}).oneHand then
       names[#names + 1] = name
@@ -265,7 +278,7 @@ function holdBowAndQuiver()
 end
 function flaskBaseName()
   local names = {}
-  for name, base in pairs(data.itemBases) do if base.flask then names[#names + 1] = name end end
+  for name, base in pairs(bases()) do if base.flask then names[#names + 1] = name end end
   table.sort(names)
   return names[1]
 end
