@@ -119,7 +119,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
-- **9 Dec** · The assistant tools say which game version the numbers are for, explain how long runs report progress, and the guide shows right under a step's points when the timing of an ascendancy point is only assumed.
+- **9 Dec** · The assistant tools say which game version the numbers are for, say how a long run reports its progress, and the guide shows right under a step's points when the timing of an ascendancy point is only assumed.
 - **8 Dec** · Unique item prices no longer break when a league has no listings yet: the app says so and the trade link still works.
 - **8 Dec** · On a new game version the planner says that your builds of the older version are kept, and one tap opens them.
 - **5 Dec** · When a new tree no longer holds all of a saved build, the old version is kept and the app says so.

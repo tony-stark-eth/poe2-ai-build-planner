@@ -29,6 +29,6 @@ export function nudgeWaiting(): void {
  * length, so the counts are no share of the time either.
  */
 export const CALL_AGAIN_SENTENCE =
-  'Several "running" answers in a row are normal: call again at once with the same input (the run goes on between calls, ' +
-  "and each call waits again), and tell the player the step meanwhile. The counts say how far the current part is, not " +
+  'Several "running" answers in a row are normal: call again at once, without `restart` and without `wait: false` (the run ' +
+  "goes on between calls, and each call waits again), and tell the player the step meanwhile. The counts say how far the current part is, not " +
   "how much time is left: the parts are not equal in length.";
