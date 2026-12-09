@@ -474,8 +474,11 @@ Start: jetzt nur Fehler, Texte und Daten.
 - Nebenbefund zu 1: `gameVersionOf` in `app/src/guide/make.ts` nimmt für den Kopf des Leitfadens `liveTargetVersion`,
   wenn keine Kampagnen-Fakten da sind; dann stünde dort „0_1“. Mit Fakten für 0.5 und 1.0 tritt es nicht auf; nicht im
   Einfrieren geändert, nach dem Start auf `latestTreeVersion` umstellen.
-- Restfenster zu 2: Zwischen `setOpen` und `showStoredBuild` beim Öffnen eines Builds liest die Prüfung „nichts
-  verteilt“ noch den alten Baum auf dem Bildschirm. Ein `create_build` genau in diesem Moment könnte einen Build mit dem
-  Standardnamen und einem Baum, aber ohne Engine-Teil übernehmen. `make` sichert vorher eine Version nur, wenn seine
-  eigene, frühere Prüfung denselben Befund hatte. Nur bei gleichzeitigem Tippen in der App und Aufruf des Tools; nach dem
-  Start: beide Prüfungen auf den gespeicherten Baum stützen (wie `ui/old-builds.ts`).
+- Restfenster zu 2: Zwischen `setOpen` und `showStoredBuild` beim Öffnen eines Builds las die Prüfung „nichts
+  verteilt“ noch den alten Baum auf dem Bildschirm. Ein `create_build` genau in diesem Moment hätte einen Build mit dem
+  Standardnamen und einem Baum, aber ohne Engine-Teil übernehmen können, und sein Speichern schrieb den alten Baum in den
+  neuen Eintrag. Erledigt vor dem Start mit Pull Request 200 (9. Dezember): Änderungen der Liste und das Vergeben des
+  Eintrags an einen neuen Build laufen nacheinander (`withList` in `library/list-gate.ts`); „unberührt“ verlangt einen
+  leeren gespeicherten Baum und einen leeren Bildschirm und nennt die geprüfte Id; ein Build, den ein Öffnen während des
+  Wartens ersetzt hat, bekommt keinen Eintrag (`NewEntry.current`). Offen nach dem Start: `best-wiring.ts` ruft
+  `setOpen` und `writeTree` außerhalb des Schlosses.
