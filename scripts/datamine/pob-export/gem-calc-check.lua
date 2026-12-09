@@ -31,22 +31,37 @@ local function levelOf(skill)
 	return best or 1
 end
 
--- A plain weapon of the first type the skill names (lowest level, then name),
--- so that attack skills get a figure.
+-- The base line of an item text. Up to PoB2's "same name base types" change
+-- (upstream #2652) data.itemBases is keyed by the base's name; since then by
+-- GGG's base type id, with the name in base.name, and where several bases
+-- share the name PoB2 tells them apart by a "Base Type Id: <id>" line.
+local function baseText(key, base)
+	local name = base.name or key
+	local same = build.data.itemBasesByName and build.data.itemBasesByName[name]
+	if same and #same > 1 then
+		return name .. "\nBase Type Id: " .. key
+	end
+	return name
+end
+
+-- A plain weapon of the first type the skill names (lowest level, then name,
+-- then key), so that attack skills get a figure. Returns the base line(s).
 local function weaponFor(skill)
 	for _, wanted in ipairs({ "Bow", "Crossbow", "Spear", "One Hand Mace", "Two Hand Mace", "Staff", "Quarterstaff",
 		"Talisman", "One Hand Sword", "Dagger", "Claw", "Flail", "One Hand Axe", "Two Hand Axe", "Two Hand Sword" }) do
 		if skill.weaponTypes and skill.weaponTypes[wanted] then
 			local best
-			for name, base in pairs(build.data.itemBases) do
+			for key, base in pairs(build.data.itemBases) do
 				if base.type == wanted and not base.hidden then
 					local level = base.req and base.req.level or 0
-					if not best or level < best.level or (level == best.level and name < best.name) then
-						best = { name = name, level = level }
+					local name = base.name or key
+					if not best or level < best.level or (level == best.level and (name < best.name
+						or (name == best.name and key < best.key))) then
+						best = { key = key, base = base, name = name, level = level }
 					end
 				end
 			end
-			return best and best.name
+			return best and baseText(best.key, best.base)
 		end
 	end
 end

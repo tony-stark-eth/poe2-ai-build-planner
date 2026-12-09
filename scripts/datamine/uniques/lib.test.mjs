@@ -4,8 +4,8 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { modPool, reworkedUniques } from "./diff.mjs";
-import { convertItem } from "./entry.mjs";
+import { baseCandidates, modPool, reworkedUniques } from "./diff.mjs";
+import { convertItem, pickBase } from "./entry.mjs";
 import {
   buildIndex,
   grantedSkillName,
@@ -182,6 +182,83 @@ test("bases: a Lua line break in the implicit splits its lines", () => {
   const b = parseBases(clone).get("Test Base");
   assert.deepEqual(b.implicit.split("\n"), ["+(5-8) to Glow", "Grants Skill: Level (1-20) Fake Skill"]);
   assert.equal(b.reqLevel, 10);
+});
+
+// A base in PoB2's newer layout (upstream #2652): keyed by an id, the name a field.
+const idBase = (id, name, extra = "") => `itemBases["${id}"] = {\n\tname = "${name}",\n\ttype = "Helmet",\n${extra}\treq = { },\n}\n`;
+
+test("bases: the old layout (keyed by name) gives the base as before, without variants", () => {
+  const clone = fakeClone(
+    'itemBases["Test Base"] = {\n\ttype = "Helmet",\n\tsubType = "Armour",\n\ttags = { fake_armour = true, default = true, },\n\treq = { level = 4, },\n}\n' +
+      'itemBases["Other Base"] = {\n\ttype = "Helmet",\n\treq = { },\n}\n',
+  );
+  const bases = parseBases(clone);
+  assert.deepEqual([...bases.keys()], ["Test Base", "Other Base"]);
+  assert.deepEqual(bases.get("Test Base"), {
+    name: "Test Base",
+    file: "fake",
+    type: "Helmet",
+    subType: "Armour",
+    implicit: null,
+    reqLevel: 4,
+    tags: ["fake_armour", "default"],
+    id: null,
+    hidden: false,
+  });
+});
+
+test("bases: the id layout is keyed by the name field, the id kept", () => {
+  const clone = fakeClone(idBase("Fake/Items/Helmet1", "Test Base", '\timplicit = "+(5-8) to Glow",\n'));
+  const bases = parseBases(clone);
+  assert.deepEqual([...bases.keys()], ["Test Base"]);
+  const b = bases.get("Test Base");
+  assert.equal(b.name, "Test Base");
+  assert.equal(b.id, "Fake/Items/Helmet1");
+  assert.equal(b.implicit, "+(5-8) to Glow");
+  assert.equal(b.variants, undefined);
+});
+
+test("bases: a shared name resolves as PoB2's getItemBase does (visible, level, id)", () => {
+  const level = (n) => `\treq = { level = ${n}, },\n`;
+  const body = (id, extra) => idBase(id, "Test Base", extra).replace("\treq = { },\n", "");
+  // Hidden loses against any visible base, even one with a higher level.
+  let bases = parseBases(fakeClone(body("Fake/A", `\thidden = true,\n${level(1)}`) + body("Fake/B", level(30))));
+  assert.equal(bases.get("Test Base").id, "Fake/B");
+  // Among visible bases the lower level wins; an absent level counts as 1.
+  bases = parseBases(fakeClone(body("Fake/A", level(12)) + body("Fake/C", "\treq = { },\n") + body("Fake/B", level(5))));
+  assert.equal(bases.get("Test Base").id, "Fake/C");
+  assert.deepEqual(
+    bases.get("Test Base").variants.map((v) => v.id),
+    ["Fake/C", "Fake/B", "Fake/A"],
+  );
+  // Same level: the smaller id.
+  bases = parseBases(fakeClone(body("Fake/D", level(5)) + body("Fake/B", level(5))));
+  assert.equal(bases.get("Test Base").id, "Fake/B");
+  assert.equal(bases.size, 1);
+});
+
+test("bases: candidates name a shared base once", () => {
+  const clone = fakeClone(idBase("Fake/A", "Test Base") + idBase("Fake/B", "Test Base") + idBase("Fake/C", "Other Base"));
+  assert.deepEqual(baseCandidates("Helmet", parseBases(clone)), ["Test Base", "Other Base"]);
+});
+
+test("entry: of bases that share a name, the one whose implicit the item shows", () => {
+  const clone = fakeClone(
+    idBase("Fake/Plain", "Test Base") +
+      idBase("Fake/Glow", "Test Base", '\timplicit = "+(5-8) to Glow",\n') +
+      idBase("Fake/Skill", "Test Base", '\timplicit = "Grants Skill: Level (1-20) Fake Skill",\n'),
+  );
+  const base = parseBases(clone).get("Test Base");
+  assert.equal(base.id, "Fake/Glow"); // equal levels: the smallest id is PoB2's default
+  const glow = pickBase(base, { implicits: ["+7(5-8) to Glow"], granted: [] });
+  assert.equal(glow.base.id, "Fake/Glow");
+  assert.match(glow.note, /shared by 3 bases.*Fake\/Glow by its implicit/);
+  assert.equal(pickBase(base, { implicits: [], granted: ["Grants Skill: Level 20 Fake Skill"] }).base.id, "Fake/Skill");
+  // Only the base without an implicit fits an item that shows none.
+  assert.equal(pickBase(base, { implicits: [], granted: [] }).base.id, "Fake/Plain");
+  // A single base passes through without a note.
+  const one = parseBases(fakeClone(idBase("Fake/One", "Test Base"))).get("Test Base");
+  assert.deepEqual(pickBase(one, { implicits: [], granted: [] }), { base: one, note: null });
 });
 
 test("entry: the base's implicit and skill drop out, a unique implicit with other ranges stays, a triggered skill counts once", () => {
