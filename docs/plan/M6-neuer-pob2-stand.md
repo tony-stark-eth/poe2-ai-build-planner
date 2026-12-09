@@ -268,6 +268,43 @@ Ohne Modell geht derselbe Ablauf: der Bericht ersetzt die Schritte 3 bis 6 von `
 Nicht streichen: Pull Request statt Merge, Issue bei Fehler, Tag im Fork, Schritt 1 (`expected.json`), Probelauf mit
 `git diff --exit-code`, die Sperre bei einem Commit eines Menschen.
 
+## Pin-Wechsel `601768b` auf `0ed218c` (Kopf von `planner` am 9. Dezember): Zahlen der Referenz-Builds
+
+Zwei Referenz-Builds rechnen auf dem Kopf weniger Schaden. Ursache ist PoB2 selbst, nicht unsere Engine: `check.lua`
+(nur `HeadlessWrapper.lua`, `loadBuildFromXML` und das Lesen von `mainOutput`, ohne `api.lua`) gibt unter LuaJIT
+dieselben Zahlen wie unsere WebAssembly-Engine. Halbiert über die 33 Upstream-Commits zwischen beiden Ständen, je Commit
+ein LuaJIT-Lauf von `check.lua`:
+
+| Build | `601768b` | nach #2658 (`a66e794`) | nach #2589 (`80a3603`) = Kopf |
+|---|---|---|---|
+| mercenary-gemling-2, TotalDPS | 2.343.113,76 | 953.534,99 | 730.178,25 |
+| mercenary-gemling-2, AverageDamage | 1.249.660,67 | 508.551,99 | 508.551,99 |
+| druid-oracle, TotalDPS | 314.659,80 | 290.240,18 | 290.240,18 |
+| mercenary-gemling-1, TotalDPS | 305.662,70 | nicht gemessen | 305.662,70 |
+
+`sample-build-realistic.xml` gibt auf dem Kopf dieselben Zahlen wie `reference/expected.json`. Bei Gemling-2 sind
+Verteidigung, Leben, Mana und Attribute auf beiden Ständen gleich, ebenso die Meldungen über fehlende Knoten beim Laden.
+#2652 (gleichnamige Basen, `e55add8` zu `875a23c`) bewegt bei Gemling-2 und dem Druiden weder TotalDPS noch
+AverageDamage; die Gegenstände der Builds werden also gleich gelesen.
+
+- **#2658 „Update Withered for PoE2 1.0“** (`a66e794`, `src/Modules/CalcPerform.lua`): Withered erhöht nicht mehr den
+  erlittenen Chaos-Schaden, sondern den erlittenen Schaden über Zeit (`ChaosDamageTaken` wird `DamageTakenOverTime`), und
+  die Stapel in der Konfiguration sind auf 10 begrenzt. Beide Builds haben 10 Withered-Stapel auf dem Gegner
+  konfiguriert. Gemessen vor und nach dem Commit: beim Gegner `ChaosDamageTaken` INC 160 (Gemling-2, 16 Prozent je
+  Stapel) und 50 (Druide, 5 Prozent) vorher, 0 nachher; dieselben Werte stehen nachher unter `DamageTakenOverTime`.
+  Gemling-2 (Ember Fusillade) trifft fast nur mit Chaos: `ChaosHitAverage` 148.749 wird 57.211 (Faktor 2,6), Feuer,
+  Kälte und Blitz bleiben. Beim Druiden (Spark) wird der kleine Chaos-Anteil kleiner: `ChaosHitAverage` 3.453 wird 2.302
+  (Faktor 1,5), zusammen minus 7,8 Prozent TotalDPS.
+- **#2589 „Implement support for PoE2 triggers“** (`80a3603`, `src/Modules/CalcTriggers.lua`): Ember Fusillade hängt bei
+  Gemling-2 an Cast on Dodge. Vorher rechnete PoB2 mit der Zaubergeschwindigkeit (1,875 je Sekunde), jetzt mit der Rate
+  des Auslösers: 14 Meter Ausweichrolle je Sekunde geteilt durch 9,75 Meter bis 40 Energie, also 1,436 je Sekunde
+  (`SkillTriggerRate`, `skillData.triggersAtMaxEnergy`). Der Treffer bleibt gleich, die Rate fällt um den Faktor 1,31.
+
+Beides sind gewollte Änderungen der Spielmechanik in PoB2. Beim Wechsel übernimmt der Pin einfach die neuen Zahlen
+(`WRITE_EXPECTED=1 app/engine/compare.sh`); an `app/engine/lua/` und an den Referenz-Builds ist nichts zu ändern.
+#2589 rechnet jeden ausgelösten Skill neu; Zahlen solcher Skills in Rangliste, besten Builds und Leitfäden bewegen sich
+mit dem Pin.
+
 ## Offen
 
 1. Eigenes Token (fein eingeschränkt, nur dieses Repository, Inhalte und Pull Requests) als Geheimnis `PIN_PR_TOKEN`,
