@@ -294,3 +294,146 @@ Nach den Quest-Belohnungen (P7), weil beide `checkpoint` in `api.lua` ändern; d
 - Offen: Der Auslöser hat keine Support Gems. Die Wahl nach eigener Schadenszahl bevorzugt nicht den schnellsten
   Zauber. Wird der Name der Gruppe in PoB2 von Hand geändert, gilt sie nach dem Laden wieder als Helfer-Skill.
   Weitere Skills nach demselben Muster haben noch kein `needs`.
+
+## Desktop-Test 9. Dezember: Trigger, Rolle, Pain Offering
+
+Untersuchung ohne Produktcode zu den Punkten 3, 4, 6 und 7 aus dem ersten Test des Auftraggebers mit Claude Desktop
+(Witch / Infernalist, Raging Spirits, Level 100, Ausrüstung typical, Helfer an; gewählt: Ember Fusillade als
+Auslöser, Vulnerability und Pain Offering als Helfer). Die Spielmechanik-Aussagen der Rückmeldung stammten von einem
+Assistenten und waren ungeprüft. Gemessen am 9. Dezember mit der Engine des Hauptzweigs (`createBuild` wie die App,
+leerer Baum, Level 100, Fakten 0.5.5) auf dem gepinnten Stand `601768bd` und auf dem Kopf von `planner` (`0ed218c`,
+enthält upstream #2589, die neue Trigger-Rechnung; `CalcMirages.lua` ist dort weg). Beide Stände kennen nur den Baum
+0_5. Probe und Protokolle liegen im Scratchpad (`rs-probe/`), nicht im Repository.
+
+### Punkt 3: Auslöser nach eigener Schadenszahl statt nach Zaubern je Sekunde
+
+Befund: Die Zahl von Raging Spirits hängt in PoB2 nicht vom Auslöser ab, weder auf dem Pin noch auf dem Kopf.
+
+| Auslöser (Gem-Level 20, Volcano 4) | eigene Zahl bei der Wahl | Zauber je s | Zahl Raging Spirits |
+|---|---|---|---|
+| Ember Fusillade | 1.447 (Kopf 1.518) | 2,125 | 1.062,487125 |
+| Flame Wall | 625 (Kopf 93) | 0,85 | 1.062,487125 |
+| Fireball | 543 (Kopf 552) | 0,708 | 1.062,487125 |
+| Flameblast | 132 | 0,13 | 1.062,487125 |
+| Volcano | 46 | 1,5 | 1.062,487125 |
+
+- Gemessen, indem jeder Kandidat der Reihe nach gewählt und für den nächsten Lauf ausgeschlossen wurde. Die Zahl der
+  Geister ist bei allen fünf gleich bis zur letzten Stelle, ebenso mit abgeschaltetem Auslöser.
+- Gegenprobe ohne Nebenwirkungen anderer Skills: die Zauberzeit von Ember Fusillade im Speicher halbiert und geviertelt
+  (2,125 → 4,25 → 8,5 Zauber je s): die Zahl des Haupt-Skills bleibt 2196,5264999999999, auf beiden Ständen.
+- Ursache im Code: Die Werte `skill_raging_spirits_max_per_action` (2) und `skill_raging_spirit_per_x_radius` (15)
+  stehen in den Skill-Daten, aber weder `SkillStatMap.lua` noch ein Modul liest sie. Raging Spirits steht auf dem Kopf
+  nicht in der Tabelle der neuen Trigger-Rechnung (`configTable` in `CalcTriggers.lua`). Der Fakt sagt schon: „the
+  engine's figure counts the spirits as present“.
+- Eine Wahl nach der Zahl des Haupt-Skills (mit dem Kandidaten als Auslöser) wäre überall ein Gleichstand; es gewänne
+  die kleinste Kennung, also Zufall. Eine Wahl nach Zaubern je Sekunde wählte heute dasselbe: Ember Fusillade ist auf
+  beiden Ständen auch der schnellste Kandidat.
+
+Empfehlung: jetzt nichts ändern. Die Wahl nach Zaubern je Sekunde (Zahl aus PoB2: `Speed` des Auslösers als
+Haupt-Skill) ist der richtige Maßstab, sobald PoB2 die Zahl der Geister aus der Rate rechnet (Punkt 4); bis dahin
+ändert sie das Ergebnis nicht und kostet `BEST_RULE_VERSION` und `GUIDE_FORMAT` (der Satz zur Wahl im Leitfaden).
+Nach dem Start, zusammen mit Punkt 4 oder vorher als reiner Wechsel des Maßstabs, wenn ein Fall auftaucht, in dem der
+stärkste nicht der schnellste Zauber ist.
+
+### Punkt 4: Zahl der Geister und Gesamtschaden in PoB2
+
+Was PoB2 schon hat (Pin und Kopf gleich, außer wo genannt):
+
+- Grenze: `ActiveRagingSpiritLimit` (10) aus `base_number_of_raging_spirits_allowed`, als `ActiveMinionLimit` in
+  `CalcOffence.lua` (Pin Zeile 1420, Kopf 1421) und in `CalcPerform.lua` (1352, setzt `Multiplier:SummonedMinion`).
+- `SummonedMinionsPerCast` aus `MinionPerCastCount` (sonst 1) gilt für das Zaubern des Minion-Skills selbst, nicht für
+  fremde Zauber. `skillData.summonSpeed` (Pin 4904, Kopf 4929) wird gerechnet und nirgends gelesen.
+- Keine Einstellung für die Zahl der Geister. Vorbild für eine Einstellung: „# of Active Mist Ravens“
+  (`configMistRavenCount` für Spiraling Conspiracy, ebenfalls ein Dauer-Skill mit Minions) und „# of Active Spectral
+  Wolves“ in `ConfigOptions.lua`; der Wert geht als `Multiplier` in die Mods des Minion-Skills.
+- Full DPS multipliziert einen Minion-Skill nur mit der von Hand gesetzten Anzahl der Gem (`calcs.getActiveSkillCount`,
+  `CalcDefence.lua:149`; `Calcs.lua`, Akteure mit `count`). Unser `allMinions` setzt genau diese Anzahl auf die Grenze.
+- Nur auf dem Kopf (#2589): `defaultTriggerHandler` in `CalcTriggers.lua` sucht unter den Skills des Spielers eine
+  Quelle (`isHitSource` mit `sourceCond`, z. B. `isSpell`) und liest ihre Rate (`getSourceData`: `HitSpeed` oder
+  `Speed`). Die Einstellung `triggerOverlapsDuration` (Elemental Storm) rechnet in `CalcOffence.lua:4075`
+  `TriggerOverlaps = triggerRate × Duration` („average active at once“) und multipliziert sie in `DpsMultiplier`. Das ist
+  das Vorbild „Anzahl aus Rate mal Dauer“, ohne Deckel durch eine Grenze. Die Zeile „Avg. Active Traps“ in
+  `CalcSections.lua` ist ein Rest aus PoB1 ohne Rechnung.
+
+Skizze eines Patches (nicht geschrieben):
+
+- Variante A, klein und sicher annehmbar: eine Einstellung „# of active Raging Spirits“ nach dem Muster der Mist
+  Ravens, Standard die Grenze, als Multiplikator für Full DPS (nicht für die Zahl je Geist). `ConfigOptions.lua` und
+  ein Mod-Eintrag, etwa 10 Zeilen und ein Test in `spec/`. Die Zahl setzt aber der Spieler, PoB2 rechnet sie nicht; für
+  uns brächte das nur, dass unser `allMinions` nicht mehr die Gem-Anzahl verbiegen muss.
+- Variante B, was der Auftraggeber meint: ein Eintrag für Raging Spirits in der Trigger-Rechnung des Kopfes, aber mit
+  eigener kleiner Funktion statt `defaultTriggerHandler` (der markiert den Skill als ausgelöst und ändert seine
+  Zauberzeit). Quelle: die Feuerzauber, die der Spieler selbst wirkt (`Spell` und `Fire`, nicht ausgelöst, nicht Totem
+  oder Falle); Rate: Summe oder schnellster, das muss upstream entscheiden. Neue Ausgaben `RagingSpiritSpawnRate`
+  (Zauber je s × Geister je Zauber) und `RagingSpiritsActive = min(Grenze, Rate × Dauer)` mit Aufschlüsselung und einer
+  Zeile in `CalcSections.lua`; `RagingSpiritsActive` geht in Full DPS als Anzahl, zusammen mit der eigenen Zahl des
+  Auslösers ergibt Full DPS den Gesamtschaden. `skill_raging_spirits_max_per_action` und `..._per_x_radius` brauchen
+  Einträge in `SkillStatMap.lua`. Etwa 60 bis 100 Zeilen Lua in `CalcTriggers.lua`, `CalcOffence.lua`,
+  `CalcSections.lua`, `SkillStatMap.lua` (und `src/Export/Skills/act_int.txt`, falls ein Mod an den Skill muss), plus ein
+  Test in `spec/System/TestTriggers_spec.lua`.
+- Offene Spielmechanik, die upstream belegt haben will: wie viele Geister ein Zauber bringt (bis zu 2 je Aktion; was
+  „per x radius“ bedeutet, sagen die Daten nicht, die Beschreibungstexte der beiden Werte passen nicht eindeutig zu
+  ihnen), ob die Dauer von 5 s mit Dauer-Mods wächst, ob Zauber über Ember Fusillades Glut einzeln zählen.
+
+Risiko für den Pin-Wechsel:
+
+- Würde die Anzahl wie bei Elemental Storm in `DpsMultiplier` des Geistes multipliziert, wäre die Hauptzahl nicht mehr
+  „je Minion“: `damageKind`, `allMinions` (zählte doppelt), das Verhältnis „alle Minions zu einem“ der festen Regel und
+  der Minion-Satz im Leitfaden wären falsch. Der Patch darf die Anzahl nur in Full DPS und eine eigene Ausgabe geben.
+- `CalcTriggers.lua` ist nach #2589 in Bewegung (angekündigt: Cast on Minion Death, weitere Trigger, verliehene Skills);
+  ein eigener Commit auf `planner` hätte beim Rebase alle sechs Stunden ein hohes Konfliktrisiko.
+- Keines der drei Referenz-Builds nutzt Raging Spirits; `expected.json` bliebe gleich.
+
+Empfehlung: nach dem Start. Erst ein Issue upstream mit der Frage, ob sie Variante B wollen und welche Quelle (Summe
+oder schnellster Zauber); dann der Patch auf einem Zweig des Forks, auf `planner` erst nach Annahme oder wenn der
+Rebase ruhig ist. Die App rechnet die Zahl nicht selbst: Jede Zahl kommt aus PoB2.
+
+### Punkt 6: Raging Spirits heißt „buff“
+
+Befund: `roleOf` in `api.lua` nimmt die erste passende Regel; `Persistent` (buff) steht vor `Minion` (minion). Raging
+Spirits trägt `Buff`, `Minion`, `CreatesMinion` und `Persistent`, also „buff“ (gemessen: `skillRules` sagt „buff“ auf
+beiden Ständen). Das gilt für 30 Skills, fast alle dauerhaften Minion-Skills (alle Skelette, Spectre, Infernal Hound,
+Wolf Pack, Companions …). In der veröffentlichten Witch-Datei (v17) stehen 17 Zeilen „buff“ und 2 „minion“.
+
+Nicht nur Beschriftung:
+
+- Leitfaden: `guide.ts` (Zeile 949) setzt „The damage figure is for one minion.“ nur bei der Rolle „minion“. Builds
+  mit Raging Spirits und mit jedem Skelett-Skill fehlt dieser Satz.
+- Helfer-Wahl: Die 30 Skills sind als „buff“ Helfer-Kandidaten für jeden Build. In den acht veröffentlichten
+  Ergebnissen (v17) wurde nie einer gewählt (nur Freezing Mark, Elemental Weakness, Archmage, Voltaic Mark).
+- Ohne Wirkung: Auslöser-Wahl (`TRIGGER_NOT_ROLES` sperrt buff und minion gleich), Opfergaben (`isMinionSkill` prüft
+  auch die Skill-Arten), feste Regel (`isMinion` fällt auf `damageKind` „per minion“ zurück).
+
+Kleinste saubere Korrektur: in `ROLE_RULES` vor „buff“ eine Regel „minion“ für Effekte mit `Persistent` und eigener
+`minionList`. Ohne Namen; Grim Feast, Sacrifice, Mist Raven und Verisium Manifestations haben keine `minionList` und
+bleiben „buff“. Berührt: `GUIDE_FORMAT` 34 → 35 (neuer Satz), `BEST_RULE_VERSION` 18 → 19 (Rollen stehen in den
+veröffentlichten Dateien, und die Helfer-Kandidaten werden weniger), den Schlüssel des Ranglisten-Speichers
+(`rank:…:v2` → `v3`, er hält die Rolle je Zeile); `engineId` ändert sich von selbst. Nur die Beschriftung zu ändern
+und die Helfer-Wahl getrennt zu halten, wäre mehr Code für keinen messbaren Unterschied.
+
+Empfehlung: mit dem Pin-Wechsel. Der neue Pin ändert ohnehin jeden Schlüssel der festen Regel und alle Leitfäden;
+dann kostet die Erhöhung beider Nummern keinen eigenen Lauf.
+
+### Punkt 7: Pain Offering bei Raging Spirits
+
+Befund (Pin und Kopf gleich):
+
+- Gewinn gemessen +80,8 % (leerer Baum; Zahl 1.216,2 ohne, 2.196,5 mit; Vulnerability +14,4 %). Pain Offering gibt
+  den Minions in PoB2s Rechnung 31 % erhöhte Geschwindigkeit und 64 % erhöhten Schaden (die Gem-Daten für Level 20
+  nennen 29 % und 58 %; der Rest kommt von Mods, die nicht einzeln aufgeschlüsselt wurden); die
+  Angriffsrate des Geistes steigt 1,62 → 2,06 (× 1,27), sein Treffer 750,8 → 1.066,3 (× 1,42); 1,27 × 1,42 ≈ 1,80.
+  Kein Rechenfehler: PoB2 rechnet den Buff wie bei jedem Minion (`buffMinions`), und erhöhte Werte addieren sich mit den
+  anderen.
+- PoB2 prüft nicht, ob ein Skelett zum Aufspießen da ist (kein Code, keine Einstellung; nur „Unwilling Offering“ für
+  Opfergaben aus gekeulten Gegnern, ein Baum-Mod). PoB2s Beschreibung sagt: „Skewer a Skeleton“.
+- Ob ein Raging Spirit als Skelett zählt, sagen die Daten nicht sicher: In `Minions.lua` trägt der Geist die
+  Monster-Tags `skeleton` und `undead`, gehört aber zur Kategorie `Construct`; die Patch Notes 1.0.0 nennen Raging
+  Spirits nicht unter den neuen Undead-Minion-Skills. Dass ein 5-Sekunden-Geist für eine 6-Sekunden-Opfergabe
+  aufgespießt werden kann, ist plausibel, aber nicht belegt.
+
+Optionen: Ein Skill-Fakt allein hält die Wahl nicht auf, `chooseCompanions` liest keine Fakten. Eine Sperre in der
+Helfer-Wahl („Opfergabe nur mit einem Skelett-Minion“) bräuchte eine belegte Regel, welche Minions zählen; mit dem
+Tag `skeleton` würde sie Raging Spirits gerade zulassen. Empfehlung: jetzt nichts. Nach dem Start im Spiel prüfen
+lassen (Auftraggeber: Infernalist mit nur Raging Spirits, Pain Offering wirken). Geht es nicht, ein Fakt mit
+`unconfirmed` → belegt und eine Sperre über die Skill-Fakten (eigenes Feld, z. B. „needs a minion of tag X“), die
+`chooseCompanions` liest; das hebt `GUIDE_FORMAT` und `BEST_RULE_VERSION`.
