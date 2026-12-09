@@ -26,7 +26,8 @@ export function numbersFor(pack: RulesPack): JsonValue {
     treeVersion,
     gameVersion,
     sentence:
-      `Every number of the planner is for ${named}: the newest version the pinned Path of Building 2 knows. ` +
+      `These rules are for ${named}: the newest version the pinned Path of Building 2 knows. A build's numbers are for ` +
+      "the tree version of that build (`treeVersion` in get_build), which the player may have chosen older. " +
       "The planner has no data for a later game version. When the player asks about a later one, say that the numbers " +
       "are for this version and may change; never present them as the later version's.",
     liveTargetVersion:
@@ -40,8 +41,8 @@ export function getRulesTool(deps: ToolDeps): Tool {
     name: "get_rules",
     description:
       "Gives the rules of the game as the pinned Path of Building 2 holds them, instead of guessing them: `numbersFor` says " +
-      "which game version every number of the planner is for (the newest tree version PoB2 knows and the game version of the " +
-      "campaign facts) and what to say when the player asks about a later version; then the tree " +
+      "which game version the rules are for (the newest tree version PoB2 knows and the game version of the campaign facts; " +
+      "a build's own version is get_build's `treeVersion`) and what to say when the player asks about a later version; then the tree " +
       "versions, the highest level and the passive points a character has at it, the weapon set points each quest gives in " +
       "PoB2's order (act, area, area level, the reward as PoB2 words it), the elemental resistance penalty per act, the " +
       "classes with their ascendancies, and what the planner assumes when it makes a build from nothing (support gem sockets and " +
