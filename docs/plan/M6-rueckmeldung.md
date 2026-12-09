@@ -309,7 +309,7 @@ enthält upstream #2589, die neue Trigger-Rechnung; `CalcMirages.lua` ist dort w
 
 Befund: Die Zahl von Raging Spirits hängt in PoB2 nicht vom Auslöser ab, weder auf dem Pin noch auf dem Kopf.
 
-| Auslöser (Gem-Level 20, Volcano 4) | eigene Zahl bei der Wahl | Zauber je s | Zahl Raging Spirits |
+| Auslöser (Gem-Level 20, Volcano 4) | eigene Zahl bei der Wahl | Zauber je s (mit seinen Support Gems) | Zahl Raging Spirits |
 |---|---|---|---|
 | Ember Fusillade | 1.447 (Kopf 1.518) | 2,125 | 1.062,487125 |
 | Flame Wall | 625 (Kopf 93) | 0,85 | 1.062,487125 |
@@ -317,7 +317,9 @@ Befund: Die Zahl von Raging Spirits hängt in PoB2 nicht vom Auslöser ab, weder
 | Flameblast | 132 | 0,13 | 1.062,487125 |
 | Volcano | 46 | 1,5 | 1.062,487125 |
 
-- Gemessen, indem jeder Kandidat der Reihe nach gewählt und für den nächsten Lauf ausgeschlossen wurde. Die Zahl der
+- Level 100. Gemessen, indem jeder Kandidat der Reihe nach gewählt und für den nächsten Lauf ausgeschlossen wurde; die
+  Zauber je Sekunde mit den Support Gems, die `chooseTriggerSupports` für die eigene Schadenszahl wählt (Ember
+  Fusillade: 0,4 s Grundzeit, 2,125 je s). Die Zahl der
   Geister ist bei allen fünf gleich bis zur letzten Stelle, ebenso mit abgeschaltetem Auslöser.
 - Gegenprobe ohne Nebenwirkungen anderer Skills: die Zauberzeit von Ember Fusillade im Speicher halbiert und geviertelt
   (2,125 → 4,25 → 8,5 Zauber je s): die Zahl des Haupt-Skills bleibt 2196,5264999999999, auf beiden Ständen.
@@ -342,10 +344,11 @@ Was PoB2 schon hat (Pin und Kopf gleich, außer wo genannt):
 - Grenze: `ActiveRagingSpiritLimit` (10) aus `base_number_of_raging_spirits_allowed`, als `ActiveMinionLimit` in
   `CalcOffence.lua` (Pin Zeile 1420, Kopf 1421) und in `CalcPerform.lua` (1352, setzt `Multiplier:SummonedMinion`).
 - `SummonedMinionsPerCast` aus `MinionPerCastCount` (sonst 1) gilt für das Zaubern des Minion-Skills selbst, nicht für
-  fremde Zauber. `skillData.summonSpeed` (Pin 4904, Kopf 4929) wird gerechnet und nirgends gelesen.
-- Keine Einstellung für die Zahl der Geister. Vorbild für eine Einstellung: „# of Active Mist Ravens“
-  (`configMistRavenCount` für Spiraling Conspiracy, ebenfalls ein Dauer-Skill mit Minions) und „# of Active Spectral
-  Wolves“ in `ConfigOptions.lua`; der Wert geht als `Multiplier` in die Mods des Minion-Skills.
+  fremde Zauber. `skillData.summonSpeed` (Pin 4904, Kopf 4929) wird gerechnet und nirgends in `src/` gelesen.
+- Keine Einstellung für die Zahl der Geister. Nächstes Vorbild: „# of Active Mist Ravens“ (`configMistRavenCount` in
+  `ConfigOptions.lua` für Spiraling Conspiracy, ebenfalls ein Dauer-Skill mit Minions); der Wert geht als
+  `Multiplier:MistRavenCount` in `Damage MORE` des Minions (`Data/Skills/minion.lua`), ändert also die Zahl je Minion,
+  nicht Full DPS.
 - Full DPS multipliziert einen Minion-Skill nur mit der von Hand gesetzten Anzahl der Gem (`calcs.getActiveSkillCount`,
   `CalcDefence.lua:149`; `Calcs.lua`, Akteure mit `count`). Unser `allMinions` setzt genau diese Anzahl auf die Grenze.
 - Nur auf dem Kopf (#2589): `defaultTriggerHandler` in `CalcTriggers.lua` sucht unter den Skills des Spielers eine
@@ -357,13 +360,14 @@ Was PoB2 schon hat (Pin und Kopf gleich, außer wo genannt):
 
 Skizze eines Patches (nicht geschrieben):
 
-- Variante A, klein und sicher annehmbar: eine Einstellung „# of active Raging Spirits“ nach dem Muster der Mist
-  Ravens, Standard die Grenze, als Multiplikator für Full DPS (nicht für die Zahl je Geist). `ConfigOptions.lua` und
-  ein Mod-Eintrag, etwa 10 Zeilen und ein Test in `spec/`. Die Zahl setzt aber der Spieler, PoB2 rechnet sie nicht; für
-  uns brächte das nur, dass unser `allMinions` nicht mehr die Gem-Anzahl verbiegen muss.
+- Variante A, klein: eine Einstellung „# of active Raging Spirits“. Nach dem Muster der Mist Ravens würde sie die Zahl
+  je Geist vervielfachen (das Risiko unten); soll sie nur Full DPS treffen, braucht sie einen Weg in die Anzahl, die
+  Full DPS heute nur aus der Gem oder Gruppe liest (`calcs.getActiveSkillCount`, `groupCount`). Etwa 15 bis 30 Zeilen
+  in `ConfigOptions.lua` und `CalcDefence.lua` oder `Calcs.lua`, ein Test in `spec/`. Die Zahl setzt der Spieler, PoB2
+  rechnet sie nicht; für uns brächte das wenig.
 - Variante B, was der Auftraggeber meint: ein Eintrag für Raging Spirits in der Trigger-Rechnung des Kopfes, aber mit
-  eigener kleiner Funktion statt `defaultTriggerHandler` (der markiert den Skill als ausgelöst und ändert seine
-  Zauberzeit). Quelle: die Feuerzauber, die der Spieler selbst wirkt (`Spell` und `Fire`, nicht ausgelöst, nicht Totem
+  eigener kleiner Funktion statt `defaultTriggerHandler` (der setzt `triggered` und ersetzt `Speed` des Skills durch
+  die Auslöserate). Quelle: die Feuerzauber, die der Spieler selbst wirkt (`Spell` und `Fire`, nicht ausgelöst, nicht Totem
   oder Falle); Rate: Summe oder schnellster, das muss upstream entscheiden. Neue Ausgaben `RagingSpiritSpawnRate`
   (Zauber je s × Geister je Zauber) und `RagingSpiritsActive = min(Grenze, Rate × Dauer)` mit Aufschlüsselung und einer
   Zeile in `CalcSections.lua`; `RagingSpiritsActive` geht in Full DPS als Anzahl, zusammen mit der eigenen Zahl des
@@ -399,10 +403,12 @@ Nicht nur Beschriftung:
 
 - Leitfaden: `guide.ts` (Zeile 949) setzt „The damage figure is for one minion.“ nur bei der Rolle „minion“. Builds
   mit Raging Spirits und mit jedem Skelett-Skill fehlt dieser Satz.
-- Helfer-Wahl: Die 30 Skills sind als „buff“ Helfer-Kandidaten für jeden Build. In den acht veröffentlichten
-  Ergebnissen (v17) wurde nie einer gewählt (nur Freezing Mark, Elemental Weakness, Archmage, Voltaic Mark).
+- Helfer-Wahl: Die 30 Skills sind als „buff“ Helfer-Kandidaten für jeden Build. In den acht Ergebnisdateien v17
+  (eine je Klasse) wurde nie einer gewählt; gewählt sind nur Freezing Mark, Elemental Weakness, Archmage und Voltaic
+  Mark.
 - Ohne Wirkung: Auslöser-Wahl (`TRIGGER_NOT_ROLES` sperrt buff und minion gleich), Opfergaben (`isMinionSkill` prüft
-  auch die Skill-Arten), feste Regel (`isMinion` fällt auf `damageKind` „per minion“ zurück).
+  auch die Skill-Arten), feste Regel (`isMinion` fällt auf `damageKind` „per minion“ und `minionLimit` zurück; die
+  Antwort an den Assistenten im Test nannte für Raging Spirits „per minion“ und die Grenze 10, Punkt 4 der Rückmeldung).
 
 Kleinste saubere Korrektur: in `ROLE_RULES` vor „buff“ eine Regel „minion“ für Effekte mit `Persistent` und eigener
 `minionList`. Ohne Namen; Grim Feast, Sacrifice, Mist Raven und Verisium Manifestations haben keine `minionList` und
@@ -419,13 +425,14 @@ dann kostet die Erhöhung beider Nummern keinen eigenen Lauf.
 Befund (Pin und Kopf gleich):
 
 - Gewinn gemessen +80,8 % (leerer Baum; Zahl 1.216,2 ohne, 2.196,5 mit; Vulnerability +14,4 %). Pain Offering gibt
-  den Minions in PoB2s Rechnung 31 % erhöhte Geschwindigkeit und 64 % erhöhten Schaden (die Gem-Daten für Level 20
-  nennen 29 % und 58 %; der Rest kommt von Mods, die nicht einzeln aufgeschlüsselt wurden); die
+  den Minions in PoB2s Rechnung 31 % erhöhte Geschwindigkeit und 64 % erhöhten Schaden (die Gem-Daten nennen für
+  Level 20 29 % und 58 %, für Level 22 30 % und 62 %; der Rest kommt von Mods, die nicht einzeln aufgeschlüsselt
+  wurden); die
   Angriffsrate des Geistes steigt 1,62 → 2,06 (× 1,27), sein Treffer 750,8 → 1.066,3 (× 1,42); 1,27 × 1,42 ≈ 1,80.
   Kein Rechenfehler: PoB2 rechnet den Buff wie bei jedem Minion (`buffMinions`), und erhöhte Werte addieren sich mit den
   anderen.
-- PoB2 prüft nicht, ob ein Skelett zum Aufspießen da ist (kein Code, keine Einstellung; nur „Unwilling Offering“ für
-  Opfergaben aus gekeulten Gegnern, ein Baum-Mod). PoB2s Beschreibung sagt: „Skewer a Skeleton“.
+- PoB2 prüft nicht, ob ein Skelett zum Aufspießen da ist (kein Code, keine Einstellung; nur „Unwilling Offering“ in
+  `ModParser.lua` für Opfergaben aus gekeulten Gegnern, ein Mod, dessen Herkunft nicht nachgeschlagen wurde). PoB2s Beschreibung sagt: „Skewer a Skeleton“.
 - Ob ein Raging Spirit als Skelett zählt, sagen die Daten nicht sicher: In `Minions.lua` trägt der Geist die
   Monster-Tags `skeleton` und `undead`, gehört aber zur Kategorie `Construct`; die Patch Notes 1.0.0 nennen Raging
   Spirits nicht unter den neuen Undead-Minion-Skills. Dass ein 5-Sekunden-Geist für eine 6-Sekunden-Opfergabe
