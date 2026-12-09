@@ -296,6 +296,12 @@ export interface NewEntry {
   skillName: string | null;
   /** True for a working build of a run (the best-build rule): it keeps one entry of its own and never takes a build over. */
   scratch?: boolean;
+  /**
+   * False once another build has replaced this one in the session (an open of another build, `reopen`). The entry is then
+   * not made: the import ends without placing its build, and a library entry made for it would leave the screen's build
+   * writing into the wrong entry.
+   */
+  current?: () => boolean;
 }
 const COPIED_MS = 2000;
 
@@ -793,6 +799,7 @@ export function createSession(deps: SessionDeps) {
           engine: { version: 1, ...next },
           skillName: main ? skillGroupName(main) : null,
           ...(scratch && { scratch: true }),
+          current: () => mine === seq,
         });
         if (mine !== seq) return;
       }
