@@ -1107,6 +1107,36 @@ local ARMOUR_SLOTS = { { "Helmet", "Helmet" }, { "Body Armour", "Body Armour" },
 local JEWELLERY_SLOTS = { { "Amulet", "Amulet" }, { "Ring 1", "Ring" }, { "Ring 2", "Ring" }, { "Belt", "Belt" } }
 local ELEMENTS = { fire = true, cold = true, lightning = true, chaos = true, physical = true }
 
+-- Item bases. Up to PoB2's "same name base types" change (upstream #2652) `data.itemBases` was keyed by the base's name; since
+-- then it is keyed by GGG's base type id, the name is `base.name`, and bases that share a name are listed in
+-- `data.itemBasesByName`. The code here keeps the key of `data.itemBases` as its handle of a base (the name on the older
+-- commits, so their answers stay the same) and reads the name and the item text through these helpers.
+local function baseLabel(key)
+  local base = data.itemBases[key]
+  return base and base.name or key
+end
+
+-- The base PoB2 resolves a name to (its default among bases that share the name).
+local function baseByName(name)
+  if data.getItemBase then return data.getItemBase(name) end
+  return data.itemBases[name]
+end
+
+-- The key of the base an item was parsed with.
+local function baseKeyOf(item)
+  return item.base and item.base.id or item.baseName
+end
+
+-- The base line of an item text for a base key: the name, and where other bases share the name the line PoB2 itself writes
+-- to tell them apart ("Base Type Id: <id>", read back by its parser).
+local function baseText(key)
+  local base = data.itemBases[key]
+  if not (base and base.name) then return key end
+  local same = data.itemBasesByName and data.itemBasesByName[base.name]
+  if same and #same > 1 then return base.name .. "\nBase Type Id: " .. key end
+  return base.name
+end
+
 -- A base a player can find as a plain item: no runes in it (runeforged, runemastered), not marked not_for_sale or demigods, and
 -- for jewellery none that changes the number of modifiers or grants a skill.
 local function plainBase(name, base, allowSkill)
@@ -1119,12 +1149,15 @@ end
 -- The base of `baseType` (optionally of `subType`) with the highest level requirement up to `level`; equal ones: the
 -- alphabetically first.
 local function bestBase(baseType, level, subType, allowSkill)
-  local bestName, best
+  local bestName, bestLabel, best
   for name, base in pairs(data.itemBases) do
+    local label = baseLabel(name)
     if base.type == baseType and (not subType or base.subType == subType) and (base.req.level or 0) <= level
-      and plainBase(name, base, allowSkill) then
+      and plainBase(label, base, allowSkill) then
       local req = base.req.level or 0
-      if not best or req > best or (req == best and name < bestName) then bestName, best = name, req end
+      if not best or req > best or (req == best and (label < bestLabel or (label == bestLabel and name < bestName))) then
+        bestName, bestLabel, best = name, label, req
+      end
     end
   end
   return bestName, best
@@ -1135,12 +1168,17 @@ end
 local function bestBases(baseType, level, subType, allowSkill, count)
   local list = {}
   for name, base in pairs(data.itemBases) do
+    local label = baseLabel(name)
     if base.type == baseType and (not subType or base.subType == subType) and (base.req.level or 0) <= level
-      and plainBase(name, base, allowSkill) then
-      list[#list + 1] = { name = name, req = base.req.level or 0 }
+      and plainBase(label, base, allowSkill) then
+      list[#list + 1] = { name = name, label = label, req = base.req.level or 0 }
     end
   end
-  table.sort(list, function(a, b) if a.req ~= b.req then return a.req > b.req end return a.name < b.name end)
+  table.sort(list, function(a, b)
+    if a.req ~= b.req then return a.req > b.req end
+    if a.label ~= b.label then return a.label < b.label end
+    return a.name < b.name
+  end)
   for i = #list, count + 1, -1 do list[i] = nil end
   return list
 end
@@ -1171,7 +1209,7 @@ local function rareTemplates()
   for _, raw in ipairs(data.rares) do
     local lines = {}
     for line in raw:gmatch("[^\n]+") do lines[#lines + 1] = line end
-    local base = data.itemBases[lines[2] or ""]
+    local base = baseByName(lines[2] or "")
     if base then
       local affixes = {}
       for i = 3, #lines do
@@ -1210,7 +1248,10 @@ end
 -- {id, kind = "Prefix" | "Suffix", group, why}.
 local function rareParts(slotName, baseName, level, skillTags, tier, resistGroups)
   local base = data.itemBases[baseName]
-  local probe = new("Item"):Item("Gear " .. slotName .. "\n" .. baseName .. "\nCrafted: true\n", "RARE", true)
+  local probe = new("Item"):Item("Gear " .. slotName .. "\n" .. baseText(baseName) .. "\nCrafted: true\n", "RARE", true)
+  if not base or probe.base ~= base or not probe.affixes then
+    error("PoB2 did not accept the item base " .. baseLabel(baseName), 0)
+  end
   local template = templateFor(base, skillTags)
   local maxModLevel = math.floor(level / MOD_LEVEL_DIVISOR)
   local limits = { Prefix = tier.prefixes, Suffix = tier.suffixes }
@@ -1276,7 +1317,7 @@ end
 -- that many rune sockets with those runes in the first of them, as the item text of PoB2 says it ("Sockets:" and "Rune:" lines,
 -- which PoB2's own parser turns into the rune's mod lines).
 local function assembleRare(slotName, baseName, picks, range, socketed)
-  local head = "Gear " .. slotName .. "\n" .. baseName .. "\nCrafted: true\n"
+  local head = "Gear " .. slotName .. "\n" .. baseText(baseName) .. "\nCrafted: true\n"
   if socketed and socketed.count > 0 then
     local sockets = {}
     for i = 1, socketed.count do sockets[i] = "S" end
@@ -1286,7 +1327,7 @@ local function assembleRare(slotName, baseName, picks, range, socketed)
   local lines = {}
   for i, pick in ipairs(picks) do lines[i] = pick.kind .. ": {range:" .. range .. "}" .. pick.id end
   local item = new("Item"):Item(head .. table.concat(lines, "\n") .. (#lines > 0 and "\n" or ""), "RARE", true)
-  if not item.base then error("PoB2 did not accept the item base " .. baseName, 0) end
+  if not item.base or item.base ~= data.itemBases[baseName] then error("PoB2 did not accept the item base " .. baseLabel(baseName), 0) end
   if item.base.implicit and #item.implicitModLines == 0 then
     local index = 1
     for line in item.base.implicit:gmatch("[^\n]+") do
@@ -2634,7 +2675,7 @@ local function gearPlanJson(unordered)
           if mod then
             local entry = { id = affix.modId, kind = mod.type }
             mods[#mods + 1] = string.format('{"id":%s,"text":%s,"kind":%s,"why":"template","damage":null,"ehp":null}', jstr(affix.modId),
-              jstr(entryText(item.plannerSlot, item.baseName, entry, tostring(affix.range or 0.5))), jstr(mod.type:lower()))
+              jstr(entryText(item.plannerSlot, baseKeyOf(item), entry, tostring(affix.range or 0.5))), jstr(mod.type:lower()))
           end
         end
       end
@@ -4166,8 +4207,8 @@ function engine_api.measureWorn(text)
   for _, slotName in ipairs(CAP_SUFFIX_ORDER) do
     local control = slots[slotName]
     local item = control and build.itemsTab.items[control.selItemId]
-    if item and item.crafted and item.title == "Gear " .. slotName and item.affixes and data.itemBases[item.baseName] then
-      local parts = rareParts(slotName, item.baseName, level, skillTags, tier, nil)
+    if item and item.crafted and item.title == "Gear " .. slotName and item.affixes and data.itemBases[baseKeyOf(item)] then
+      local parts = rareParts(slotName, baseKeyOf(item), level, skillTags, tier, nil)
       local picks = {}
       for _, list in ipairs({ item.prefixes or {}, item.suffixes or {} }) do
         for _, affix in ipairs(list) do
@@ -4178,7 +4219,7 @@ function engine_api.measureWorn(text)
       local runes = {}
       for _, name in ipairs(item.runes or {}) do if name ~= "None" then runes[#runes + 1] = name end end
       if (item.itemSocketCount or 0) > 0 then parts.socketed = { count = item.itemSocketCount, runes = runes } end
-      pieces[slotName] = { slot = slotName, base = item.baseName, item = item, picks = picks, parts = parts, originalId = item.id }
+      pieces[slotName] = { slot = slotName, base = baseKeyOf(item), item = item, picks = picks, parts = parts, originalId = item.id }
     end
   end
   local out = {}
