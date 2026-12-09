@@ -38,22 +38,31 @@ export function loadContext({ mods, old, bases, dump }) {
 }
 
 // Where several bases share the item's base name (PoB2 since upstream #2652),
-// the one whose implicit lines all stand among the item's implicit and granted
-// lines, the one with the most such lines first; ties and no fit keep PoB2's
-// default (the first variant). Returns { base, note }.
+// the one PoB2's Item:ResolveBaseCandidate would take: per base implicit line
+// +1 when the item shows it (implicit and granted lines) and -1 when not, +1
+// when the base's level equals the item's required level and -1 when it is
+// higher. Best score wins; ties keep the earlier variant (PoB2's default
+// order). PoB2's uModsToText names the base of an Export/Uniques entry by name
+// only and takes a base of its own choosing, so the note asks for a check.
+// Returns { base, note }.
 export function pickBase(base, item) {
   if (!base?.variants) return { base, note: null };
   const have = [...(item.implicits ?? []), ...(item.granted ?? [])].map((l) => normaliseItemLine(l).text);
-  const own = (b) => (b.implicit ?? "").split("\n").filter(Boolean).map(lineTemplate);
-  let best = null;
-  for (const b of base.variants) {
-    const lines = own(b);
-    if (!lines.every((t) => have.some((h) => t.re.test(h)))) continue;
-    if (!best || lines.length > best.n) best = { b, n: lines.length };
-  }
-  const n = base.variants.length;
-  if (!best) return { base, note: `base "${base.name}" is shared by ${n} bases in PoB2; no implicit fits, took PoB2's default ${base.id}` };
-  return { base: best.b, note: `base "${base.name}" is shared by ${n} bases in PoB2; took ${best.b.id} by its implicit` };
+  const level = Number.isFinite(item.reqLevel) ? item.reqLevel : null;
+  const score = (b) => {
+    let n = 0;
+    for (const line of (b.implicit ?? "").split("\n").filter(Boolean)) n += have.some((h) => lineTemplate(line).re.test(h)) ? 1 : -1;
+    const own = b.reqLevel || 1;
+    if (level !== null) n += own === level ? 1 : own > level ? -1 : 0;
+    return n;
+  };
+  const scored = base.variants.map((b) => ({ b, n: score(b) }));
+  const top = Math.max(...scored.map((s) => s.n));
+  const best = scored.filter((s) => s.n === top).map((s) => s.b);
+  const shared = `base "${base.name}" is shared by ${base.variants.length} bases in PoB2`;
+  const check = "uModsToText picks a base by name, check the implicits it adds";
+  if (best.length > 1) return { base: best[0], note: `${shared}; ${best.length} fit equally (${best.map((b) => b.id).join(", ")}), took ${best[0].id}; ${check}` };
+  return { base: best[0], note: `${shared}; the item fits ${best[0].id}; ${check}` };
 }
 
 // item: { name, base, rarity, reqLevel (number or null), implicits, lines,

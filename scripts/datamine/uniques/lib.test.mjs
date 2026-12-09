@@ -242,7 +242,7 @@ test("bases: candidates name a shared base once", () => {
   assert.deepEqual(baseCandidates("Helmet", parseBases(clone)), ["Test Base", "Other Base"]);
 });
 
-test("entry: of bases that share a name, the one whose implicit the item shows", () => {
+test("entry: of bases that share a name, the one whose implicit and level the item shows", () => {
   const clone = fakeClone(
     idBase("Fake/Plain", "Test Base") +
       idBase("Fake/Glow", "Test Base", '\timplicit = "+(5-8) to Glow",\n') +
@@ -252,13 +252,26 @@ test("entry: of bases that share a name, the one whose implicit the item shows",
   assert.equal(base.id, "Fake/Glow"); // equal levels: the smallest id is PoB2's default
   const glow = pickBase(base, { implicits: ["+7(5-8) to Glow"], granted: [] });
   assert.equal(glow.base.id, "Fake/Glow");
-  assert.match(glow.note, /shared by 3 bases.*Fake\/Glow by its implicit/);
+  assert.match(glow.note, /shared by 3 bases in PoB2; the item fits Fake\/Glow; uModsToText/);
   assert.equal(pickBase(base, { implicits: [], granted: ["Grants Skill: Level 20 Fake Skill"] }).base.id, "Fake/Skill");
-  // Only the base without an implicit fits an item that shows none.
+  // An item without implicits: every base with an implicit loses a point.
   assert.equal(pickBase(base, { implicits: [], granted: [] }).base.id, "Fake/Plain");
   // A single base passes through without a note.
   const one = parseBases(fakeClone(idBase("Fake/One", "Test Base"))).get("Test Base");
   assert.deepEqual(pickBase(one, { implicits: [], granted: [] }), { base: one, note: null });
+});
+
+test("entry: shared bases with the same implicit go by level, and a tie says so", () => {
+  const at = (id, lvl) => idBase(id, "Test Base", `\timplicit = "+(5-8) to Glow",\n`).replace("\treq = { },", `\treq = { level = ${lvl}, },`);
+  const base = parseBases(fakeClone(at("Fake/Low", 20) + at("Fake/High", 40))).get("Test Base");
+  const item = (reqLevel) => ({ implicits: ["+6(5-8) to Glow"], granted: [], reqLevel });
+  assert.equal(pickBase(base, item(40)).base.id, "Fake/High");
+  assert.equal(pickBase(base, item(20)).base.id, "Fake/Low");
+  // Level 30: the higher base cannot be it; level 50 or none: both fit, the default is kept.
+  assert.equal(pickBase(base, item(30)).base.id, "Fake/Low");
+  const tie = pickBase(base, item(null));
+  assert.equal(tie.base.id, "Fake/Low");
+  assert.match(tie.note, /2 fit equally \(Fake\/Low, Fake\/High\), took Fake\/Low/);
 });
 
 test("entry: the base's implicit and skill drop out, a unique implicit with other ranges stays, a triggered skill counts once", () => {
