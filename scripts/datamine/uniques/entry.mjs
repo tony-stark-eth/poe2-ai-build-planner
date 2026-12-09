@@ -37,11 +37,30 @@ export function loadContext({ mods, old, bases, dump }) {
   };
 }
 
+// Where several bases share the item's base name (PoB2 since upstream #2652),
+// the one whose implicit lines all stand among the item's implicit and granted
+// lines, the one with the most such lines first; ties and no fit keep PoB2's
+// default (the first variant). Returns { base, note }.
+export function pickBase(base, item) {
+  if (!base?.variants) return { base, note: null };
+  const have = [...(item.implicits ?? []), ...(item.granted ?? [])].map((l) => normaliseItemLine(l).text);
+  const own = (b) => (b.implicit ?? "").split("\n").filter(Boolean).map(lineTemplate);
+  let best = null;
+  for (const b of base.variants) {
+    const lines = own(b);
+    if (!lines.every((t) => have.some((h) => t.re.test(h)))) continue;
+    if (!best || lines.length > best.n) best = { b, n: lines.length };
+  }
+  const n = base.variants.length;
+  if (!best) return { base, note: `base "${base.name}" is shared by ${n} bases in PoB2; no implicit fits, took PoB2's default ${base.id}` };
+  return { base: best.b, note: `base "${base.name}" is shared by ${n} bases in PoB2; took ${best.b.id} by its implicit` };
+}
+
 // item: { name, base, rarity, reqLevel (number or null), implicits, lines,
 // granted } with raw lines. Returns { text (notes and the block), ids, unmatched }.
 export function convertItem(item, ctx) {
   const { newMods, pool, index, bases, known, otherNames, granted } = ctx;
-  const base = bases.get(item.base);
+  const { base, note: baseNote } = pickBase(bases.get(item.base), item);
   const reqLevel = Number.isFinite(item.reqLevel) ? item.reqLevel : null;
   const before = known.get(item.name);
   const rank = makeRank({
@@ -56,6 +75,7 @@ export function convertItem(item, ctx) {
   const notes = [];
   if (item.rarity && !/unique/i.test(item.rarity)) notes.push(`rarity is ${item.rarity}, not Unique`);
   if (!base) notes.push(`base "${item.base}" is not in PoB2's bases`);
+  if (baseNote) notes.push(baseNote);
 
   // Implicits: the base's own implicit is implied by the base; others are mods.
   const baseImplicits = (base?.implicit ?? "").split("\n").filter(Boolean).map(lineTemplate);

@@ -111,9 +111,18 @@ export function parseModFile(path) {
 
 // --- PoB2 src/Data/Bases/*.lua ----------------------------------------------
 
+// Two layouts. Up to PoB2's "same name base types" change (upstream #2652)
+// itemBases is keyed by the base's name. Since then it is keyed by GGG's base
+// type id, the name is the field `name`, and several bases may share a name
+// (PoB2 lists them in data.itemBasesByName). The map returned here is keyed by
+// name either way: the value is the base PoB2's data.getItemBase resolves the
+// name to (not hidden first, then the lowest level requirement, then the id),
+// with `id` (null in the old layout) and, where bases share the name,
+// `variants` (all of them, the default first). In the old layout every value
+// is the base as before, plus `id: null` and `hidden`.
 export function parseBases(clone) {
   const dir = join(clone, "src/Data/Bases");
-  const bases = new Map();
+  const byName = new Map();
   for (const file of readdirSync(dir).sort()) {
     if (!file.endsWith(".lua")) continue;
     const text = readFileSync(join(dir, file), "utf8");
@@ -124,16 +133,39 @@ export function parseBases(clone) {
         body
           .match(new RegExp(`\\b${k} = "((?:[^"\\\\]|\\\\.)*)"`))?.[1]
           ?.replace(/\\(.)/g, (_, c) => (c === "n" ? "\n" : c)) ?? null;
-      bases.set(m[1], {
-        name: m[1],
+      // The field `name` stands on a line of its own (nested tables are inline).
+      const named = body.match(/^\s*name = "((?:[^"\\]|\\.)*)"/m)?.[1]?.replace(/\\(.)/g, "$1") ?? null;
+      const name = named ?? m[1];
+      const base = {
+        name,
         file: file.slice(0, -4),
         type: str("type"),
         subType: str("subType"),
         implicit: str("implicit"),
         reqLevel: Number(body.match(/req = \{[^}]*\blevel = (\d+)/)?.[1] ?? 0),
         tags: [...(body.match(/tags = \{([^}]*)\}/)?.[1] ?? "").matchAll(/(\w+) = true/g)].map((t) => t[1]),
-      });
+        id: named === null ? null : m[1],
+        hidden: /^\s*hidden = true,/m.test(body),
+      };
+      if (named === null) {
+        // Old layout: a key written twice keeps the later base, as in Lua.
+        byName.set(name, [base]);
+      } else {
+        const list = byName.get(name) ?? [];
+        const at = list.findIndex((b) => b.id === base.id);
+        if (at >= 0) list[at] = base;
+        else list.push(base);
+        byName.set(name, list);
+      }
     }
+  }
+  const bases = new Map();
+  for (const [name, list] of byName) {
+    // data.getItemBase's order (Data.lua): visible first, level (absent is 1), id.
+    list.sort((a, b) => a.hidden - b.hidden || (a.reqLevel || 1) - (b.reqLevel || 1) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    const base = list[0];
+    if (list.length > 1) base.variants = list;
+    bases.set(name, base);
   }
   return bases;
 }
