@@ -111,7 +111,7 @@ The macOS package is new and has not been started on a real Mac yet. It is not s
 | M4 | 1.0 data and packaging | 10 Dec | `██████░░░░` 5/8 | 🚧 in progress |
 | M4b | Leveling guide and AI assistant | 10 Dec | `████████░░` 38/47 | 🚧 in progress |
 | M5 | Launch day, version 0.1 | 11 Dec | `██████░░░░` 11/18 | 🚧 in progress |
-| M6 | After launch: plan backwards from a skill, chat in the app, faster engine | about 24 Dec | `███░░░░░░░` 8/21 | 🚧 in progress |
+| M6 | After launch: plan backwards from a skill, chat in the app, faster engine | about 24 Dec | `███░░░░░░░` 8/23 | 🚧 in progress |
 | M7 | Android polish | 10 Dec | `████████░░` 15/18 | 🚧 in progress |
 <!-- status:end -->
 
