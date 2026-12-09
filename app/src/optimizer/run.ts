@@ -744,7 +744,8 @@ export function createOptimiserRun(deps: RunDeps): {
               undefined,
               false,
               0,
-              0,
+              // the filling too: the attribute nodes put in first leave fewer points, and those still go somewhere
+              budget?.fillEvaluations ?? 0,
               "fallback",
             ),
             phase,
