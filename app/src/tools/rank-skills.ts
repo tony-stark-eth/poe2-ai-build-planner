@@ -2,7 +2,7 @@ import { type RankRequest, type RankRow, rankKey } from "../engine/rank-session"
 import { KIND_SENTENCE } from "./common";
 import { type JsonValue, READS } from "./schema";
 import { type Tool, type ToolDeps, ToolError } from "./types";
-import { onNudge, TOOL_WAIT_SECONDS } from "./waiting";
+import { CALL_AGAIN_SENTENCE, onNudge, TOOL_WAIT_SECONDS } from "./waiting";
 import { matchName, norm, unknownName } from "./write-tools";
 
 /** The longest `rank_skills` waits for the run (see `TOOL_WAIT_SECONDS`); the desktop pipe itself gives up after 150 seconds. */
@@ -75,7 +75,9 @@ export function rankSkillsTool(deps: ToolDeps): Tool {
       "Input: className and level (required), gearTier (default typical), `kind` to show one kind only, `top` (default 30, at most 60), " +
       `\`skills\` (up to ${RANK_SKILLS_MAX} skill names: rank only these; then \`supports: true\` measures them with Support Gems, the full build). ` +
       "A full ranking takes about a minute or two on a desktop (more on a phone): the call waits up to 45 seconds and then answers " +
-      '{ status: "running", done, total }; call again, it keeps running. `wait: false` answers at once. A finished ranking is kept per class, level and gear tier, ' +
+      '{ status: "running", done, total, note }, where `done` of `total` counts the skills measured; call again, it keeps running. ' +
+      CALL_AGAIN_SENTENCE +
+      " `wait: false` answers at once. A finished ranking is kept per class, level and gear tier, " +
       'so asking again answers at once. Answers { status: "ready", className, level, gearTier, total, shown, skills, assumptions }, sorted ' +
       'highest first; { status: "busy" } while Optimise or the leveling guide runs (try again after it ends), { status: "failed", message }. ' +
       "Does not change the build on screen.",
@@ -172,7 +174,14 @@ export function rankSkillsTool(deps: ToolDeps): Tool {
       const progress = (): JsonValue | null => {
         const s = rank.state.peek();
         return s.kind === "running"
-          ? { status: "running", className: s.className, level: s.level, done: s.done, total: s.total }
+          ? {
+              status: "running",
+              className: s.className,
+              level: s.level,
+              done: s.done,
+              total: s.total,
+              note: CALL_AGAIN_SENTENCE,
+            }
           : null;
       };
       const answer = (): JsonValue => {

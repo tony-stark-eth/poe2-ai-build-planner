@@ -1,4 +1,6 @@
+import { type RulesPack, treeVersionOf } from "../engine/rules-pack";
 import { engineFields } from "./get-build";
+import type { JsonValue } from "./schema";
 import { type Tool, type ToolDeps, ToolError } from "./types";
 
 /**
@@ -7,12 +9,40 @@ import { type Tool, type ToolDeps, ToolError } from "./types";
  */
 export const RULES_ANSWER_CHARS = 30000;
 
+/**
+ * Which game version the numbers are for, in one place an assistant reads first: the newest tree version the pinned PoB2
+ * knows and the game version of the campaign facts stored for it, both read from the pack at run time. The engine's own
+ * text stays as it is (its hash is `rulesId`), so the confusing `liveTargetVersion` is explained here, not renamed.
+ * Desktop test of 9 December: an assistant asked about 1.0 did not say that the planner knows only an older version.
+ */
+export function numbersFor(pack: RulesPack): JsonValue {
+  const treeVersion = treeVersionOf(pack.rules);
+  const gameVersion = pack.campaign?.gameVersion ?? null;
+  const named =
+    gameVersion !== null
+      ? `game version ${gameVersion} (passive tree version ${treeVersion ?? "unknown"})`
+      : `passive tree version ${treeVersion ?? "unknown"} (no campaign facts name its game version)`;
+  return {
+    treeVersion,
+    gameVersion,
+    sentence:
+      `Every number of the planner is for ${named}: the newest version the pinned Path of Building 2 knows. ` +
+      "The planner has no data for a later game version. When the player asks about a later one, say that the numbers " +
+      "are for this version and may change; never present them as the later version's.",
+    liveTargetVersion:
+      "`rules.gameVersion.liveTargetVersion` is Path of Building 2's marker for the format of new build files, not a " +
+      "game version; ignore it when you name the version.",
+  };
+}
+
 export function getRulesTool(deps: ToolDeps): Tool {
   return {
     name: "get_rules",
     description:
-      "Gives the rules of the game as the pinned Path of Building 2 holds them, instead of guessing them: the game and tree " +
-      "version, the highest level and the passive points a character has at it, the weapon set points each quest gives in " +
+      "Gives the rules of the game as the pinned Path of Building 2 holds them, instead of guessing them: `numbersFor` says " +
+      "which game version every number of the planner is for (the newest tree version PoB2 knows and the game version of the " +
+      "campaign facts) and what to say when the player asks about a later version; then the tree " +
+      "versions, the highest level and the passive points a character has at it, the weapon set points each quest gives in " +
       "PoB2's order (act, area, area level, the reward as PoB2 words it), the elemental resistance penalty per act, the " +
       "classes with their ascendancies, and what the planner assumes when it makes a build from nothing (support gem sockets and " +
       "tier by level, the three gear tiers; these are assumptions, not rules of the game). Every part names its source. " +
@@ -28,7 +58,7 @@ export function getRulesTool(deps: ToolDeps): Tool {
     async run() {
       const answer = await deps.rules();
       if ("error" in answer) throw new ToolError(answer.error);
-      return { ...answer.pack, ...engineFields(deps) };
+      return { numbersFor: numbersFor(answer.pack), ...answer.pack, ...engineFields(deps) };
     },
   };
 }

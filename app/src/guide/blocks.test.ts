@@ -101,6 +101,8 @@ Act 2 (-10%). The resistances under "Numbers" already include it.
 
 Points: 8 of 20 passive, 3 ascendancy. Gem level: 5.
 
+Ascendancy point 3: when you get it is this guide's assumption, not confirmed for this game version. The guide counts it from this step on; spend it as soon as you have it.
+
 ### Take these nodes in this order
 
 1. Node 6. On the way: Node 5
@@ -108,8 +110,6 @@ Points: 8 of 20 passive, 3 ascendancy. Gem level: 5.
 Ascendancy:
 
 1. Take: Node 103
-
-Ascendancy point 3: the guide counts it from this step on. Where you earn it is not confirmed for this game version, so spend it as soon as you have it.
 
 ### Support Gems
 
@@ -154,7 +154,7 @@ Take these with the last checkpoint, in any order that stays connected.
 
 ## About this guide
 
-- Format: 34
+- Format: 35
 - Game version: 9.9.9
 - App version: 0.0.0-test
 - Path of Building 2 commit: pob0000
@@ -189,7 +189,7 @@ describe("guideBlocks", () => {
     expect(blocks[0]).toEqual({ kind: "title", text: "Leveling guide: Class X / Ascendancy Y, Skill Z" });
     expect(blocks.find((b) => b.kind === "item" && b.text.startsWith("Format:"))).toEqual({
       kind: "item",
-      text: "Format: 34",
+      text: "Format: 35",
       marker: "-",
       depth: 0,
     });

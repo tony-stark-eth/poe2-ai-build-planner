@@ -155,8 +155,10 @@ export function bestBuildTool(deps: ToolDeps): Tool {
       "speed or feel. You may deviate from its choice with reasons: the table of the final round and the set-aside list are in the answer. " +
       "Input: className (required), gearTier (default typical), playerLevel (optional: when the player names the level their character has, pass it; it is stored with the build and get_guide then marks where they stand). A first run takes about 20 minutes on a desktop computer (the " +
       "steps are not equal in length; the ranking alone is a quarter of it): the call waits up to " +
-      `${TOOL_WAIT_SECONDS} seconds and then answers { status: "running", step, done, total, leader, note }; keep calling until it is ` +
-      "ready, it keeps running between calls, and " +
+      `${TOOL_WAIT_SECONDS} seconds and then answers { status: "running", step, done, total, leader, note }, where \`done\` of ` +
+      "`total` counts the steps of the rule and `leader` is the best finished build of the final round so far (null before); " +
+      "keep calling until it is ready, it keeps " +
+      "running between calls, and " +
       "a cancelled or interrupted run goes on from what it finished. A finished result is kept per game build, class and tier, so asking " +
       'again answers at once and opens the saved build. Answers { status: "ready", build, withUniques, finalRound, preselection, setAside, ... }; ' +
       "`withUniques` is the second version of the build: the same winner wearing the unique items that help it most (at most three), with the gain against `build` in per cent, or `available: false` and why. `build` stays the version without unique items, which every build can be played with; name both to the player. " +

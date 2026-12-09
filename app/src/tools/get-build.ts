@@ -148,6 +148,9 @@ export function getBuildTool(deps: ToolDeps): Tool {
       "The numbers are null, with a sentence saying why, " +
       "when the engine is off or no build with numbers is loaded. Takes no input. Read this first; never estimate numbers yourself. " +
       "For what a level gives (points, quest rewards, gem and support requirements) ask get_rules, not your memory. " +
+      "`treeVersion` is the game version of the tree on screen, and the numbers are for it: the planner has no data for a " +
+      "later game version, so when the player asks about one, say so (get_rules' `numbersFor` names the newest version " +
+      "Path of Building 2 knows). " +
       KIND_SENTENCE,
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     async run() {

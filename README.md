@@ -100,7 +100,7 @@ The macOS package is new and has not been started on a real Mac yet. It is not s
 ## Progress
 
 <!-- status:start -->
-**First release (M0 to M5): 93 of 113 tasks done** `████████░░`
+**First release (M0 to M5): 93 of 114 tasks done** `████████░░`
 
 | | Milestone | Target (2026) | Tasks | State |
 |---|---|---|---|---|
@@ -110,8 +110,8 @@ The macOS package is new and has not been started on a real Mac yet. It is not s
 | M3 | Optimizer: best build for a class from a given level | 8 Dec | `██████████` 12/12 | ✅ done |
 | M4 | 1.0 data and packaging | 10 Dec | `██████░░░░` 5/8 | 🚧 in progress |
 | M4b | Leveling guide and AI assistant | 10 Dec | `████████░░` 38/47 | 🚧 in progress |
-| M5 | Launch day, version 0.1 | 11 Dec | `██████░░░░` 12/19 | 🚧 in progress |
-| M6 | After launch: plan backwards from a skill, chat in the app, faster engine | about 24 Dec | `███░░░░░░░` 8/23 | 🚧 in progress |
+| M5 | Launch day, version 0.1 | 11 Dec | `██████░░░░` 12/20 | 🚧 in progress |
+| M6 | After launch: plan backwards from a skill, chat in the app, faster engine | about 24 Dec | `███░░░░░░░` 8/24 | 🚧 in progress |
 | M7 | Android polish | 10 Dec | `████████░░` 15/18 | 🚧 in progress |
 <!-- status:end -->
 
@@ -119,6 +119,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
+- **9 Dec** · The assistant tools say which game version the numbers are for, explain how long runs report progress, and the guide shows right under a step's points when the timing of an ascendancy point is only assumed.
 - **8 Dec** · Unique item prices no longer break when a league has no listings yet: the app says so and the trade link still works.
 - **8 Dec** · On a new game version the planner says that your builds of the older version are kept, and one tap opens them.
 - **5 Dec** · When a new tree no longer holds all of a saved build, the old version is kept and the app says so.
@@ -126,7 +127,6 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 - **4 Dec** · About says in plain words where the numbers, the tree and the prices come from.
 - **4 Dec** · Plainer words: the app says "survival" instead of "effective hit points" and writes per cent as "5%".
 - **4 Dec** · The assistant never reads numbers from before your last tap, and after an app update the list of usable skills is measured again.
-- **4 Dec** · Optimise keeps showing the checked numbers of its proposal, and clearing the level field no longer drops your build to level 1.
 
 ## For developers
 
