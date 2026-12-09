@@ -9,7 +9,7 @@ import { requirementsChosenText, requirementsRechosenText, requirementsShortText
 import { barNumbers, damageFields, describeNodes, KIND_SENTENCE, sourceLine } from "./common";
 import type { JsonValue } from "./schema";
 import { type Tool, type ToolDeps, ToolError } from "./types";
-import { onNudge, TOOL_WAIT_SECONDS } from "./waiting";
+import { CALL_AGAIN_SENTENCE, onNudge, TOOL_WAIT_SECONDS } from "./waiting";
 
 const GOALS: Record<string, RunGoal> = { damage: "damage", defence: "defence", both: "balanced" };
 
@@ -89,7 +89,10 @@ export function optimiseTool(deps: ToolDeps): Tool {
       'removes by name (small passives only counted) and the passive points it uses. The goal is "damage", "defence" or ' +
       '"both". A made build is searched in up to three rounds until its gear, Support Gems and helper skills fit the tree, so a run ' +
       `can take a minute or more: the call waits up to ${TOOL_WAIT_SECONDS} seconds and then answers { status: "running", step, note }; ` +
-      "the search goes on, keep calling with the same goal until the answer has the proposal. " +
+      "the search goes on, keep calling with the same goal until the answer has the proposal. `step` names the round " +
+      "(up to three) and what it does; the answer has no count, because the length of a round depends on the build. " +
+      CALL_AGAIN_SENTENCE +
+      " " +
       "The proposal is shown on screen and is NOT applied by this tool: call apply_proposal to apply it (with its " +
       "proposalId, or one of the other proposals listed), or tell the player it is waiting for a click. " +
       "Fails with a sentence when a search of the player or the making of the leveling guide (get_guide) already runs, or when the engine is off or no build with numbers is loaded. " +

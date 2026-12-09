@@ -22,3 +22,13 @@ export function onNudge(wake: () => void): () => void {
 export function nudgeWaiting(): void {
   for (const wake of [...listeners]) wake();
 }
+
+/**
+ * What every long tool says about its "running" answer (desktop test of 9 December: Optimise and the guide each took about
+ * ten calls, and the assistant could not tell the player how far they were). No time: the parts of a run are not equal in
+ * length, so the counts are no share of the time either.
+ */
+export const CALL_AGAIN_SENTENCE =
+  'Several "running" answers in a row are normal: call again at once with the same input (the run goes on between calls, ' +
+  "and each call waits again), and tell the player the step meanwhile. The counts say how far the current part is, not " +
+  "how much time is left: the parts are not equal in length.";

@@ -441,8 +441,8 @@ export const AT_A_GLANCE_HEADING = "At a glance";
 /**
  * What a step says about its ascendancy points when they are more than at the step before. The first points come from the
  * first trial: the campaign facts' own sentences, then the choice of the guide's ascendancy. Later points are assumed at the
- * level: the step says so in plain words (the planner's own sentence, with its reason, stays under "Assumptions"). Nothing
- * where the build has no ascendancy or the facts hold nothing.
+ * level: the step says so in plain words, right under its points (the planner's own sentence, with its reason, stays under
+ * "Assumptions"). Nothing where the build has no ascendancy or the facts hold nothing.
  */
 function ascendancyLinesOf(guide: Guide, i: number): string[] {
   const s = guide.sections[i] as GuideSection;
@@ -455,7 +455,7 @@ function ascendancyLinesOf(guide: Guide, i: number): string[] {
     const which = one ? `point ${now}` : `points ${before + 1} ${now === before + 2 ? "and" : "to"} ${now}`;
     const them = one ? "it" : "them";
     return [
-      `Ascendancy ${which}: the guide counts ${them} from this step on. Where you earn ${them} is not confirmed for this game version, so spend ${them} as soon as you have ${them}.`,
+      `Ascendancy ${which}: when you get ${them} is this guide's assumption, not confirmed for this game version. The guide counts ${them} from this step on; spend ${them} as soon as you have ${them}.`,
     ];
   }
   const facts = guide.ascendancyFacts;
@@ -667,6 +667,8 @@ function sectionBlocks(
         (s.answer ? ` Gem level: ${s.answer.gemLevel}${ctx.gemLevelNote ? ` ${GEM_LEVEL_NOTE}` : ""}.` : ""),
     ),
   );
+  // right under the points it explains, so that an assumed ascendancy point is seen where the step counts it
+  for (const line of ctx.ascendancyLines) out.push(paragraph(line));
   if (s.maps) out.push(paragraph(mapsSentence(s.maps)));
   out.push(...skillLineBlocks(s, main, ctx.before, ctx.spans));
   out.push(h3("Take these nodes in this order"));
@@ -677,7 +679,6 @@ function sectionBlocks(
     if (s.ascendancyNodes.length > 0)
       out.push(paragraph("Ascendancy:"), ...nodeList(s.ascendancyNodes, ctx.towardsAscendancy));
   }
-  for (const line of ctx.ascendancyLines) out.push(paragraph(line));
   const a = s.answer;
   if (a !== null) {
     out.push(h3("Support Gems"));

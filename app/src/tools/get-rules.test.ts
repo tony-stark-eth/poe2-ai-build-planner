@@ -15,7 +15,7 @@ describe("get_rules", () => {
 
   it("answers the pack: the pin, the rules and their id", async () => {
     const answer = await createTools(fakeDeps()).callTool("get_rules", {});
-    expect(answer).toEqual({ ok: true, result: fakeRulesPack().pack });
+    expect(answer).toMatchObject({ ok: true, result: fakeRulesPack().pack });
   });
 
   it("answers the same twice", async () => {
@@ -75,5 +75,53 @@ describe("get_rules and which engine calculated it", () => {
       fakeDeps({ appVersion: "1.2.3", engineId: () => "0123456789abcdef" }),
     ).callTool("get_rules", {});
     expect(answer.ok && answer.result).toMatchObject({ appVersion: "1.2.3", engineId: "0123456789abcdef" });
+  });
+});
+
+describe("get_rules and the game version the numbers are for", () => {
+  const withVersion = (treeVersion: string | null, gameVersion: string | null) => {
+    const pack = fakeRulesPack().pack;
+    return fakeDeps({
+      rules: async () => ({
+        pack: {
+          ...pack,
+          rules: {
+            ...(pack.rules as object),
+            gameVersion: { latestTreeVersion: treeVersion, liveTargetVersion: "7_7" },
+          },
+          campaign:
+            gameVersion === null
+              ? null
+              : ({ gameVersion, treeVersion, checked: "2000-01-01", facts: [], unconfirmed: [] } as never),
+        },
+      }),
+    });
+  };
+  const numbersFor = async (deps: ReturnType<typeof fakeDeps>) => {
+    const answer = await createTools(deps).callTool("get_rules", {});
+    if (!answer.ok) throw new Error(answer.error);
+    return (answer.result as { numbersFor: { treeVersion: unknown; gameVersion: unknown; sentence: string } })
+      .numbersFor;
+  };
+
+  it("names the tree version PoB2 knows and the game version of its campaign facts, read from the pack", async () => {
+    const n = await numbersFor(withVersion("8_8", "8.8.1"));
+    expect(n).toMatchObject({ treeVersion: "8_8", gameVersion: "8.8.1" });
+    expect(n.sentence).toContain("game version 8.8.1 (passive tree version 8_8)");
+    expect(n.sentence).toMatch(/no data for a later game version/);
+  });
+
+  it("names only the tree version when no campaign facts are stored for it", async () => {
+    const n = await numbersFor(withVersion("8_8", null));
+    expect(n).toMatchObject({ treeVersion: "8_8", gameVersion: null });
+    expect(n.sentence).toContain("passive tree version 8_8 (no campaign facts name its game version)");
+  });
+
+  it("explains liveTargetVersion without changing the engine's rules", async () => {
+    const answer = await createTools(withVersion("8_8", null)).callTool("get_rules", {});
+    if (!answer.ok) throw new Error(answer.error);
+    const result = answer.result as { numbersFor: { liveTargetVersion: string }; rules: unknown };
+    expect(result.numbersFor.liveTargetVersion).toMatch(/not a game version/);
+    expect(result.rules).toMatchObject({ gameVersion: { liveTargetVersion: "7_7" } });
   });
 });
