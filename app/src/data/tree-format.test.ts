@@ -11,7 +11,7 @@ describe("parseTreeExport", () => {
     expect(countTree(data)).toEqual({ nodes: 8, edges: 6, classes: 2 });
   });
 
-  it.each(["classes", "groups", "nodes", "edges", "min_x", "max_y"])(
+  it.each(["classes", "groups", "nodes", "min_x", "max_y"])(
     "names the missing top-level field %s",
     (field) => {
       const raw = clone();
@@ -19,6 +19,22 @@ describe("parseTreeExport", () => {
       expect(() => parseTreeExport(raw)).toThrow(new RegExp(`field "${field}" is missing`));
     },
   );
+
+  it("builds the edges from out and connections when the export has none (1.0.0)", () => {
+    const raw = clone();
+    for (const e of raw.edges) {
+      if (e.orbit === undefined) continue;
+      const from = raw.nodes[String(e.from)];
+      const { to, orbit, orbitX, orbitY } = e;
+      from.connections = [...(from.connections ?? []), { to: String(to), orbit, orbitX, orbitY }];
+    }
+    delete raw.edges;
+    for (const n of Object.values(raw.nodes) as Record<string, unknown>[]) delete n.edges;
+    const key = (e: object) => JSON.stringify(e);
+    const derived = parseTreeExport(raw);
+    expect(derived.edges.map(key).sort()).toEqual(parseTreeExport(clone()).edges.map(key).sort());
+    expect(derived.warnings).toEqual(parseTreeExport(clone()).warnings);
+  });
 
   it("names a node field with its full path", () => {
     const raw = clone();

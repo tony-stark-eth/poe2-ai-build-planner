@@ -72,8 +72,8 @@ export function makeTree(spec: TreeSpec): TreeExport {
   const edges = spec.edges.map(([from, to], i) => {
     (nodes[String(from)] as TreeNode).out.push(String(to));
     (nodes[String(to)] as TreeNode).in.push(String(from));
-    (nodes[String(from)] as TreeNode).edges.push(i);
-    (nodes[String(to)] as TreeNode).edges.push(i);
+    (nodes[String(from)] as TreeNode).edges?.push(i);
+    (nodes[String(to)] as TreeNode).edges?.push(i);
     return { from, to };
   });
   return {
