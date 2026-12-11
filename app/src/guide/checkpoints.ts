@@ -38,18 +38,20 @@ export type PointsAtLevel = {
  * facts do not settle them (`ascendancy.steps` is listed as unconfirmed). One place: the end of an act (from the facts) or a level.
  * A step gives `pointsPerStep` points. Each is named as an assumption wherever it counts.
  */
-export const ASCENDANCY_STEP_LEVELS: ReadonlyArray<{ act: number } | { level: number }> = [
-  { act: 3 },
+export const ASCENDANCY_STEP_LEVELS: ReadonlyArray<{ act: number; level?: number } | { level: number }> = [
+  { act: 3, level: 45 },
   { level: 65 },
   { level: 75 },
 ];
 
 /**
  * Where the planner assumes the first two ascendancy points come when the campaign facts of a game version do not name the
- * entrance of the first trial (`ascendancy.sekhemasentrance` is `unconfirmed` for 1.0): the end of this act, from the facts. The
- * assumption is named wherever it counts, and a fact that names the entrance replaces it.
+ * entrance of the first trial (`ascendancy.sekhemasentrance` is `unconfirmed` for 1.0): the end of this act when the facts give
+ * the act's levels, else this level (a planner assumption: the levels of 0.5, where the acts and the entrance were given). The
+ * assumption is named wherever it counts, and a fact that names the entrance replaces it. An act step of
+ * `ASCENDANCY_STEP_LEVELS` falls back to its `level` the same way.
  */
-export const ASCENDANCY_FIRST_STEP: { act: number } = { act: 2 };
+export const ASCENDANCY_FIRST_STEP: { act: number; level: number } = { act: 2, level: 22 };
 
 const factOf = (campaign: CampaignFile | null, id: string): CampaignFact | undefined =>
   campaign?.facts.find((f) => f.id === id);
@@ -137,7 +139,8 @@ export function pointsAtLevel(rules: RulesData, campaign: CampaignFile | null, l
   const named = factOf(campaign, "ascendancy.sekhemasentrance")?.values.areaLevel;
   const fallback =
     campaign !== null && named === undefined
-      ? actEnds(campaign).find((e) => e.act === ASCENDANCY_FIRST_STEP.act)?.level
+      ? (actEnds(campaign).find((e) => e.act === ASCENDANCY_FIRST_STEP.act)?.level ??
+        ASCENDANCY_FIRST_STEP.level)
       : undefined;
   const entrance = named ?? fallback;
   if (campaign === null || entrance === undefined) {
@@ -154,10 +157,11 @@ export function pointsAtLevel(rules: RulesData, campaign: CampaignFile | null, l
   let ascendancy = level >= entrance ? per : 0;
   if (named === undefined && ascendancy > 0)
     assumed.push(
-      `Ascendancy points 1 and 2 are assumed at level ${entrance} (end of Act ${ASCENDANCY_FIRST_STEP.act}): the campaign facts do not give the level of the first ascendancy trial for this game version.`,
+      `Ascendancy points 1 and 2 are assumed at level ${entrance} (about the end of Act ${ASCENDANCY_FIRST_STEP.act}): the campaign facts do not give the level of the first ascendancy trial for this game version.`,
     );
   ASCENDANCY_STEP_LEVELS.forEach((step, i) => {
-    const at = "act" in step ? actEnds(campaign).find((e) => e.act === step.act)?.level : step.level;
+    const at =
+      "act" in step ? (actEnds(campaign).find((e) => e.act === step.act)?.level ?? step.level) : step.level;
     if (ascendancy === 0 || at === undefined || level < at || ascendancy >= total) return;
     const first = per * (i + 1) + 1;
     ascendancy = Math.min(total, ascendancy + per);

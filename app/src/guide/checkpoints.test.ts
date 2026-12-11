@@ -184,7 +184,7 @@ describe("pointsAtLevel", () => {
     const first = pointsAtLevel(rules, c, 18);
     expect(first.ascendancy).toBe(2);
     expect(first.assumed).toHaveLength(1);
-    expect(first.assumed[0]).toContain("assumed at level 18 (end of Act 2)");
+    expect(first.assumed[0]).toContain("assumed at level 18 (about the end of Act 2)");
     expect(first.assumed[0]).toContain("do not give the level of the first ascendancy trial");
     // then the steps after it, as with the entrance named
     const later = pointsAtLevel(rules, c, 30);
@@ -194,22 +194,36 @@ describe("pointsAtLevel", () => {
     expect(pointsAtLevel(rules, c, 75).ascendancy).toBe(8);
   });
 
-  it("does not count ascendancy points when the facts name neither the entrance nor the act of the fallback", () => {
+  it("falls back to the assumed levels when the facts give neither the entrance nor the levels of the acts (1.0)", () => {
     const c = campaign();
-    c.facts = c.facts.filter((f) => f.id !== "ascendancy.sekhemasentrance" && f.id !== "acts.act2");
-    const r = pointsAtLevel(rules, c, 30);
-    expect(r.ascendancy).toBe(0);
-    expect(r.assumed[0]).toContain("do not give the level");
+    c.facts = c.facts.filter((f) => !/^acts\.act\d/.test(f.id) && f.id !== "ascendancy.sekhemasentrance");
+    expect(pointsAtLevel(rules, c, 21)).toMatchObject({ ascendancy: 0, assumed: [] });
+    const first = pointsAtLevel(rules, c, 22);
+    expect(first.ascendancy).toBe(2);
+    expect(first.assumed[0]).toContain(
+      `assumed at level ${ASCENDANCY_FIRST_STEP.level} (about the end of Act 2)`,
+    );
+    // at level 60 (the phone flow's build): the first step and Act 3, not the level-65 step
+    const at60 = pointsAtLevel(rules, c, 60);
+    expect(at60.ascendancy).toBe(4);
+    expect(at60.assumed).toHaveLength(2);
+    expect(at60.assumed[1]).toContain("assumed at level 45 (end of Act 3)");
+    expect(pointsAtLevel(rules, c, 75).ascendancy).toBe(8);
+  });
+
+  it("does not count ascendancy points without campaign facts", () => {
+    expect(pointsAtLevel(rules, null, 60).ascendancy).toBe(0);
   });
 
   it("names the act of the fallback in one constant", () => {
-    expect(ASCENDANCY_FIRST_STEP).toEqual({ act: 2 });
+    expect(ASCENDANCY_FIRST_STEP).toEqual({ act: 2, level: 22 });
   });
 
-  it("skips an act step the facts cannot place", () => {
+  it("takes the assumed level for an act step the facts cannot place", () => {
     const c = campaign();
     c.facts = c.facts.filter((f) => f.id !== "acts.act3");
-    expect(pointsAtLevel(rules, c, 60).ascendancy).toBe(2);
+    expect(pointsAtLevel(rules, c, 44).ascendancy).toBe(2);
+    expect(pointsAtLevel(rules, c, 60).ascendancy).toBe(4);
   });
 });
 
