@@ -58,18 +58,43 @@ end
 `;
 
 const attachableCache = new WeakMap();
-/** A node next to a node of the build outside the weapon sets: evaluate accepts it as an addition. */
-function attachableIn(nodes, n) {
-  let byId = attachableCache.get(nodes);
-  if (!byId) {
-    byId = new Map(nodes.map((m) => [m.id, m]));
-    attachableCache.set(nodes, byId);
+/** The allocated nodes a walk from a start reaches (a node held without a connection does not conduct); weapon-set nodes only within their set. */
+function liveOf(nodes) {
+  const byId = new Map(nodes.map((m) => [m.id, m]));
+  const seen = new Set();
+  const queue = [];
+  for (const n of nodes) {
+    if (n.alloc && (n.type === "ClassStart" || n.type === "AscendClassStart" || n.free)) {
+      seen.add(n.id);
+      queue.push(n.id);
+    }
   }
+  for (const id of queue) {
+    const other = byId.get(id);
+    for (const l of other.links) {
+      const n = byId.get(l);
+      if (!n?.alloc || seen.has(l)) continue;
+      if (!other.mode || (n.mode && other.mode === n.mode)) {
+        seen.add(l);
+        queue.push(l);
+      }
+    }
+  }
+  return { byId, live: seen };
+}
+/** A node next to a node of the build outside the weapon sets that a walk from the start reaches: evaluate accepts it as an addition. */
+function attachableIn(nodes, n) {
+  let held = attachableCache.get(nodes);
+  if (!held) {
+    held = liveOf(nodes);
+    attachableCache.set(nodes, held);
+  }
+  const { byId, live } = held;
   return (
     !!n &&
     !n.alloc &&
     !n.asc &&
-    n.links.some((l) => byId.get(l)?.alloc && !byId.get(l).mode && !byId.get(l).asc)
+    n.links.some((l) => live.has(l) && !byId.get(l).mode && !byId.get(l).asc)
   );
 }
 
@@ -151,7 +176,10 @@ function candidates(info, loaded) {
       .links.map((l) => byId.get(l))
       .filter(Boolean);
   // a node added sits in no weapon set, so it can only hang on allocated nodes outside the weapon sets
-  const attach = (m, n) => alloc.has(m.id) && !m.mode && !m.asc === !n.asc;
+  // ... and only on one that a walk from the start reaches: a node held without a connection (the build's detached nodes) does not
+  // conduct, and evaluate refuses an addition that hangs on it, as setTree drops it
+  const live = reached(alloc);
+  const attach = (m, n) => live.has(m.id) && !m.mode && !m.asc === !n.asc;
   const edge = (pred) =>
     info.filter((n) => !alloc.has(n.id) && pred(n) && neighbours(n.id).some((m) => attach(m, n)));
   const edgeTree = edge((n) => isTree(n) && n.type !== "Socket");
@@ -899,11 +927,25 @@ describe("evaluate: what it refuses because setTree gives other numbers", {
 
   it("mercenary-gemling-2: a node that hangs only on a node held without a connection is refused", () => {
     const loaded = pob.loadBuild(read("mercenary-gemling-2"));
-    // 32340 (12 % increased Cold Damage) sits next to the notable 24721, which the build holds detached: setTree drops it
-    assert.ok(loaded.nodes.includes(24721));
-    assert.throws(() => pob.evaluate({ add: [32340], remove: [] }), /not connected to the start/);
+    // found in the tree the build is held on: a node no allocated node that a walk from the start reaches touches, but a node the
+    // build holds without a connection does (setTree drops it). Which node that is depends on the tree data, so it is not named.
+    const nodes = JSON.parse(pob.engine.run("return nodeInfo()", "=n"));
+    const { byId, live } = liveOf(nodes);
+    const detached = new Set(nodes.filter((n) => n.alloc && !live.has(n.id)).map((n) => n.id));
+    assert.ok(detached.size > 0, "the build holds nodes without a connection");
+    const hanging = nodes.find(
+      (n) =>
+        !n.alloc &&
+        !n.asc &&
+        n.type === "Normal" &&
+        !n.attr &&
+        n.links.some((l) => detached.has(l) && !byId.get(l).mode) &&
+        !n.links.some((l) => live.has(l)),
+    );
+    assert.ok(hanging, "a node that hangs only on a detached node");
+    assert.throws(() => pob.evaluate({ add: [hanging.id], remove: [] }), /not connected to the start/);
     const many = pob.evaluateMany([
-      { add: [32340], remove: [] },
+      { add: [hanging.id], remove: [] },
       { add: [], remove: [] },
     ]);
     assert.equal(many.results[0], null);
