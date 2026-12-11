@@ -47,10 +47,10 @@ test("download failure shows the error state, Retry recovers", async ({ page }) 
 
 test("malformed data names the missing field", async ({ page }) => {
   const broken = JSON.parse(fixture) as Record<string, unknown>;
-  delete broken.edges;
+  delete broken.groups;
   await serve(page, JSON.stringify(broken));
   await page.goto("/");
-  await expect(page.getByTestId("error-message")).toContainText('field "edges" is missing');
+  await expect(page.getByTestId("error-message")).toContainText('field "groups" is missing');
   await expect(page.getByTestId("retry")).toBeVisible();
 });
 
