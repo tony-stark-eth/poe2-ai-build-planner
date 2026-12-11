@@ -157,8 +157,12 @@ test("the owner's flow on a phone: new build, tier round trip, guide; the header
     JSON.stringify(created),
   ).toBe(true);
   // The panel names the round ("Round 2 of up to 3: ..."); within a round "Preparing" never follows "Checking the result".
+  // The last pass that spends free points says "Last pass: ..." and is a search of its own, so it is a group of its own
+  // (round 0); a text without any prefix is round 1 (a run that cannot go in rounds).
   const panel = (created["optimise-status"] ?? []).map((t) => {
     const named = /^Round (\d+) of up to \d+: ([\s\S]*)$/.exec(t);
+    const last = /^Last pass: ([\s\S]*)$/.exec(t);
+    if (last) return { round: 0, text: last[1] as string };
     return { round: named ? Number(named[1]) : 1, text: named ? (named[2] as string) : t };
   });
   expect(

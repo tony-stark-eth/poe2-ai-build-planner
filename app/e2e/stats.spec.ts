@@ -820,7 +820,14 @@ test.describe("live", () => {
         page.evaluate(() => (window as unknown as { __plannerTreeCheck?: unknown }).__plannerTreeCheck),
       )
       .toMatchObject({ differs: false, exportOnly: { count: 0 }, pobOnly: { count: 0 } });
-    await expect(page.getByTestId("data-note")).toHaveCount(0);
+    // the pinned manifest's own note shows alone (no tree-difference sentence joins it); a manifest without one shows none
+    const pinnedNote = (
+      JSON.parse(readFileSync(resolve(here, "../src/engine/pob-manifest.json"), "utf8")) as {
+        dataNote?: string;
+      }
+    ).dataNote;
+    if (pinnedNote) await expect(page.getByTestId("data-note")).toHaveText(pinnedNote);
+    else await expect(page.getByTestId("data-note")).toHaveCount(0);
     console.log(
       "notice:",
       await page
@@ -833,15 +840,22 @@ test.describe("live", () => {
     const ids = await allocatedIds(page);
     console.log(`allocated on the tree: ${ids.length}`);
     expect(ids.length).toBe(109);
-    // the 23 nodes without a connection are drawn as allocated, counted, and named in the notice
+    // the nodes without a connection are drawn as allocated, counted, and named in the notice. On the pinned PoB2 the reference's
+    // list is the build as PoB2 holds it: the 109 connected nodes, these, and the two start nodes (the list's length checks it)
+    const reference0 = JSON.parse(readFileSync(resolve(reference, "druid-oracle.nodes.json"), "utf8")) as {
+      nodes: number[];
+      points: { passiveUsed: number };
+    };
+    const noConnection = reference0.nodes.length - ids.length - 2;
+    expect(noConnection).toBe(16);
     const detached = (await page.evaluate(() => window.__planner?.build()?.detached)) as number[];
-    expect(detached).toHaveLength(23);
+    expect(detached).toHaveLength(noConnection);
     const looks = await page.evaluate((all) => all.map((id) => window.__planner?.lookOf(id)), detached);
     expect(looks.every((l) => l === 3)).toBe(true);
     await expect(page.getByTestId("stats-notice")).toHaveText(
-      "23 nodes are allocated without a connection and cannot be edited yet.",
+      `${noConnection} nodes are allocated without a connection and cannot be edited yet.`,
     );
-    await expect(page.getByTestId("points-passive-used")).toHaveText("124");
+    await expect(page.getByTestId("points-passive-used")).toHaveText(String(reference0.points.passiveUsed));
     await expect(page.getByTestId("points-passive-max")).toHaveText("125");
     await expect
       .poll(() => page.evaluate(() => window.__planner?.atlas()), { timeout: 60_000 })
