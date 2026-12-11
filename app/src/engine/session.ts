@@ -61,6 +61,7 @@ import type {
   SkillInfo,
   SkillUse,
   Stats,
+  TreeConversion,
   TreeResult,
   TreeSpec,
   UncountedLine,
@@ -70,6 +71,15 @@ import type {
 } from "./protocol";
 import { WEAR_SLOTS } from "./protocol";
 import { treeVersionOf } from "./rules-pack";
+
+/** What the player is told when a build saved on an older tree was converted (`TreeConversion`). */
+export function conversionSentence(c: TreeConversion): string {
+  const head = `This build was saved on passive tree ${c.from ?? "an older version"}; it was converted to the newest tree (${c.to ?? "current"}) the way Path of Building 2 converts a tree.`;
+  if (c.dropped.length === 0) return `${head} No passive point was lost.`;
+  const n = c.dropped.length;
+  const shown = c.names.length > 0 ? ` (${c.names.join(", ")}${n > c.names.length ? ", ..." : ""})` : "";
+  return `${head} ${n} passive point${n === 1 ? "" : "s"} the new tree no longer has ${n === 1 ? "was" : "were"} dropped${shown}.`;
+}
 
 /** The part of EnginePool the session uses (a fake in tests). */
 export interface PoolLike {
@@ -85,6 +95,8 @@ export interface PoolLike {
   verifyTree?(tree: TreeSpec): Promise<Outcome<Stats>>;
   /** An item as the game copies it, measured in each place it fits in the build on screen; nothing is kept (`EnginePool.checkItem`). */
   checkItem?(text: string, slot?: WearSlot): Promise<Outcome<ItemCheck>>;
+  /** A build's XML converted to the newest tree PoB2 knows (`EnginePool.convertBuildXml`); engines of older tests lack it. */
+  convertBuildXml?(xml: string): Promise<TreeConversion>;
   /** The numbers of another build, a guide's XML, calculated beside the display; nothing is kept (`EnginePool.compareGuide`). */
   compareGuide?(xml: string): Promise<BuildInfo>;
   /** The ids of the skills that give a damage figure. */
@@ -763,7 +775,7 @@ export function createSession(deps: SessionDeps) {
 
   /** Loads the XML into the engine and puts the build on the tree. `resume`: keep a build the user already has. */
   async function runImport(
-    next: Imported,
+    imported0: Imported,
     resume: boolean,
     /** When the player started it (`performance.now()`), and the level for a build made from nothing; for the Debug panel. */
     measure?: { t0: number; newBuildLevel?: number; gearSwitch?: boolean; open?: boolean },
@@ -772,6 +784,7 @@ export function createSession(deps: SessionDeps) {
     /** A working build of a run: see `NewEntry.scratch`. */
     scratch = false,
   ): Promise<void> {
+    let next = imported0;
     const g = deps.graph.value;
     if (!g) return;
     const mine = ++seq;
@@ -783,6 +796,17 @@ export function createSession(deps: SessionDeps) {
     try {
       const p = await ensurePool();
       engine.value = { kind: "calculating" };
+      // A build saved on an older tree is converted to the newest one first, as PoB2's Tree tab does it: the engine holds a
+      // build on its own tree, and the tree on screen is the newest, so a node only the new tree has would be unknown to it.
+      let dropped: string | null = null;
+      if (p.convertBuildXml) {
+        const conversion = await p.convertBuildXml(next.xml);
+        if (mine !== seq) return;
+        if (conversion.converted) {
+          next = { ...next, xml: conversion.xml };
+          dropped = conversionSentence(conversion);
+        }
+      }
       const outcome = await p.loadBuild(next.xml);
       if (outcome.status !== "ok" || mine !== seq) return;
       await deps.pointRules?.();
@@ -823,7 +847,7 @@ export function createSession(deps: SessionDeps) {
         detachedNodes.value = sameBuild ? detachedIds : [];
         hiddenNodes.value = sameBuild ? mapped.hidden : [];
         detachedSet.value = new Set(sameBuild ? mapped.detached : []);
-        warnings.value = mapped.warnings;
+        warnings.value = dropped ? [dropped, ...mapped.warnings] : mapped.warnings;
         unknownNodes.value = 0;
         weaponSetNodes.value = info.weaponSetNodes;
         weaponSets.value = mapped.weaponSets;

@@ -160,6 +160,13 @@ async function handle(req: Request): Promise<Reply> {
         type: "treeNodeIds",
         result: measured((p) => ({ text: p.treeNodeIds(req.version) })),
       };
+    case "convertBuildXml":
+      return {
+        id: req.id,
+        ok: true,
+        type: "convertBuildXml",
+        result: measured((p) => ({ conversion: p.convertBuildXml(req.xml) })),
+      };
     case "skillRules":
       return {
         id: req.id,

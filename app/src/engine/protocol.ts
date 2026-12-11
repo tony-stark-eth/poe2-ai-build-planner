@@ -90,6 +90,18 @@ export interface PointsInfo {
   freeNodes: number[];
 }
 
+/** What `convertBuildXml` answers: `xml` is the converted build, or the request's own text when `converted` is false. */
+export interface TreeConversion {
+  converted: boolean;
+  from: string | null;
+  to: string | null;
+  /** PoB2's ids of the nodes the new tree does not hold of the old build. */
+  dropped: number[];
+  /** Names of the first of them (at most 12). */
+  names: string[];
+  xml: string;
+}
+
 /** What PoB2 holds for a build (answer of loadBuild). Node ids are PoB2's. */
 export interface BuildInfo {
   className: string;
@@ -689,6 +701,8 @@ export interface RequestMap {
   rules: Record<string, never>;
   /** The ids of the passive nodes with stat lines of one PoB2 tree (api.lua `treeNodeIds`; `version` is a folder name like "0_5", default the newest). No change to the build. */
   treeNodeIds: { version?: string };
+  /** A build's XML converted to the newest tree PoB2 knows, the way the Tree tab's Convert does (api.lua `convertBuildXml`); the worker holds the loaded build afterwards. */
+  convertBuildXml: { xml: string };
   /** The level and support rules of one skill (api.lua `skillRules`), with its `role` (api.lua `roleOf`) and its `description` text (null when PoB2 has none). No change to the build. */
   skillRules: { skill: string };
   /** Replaces the build in the worker by a new one made from the request. */
@@ -759,6 +773,7 @@ export interface ResultMap {
   rules: Measure & { text: string };
   /** JSON text: version, ids (sorted numerically). */
   treeNodeIds: Measure & { text: string };
+  convertBuildXml: Measure & { conversion: TreeConversion };
   /** JSON text: skill, name, role, description (string or null), naturalMaxLevel, levels, supports. */
   skillRules: Measure & { text: string };
   createBuild: Measure & { build: NewBuildInfo };

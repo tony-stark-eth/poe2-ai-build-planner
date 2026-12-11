@@ -512,6 +512,47 @@ function engine_api.loadBuildLines(xml)
   return report.lines(build.calcsTab.mainOutput)
 end
 
+-- A build saved on an older passive tree, converted to the newest tree PoB2 knows the way the Tree tab's "Convert" does it
+-- (TreeTab:ConvertAllToVersion: a new PassiveSpec of that version takes over the old one's undo state, and what the new tree
+-- lacks falls away). It is a command of its own: loadBuild answers as before for every caller, the app asks this one first for
+-- an import. Takes the build's XML and answers {"converted":bool,"from":version,"to":version,"dropped":[ids],"names":[up to
+-- 12 names of the dropped],"xml":text}; `xml` is the build as PoB2 saves it after the conversion, or the request's own text
+-- when nothing was converted (no Spec, the newest version already, a version PoB2 does not know: loadBuild says what is wrong).
+-- The held build is replaced by the loaded one, like loadBuild does.
+function engine_api.convertBuildXml(xml)
+  checkHealthy()
+  local from = xml:match('<Spec[^>]-treeVersion="([^"]*)"')
+  local to = latestTreeVersion
+  local unchanged = '{"converted":false,"from":' .. (from and jstr(from) or "null") .. ',"to":' .. (to and jstr(to) or "null") ..
+    ',"dropped":[],"names":[],"xml":' .. jstr(xml) .. "}"
+  if not from or not to or from == to or not treeVersions[from] then return unchanged end
+  collectorPause()
+  questSaved = nil
+  askedTreeVersion = from
+  loadBuildFromXML(xml, "engine")
+  recalculate()
+  local before = {}
+  for _, spec in ipairs(build.treeTab.specList) do
+    for id, node in pairs(spec.allocNodes) do
+      if node.type ~= "ClassStart" and node.type ~= "AscendClassStart" then before[id] = node.dn or tostring(id) end
+    end
+  end
+  build.treeTab:ConvertAllToVersion(to)
+  askedTreeVersion = to
+  recalculate()
+  local kept = {}
+  for _, spec in ipairs(build.treeTab.specList) do
+    for id in pairs(spec.allocNodes) do kept[id] = true end
+  end
+  local ids = {}
+  for id in pairs(before) do if not kept[id] then ids[#ids + 1] = id end end
+  table.sort(ids)
+  local names = {}
+  for i = 1, math.min(#ids, 12) do names[i] = before[ids[i]] end
+  return '{"converted":true,"from":' .. jstr(from) .. ',"to":' .. jstr(to) .. ',"dropped":' .. jlist(ids) .. ',"names":' ..
+    jlist(names) .. ',"xml":' .. jstr(assert(build:SaveDB("engine"))) .. "}"
+end
+
 -- Paths PoB2 opened (relative to the working directory) and paths it only probed, as JSON.
 function engine_api.fileLog()
   local function list(set)
@@ -542,7 +583,14 @@ local function nodeSet(ids, what)
   if ids ~= nil and type(ids) ~= "table" then error(what .. " must be a list of node ids", 0) end
   for _, id in ipairs(ids or {}) do
     local node = type(id) == "number" and build.spec.nodes[id]
-    if not node then error("unknown node id in " .. what .. ": " .. tostring(id), 0) end
+    if not node then
+      local held = build.spec.treeVersion
+      if held and latestTreeVersion and held ~= latestTreeVersion then
+        error("This build is held on passive tree " .. held .. ", older than the newest tree (" .. latestTreeVersion ..
+          "), so it does not know the node " .. tostring(id) .. ". Import the build again so that it is converted to the newest tree.", 0)
+      end
+      error("unknown node id in " .. what .. ": " .. tostring(id), 0)
+    end
     if not set[node] then
       set[node] = true
       list[#list + 1] = node

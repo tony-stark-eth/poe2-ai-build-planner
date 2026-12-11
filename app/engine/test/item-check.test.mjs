@@ -433,11 +433,19 @@ describe("checkItem", { skip: !clone && "POB2_CLONE is not set" }, () => {
     let tried = 0;
     for (const entry of builds) {
       call("createBuild", { ...entry.request, companions: true });
-      const granting = run('return grantingText("Weapon 1")');
-      if (granting === "" || run("return tostring(grantedGroupCount())") === "0") continue;
+      // A made build may wear a weapon that grants a skill (the gear choice decides, so it differs between game versions); when
+      // it does not, a sceptre that grants one is put in the off-hand: the group PoB2 makes for it is then a granted group
+      // that a full calculation takes out and appends again.
+      let granting = run('return grantingText("Weapon 1")');
+      let slot = "Weapon 1";
+      if (granting === "" || run("return tostring(grantedGroupCount())") === "0") {
+        granting = run("return holdGrantingOffhand()");
+        slot = "Weapon 2";
+        if (granting === "" || run("return tostring(grantedGroupCount())") === "0") continue;
+      }
       const before = state();
-      const block = check(granting, "Weapon 1").slots[0];
-      assert.equal(typeof block.grantsSkill, "string", entry.label);
+      const block = check(granting, slot).slots[0];
+      if (slot === "Weapon 1") assert.equal(typeof block.grantsSkill, "string", entry.label);
       assert.equal(state(), before, `groups and main group after a full calculation ${entry.label}`);
       tried += 1;
     }

@@ -20,6 +20,7 @@ import {
   type SkillInfo,
   STAT_KEYS,
   type Stats,
+  type TreeConversion,
   type TreeResult,
   type TreeSpec,
   type UncountedLine,
@@ -71,6 +72,13 @@ class FakePool implements PoolLike {
     this.loads.push(xml);
     await this.gate();
     return { status: "ok", value: this.build };
+  }
+  /** What `convertBuildXml` answers; null: nothing to convert. */
+  conversion: TreeConversion | null = null;
+  converts: string[] = [];
+  async convertBuildXml(xml: string): Promise<TreeConversion> {
+    this.converts.push(xml);
+    return this.conversion ?? { converted: false, from: null, to: null, dropped: [], names: [], xml };
   }
   async setTree(tree: TreeSpec): Promise<Outcome<TreeResult>> {
     this.trees.push(tree);
@@ -351,6 +359,32 @@ describe("states", () => {
     expect(seen).toEqual(["idle", "starting", "calculating", "ready"]);
     expect(t.session.stats.value?.TotalDPS).toBe(1000);
     expect(t.pool.loads).toEqual([XML]);
+  });
+
+  it("loads the converted build and tells the player what the conversion dropped", async () => {
+    const t = setup();
+    t.pool.conversion = {
+      converted: true,
+      from: "0_5",
+      to: "1_0",
+      dropped: [11, 12],
+      names: ["Old Node", "Other Node"],
+      xml: "<PathOfBuilding2 converted/>",
+    };
+    await (await t.session.importCode(await code())).done;
+    expect(t.pool.converts).toEqual([XML]);
+    // the engine holds the converted text, and the library gets it too
+    expect(t.pool.loads).toEqual(["<PathOfBuilding2 converted/>"]);
+    expect(t.session.notice.value).toBe(
+      "This build was saved on passive tree 0_5; it was converted to the newest tree (1_0) the way Path of Building 2 converts a tree. 2 passive points the new tree no longer has were dropped (Old Node, Other Node).",
+    );
+  });
+
+  it("says nothing and loads the text as it is when there is nothing to convert", async () => {
+    const t = setup();
+    await (await t.session.importCode(await code())).done;
+    expect(t.pool.loads).toEqual([XML]);
+    expect(t.session.notice.value).not.toMatch(/converted/);
   });
 
   it("reports the loading of the files and then the start, which keeps the count", async () => {
