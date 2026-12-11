@@ -512,20 +512,25 @@ function engine_api.loadBuildLines(xml)
   return report.lines(build.calcsTab.mainOutput)
 end
 
--- A build saved on an older passive tree, converted to the newest tree PoB2 knows the way the Tree tab's "Convert" does it
+-- A build saved on another passive tree than the one on screen, converted to that tree the way the Tree tab's "Convert" does it
 -- (TreeTab:ConvertAllToVersion: a new PassiveSpec of that version takes over the old one's undo state, and what the new tree
 -- lacks falls away). It is a command of its own: loadBuild answers as before for every caller, the app asks this one first for
--- an import. Takes the build's XML and answers {"converted":bool,"from":version,"to":version,"dropped":[ids],"names":[up to
--- 12 names of the dropped],"xml":text}; `xml` is the build as PoB2 saves it after the conversion, or the request's own text
+-- an import. Takes {"xml":text,"to":version?} (`to` is a tree folder like "1_0", default the newest PoB2 knows) and answers
+-- {"converted":bool,"from":version,"to":version,"held":number of points the build had,"dropped":[ids],"names":[up to 12 names
+-- of the dropped],"xml":text}; `xml` is the build as PoB2 saves it after the conversion, or the request's own text
 -- when nothing was converted (no Spec, the newest version already, a version PoB2 does not know: loadBuild says what is wrong).
 -- The held build is replaced by the loaded one, like loadBuild does.
-function engine_api.convertBuildXml(xml)
+function engine_api.convertBuildXml(text)
   checkHealthy()
+  json = json or require("dkjson")
+  local request = assert(json.decode(text))
+  local xml = request.xml
+  if type(xml) ~= "string" then error("xml must be the build's text", 0) end
   local from = xml:match('<Spec[^>]-treeVersion="([^"]*)"')
-  local to = latestTreeVersion
+  local to = request.to or latestTreeVersion
   local unchanged = '{"converted":false,"from":' .. (from and jstr(from) or "null") .. ',"to":' .. (to and jstr(to) or "null") ..
-    ',"dropped":[],"names":[],"xml":' .. jstr(xml) .. "}"
-  if not from or not to or from == to or not treeVersions[from] then return unchanged end
+    ',"held":0,"dropped":[],"names":[],"xml":' .. jstr(xml) .. "}"
+  if not from or not to or from == to or not treeVersions[from] or not treeVersions[to] then return unchanged end
   collectorPause()
   questSaved = nil
   askedTreeVersion = from
@@ -537,6 +542,8 @@ function engine_api.convertBuildXml(xml)
       if node.type ~= "ClassStart" and node.type ~= "AscendClassStart" then before[id] = node.dn or tostring(id) end
     end
   end
+  local held = 0
+  for _ in pairs(before) do held = held + 1 end
   build.treeTab:ConvertAllToVersion(to)
   askedTreeVersion = to
   recalculate()
@@ -549,7 +556,7 @@ function engine_api.convertBuildXml(xml)
   table.sort(ids)
   local names = {}
   for i = 1, math.min(#ids, 12) do names[i] = before[ids[i]] end
-  return '{"converted":true,"from":' .. jstr(from) .. ',"to":' .. jstr(to) .. ',"dropped":' .. jlist(ids) .. ',"names":' ..
+  return '{"converted":true,"from":' .. jstr(from) .. ',"to":' .. jstr(to) .. ',"held":' .. held .. ',"dropped":' .. jlist(ids) .. ',"names":' ..
     jlist(names) .. ',"xml":' .. jstr(assert(build:SaveDB("engine"))) .. "}"
 end
 

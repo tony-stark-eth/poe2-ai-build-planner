@@ -295,6 +295,7 @@ export const session = createSession({
     },
   }),
   pointRules: loadPointRules,
+  treeFolder: () => pobTreeFolder(source.peek().version),
   compareBlocked: () => {
     if (optimise.busy.peek()) return "Wait until Optimise has finished, then compare.";
     if (bestRunning.peek()) return "Wait until the best build is found, then compare.";

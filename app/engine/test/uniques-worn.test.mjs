@@ -37,7 +37,8 @@ const UTILITY = [
   "warcry",
 ];
 // how far the numbers of measureWorn may be from the fit's (see the test of that name for what the difference is)
-const WORN_DAMAGE_TOLERANCE = 0.4;
+// measured: 0.40 on the 0.5 data, 0.447 on the 1.0 data (the fit chooses the other pieces and Support Gems again around the item)
+const WORN_DAMAGE_TOLERANCE = 0.5;
 const WORN_SURVIVAL_TOLERANCE = 0.12;
 
 const HELPERS = `

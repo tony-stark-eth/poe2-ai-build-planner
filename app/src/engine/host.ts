@@ -260,7 +260,7 @@ export interface PobEngine {
   /** The rules PoB2 holds as JSON text, the same text every time (api.lua `rules`); the build is not touched. */
   rules(): string;
   /** A build's XML converted to the newest tree (api.lua `convertBuildXml`); the engine holds the loaded build afterwards. */
-  convertBuildXml(xml: string): TreeConversion;
+  convertBuildXml(xml: string, to?: string): TreeConversion;
   /** The ids of the passive nodes with stat lines of one tree as JSON text (api.lua `treeNodeIds`); the build is not touched. */
   treeNodeIds(version?: string): string;
   /** The level and support rules of one skill as JSON text (api.lua `skillRules`); the build is not touched. */
@@ -337,7 +337,10 @@ export function startPob(engine: LuaEngine): PobEngine {
       JSON.parse(engine.call("measureWorn", JSON.stringify(request))) as { candidates: WornMeasure[] },
     checkItem: (request) => JSON.parse(engine.call("checkItem", JSON.stringify(request))) as ItemCheck,
     rules: () => engine.call("rules"),
-    convertBuildXml: (xml) => JSON.parse(engine.call("convertBuildXml", xml)) as TreeConversion,
+    convertBuildXml: (xml, to) =>
+      JSON.parse(
+        engine.call("convertBuildXml", JSON.stringify({ xml, ...(to && { to }) })),
+      ) as TreeConversion,
     treeNodeIds: (version) => engine.call("treeNodeIds", JSON.stringify(version ? { version } : {})),
     skillRules: (skill) => engine.call("skillRules", JSON.stringify({ skill })),
     createBuild: (request) => JSON.parse(engine.call("createBuild", JSON.stringify(request))) as NewBuildInfo,
