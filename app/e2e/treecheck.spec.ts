@@ -36,7 +36,8 @@ test.describe("tree against tree", () => {
     await ready(page);
     await importAny(page);
     await expect.poll(() => check(page)).toMatchObject({ differs: false, exportCount: 4, pobCount: 4 });
-    await expect(page.getByTestId("data-note")).toHaveCount(0);
+    // the manifest may carry a data note of its own; only the difference sentence must be absent
+    await expect(page.getByTestId("data-note").filter({ hasText: "differ in" })).toHaveCount(0);
   });
 
   test("an engine that cannot say shows nothing", async ({ page }) => {
@@ -46,7 +47,8 @@ test.describe("tree against tree", () => {
     await importAny(page);
     await page.waitForTimeout(300);
     expect(await check(page)).toBeUndefined();
-    await expect(page.getByTestId("data-note")).toHaveCount(0);
+    // the manifest may carry a data note of its own; only the difference sentence must be absent
+    await expect(page.getByTestId("data-note").filter({ hasText: "differ in" })).toHaveCount(0);
   });
 
   test("a node that differs: the header says so, About names the nodes, and the phone header fits", async ({
@@ -59,7 +61,7 @@ test.describe("tree against tree", () => {
     await importAny(page);
     const sentence =
       "The game's passive tree and the tree Path of Building calculates with differ in 2 nodes; numbers that involve them can be wrong.";
-    await expect(page.getByTestId("data-note")).toHaveText(sentence);
+    await expect(page.getByTestId("data-note")).toContainText(sentence);
     expect(await check(page)).toMatchObject({
       differs: true,
       exportOnly: { count: 1, first: [N.K] },

@@ -54,10 +54,10 @@ describe("loadTree", () => {
     const cache = createMemoryCache();
     await loadTree({ fetch: okFetch(), cache, now });
     const broken = { ...fixture } as Record<string, unknown>;
-    delete broken.edges;
+    delete broken.groups;
     await expect(
       loadTree({ fetch: async () => new Response(JSON.stringify(broken)), cache }),
-    ).rejects.toThrow('field "edges" is missing');
+    ).rejects.toThrow('field "groups" is missing');
   });
 
   it("reports invalid JSON as a format error", async () => {

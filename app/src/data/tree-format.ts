@@ -10,6 +10,10 @@
  *   isAscendancyStart, isMultipleChoice, isMultipleChoiceOption. `ascendancyId` marks ascendancy
  *   nodes. `classStartIndex` (array of class indices) marks the start node of a class.
  * - `edges[]`: { from, to } plus optional { orbit, orbitX, orbitY } for arcs. `from` is a number or "root".
+ *
+ * Export 1.0.0 has no top-level `edges` and no `edges[]` per node. Each node's `out` lists its connections
+ * and `connections[]` ({ to, orbit, orbitX, orbitY }) the geometry of some of them; the reader builds
+ * `edges` from both (`edgesFromNodes`). On export 0.5.5 the same rule gives exactly its 6,076 edges.
  * - `jewelSlots[]`: ids (numbers) of jewel sockets. Not all are keys of `nodes`; the sockets in the tree
  *   are the nodes with `isJewelSocket`.
  * - `min_x`, `min_y`, `max_x`, `max_y`: bounds of the tree in tree coordinates.
@@ -50,7 +54,8 @@ export interface TreeNode {
   y?: number;
   out: string[];
   in: string[];
-  edges: number[];
+  /** Absent from export 1.0.0. */
+  edges?: number[];
   isNotable?: boolean;
   isKeystone?: boolean;
   isJewelSocket?: boolean;
@@ -248,6 +253,7 @@ const KNOWN_NODE = [
   "out",
   "in",
   "edges",
+  "connections",
   "grantedPassivePoints",
   "multipleChoiceParent",
   "unlockConstraint",
@@ -255,6 +261,8 @@ const KNOWN_NODE = [
   "classStartIndex",
   // in the export, not used by the app
   "keystonesInRadius",
+  "isMultipleChoiceVariant",
+  "variantEffects",
   "flavourText",
   "recipe",
   "activeEffectImage",
@@ -291,6 +299,29 @@ function idNumber(v: unknown, path: string, notes: Notes): number {
     return Number(v);
   }
   return num(v, path);
+}
+
+/**
+ * The edges of an export without top-level `edges` (1.0.0): one per entry of a node's `out`, in the order of
+ * `nodes`, with orbit and centre from the node's `connections` entry for the same target.
+ */
+function edgesFromNodes(nodes: Record<string, unknown>): Record<string, unknown>[] {
+  const asId = (v: unknown): unknown => (typeof v === "string" && /^-?\d+$/.test(v) ? Number(v) : v);
+  const edges: Record<string, unknown>[] = [];
+  for (const [id, n] of Object.entries(nodes)) {
+    if (!isObject(n) || !Array.isArray(n.out)) continue;
+    const arcs = new Map<string, Record<string, unknown>>();
+    if (Array.isArray(n.connections)) {
+      for (const c of n.connections) if (isObject(c) && c.to !== undefined) arcs.set(String(c.to), c);
+    }
+    for (const to of n.out) {
+      const edge: Record<string, unknown> = { from: id === "root" ? "root" : asId(id), to: asId(to) };
+      const arc = arcs.get(String(to));
+      for (const key of ["orbit", "orbitX", "orbitY"]) if (arc?.[key] !== undefined) edge[key] = arc[key];
+      edges.push(edge);
+    }
+  }
+  return edges;
 }
 
 /** Checks that `raw` has the shape of the export and returns it typed. Throws TreeFormatError. */
@@ -333,8 +364,10 @@ export function parseTreeExport(raw: unknown): TreeExport {
     unknownFields(object(g, `groups.${id}`), KNOWN_GROUP, `groups.${id}`, notes, "groups.*");
   }
 
-  const edges = array(root.edges, "edges");
   const nodes = object(root.nodes, "nodes");
+  const derived = root.edges === undefined;
+  if (derived) root.edges = edgesFromNodes(nodes);
+  const edges = array(root.edges, "edges");
   if (Object.keys(nodes).every((k) => k === "root")) throw new TreeFormatError("nodes", "has no nodes");
   edges.forEach((e, i) => {
     const p = `edges[${i}]`;
@@ -480,11 +513,8 @@ export function parseTreeExport(raw: unknown): TreeExport {
         });
       }
     }
-    if (node.edges === undefined) {
-      notes.add(`${p}.edges`, "is missing, read as no entries");
-      node.edges = [];
-    }
-    for (const index of numbers(node.edges, `${p}.edges`)) {
+    if (node.edges === undefined && !derived) notes.add(`${p}.edges`, "is missing, read as no entries");
+    for (const index of numbers(node.edges ?? [], `${p}.edges`)) {
       if (!Number.isInteger(index) || index < 0 || index >= edges.length) {
         throw new TreeFormatError(`${p}.edges`, `contains ${index}, which is not an index into "edges"`);
       }
