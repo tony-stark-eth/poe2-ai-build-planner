@@ -91,10 +91,7 @@ function attachableIn(nodes, n) {
   }
   const { byId, live } = held;
   return (
-    !!n &&
-    !n.alloc &&
-    !n.asc &&
-    n.links.some((l) => live.has(l) && !byId.get(l).mode && !byId.get(l).asc)
+    !!n && !n.alloc && !n.asc && n.links.some((l) => live.has(l) && !byId.get(l).mode && !byId.get(l).asc)
   );
 }
 
