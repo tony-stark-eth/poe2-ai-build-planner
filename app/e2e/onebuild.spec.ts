@@ -164,9 +164,7 @@ for (const c of CASES) {
     // the screen counts the same penalty: the guide notes any difference from the engine's own
     expect((last.notes as string[]).filter((n) => /resistance penalty/.test(n))).toEqual([]);
     // no "more than the rules give" note: the budget by level is the guide's
-    // (the ascendancy points need the fact that names the first trial's entrance, `pointsAtLevel`; without it the guide counts none and its note is the honest answer)
-    if (factIds.has("ascendancy.sekhemasentrance"))
-      expect((last.notes as string[]).filter((n) => /more than/.test(n))).toEqual([]);
+    expect((last.notes as string[]).filter((n) => /more than/.test(n))).toEqual([]);
 
     // tier to Strong and back to Typical gives the numbers from before
     const t0 = Date.now();

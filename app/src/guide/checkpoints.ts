@@ -44,6 +44,13 @@ export const ASCENDANCY_STEP_LEVELS: ReadonlyArray<{ act: number } | { level: nu
   { level: 75 },
 ];
 
+/**
+ * Where the planner assumes the first two ascendancy points come when the campaign facts of a game version do not name the
+ * entrance of the first trial (`ascendancy.sekhemasentrance` is `unconfirmed` for 1.0): the end of this act, from the facts. The
+ * assumption is named wherever it counts, and a fact that names the entrance replaces it.
+ */
+export const ASCENDANCY_FIRST_STEP: { act: number } = { act: 2 };
+
 const factOf = (campaign: CampaignFile | null, id: string): CampaignFact | undefined =>
   campaign?.facts.find((f) => f.id === id);
 
@@ -127,7 +134,12 @@ export function pointsAtLevel(rules: RulesData, campaign: CampaignFile | null, l
   );
   const passive = Math.max(0, (level - 1) * rules.levels.passivePointsPerLevel) + quest;
   const assumed: string[] = [];
-  const entrance = factOf(campaign, "ascendancy.sekhemasentrance")?.values.areaLevel;
+  const named = factOf(campaign, "ascendancy.sekhemasentrance")?.values.areaLevel;
+  const fallback =
+    campaign !== null && named === undefined
+      ? actEnds(campaign).find((e) => e.act === ASCENDANCY_FIRST_STEP.act)?.level
+      : undefined;
+  const entrance = named ?? fallback;
   if (campaign === null || entrance === undefined) {
     assumed.push(
       campaign === null
@@ -140,6 +152,10 @@ export function pointsAtLevel(rules: RulesData, campaign: CampaignFile | null, l
   const per = structure?.pointsPerStep ?? 2;
   const total = structure?.total ?? 8;
   let ascendancy = level >= entrance ? per : 0;
+  if (named === undefined && ascendancy > 0)
+    assumed.push(
+      `Ascendancy points 1 and 2 are assumed at level ${entrance} (end of Act ${ASCENDANCY_FIRST_STEP.act}): the campaign facts do not give the level of the first ascendancy trial for this game version.`,
+    );
   ASCENDANCY_STEP_LEVELS.forEach((step, i) => {
     const at = "act" in step ? actEnds(campaign).find((e) => e.act === step.act)?.level : step.level;
     if (ascendancy === 0 || at === undefined || level < at || ascendancy >= total) return;

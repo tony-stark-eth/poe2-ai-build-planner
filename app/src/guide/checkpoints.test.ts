@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { RulesData } from "../engine/rules-pack";
 import type { CampaignFact, CampaignFile } from "../rules/campaign";
 import {
+  ASCENDANCY_FIRST_STEP,
   ASCENDANCY_STEP_LEVELS,
   actOfLevel,
   checkpointLevels,
@@ -175,12 +176,34 @@ describe("pointsAtLevel", () => {
     expect(r.passive).toBe(58 + 3 + 3 + 1);
   });
 
-  it("says so when the facts lack the first trial", () => {
+  it("assumes the first two points at the end of the named act when the facts lack the first trial, and says so", () => {
     const c = campaign();
     c.facts = c.facts.filter((f) => f.id !== "ascendancy.sekhemasentrance");
+    // before the act ends nothing is counted, and nothing is assumed either
+    expect(pointsAtLevel(rules, c, 17)).toMatchObject({ ascendancy: 0, assumed: [] });
+    const first = pointsAtLevel(rules, c, 18);
+    expect(first.ascendancy).toBe(2);
+    expect(first.assumed).toHaveLength(1);
+    expect(first.assumed[0]).toContain("assumed at level 18 (end of Act 2)");
+    expect(first.assumed[0]).toContain("do not give the level of the first ascendancy trial");
+    // then the steps after it, as with the entrance named
+    const later = pointsAtLevel(rules, c, 30);
+    expect(later.ascendancy).toBe(4);
+    expect(later.assumed).toHaveLength(2);
+    expect(later.assumed[1]).toContain("end of Act 3");
+    expect(pointsAtLevel(rules, c, 75).ascendancy).toBe(8);
+  });
+
+  it("does not count ascendancy points when the facts name neither the entrance nor the act of the fallback", () => {
+    const c = campaign();
+    c.facts = c.facts.filter((f) => f.id !== "ascendancy.sekhemasentrance" && f.id !== "acts.act2");
     const r = pointsAtLevel(rules, c, 30);
     expect(r.ascendancy).toBe(0);
     expect(r.assumed[0]).toContain("do not give the level");
+  });
+
+  it("names the act of the fallback in one constant", () => {
+    expect(ASCENDANCY_FIRST_STEP).toEqual({ act: 2 });
   });
 
   it("skips an act step the facts cannot place", () => {
