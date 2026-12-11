@@ -24,6 +24,8 @@ import type { SkillFactsFile } from "../rules/skill-facts";
 //     exactly the code version 0.1.0 ships (the key does not know the app's code).
 // 19: the filling of free points tries again only the takes that can still beat the best, with 800 trees instead of 200, so a
 //     search spends every point (a level-100 Witch had 19 passive and 6 ascendancy points left free).
+// 20: the game version 1.0.0 (other tree, skills and gear); a skill that PoB2 allows only with a weapon in each hand (Gladiator's
+//     Prowess) gets two one-handed weapons of its type and can be used.
 export const BEST_RULE_VERSION = 20;
 /** The character level the build is made for. */
 export const BEST_BUILD_LEVEL = 90;

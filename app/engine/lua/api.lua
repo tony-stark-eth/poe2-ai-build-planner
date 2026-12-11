@@ -1443,6 +1443,13 @@ local function weaponChoice(effect, level, oneHandedOnly)
   return best
 end
 
+-- Whether PoB2 disables the skill unless both hands hold a weapon it can use (SkillType.DualWieldOnly, first in 1.0: Gladiator's
+-- Prowess, two swords). The planner then makes two one-handed weapons of the skill's own type; a skill without a one-handed
+-- type among its weapons has no such pair.
+local function dualWieldOnly(effect)
+  return effect.skillTypes and effect.skillTypes[SkillType.DualWieldOnly] and true or false
+end
+
 local WEAPONLESS_ATTACK_WEAPON = "Two Hand Mace"
 -- Whether the skill's damage is an attack its gem grants beside it, without weapon types (Infernal Cry's explosion in 1.0):
 -- the skill names no weapon, but the attack scales the weapon in hand, so the planner gives it a melee weapon, not a wand and a
@@ -1913,6 +1920,18 @@ local function equipGear(level, effect, skillTags, attribute, handsOnly, tier, w
       local handBase = hand and weaponBase(hand.typeName, hand.subType)
         or (next(effect.weaponTypes or {}) == nil and weaponBase("One Hand Mace", nil))
       if handBase then equip("Weapon 1", handBase) end
+    end
+  elseif dualWieldOnly(effect) and weaponChoice(effect, level, true) then
+    -- two one-handed weapons of the skill's type: the measured base in the main hand, the same base in the off hand
+    local hand = weaponChoice(effect, level, true)
+    local first
+    if not wearAt("Weapon 1") then
+      first = weaponBase(hand.typeName, hand.subType)
+      if first then equip("Weapon 1", first) end
+    end
+    if not wearAt("Weapon 2") then
+      local second = first or bestBase(hand.typeName, level, hand.subType, true)
+      if second then equip("Weapon 2", second) end
     end
   elseif weapon then
     if not wearAt("Weapon 1") then equip("Weapon 1", weaponBase(weapon.typeName, weapon.subType)) end
@@ -3984,6 +4003,9 @@ function U.plannedWeapons(effect, level)
     w2 = "Shield"
     local hand = weaponChoice(effect, level, true)
     w1 = hand and hand.typeName or (next(effect.weaponTypes or {}) == nil and "One Hand Mace" or nil)
+  elseif dualWieldOnly(effect) and weaponChoice(effect, level, true) then
+    w1 = weaponChoice(effect, level, true).typeName
+    w2 = w1
   else
     local weapon = weaponChoice(effect, level)
     if weapon then
