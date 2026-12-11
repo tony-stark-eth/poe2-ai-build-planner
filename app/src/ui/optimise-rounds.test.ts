@@ -179,7 +179,7 @@ describe("optimise in rounds", () => {
     begin(t);
     expect(t.optimise.round.value).toEqual({ at: 1, of: MAX_ROUNDS });
     await reaches(t.optimise, "proposal");
-    expect(t.fit).toHaveBeenCalledTimes(1);
+    expect(t.fit).toHaveBeenCalledTimes(2); // the round's own check and the last pass's: it spends the one point no notable can use
     expect(t.pool.frames).toEqual([]);
     expect(timings.value.search?.rounds?.map((r) => [r.round, r.next, r.shown])).toEqual([
       [1, "fit repeated", true],
@@ -196,7 +196,7 @@ describe("optimise in rounds", () => {
     await reaches(t.optimise, "proposal");
     // the second round was calculated with the frame of the first fit and ended when its own fit chose the same
     expect(t.pool.frames).toEqual(["fit-1", null]);
-    expect(t.fit).toHaveBeenCalledTimes(2);
+    expect(t.fit).toHaveBeenCalledTimes(3);
     expect(timings.value.search?.rounds?.map((r) => [r.round, r.next, r.shown])).toEqual([
       [1, "next round", false],
       [2, "fit repeated", true],
@@ -236,11 +236,11 @@ describe("optimise in rounds", () => {
       { value: 150, choice: "B" },
       { value: 600, choice: "C" },
       { value: 1100, choice: "D" },
-      { value: 1600, choice: "E" },
+      { value: 1000, choice: "E" },
     ]);
     begin(t);
     await reaches(t.optimise, "proposal");
-    expect(t.fit).toHaveBeenCalledTimes(3);
+    expect(t.fit).toHaveBeenCalledTimes(4);
     // the last pass (it fills the free points) takes the fit of the third round, the best one
     expect(t.pool.frames).toEqual(["fit-1", "fit-2", "fit-3", null]);
     expect(timings.value.search?.rounds?.map((r) => r.next)).toEqual([
@@ -348,7 +348,7 @@ describe("optimise in rounds", () => {
     );
     begin(t);
     await reaches(t.optimise, "proposal");
-    expect(t.fit).toHaveBeenCalledTimes(2);
+    expect(t.fit).toHaveBeenCalledTimes(3);
   });
 
   it("cancels in a later round: the helpers go back to the build on screen and no proposal shows", async () => {

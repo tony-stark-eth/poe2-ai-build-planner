@@ -20,6 +20,7 @@ import {
   isValid,
   leafNodeDrops,
   type Move,
+  passiveSmalls,
   perturb,
   type SearchSpace,
   stateKey,
@@ -616,7 +617,15 @@ export async function optimise(
     const change = (was: number | null, now: number | null): number =>
       now === null || was === null ? 0 : was > 0 ? now / was - 1 : now - was;
     const report: FillReport = { evaluations: 0, spent: 0, gained: 0, figure };
-    const smalls = ascendancySmalls(space);
+    let smalls = ascendancySmalls(space);
+    let passiveSmallsOn = false;
+    /** Last resort: the passive small nodes join the takes, once, when the takes so far cannot use the points that are free. */
+    const widen = (free: { passive: number }): boolean => {
+      if (passiveSmallsOn || free.passive <= 0) return false;
+      passiveSmallsOn = true;
+      smalls = [...smalls, ...passiveSmalls(space)];
+      return true;
+    };
     const room = (): number => fillLimit - report.evaluations;
     let at = best as Scored;
     const useless = new Set<number>();
@@ -633,7 +642,10 @@ export async function optimise(
         const move = applyTake(space, at.state, take);
         if (move) moves.push({ move, take });
       }
-      if (moves.length === 0) break;
+      if (moves.length === 0) {
+        if (widen(free)) continue;
+        break;
+      }
       const was = at.stats[key];
       // a take that raises the goal's own figure comes first (a small node alone), then the one that raises the other figure most
       // Three tiers: a take that raises the goal's own figure, then one that raises the other figure, then one that lowers
@@ -725,7 +737,10 @@ export async function optimise(
         report.evaluations += evaluations - before;
         for (const m of batch) judge(m);
       }
-      if (pick === null) break;
+      if (pick === null) {
+        if (widen(free)) continue;
+        break;
+      }
       for (const i of pick.s.state.allocated)
         if (!at.state.allocated.has(i)) report[pick.tier === 3 ? "gained" : "spent"] += nodeCost(graph, i);
       at = pick.s;
