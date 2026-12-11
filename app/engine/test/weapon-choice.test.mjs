@@ -65,16 +65,26 @@ describe("the weapon base chosen by measurement", { skip: !clone && "POB2_CLONE 
     }
   });
 
-  it("does not let a spell's damage fall from one level to the next with the same tree", () => {
+  it("does not let a spell's damage fall from one level to the next with the same tree, unless the better base left the three", () => {
     const figures = [];
     for (let level = 40; level <= 70; level += 2) {
-      const stats = create(level).stats;
-      figures.push([level, Math.max(stats.TotalDPS ?? 0, stats.CombinedDPS ?? 0)]);
+      const built = create(level);
+      const stats = built.stats;
+      figures.push([
+        level,
+        Math.max(stats.TotalDPS ?? 0, stats.CombinedDPS ?? 0),
+        built.gear.find((g) => g.slot === "Weapon 1")?.base,
+      ]);
     }
     for (let i = 1; i < figures.length; i++) {
+      if (figures[i][1] >= figures[i - 1][1]) continue;
+      // The choice is the best of the three bases with the highest requirement the level allows, so when the base that was best
+      // at the level before is no longer among the three (the list of wands moves up), the figure may fall: that is the rule
+      // (measured on the 1.0 data, where one level step drops a base). Any other fall is a fault.
+      const top = pob.engine.run(`return topBases("Wand", ${figures[i][0]}, 3)`, "=top").split("|");
       assert.ok(
-        figures[i][1] >= figures[i - 1][1],
-        `level ${figures[i][0]} ${figures[i][1]} below ${figures[i - 1][1]}`,
+        !top.includes(figures[i - 1][2]),
+        `level ${figures[i][0]} ${figures[i][1]} below ${figures[i - 1][1]} with ${figures[i - 1][2]} still among ${top.join(", ")}`,
       );
     }
   });

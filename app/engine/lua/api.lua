@@ -591,12 +591,15 @@ local function nodeSet(ids, what)
   for _, id in ipairs(ids or {}) do
     local node = type(id) == "number" and build.spec.nodes[id]
     if not node then
+      -- a build held on an older tree than the newest does not know the newest tree's nodes: the app converts such a build on
+      -- import (convertBuildXml); the hint is for a caller that did not
       local held = build.spec.treeVersion
+      local hint = ""
       if held and latestTreeVersion and held ~= latestTreeVersion then
-        error("This build is held on passive tree " .. held .. ", older than the newest tree (" .. latestTreeVersion ..
-          "), so it does not know the node " .. tostring(id) .. ". Import the build again so that it is converted to the newest tree.", 0)
+        hint = " (the build is held on passive tree " .. held .. ", older than the newest, " .. latestTreeVersion ..
+          "; import it again so that it is converted)"
       end
-      error("unknown node id in " .. what .. ": " .. tostring(id), 0)
+      error("unknown node id in " .. what .. ": " .. tostring(id) .. hint, 0)
     end
     if not set[node] then
       set[node] = true
