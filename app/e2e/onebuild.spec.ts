@@ -96,6 +96,8 @@ interface Case {
   args: Json;
   /** The resistance penalty of the guide's last step: the act of the level inside the campaign, the endgame penalty (-60) after it. */
   penalty?: number;
+  /** The campaign fact that places the level in its act; without it in the stored facts the guide cannot name the act (see the test). */
+  actFact?: string;
 }
 
 const CASES: Case[] = [
@@ -115,6 +117,7 @@ const CASES: Case[] = [
     name: "act3",
     args: { className: "Witch", level: 40, skill: "Fireball", gearTier: "typical" },
     penalty: -20,
+    actFact: "acts.act3",
   },
 ];
 
@@ -125,6 +128,12 @@ for (const c of CASES) {
     test.setTimeout(40 * 60_000);
     const log: Record<string, Json> = {};
     await openWithShell(page);
+    // What the stored campaign facts of this game version say decides what the guide can name: the facts of 1.0.0 do not give
+    // the area levels of the acts or the ascendancy steps yet (they are `unconfirmed` there), so the guide places no level in
+    // an act and counts no ascendancy points by level. Read from the rules at run time, so that facts for 1.0 bring the
+    // checks back without a change here.
+    const rules = await callTool(page, "get_rules", {});
+    const factIds = new Set<string>((rules.campaign?.facts ?? []).map((f: Json) => f.id));
 
     // New build with its fill: create, optimise, apply
     await callTool(page, "create_build", c.args);
@@ -149,11 +158,15 @@ for (const c of CASES) {
     for (const k of keys) expect(build.numbers[k], `${k}: screen against guide`).toBe(last.answer.stats[k]);
     expect(supportsOf(build.mainSkillSupports)).toEqual(supportsOf(last.answer.supports));
     expect(helpersOf(build.helperSkills)).toEqual(helpersOf(last.answer.helpers));
-    expect(last.resistancePenalty.penalty).toBe(c.penalty ?? -60);
+    expect(last.resistancePenalty.penalty).toBe(
+      c.actFact && !factIds.has(c.actFact) ? -60 : (c.penalty ?? -60),
+    );
     // the screen counts the same penalty: the guide notes any difference from the engine's own
     expect((last.notes as string[]).filter((n) => /resistance penalty/.test(n))).toEqual([]);
     // no "more than the rules give" note: the budget by level is the guide's
-    expect((last.notes as string[]).filter((n) => /more than/.test(n))).toEqual([]);
+    // (the ascendancy points need the fact that names the first trial's entrance, `pointsAtLevel`; without it the guide counts none and its note is the honest answer)
+    if (factIds.has("ascendancy.sekhemasentrance"))
+      expect((last.notes as string[]).filter((n) => /more than/.test(n))).toEqual([]);
 
     // tier to Strong and back to Typical gives the numbers from before
     const t0 = Date.now();

@@ -74,11 +74,12 @@ import { treeVersionOf } from "./rules-pack";
 
 /** What the player is told when a build saved on an older tree was converted (`TreeConversion`). */
 export function conversionSentence(c: TreeConversion): string {
-  const head = `This build was saved on passive tree ${c.from ?? "an older version"}; it was converted to the newest tree (${c.to ?? "current"}) the way Path of Building 2 converts a tree.`;
+  const head = `This build was saved on passive tree ${c.from ?? "another version"}; it was converted to tree ${c.to ?? "on screen"}, the way Path of Building 2 converts a tree.`;
   if (c.dropped.length === 0) return `${head} No passive point was lost.`;
   const n = c.dropped.length;
+  const of = c.held > 0 ? ` of ${c.held}` : "";
   const shown = c.names.length > 0 ? ` (${c.names.join(", ")}${n > c.names.length ? ", ..." : ""})` : "";
-  return `${head} ${n} passive point${n === 1 ? "" : "s"} the new tree no longer has ${n === 1 ? "was" : "were"} dropped${shown}.`;
+  return `${head} ${n}${of} passive points could not be kept, because they do not exist on that tree${shown}. The numbers differ from the original build.`;
 }
 
 /** The part of EnginePool the session uses (a fake in tests). */
@@ -96,7 +97,7 @@ export interface PoolLike {
   /** An item as the game copies it, measured in each place it fits in the build on screen; nothing is kept (`EnginePool.checkItem`). */
   checkItem?(text: string, slot?: WearSlot): Promise<Outcome<ItemCheck>>;
   /** A build's XML converted to the newest tree PoB2 knows (`EnginePool.convertBuildXml`); engines of older tests lack it. */
-  convertBuildXml?(xml: string): Promise<TreeConversion>;
+  convertBuildXml?(xml: string, to?: string): Promise<TreeConversion>;
   /** The numbers of another build, a guide's XML, calculated beside the display; nothing is kept (`EnginePool.compareGuide`). */
   compareGuide?(xml: string): Promise<BuildInfo>;
   /** The ids of the skills that give a damage figure. */
@@ -244,6 +245,8 @@ export interface SessionDeps {
   history: Signal<History<BuildState> | null>;
   /** Resolves when the point rules by level are known (or cannot be); an import waits for it so that its extra points are counted by them. */
   pointRules?: () => Promise<void>;
+  /** The folder of PoB2's tree that belongs to the tree on screen ("1_0"); a build saved on another tree is converted to it. */
+  treeFolder?: () => string | null;
   /** Downloads PoB2 and starts the workers. */
   startPool: (onProgress: (p: StartProgress) => void) => Promise<PoolLike>;
   /** The engine part of the open build (what the last import or "New build" left): read on start, written after an import. */
@@ -799,10 +802,17 @@ export function createSession(deps: SessionDeps) {
       // A build saved on an older tree is converted to the newest one first, as PoB2's Tree tab does it: the engine holds a
       // build on its own tree, and the tree on screen is the newest, so a node only the new tree has would be unknown to it.
       let dropped: string | null = null;
-      if (p.convertBuildXml) {
-        const conversion = await p.convertBuildXml(next.xml);
+      // The engine is asked only when the XML names another tree (a text read, no round trip for the usual import). A conversion
+      // that fails leaves the build as it is: loading it then says what is wrong, as it did before.
+      const folder = deps.treeFolder?.() ?? null;
+      if (
+        p.convertBuildXml &&
+        folder !== null &&
+        guideTrees(next.xml).versions.some((v) => v !== null && v !== folder)
+      ) {
+        const conversion = await p.convertBuildXml(next.xml, folder).catch(() => null);
         if (mine !== seq) return;
-        if (conversion.converted) {
+        if (conversion?.converted) {
           next = { ...next, xml: conversion.xml };
           dropped = conversionSentence(conversion);
         }

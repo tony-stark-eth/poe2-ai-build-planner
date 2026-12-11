@@ -97,6 +97,8 @@ export interface TreeConversion {
   to: string | null;
   /** PoB2's ids of the nodes the new tree does not hold of the old build. */
   dropped: number[];
+  /** How many points (without the class start) the build had before. */
+  held: number;
   /** Names of the first of them (at most 12). */
   names: string[];
   xml: string;
@@ -701,8 +703,8 @@ export interface RequestMap {
   rules: Record<string, never>;
   /** The ids of the passive nodes with stat lines of one PoB2 tree (api.lua `treeNodeIds`; `version` is a folder name like "0_5", default the newest). No change to the build. */
   treeNodeIds: { version?: string };
-  /** A build's XML converted to the newest tree PoB2 knows, the way the Tree tab's Convert does (api.lua `convertBuildXml`); the worker holds the loaded build afterwards. */
-  convertBuildXml: { xml: string };
+  /** A build's XML converted to a tree PoB2 knows (`to`, a folder like "1_0"; default the newest), the way the Tree tab's Convert does (api.lua `convertBuildXml`); the worker holds the loaded build afterwards. */
+  convertBuildXml: { xml: string; to?: string };
   /** The level and support rules of one skill (api.lua `skillRules`), with its `role` (api.lua `roleOf`) and its `description` text (null when PoB2 has none). No change to the build. */
   skillRules: { skill: string };
   /** Replaces the build in the worker by a new one made from the request. */

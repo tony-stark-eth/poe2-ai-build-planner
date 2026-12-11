@@ -137,8 +137,8 @@ export class EngineClient {
     return this.request("treeNodeIds", version ? { version } : {});
   }
 
-  convertBuildXml(xml: string) {
-    return this.request("convertBuildXml", { xml });
+  convertBuildXml(xml: string, to?: string) {
+    return this.request("convertBuildXml", { xml, ...(to && { to }) });
   }
 
   skillRules(skill: string) {

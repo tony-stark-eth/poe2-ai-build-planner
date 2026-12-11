@@ -802,6 +802,12 @@ test.describe("live", () => {
 
     await page.goto("/");
     await ready(page);
+    // The reference build was saved on PoB2's tree 0_5 and its numbers are those of that tree, so it is played on the 0.5.5
+    // export, which PoB2 still holds. On the newest tree the app converts such a build first (the next test).
+    const loaded = page.waitForEvent("load");
+    await page.getByTestId("version-select").selectOption("0.5.5");
+    await loaded;
+    await ready(page);
     await expect(page.getByTestId("stats-idle")).toBeVisible();
     await (await action(page, "import-open")).click();
     await page.getByTestId("import-code").fill(code);
@@ -893,6 +899,36 @@ test.describe("live", () => {
     await page.setViewportSize({ width: 390, height: 780 });
     await page.waitForTimeout(400);
     if (out) await page.screenshot({ path: join(out, "stats-bar-390.png") });
+  });
+});
+
+test.describe("live, a build saved on an older tree", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test("is converted to the tree on screen first, says what was dropped, and has numbers", {
+    tag: "@live",
+  }, async ({ page }) => {
+    test.setTimeout(8 * 60_000);
+    const xml = readFileSync(resolve(reference, "druid-oracle.xml"), "utf8");
+    const saved = /<Spec[^>]*?treeVersion="([^"]*)"/.exec(xml)?.[1] ?? "";
+    await page.goto("/");
+    await ready(page);
+    await expect(page.getByTestId("stats-idle")).toBeVisible();
+    // the tree on screen is the newest export; its PoB2 folder is the version's first two numbers
+    const shown = (await page.getByTestId("data-version").textContent()) ?? "";
+    const folder = shown.split(".").slice(0, 2).join("_");
+    expect(folder, "the reference build must be older than the tree on screen").not.toBe(saved);
+    await (await action(page, "import-open")).click();
+    await page.getByTestId("import-code").fill(encode(xml));
+    await page.getByTestId("import-submit").click();
+    await expect(page.getByTestId("stats-bar")).toHaveAttribute("data-state", "ready", { timeout: 300_000 });
+    await expect(page.getByTestId("stats-notice")).toContainText(
+      `This build was saved on passive tree ${saved}; it was converted to tree ${folder}`,
+    );
+    const damage = Number(((await value(page, "TotalDPS").textContent()) ?? "").replace(/[^\d]/g, ""));
+    expect(damage).toBeGreaterThan(0);
+    // the build is held on the tree on screen: every node it has is one the engine knows, so a tree command works on it
+    expect((await allocatedIds(page)).length).toBeGreaterThan(0);
   });
 });
 

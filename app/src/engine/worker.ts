@@ -165,7 +165,7 @@ async function handle(req: Request): Promise<Reply> {
         id: req.id,
         ok: true,
         type: "convertBuildXml",
-        result: measured((p) => ({ conversion: p.convertBuildXml(req.xml) })),
+        result: measured((p) => ({ conversion: p.convertBuildXml(req.xml, req.to) })),
       };
     case "skillRules":
       return {

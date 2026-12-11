@@ -76,9 +76,13 @@ class FakePool implements PoolLike {
   /** What `convertBuildXml` answers; null: nothing to convert. */
   conversion: TreeConversion | null = null;
   converts: string[] = [];
-  async convertBuildXml(xml: string): Promise<TreeConversion> {
+  convertTo: (string | undefined)[] = [];
+  async convertBuildXml(xml: string, to?: string): Promise<TreeConversion> {
     this.converts.push(xml);
-    return this.conversion ?? { converted: false, from: null, to: null, dropped: [], names: [], xml };
+    this.convertTo.push(to);
+    return (
+      this.conversion ?? { converted: false, from: null, to: null, held: 0, dropped: [], names: [], xml }
+    );
   }
   async setTree(tree: TreeSpec): Promise<Outcome<TreeResult>> {
     this.trees.push(tree);
@@ -286,6 +290,7 @@ function setup(
   const session = createSession({
     graph: signal(graph),
     history,
+    treeFolder: () => "1_0",
     startPool,
     engineKeep: () => ({
       read: () => store.get(LAST_IMPORT_KEY),
@@ -368,22 +373,39 @@ describe("states", () => {
       from: "0_5",
       to: "1_0",
       dropped: [11, 12],
+      held: 40,
       names: ["Old Node", "Other Node"],
       xml: "<PathOfBuilding2 converted/>",
     };
-    await (await t.session.importCode(await code())).done;
-    expect(t.pool.converts).toEqual([XML]);
+    const old = '<PathOfBuilding2><Build/><Tree><Spec treeVersion="0_5"/></Tree></PathOfBuilding2>';
+    await (await t.session.importCode(await encodePobCode(old))).done;
+    expect(t.pool.converts).toEqual([old]);
+    expect(t.pool.convertTo).toEqual(["1_0"]);
     // the engine holds the converted text, and the library gets it too
     expect(t.pool.loads).toEqual(["<PathOfBuilding2 converted/>"]);
     expect(t.session.notice.value).toBe(
-      "This build was saved on passive tree 0_5; it was converted to the newest tree (1_0) the way Path of Building 2 converts a tree. 2 passive points the new tree no longer has were dropped (Old Node, Other Node).",
+      "This build was saved on passive tree 0_5; it was converted to tree 1_0, the way Path of Building 2 converts a tree. 2 of 40 passive points could not be kept, because they do not exist on that tree (Old Node, Other Node). The numbers differ from the original build.",
     );
   });
 
-  it("says nothing and loads the text as it is when there is nothing to convert", async () => {
+  it("asks the engine only when the XML names another tree, and says nothing when there is nothing to convert", async () => {
     const t = setup();
     await (await t.session.importCode(await code())).done;
-    expect(t.pool.loads).toEqual([XML]);
+    const same = '<PathOfBuilding2><Build/><Tree><Spec treeVersion="1_0"/></Tree></PathOfBuilding2>';
+    await (await t.session.importCode(await encodePobCode(same))).done;
+    expect(t.pool.converts).toEqual([]);
+    expect(t.pool.loads).toEqual([XML, same]);
+    expect(t.session.notice.value).not.toMatch(/converted/);
+  });
+
+  it("loads the build as it is when the conversion fails", async () => {
+    const t = setup();
+    t.pool.convertBuildXml = async () => {
+      throw new Error("boom");
+    };
+    const old = '<PathOfBuilding2><Build/><Tree><Spec treeVersion="0_5"/></Tree></PathOfBuilding2>';
+    await (await t.session.importCode(await encodePobCode(old))).done;
+    expect(t.pool.loads).toEqual([old]);
     expect(t.session.notice.value).not.toMatch(/converted/);
   });
 

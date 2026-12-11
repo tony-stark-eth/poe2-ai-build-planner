@@ -750,22 +750,35 @@ export class EnginePool {
    * away. Nothing is kept and no build on screen is changed: the helper is marked as holding nothing and caught up behind the
    * answer. An import asks this before it loads the build.
    */
-  async convertBuildXml(xml: string): Promise<TreeConversion> {
+  async convertBuildXml(xml: string, to?: string): Promise<TreeConversion> {
     this.assertOpen();
     const slot = this.evaluationSlots().reduce((best, x) => (x.load < best.load ? x : best));
-    let loaded = false;
+    // a conversion that ends in an error may have loaded part of the build: the worker then holds nothing we know of
+    let touched = true;
     try {
       return await this.exclusive(slot, async () => {
         await this.ensureWorker(slot);
-        const conversion = (await this.call(slot, "convertBuildXml", { xml }, this.opts.loadTimeoutMs))
-          .conversion;
-        // only a conversion loads a build into the worker; an answer of "nothing to do" leaves it as it was
-        loaded = conversion.converted;
-        if (loaded && slot.client) slot.applied = emptyState();
-        return conversion;
+        const client = slot.client;
+        try {
+          const conversion = (
+            await this.call(slot, "convertBuildXml", { xml, ...(to && { to }) }, this.opts.loadTimeoutMs)
+          ).conversion;
+          // only a conversion loads a build into the worker; an answer of "nothing to do" leaves it as it was
+          touched = conversion.converted;
+          return conversion;
+        } catch (e) {
+          // a worker PoB2 reported an error on is replaced, its text never shown
+          if (e instanceof EngineError && e.message.includes(POISONED) && slot.client === client && client) {
+            this.lose(slot, client);
+            this.replace(slot);
+          }
+          throw e;
+        } finally {
+          if (touched && slot.client) slot.applied = emptyState();
+        }
       });
     } finally {
-      if (loaded && this.desired.loadToken !== null)
+      if (touched && this.desired.loadToken !== null)
         void this.exclusive(slot, () => this.syncForEvaluation(slot)).catch(() => {});
     }
   }
