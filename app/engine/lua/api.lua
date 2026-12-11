@@ -1388,6 +1388,26 @@ local function weaponChoice(effect, level, oneHandedOnly)
   return best
 end
 
+local WEAPONLESS_ATTACK_WEAPON = "Two Hand Mace"
+-- Whether the skill's damage is an attack its gem grants beside it, without weapon types (Infernal Cry's explosion in 1.0):
+-- the skill names no weapon, but the attack scales the weapon in hand, so the planner gives it a melee weapon, not a wand and a
+-- focus (PoB2 counts a wand as no weapon for an attack). Only Strength gems: a mace is a Strength weapon. Skills that are
+-- attacks themselves keep the wand and focus.
+local function weaponlessAttack(effect)
+  if next(effect.weaponTypes or {}) ~= nil then return false end
+  local function isAttack(e) return e and e.skillTypes and e.skillTypes[SkillType.Attack] and next(e.weaponTypes or {}) == nil end
+  for _, gem in pairs(data.gems) do
+    if gem.grantedEffectId == effect.id and gem.tags and gem.tags.strength then
+      for i = 1, 9 do
+        local id = gem["additionalGrantedEffectId" .. i]
+        if not id then break end
+        if isAttack(data.skills[id]) then return true end
+      end
+    end
+  end
+  return false
+end
+
 -- Whether PoB2 disables the skill without a shield: the skill type, or a stat set flagged shieldAttack.
 local function requiresShield(effect)
   if effect.skillTypes and effect.skillTypes[SkillType.RequiresShield] then return true end
@@ -1841,6 +1861,11 @@ local function equipGear(level, effect, skillTags, attribute, handsOnly, tier, w
     end
   elseif weapon then
     if not wearAt("Weapon 1") then equip("Weapon 1", weaponBase(weapon.typeName, weapon.subType)) end
+  elseif weaponlessAttack(effect) then
+    if not wearAt("Weapon 1") then
+      local mace = weaponBase(WEAPONLESS_ATTACK_WEAPON, nil)
+      if mace then equip("Weapon 1", mace) end
+    end
   elseif next(effect.weaponTypes or {}) == nil then
     -- a spell or another skill without a weapon restriction: a wand and a focus
     if not wearAt("Weapon 1") then
@@ -3515,10 +3540,10 @@ function engine_api.rules()
     "assumptions", O("source", "planner assumption", "supportSockets", stepRanges(SUPPORT_SOCKET_STEPS),
       "supportTier", stepRanges(SUPPORT_TIER_STEPS), "gearTiers", gearTierList(), "modLevelDivisor", MOD_LEVEL_DIVISOR,
       "gearChoice", O("pickMin", GEAR_PICK_MIN, "pieceOrder", GEAR_PIECE_ORDER, "rankingMax", GEAR_RANKING_MAX,
-        "weaponCandidates", WEAPON_CANDIDATES,
+        "weaponCandidates", WEAPON_CANDIDATES, "weaponlessAttack", WEAPONLESS_ATTACK_WEAPON,
         "capSuffixOrder", CAP_SUFFIX_ORDER,
         "capSuffixTrials", CAP_SUFFIX_TRIALS,
-        "note", "The mods of each piece are chosen by calculation on the main skill's damage figure and the total effective hit points: resistance suffixes first, then the free places in turns, damage first, each time the best group that gains at least pickMin; the places still free take the template's groups. The weapon base is chosen by calculation too: of the bases of the weapon type the character can carry, the weaponCandidates with the highest level requirement are each made as the tier's rare and calculated; the best damage figure wins, then the higher level requirement, then the name. The armour pieces (helmet, body armour, gloves, boots) carry the tier's rune sockets (sockets; socketsBody on the body armour; never more than the base's socket limit) with resistance runes, filled once after the pieces carry the template's mods and before the choice by calculation: per element the rune is the one runeBelow places below the best the character level allows (the lowest when there is none below), and going through the sockets from helmet to boots each takes the rune of the element furthest below its resistance cap (ties: fire, cold, lightning), the rune's value added to a running total; when no element is below its cap the socket and all later ones stay empty. After the choice by calculation, each element still below its cap gets a resistance suffix in place of another suffix of a piece of capSuffixOrder (or in a free place): the candidates are calculated like the choice, the best capSuffixTrials of them are tried in that order, and a swap stays only when the calculation puts the element at its cap without taking another element from its cap."),
+        "note", "The mods of each piece are chosen by calculation on the main skill's damage figure and the total effective hit points: resistance suffixes first, then the free places in turns, damage first, each time the best group that gains at least pickMin; the places still free take the template's groups. The weapon base is chosen by calculation too: of the bases of the weapon type the character can carry, the weaponCandidates with the highest level requirement are each made as the tier's rare and calculated; the best damage figure wins, then the higher level requirement, then the name. A skill without weapon types whose Strength gem grants an attack without weapon types beside it takes the weaponlessAttack type; any other skill without weapon types a wand and a focus. The armour pieces (helmet, body armour, gloves, boots) carry the tier's rune sockets (sockets; socketsBody on the body armour; never more than the base's socket limit) with resistance runes, filled once after the pieces carry the template's mods and before the choice by calculation: per element the rune is the one runeBelow places below the best the character level allows (the lowest when there is none below), and going through the sockets from helmet to boots each takes the rune of the element furthest below its resistance cap (ties: fire, cold, lightning), the rune's value added to a running total; when no element is below its cap the socket and all later ones stay empty. After the choice by calculation, each element still below its cap gets a resistance suffix in place of another suffix of a piece of capSuffixOrder (or in a free place): the candidates are calculated like the choice, the best capSuffixTrials of them are tried in that order, and a swap stays only when the calculation puts the element at its cap without taking another element from its cap."),
       "questChoice", O("note", "A made build takes the quest rewards that have a choice, chosen once by calculation on the finished gear, Support Gems and helper skills: quest by quest in the order of the list, each option with the earlier choices in place, the option with the most damage when that beats taking none, else the one with the most total effective hit points when that beats taking none, else none."),
       "companions", companionRules(),
       "trigger", O("note", "A request with `needs` (the skill types a skill that triggers the main skill must all carry) gets one such skill, chosen by calculation: the active skills with all the types that are no trigger, buff, minion, curse, mark or offering skill and not in needsExcluded, and whose own needs (corpse, charges, combo...) hold none of the request's needsGate codes, each as the main skill alone without Support Gems, the highest damage figure above 0 wins (ties: the lowest id). It is its own enabled socket group after the helper skills; the main skill and its figure stay. It gets Support Gems too, chosen by calculation on its own damage with the main skill's count and tier cap, never one the main skill holds (or one of its family or effect), the request leaves out or it names in needsSupportsExcluded (the Support Gems the planner holds a note about), and never at a cost to the main skill's figure or TotalEHP, and never leaving an attribute missing that the build did not lack without them.")))
@@ -3908,6 +3933,8 @@ function U.plannedWeapons(effect, level)
     local weapon = weaponChoice(effect, level)
     if weapon then
       w1 = weapon.typeName
+    elseif weaponlessAttack(effect) then
+      w1 = WEAPONLESS_ATTACK_WEAPON
     elseif next(effect.weaponTypes or {}) == nil then
       w1, w2 = "Wand", "Focus"
     end

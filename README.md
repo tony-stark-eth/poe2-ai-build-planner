@@ -123,6 +123,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 - **9 Dec** · An assistant always gets the leveling guide in short, also for a long guide: the summary leaves out what does not fit and says where to find it.
 - **11 Dec** · Test build for Path of Exile 2 1.0: the 1.0 passive tree from Grinding Gear Games, and numbers from Path of Building 2 data we exported from the 1.0 game files ourselves. 11 skills, 5 unique items and the skill gems new in 1.0 are still missing; every output says so.
+- **11 Dec** · Test build for Path of Exile 2 1.0: the 1.0 passive tree from Grinding Gear Games, and numbers from Path of Building 2 data we exported from the 1.0 game files ourselves. 11 skills, 5 unique items and the skill gems new in 1.0 are still missing; every output says so. Incinerate and Infernal Cry give numbers again (two small fixes in our copy of Path of Building 2), and Infernal Cry now assumes a two-handed mace instead of a wand.
 - **9 Dec** · Optimise no longer leaves passive or ascendancy points free on a new build: the filling of free points tries again only the nodes that can still help.
 - **9 Dec** · Optimise with the goal "Both" also fills free passive and ascendancy points, and the assistant's short guide names the small ascendancy nodes of each step.
 - **9 Dec** · A new build made while another build is being opened now waits for it, and only ever takes the place of an empty, never-used build.
