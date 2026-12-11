@@ -684,6 +684,23 @@ describe("filling free points", () => {
     expect(ids(other.state.allocated)).toContain(102);
   });
 
+  it("gives a single free point to a small node when no notable is within its reach (the notables cost two)", async () => {
+    // one free point: every arm's notable lies behind its small node and costs two, so no take aimed at a notable fits
+    const model: FakeModel = { damage: { 602: -5, 702: -3 }, defence: { 301: 7 } };
+    const r = await fillFrom(model, {}, 5);
+    expect(r.fill).toMatchObject({ spent: 1, figure: "defence" });
+    // the small node that raises the other figure, not just any
+    expect(ids(r.state.allocated)).toEqual([301, 601, 602, 701, 702]);
+    // with no figure to raise, the cheapest small node by id; a notable never fits
+    const neutral = await fillFrom({ damage: { 602: -5, 702: -3 } }, {}, 5);
+    expect(neutral.fill).toMatchObject({ spent: 1, gained: 0 });
+    expect(ids(neutral.state.allocated)).toEqual([101, 601, 602, 701, 702]);
+    // only when neutralFill allows it
+    const off = await fillFrom({ damage: { 602: -5, 702: -3 } }, { neutralFill: false }, 5);
+    expect(ids(off.state.allocated)).toEqual([601, 602, 701, 702]);
+    checkValid(neutral.state, { limits: { passive: 5 } });
+  });
+
   it("breaks a tie by node and does nothing without a budget", async () => {
     const tie: FakeModel = { damage: { 602: -5, 702: -3 }, defence: { 102: 10, 202: 10, 302: 10 } };
     const r = await fillFrom(tie, {}, 6);

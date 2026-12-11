@@ -205,6 +205,22 @@ export function ascendancySmalls(space: SearchSpace): number[] {
   return out;
 }
 
+/**
+ * The small nodes of the passive tree that can be entered. The search takes a small node only on the way to a notable; the filling
+ * of free points turns to them last, when no take aimed at a notable or an ascendancy node can use the points left (a single free
+ * point with no notable next to the tree would stay free otherwise).
+ */
+export function passiveSmalls(space: SearchSpace): number[] {
+  const { graph } = space;
+  const out: number[] = [];
+  for (let i = 0; i < graph.count; i++) {
+    const node = graph.nodes[i];
+    if (!node || graph.enterable[i] !== 1 || node.kind !== "small" || node.ascendancy >= 0) continue;
+    out.push(i);
+  }
+  return out;
+}
+
 /** Builds the state of a take; null when it is not a valid tree. */
 export function applyTake(space: SearchSpace, state: BuildState, candidate: TakeCandidate): Move | null {
   let next = allocateNodes(space.graph, state, candidate.path);
