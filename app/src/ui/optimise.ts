@@ -765,6 +765,7 @@ export function createOptimise(deps: OptimiseDeps): {
     cleanupEvaluations: 0,
     fillEvaluations: Math.max(b.fillEvaluations ?? 0, 200),
     fillNeutral: true,
+    fillSmalls: true,
     safetyMs: b.safetyMs,
   });
 
