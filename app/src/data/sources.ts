@@ -15,6 +15,11 @@ export interface TreeSource {
 /** The exports the app offers, newest first. The player may choose another than the newest (see tree-version.ts). */
 export const TREE_SOURCES: readonly TreeSource[] = [
   {
+    version: "1.0.0",
+    commit: "73854d1d3484e99dac5a4f82f3b6e0ab9ee45c18",
+    baseUrl: "https://raw.githubusercontent.com/grindinggear/poe2-skilltree-export",
+  },
+  {
     version: "0.5.5",
     commit: "bd87e6512c92b868542eddfb1ba4ea8b6dc2da36",
     baseUrl: "https://raw.githubusercontent.com/grindinggear/poe2-skilltree-export",

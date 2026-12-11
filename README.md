@@ -83,6 +83,8 @@ The leveling guide is the main work until the first release. The aim: a guide th
 
 What to expect around the launch of Path of Exile 2 1.0 on 11 December: every number comes from Path of Building 2, and Path of Building 2 gets the data of a new game version only after that version is out. So the plan is: version 0.1 of the planner a few days before the launch, for the current game version; the 1.0 passive tree without numbers as soon as Grinding Gear Games publishes it; numbers on the 1.0 tree when Path of Building 2 has the tree (at the last big patch that was on launch day); full guides for 1.0, including the new classes, when Path of Building 2 has the 1.0 skill gems (at the last big patch six days after the launch). Until then every guide says which game version its skill data comes from.
 
+Status on 11 December: a test build with the 1.0 tree and numbers from data we exported from the 1.0 game files ourselves is in a pull request; it becomes the public preview after the project owner's test.
+
 - In progress: the guide reads like a hand-written one. Done: the order of the passive points goes to the nearest worthwhile cluster first, so that the first levels feel stronger; the assumed gear wears resistance runes, so that fire, cold and lightning stand at the cap; every step names the gear stats to look for; a quest with a choice names the reward to take; a skill that needs another skill to work names that skill; the guide opens with an overview, the first levels name their Support Gems, and the step with the first ascendancy points says where they come from.
 - Next: a faster Optimise. A new build with a filled tree stands after about 69 s; the aim is about a minute.
 - Planned: how to get the gear. The guide names the stats to look for; the easiest way to get them (which crafting currency, in which order) comes next.
@@ -120,6 +122,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 ### Recent changes
 
 - **9 Dec** · An assistant always gets the leveling guide in short, also for a long guide: the summary leaves out what does not fit and says where to find it.
+- **11 Dec** · Test build for Path of Exile 2 1.0: the 1.0 passive tree from Grinding Gear Games, and numbers from Path of Building 2 data we exported from the 1.0 game files ourselves. 11 skills, 5 unique items and the skill gems new in 1.0 are still missing; every output says so.
 - **9 Dec** · Optimise no longer leaves passive or ascendancy points free on a new build: the filling of free points tries again only the nodes that can still help.
 - **9 Dec** · Optimise with the goal "Both" also fills free passive and ascendancy points, and the assistant's short guide names the small ascendancy nodes of each step.
 - **9 Dec** · A new build made while another build is being opened now waits for it, and only ever takes the place of an empty, never-used build.
