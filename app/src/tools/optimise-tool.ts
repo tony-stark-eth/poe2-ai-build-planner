@@ -75,7 +75,7 @@ export function optimiseTool(deps: ToolDeps): Tool {
       return {
         status: "running",
         goal: goal === "balanced" ? "both" : goal,
-        step: `${round ? `Round ${round.at} of up to ${round.of}: ` : ""}${where}`,
+        step: `${round ? (round.last ? "Last pass: " : `Round ${round.at} of up to ${round.of}: `) : ""}${where}`,
         note: RUNNING_NOTE,
       };
     }

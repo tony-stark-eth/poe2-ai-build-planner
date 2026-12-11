@@ -793,6 +793,8 @@ export function createOptimise(deps: OptimiseDeps): {
       if (phase.peek() !== "running" || startBase !== base) return true;
     } else if (!best.fit && roundAt > 1) return false;
     fillPass = { from: best.result.state, empty, relative, base };
+    // the pass prepares again: it says so as a pass of its own, not as the round it follows
+    if (roundsOn) round.value = { at: roundAt, of: MAX_ROUNDS, last: true };
     roundFrom = best.result.state;
     checkParts = {};
     roundStarted = performance.now();
@@ -837,6 +839,7 @@ export function createOptimise(deps: OptimiseDeps): {
     const best = rounds.at(-1) ?? empty;
     if (!best) return;
     if (roundsOn && !fillDone && !stopRequested && (await startFillPass(best, empty, base))) return;
+    if (round.peek()?.last) round.value = { at: roundAt, of: MAX_ROUNDS };
     const at = rounds.length > 0 ? (rounds.at(-1) as Round).at : 1;
     roundLog = roundLog.map((r) => ({ ...r, shown: r.round === at }));
     // the proposal needs no helper: it is shown first and the helpers are set back behind it (the pool's `setFrame(null)`

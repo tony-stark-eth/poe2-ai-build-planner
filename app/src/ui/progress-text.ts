@@ -127,9 +127,12 @@ export function rechooseText(done: number): string {
 export interface RoundInfo {
   at: number;
   of: number;
+  /** True in the last pass that spends free points: it is a search of its own, not another round. */
+  last?: boolean;
 }
 
 /** A line of the panel with the round in front of it: `Round 2 of up to 3: Tried 1,240 trees`; the line itself when there are no rounds. */
 export function roundText(round: RoundInfo | null, line: string): string {
-  return round ? `Round ${round.at} of up to ${round.of}: ${line}` : line;
+  if (!round) return line;
+  return round.last ? `Last pass: ${line}` : `Round ${round.at} of up to ${round.of}: ${line}`;
 }

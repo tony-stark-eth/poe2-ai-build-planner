@@ -1,4 +1,4 @@
-import { signal } from "@preact/signals";
+import { effect, signal } from "@preact/signals";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { makeTree } from "../../tests/helpers/make-tree";
 import type { NodePowerResult, Outcome } from "../engine/pool";
@@ -268,6 +268,26 @@ describe("optimise in rounds", () => {
       // Both names no figure the points went to
       expect(p?.filled).toEqual(goal === "balanced" ? null : { points: 2, figure: "defence" });
     }
+  });
+
+  it("names the last pass as such: a round never prepares again after its check", async () => {
+    const t = setup([{ value: 150, choice: "screen" }], { pool: new TwoArmsPool(), free: 6 });
+    t.optimise.open();
+    t.optimise.movable.value = 10;
+    t.optimise.start({ budget: BUDGET });
+    const seen: Array<{ at: number; last: boolean }> = [];
+    const stop = effect(() => {
+      const r = t.optimise.round.value;
+      if (r) seen.push({ at: r.at, last: r.last === true });
+    });
+    await reaches(t.optimise, "proposal");
+    stop();
+    expect(seen.some((r) => r.last)).toBe(true);
+    // the pass is one stretch: not a round again until the proposal is shown, and then it is the round's value as before
+    const first = seen.findIndex((r) => r.last);
+    const end = seen.map((r) => r.last).lastIndexOf(true);
+    expect(seen.slice(first, end + 1).every((r) => r.last)).toBe(true);
+    expect(seen.slice(0, first).every((r) => !r.last)).toBe(true);
   });
 
   it("shows the round with the best checked figure, and the earlier one on a tie", async () => {

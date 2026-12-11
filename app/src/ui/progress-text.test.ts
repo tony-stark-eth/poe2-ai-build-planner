@@ -116,6 +116,12 @@ describe("the round in front of a line of the panel", () => {
     );
   });
 
+  it("names the last pass as a pass of its own, not as a round", () => {
+    expect(roundText({ at: 2, of: 3, last: true }, preparingText({}))).toBe(
+      "Last pass: Preparing: valuing nodes",
+    );
+  });
+
   it("leaves the line alone for a run that cannot go in rounds", () => {
     expect(roundText(null, "Tried 1 tree")).toBe("Tried 1 tree");
   });
