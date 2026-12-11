@@ -24,7 +24,7 @@ import type { SkillFactsFile } from "../rules/skill-facts";
 //     exactly the code version 0.1.0 ships (the key does not know the app's code).
 // 19: the filling of free points tries again only the takes that can still beat the best, with 800 trees instead of 200, so a
 //     search spends every point (a level-100 Witch had 19 passive and 6 ascendancy points left free).
-export const BEST_RULE_VERSION = 19;
+export const BEST_RULE_VERSION = 20;
 /** The character level the build is made for. */
 export const BEST_BUILD_LEVEL = 90;
 /** How many candidates are tried with a small budget. */
