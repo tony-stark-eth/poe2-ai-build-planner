@@ -104,6 +104,12 @@ export interface SearchOptions {
    * search. A run in rounds sets it for every round and spends what is left in one last pass. Default true.
    */
   neutralFill?: boolean;
+  /**
+   * True: when no other take can use the free points, the plain passive small nodes join the takes (a single point no notable
+   * can reach is spent). Only the last pass of a run in rounds sets it: a search that has not met the attribute requirements yet
+   * must not have its free points taken by nodes that do nothing. Default false.
+   */
+  fillSmalls?: boolean;
 }
 
 /** What the filling of free points did (see `SearchOptions.fillEvaluations`). */
@@ -621,7 +627,7 @@ export async function optimise(
     let passiveSmallsOn = false;
     /** Last resort: the passive small nodes join the takes, once, when the takes so far cannot use the points that are free. */
     const widen = (free: { passive: number }): boolean => {
-      if (passiveSmallsOn || free.passive <= 0) return false;
+      if (!options.fillSmalls || passiveSmallsOn || free.passive <= 0) return false;
       passiveSmallsOn = true;
       smalls = [...smalls, ...passiveSmalls(space)];
       return true;

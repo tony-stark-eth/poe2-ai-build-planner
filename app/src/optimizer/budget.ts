@@ -17,6 +17,8 @@ export interface RunBudget {
   fillEvaluations?: number;
   /** False: the filling leaves free points that no node with an effect can use (see `SearchOptions.neutralFill`). Default true. */
   fillNeutral?: boolean;
+  /** True: plain passive small nodes may take the points no other take can use (see `SearchOptions.fillSmalls`). Default false. */
+  fillSmalls?: boolean;
   /**
    * After this many milliseconds without a sign of progress (an engine call of the run that came back, a whole-tree
    * calculation, a change of part; time while the page is hidden does not count) the run ends like a tap on "Finish" and

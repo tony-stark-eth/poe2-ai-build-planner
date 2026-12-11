@@ -577,6 +577,7 @@ export function createOptimiserRun(deps: RunDeps): {
           ...(cleanup > 0 && { cleanupEvaluations: cleanup }),
           ...(fill > 0 && { fillEvaluations: fill }),
           ...(budget?.fillNeutral === false && { neutralFill: false }),
+          ...(budget?.fillSmalls && { fillSmalls: true }),
           fixed: space.fixed,
           locked: space.locked,
           ...(limits && { limits }),
