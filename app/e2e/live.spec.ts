@@ -1,17 +1,27 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
+import { dataUrl, TREE_SOURCE } from "../src/data/sources";
+import { countTree, parseTreeExport } from "../src/data/tree-format";
 import { allocatedIds, nodePoint, ready } from "./support";
 
 // Needs the network (GitHub). Run as its own step: playwright test --grep @live --retries=2
 // Screenshots and the tour result go to $E2E_OUT when it is set (build.sh e2e mounts it).
 const out = process.env.E2E_OUT;
 
-test("loads the real export 0.5.5 and shows its node count", { tag: "@live" }, async ({ page }) => {
+test("loads the real export of the newest source and shows its node count", { tag: "@live" }, async ({
+  page,
+  request,
+}) => {
+  // The expected counts come from the same pinned export, fetched here and counted with the app's own function, so that a new
+  // export (0.5.5, 1.0.0, ...) is a change of `sources.ts` only.
+  const raw = await (await request.get(dataUrl(TREE_SOURCE))).json();
+  const expected = countTree(parseTreeExport(raw));
+  const shown = (n: number) => n.toLocaleString("en-US");
   await page.goto("/");
-  await expect(page.getByTestId("node-count")).toHaveText("5,153", { timeout: 60_000 });
-  await expect(page.getByTestId("edge-count")).toHaveText("6,076");
-  await expect(page.getByTestId("class-count")).toHaveText("12");
+  await expect(page.getByTestId("node-count")).toHaveText(shown(expected.nodes), { timeout: 60_000 });
+  await expect(page.getByTestId("edge-count")).toHaveText(shown(expected.edges));
+  await expect(page.getByTestId("class-count")).toHaveText(String(expected.classes));
   await expect(page.getByTestId("data-origin")).toHaveText("network");
 });
 
