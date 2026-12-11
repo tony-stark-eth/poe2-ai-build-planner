@@ -122,7 +122,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 ### Recent changes
 
 - **9 Dec** · An assistant always gets the leveling guide in short, also for a long guide: the summary leaves out what does not fit and says where to find it.
-- **11 Dec** · Test build for Path of Exile 2 1.0: the 1.0 passive tree from Grinding Gear Games, and numbers from Path of Building 2 data we exported from the 1.0 game files ourselves. 11 skills, 5 unique items and the skill gems new in 1.0 are still missing; every output says so.
+- **11 Dec** · 27 unique items new in Path of Exile 2 1.0, taken from poe2db.tw a few hours after the launch; a few still lack their value ranges, and every output says so.
 - **11 Dec** · Gladiator's Prowess (a skill new in 1.0 that needs a sword in each hand) can be used in a new build: the planner now gives it two one-handed swords.
 - **11 Dec** · A build saved on an older passive tree (a 0.5 build imported into the 1.0 planner) is converted to the tree on screen first, the way Path of Building 2 converts a tree, and the planner says how many passive points the new tree no longer has. Optimise on such a build no longer fails with "unknown node id".
 - **11 Dec** · Test build for Path of Exile 2 1.0: the 1.0 passive tree from Grinding Gear Games, and numbers from Path of Building 2 data we exported from the 1.0 game files ourselves. 11 skills, 5 unique items and the skill gems new in 1.0 are still missing; every output says so. Incinerate and Infernal Cry give numbers again (two small fixes in our copy of Path of Building 2), and Infernal Cry now assumes a two-handed mace instead of a wand.
