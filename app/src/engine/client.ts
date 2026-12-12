@@ -137,6 +137,10 @@ export class EngineClient {
     return this.request("treeNodeIds", version ? { version } : {});
   }
 
+  classVariants(version?: string) {
+    return this.request("classVariants", version ? { version } : {});
+  }
+
   convertBuildXml(xml: string, to?: string) {
     return this.request("convertBuildXml", { xml, ...(to && { to }) });
   }

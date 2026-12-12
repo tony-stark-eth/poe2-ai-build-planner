@@ -35,6 +35,7 @@ import {
   selected,
   source,
   status,
+  textGraph,
   toggleNode,
 } from "./state";
 
@@ -236,6 +237,12 @@ export function TreeView() {
           effect(() => {
             const l = looks.value;
             if (l) created.setLooks(l);
+          }),
+        );
+        cleanups.push(
+          effect(() => {
+            const names = textGraph.value;
+            if (names) created.setNames(names);
           }),
         );
         cleanups.push(effect(() => created.setMarks(hovered.value, selected.value)));

@@ -703,6 +703,8 @@ export interface RequestMap {
   rules: Record<string, never>;
   /** The ids of the passive nodes with stat lines of one PoB2 tree (api.lua `treeNodeIds`; `version` is a folder name like "0_5", default the newest). No change to the build. */
   treeNodeIds: { version?: string };
+  /** The passive nodes of one PoB2 tree that change with the class, with the name and stat lines of each option (api.lua `classVariants`; `version` as in `treeNodeIds`). No change to the build. */
+  classVariants: { version?: string };
   /** A build's XML converted to a tree PoB2 knows (`to`, a folder like "1_0"; default the newest), the way the Tree tab's Convert does (api.lua `convertBuildXml`); the worker holds the loaded build afterwards. */
   convertBuildXml: { xml: string; to?: string };
   /** The level and support rules of one skill (api.lua `skillRules`), with its `role` (api.lua `roleOf`) and its `description` text (null when PoB2 has none). No change to the build. */
@@ -775,6 +777,8 @@ export interface ResultMap {
   rules: Measure & { text: string };
   /** JSON text: version, ids (sorted numerically). */
   treeNodeIds: Measure & { text: string };
+  /** JSON text: version, nodes (id and options with key, name, stats). */
+  classVariants: Measure & { text: string };
   convertBuildXml: Measure & { conversion: TreeConversion };
   /** JSON text: skill, name, role, description (string or null), naturalMaxLevel, levels, supports. */
   skillRules: Measure & { text: string };

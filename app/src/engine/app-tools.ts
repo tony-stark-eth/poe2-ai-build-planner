@@ -30,6 +30,7 @@ import {
   reach,
   searchIndex,
   source,
+  textGraph,
 } from "../ui/state";
 import { APP_VERSION } from "../version";
 import {
@@ -217,7 +218,7 @@ const assistant: AssistantDeps = {
 const buildSettled = (): Promise<boolean> => buildSettledOf(session, BUILD_SETTLED_MS);
 
 export const tools = createTools({
-  graph: () => graph.peek(),
+  graph: () => textGraph.peek(),
   build: () => build.peek(),
   points: () => points.peek(),
   stats: () => session.stats.peek(),
@@ -266,13 +267,13 @@ export const tools = createTools({
     return dataNoteText();
   },
   search: (query) => {
-    const g = graph.peek();
+    const g = textGraph.peek();
     const index = searchIndex.peek();
     if (!g || !index || query.trim() === "") return [];
     return orderHits(g, build.peek()?.ascendancyIndex ?? -1, searchNodes(index, query).hits);
   },
   describe: (i) => {
-    const g = graph.peek();
+    const g = textGraph.peek();
     const b = build.peek();
     return g && b ? nodeInfo(g, b, reach.peek(), i, undefined, detachedIndices.peek()) : null;
   },

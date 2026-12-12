@@ -9,6 +9,7 @@ import { publishIndex } from "../library/library-state";
 import { takeInList, untouchedOpenId } from "../library/list-gate";
 import { heldKeystones } from "../optimizer/anchors";
 import { type EvaluationPool, PoolEvaluator } from "../optimizer/pool-evaluator";
+import { parseClassVariants } from "../tree/class-variants";
 import { record } from "../tree/history";
 import type { TreeGraph } from "../tree/model";
 import { ASCENDANCY_POINTS_MAX, setLevelPoints } from "../tree/rules";
@@ -24,6 +25,7 @@ import {
   clearTargets,
   detachedActive,
   detachedIndices,
+  engineClassVariants,
   engineOn,
   enginePoints,
   engineTreeIds,
@@ -38,6 +40,7 @@ import {
   reach,
   selected,
   source,
+  textGraph,
   weaponSetIndices,
 } from "../ui/state";
 import { bestDriving, bestRunning } from "./best-state";
@@ -119,11 +122,31 @@ effect(() => {
   if (checkedPool) void askEngineTree(checkedPool, version);
 });
 
+/** Asks the engine for the nodes that change with the class, once per engine start and per tree PoB2 knows (the pool keeps the answers). Advisory: without an answer the export's text shows. */
+async function askClassVariants(pool: PoolLike, version: string): Promise<void> {
+  const folder = pobTreeFolder(version);
+  if (!pool.classVariants || folder === null || !engineOn.peek()) return;
+  try {
+    const variants = parseClassVariants(await pool.classVariants(folder));
+    if (checkedPool !== pool) return;
+    engineClassVariants.value = { folder, variants };
+  } catch {
+    // advisory only
+  }
+}
+
+effect(() => {
+  const version = source.value.version;
+  if (checkedPool) void askClassVariants(checkedPool, version);
+});
+
 async function startRealPool(onProgress: (p: StartProgress) => void): Promise<PoolLike> {
   const pool = await startPool(onProgress);
   checkedPool = pool;
   engineTreeIds.value = null;
+  engineClassVariants.value = null;
   void askEngineTree(pool, source.peek().version);
+  void askClassVariants(pool, source.peek().version);
   return pool;
 }
 
@@ -574,7 +597,7 @@ export const guideSession = createGuideSession({
       : buildGuideDeps(
           session,
           {
-            graph: () => graph.peek(),
+            graph: () => textGraph.peek(),
             build: () => build.peek(),
             searchPool,
             weaponSets: () => weaponSetIndices.peek(),

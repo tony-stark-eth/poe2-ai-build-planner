@@ -298,9 +298,11 @@ export async function plainEngine(
   who: { className: string; ascendancyName: string } = { className: "Tester", ascendancyName: "" },
   /** The ids the engine's tree has with stat lines (answers `treeNodeIds`); without it the engine cannot say. */
   pobTreeIds?: number[],
+  /** What the engine says about nodes that change with the class (answers `classVariants`, the engine's JSON text). */
+  classVariantsText?: string,
 ): Promise<void> {
   await page.addInitScript(
-    ({ who, pobTreeIds }) => {
+    ({ who, pobTreeIds, classVariantsText }) => {
       const stats = (dps: number) => ({
         TotalDPS: dps,
         CombinedDPS: 0,
@@ -360,6 +362,11 @@ export async function plainEngine(
         async uncounted() {
           return { status: "ok", value: [] };
         },
+        ...(classVariantsText !== undefined && {
+          async classVariants() {
+            return classVariantsText;
+          },
+        }),
         ...(pobTreeIds && {
           async treeNodeIds(folder: string) {
             return JSON.stringify({ version: folder, ids: pobTreeIds });
@@ -373,7 +380,7 @@ export async function plainEngine(
         return pool;
       };
     },
-    { who, pobTreeIds },
+    { who, pobTreeIds, classVariantsText },
   );
 }
 

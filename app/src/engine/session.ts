@@ -125,6 +125,8 @@ export interface PoolLike {
   skillRules?(skill: string): Promise<string>;
   /** The ids of the passive nodes with stat lines of one PoB2 tree (folder name like "0_5") as the engine's JSON text; no change to the build. */
   treeNodeIds?(version: string): Promise<string>;
+  /** The passive nodes of one PoB2 tree that change with the class, with the text of each option, as the engine's JSON text; no change to the build. */
+  classVariants?(version: string): Promise<string>;
   /** The lines of the build on screen that PoB2 did not (fully) understand. */
   uncounted?(): Promise<Outcome<UncountedLine[]>>;
   /** A build made from nothing, as a PoB code. */

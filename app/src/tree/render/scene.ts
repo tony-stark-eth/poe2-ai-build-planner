@@ -164,6 +164,8 @@ export class TreeScene {
   private readonly labelPool: BitmapText[] = [];
   private labelNodes: number[] = [];
   private labelsDirty = true;
+  /** The graph the labels read their names from: `graph` itself, or one whose nodes show the class's variant. */
+  private nameGraph: TreeGraph;
   private readonly labelScale: number;
   private drawnCamera: Camera | null = null;
   private drawnDetail = "";
@@ -196,6 +198,7 @@ export class TreeScene {
     this.renderer = renderer;
     this.host = host;
     this.graph = graph;
+    this.nameGraph = graph;
     this.viewport = { width: renderer.screen.width, height: renderer.screen.height };
     this.info = { renderer: renderer.name, gpu: gpuName(renderer), atlas: "loading" };
     const canvas = renderer.canvas as HTMLCanvasElement;
@@ -359,6 +362,14 @@ export class TreeScene {
       this.fallback.set(shape, this.renderer.generateTexture({ target: g, resolution: 1, antialias: true }));
       g.destroy();
     }
+  }
+
+  /** Takes the names of the labels from a graph with the same nodes (the text of the class's variants); the drawing is unchanged. */
+  setNames(names: TreeGraph): void {
+    if (names === this.nameGraph) return;
+    this.nameGraph = names;
+    this.labelsDirty = true;
+    this.requestRender();
   }
 
   /** Applies new looks, repainting only what changed. */
@@ -762,7 +773,7 @@ export class TreeScene {
           y,
           radius: RADIUS[s.shape] * cam.scale,
           rank: labelRank(s.shape, node.attribute),
-          width: labelWidth(node.name),
+          width: labelWidth(this.nameGraph.nodes[i]?.name ?? node.name),
         });
       }
       placements = chooseLabels(candidates, view);
@@ -785,7 +796,7 @@ export class TreeScene {
         this.labelPool.push(text);
         this.labelLayer.addChild(text);
       }
-      const name = this.graph.nodes[p.index]?.name ?? "";
+      const name = this.nameGraph.nodes[p.index]?.name ?? "";
       if (text.text !== name) text.text = name;
       text.position.set(Math.round(p.x), Math.round(p.y));
       const value = this.looks?.nodes[p.index] ?? 0;
@@ -820,7 +831,7 @@ export class TreeScene {
 
   /** Names drawn right now, for tests. */
   visibleLabels(): string[] {
-    return this.labelNodes.map((i) => this.graph.nodes[i]?.name ?? "");
+    return this.labelNodes.map((i) => this.nameGraph.nodes[i]?.name ?? "");
   }
 
   /** Number of chunks currently drawn, for tests of the culling. */

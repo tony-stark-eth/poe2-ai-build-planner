@@ -395,7 +395,7 @@ describe("which app and engine made the guide", () => {
     const text = guideText(assembleGuide(input({ answers: exactAnswers() })));
     expect(text).toContain("- App version: 0.0.0-test");
     expect(text).toContain("- Engine id: eeee0000ffff1111");
-    expect(text).toContain("- Format: 36");
+    expect(text).toContain("- Format: 37");
   });
 });
 
