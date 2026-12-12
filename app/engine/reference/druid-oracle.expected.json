@@ -1,8 +1,8 @@
 {
-  "commit": "dbc33261f1c1649a622674347cdd4e0eda4e6a9c",
+  "commit": "2fcd8d8c6de19b011d5f93be654e0831f7edc176",
   "numbers": {
-    "TotalDPS": 91887.596428571429,
-    "AverageDamage": 25027.75,
+    "TotalDPS": 78522.127857142856,
+    "AverageDamage": 21387.349999999999,
     "Life": 1,
     "Mana": 4968,
     "EnergyShield": 0,
