@@ -3645,6 +3645,41 @@ function engine_api.treeNodeIds(text)
   return jsonText(O("version", version, "ids", ids))
 end
 
+-- {version} (a PoB2 tree folder name; default: the newest tree) -> JSON text {"version", "nodes"}: the passive nodes of that tree that
+-- change with the class (PoB2's `isSwitchable` with `options` keyed by a class or ascendancy name), sorted by id, each with its
+-- options sorted by key: {"id", "options": [{"key", "name", "stats"}]}. PassiveSpec swaps such a node for the option of the
+-- build's class (then of its ascendancy); the app shows that text. Independent of the build; the build is not touched.
+function engine_api.classVariants(text)
+  checkHealthy()
+  json = json or require("dkjson")
+  local req = (text and text ~= "") and assert(json.decode(text)) or {}
+  local version = req.version or latestTreeVersion
+  local tree = main:LoadTree(version)
+  if not tree then error("Path of Building 2 does not know tree version " .. tostring(version), 0) end
+  local ids = {}
+  for id, node in pairs(tree.nodes) do
+    if type(id) == "number" and node.isSwitchable and type(node.options) == "table" then ids[#ids + 1] = id end
+  end
+  table.sort(ids)
+  local nodes = {}
+  for _, id in ipairs(ids) do
+    local keys = {}
+    for key, option in pairs(tree.nodes[id].options) do
+      if type(key) == "string" and type(option) == "table" then keys[#keys + 1] = key end
+    end
+    table.sort(keys)
+    local options = {}
+    for _, key in ipairs(keys) do
+      local option = tree.nodes[id].options[key]
+      local stats = {}
+      for _, line in ipairs(option.stats or {}) do stats[#stats + 1] = tostring(line) end
+      options[#options + 1] = O("key", key, "name", tostring(option.name or ""), "stats", stats)
+    end
+    nodes[#nodes + 1] = O("id", id, "options", options)
+  end
+  return jsonText(O("version", version, "nodes", nodes))
+end
+
 -- {skill} (a gem id as createBuild takes it, or an exact skill name) -> JSON text: per gem level the character level the gem needs and its attribute
 -- requirements as PoB2 calculates them (calcLib.getGemStatRequirement), and the support gems PoB2 lets support it (Tier 1 and
 -- up, as createBuild chooses among them) with the character level each needs, sorted by id. The skill is tested as it stands

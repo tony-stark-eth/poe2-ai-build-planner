@@ -263,6 +263,8 @@ export interface PobEngine {
   convertBuildXml(xml: string, to?: string): TreeConversion;
   /** The ids of the passive nodes with stat lines of one tree as JSON text (api.lua `treeNodeIds`); the build is not touched. */
   treeNodeIds(version?: string): string;
+  /** The nodes that change with the class, with each option's name and stat lines, as JSON text (api.lua `classVariants`); the build is not touched. */
+  classVariants(version?: string): string;
   /** The level and support rules of one skill as JSON text (api.lua `skillRules`); the build is not touched. */
   skillRules(skill: string): string;
   /** Replaces the build by a new one made from nothing (api.lua `createBuild`). */
@@ -342,6 +344,7 @@ export function startPob(engine: LuaEngine): PobEngine {
         engine.call("convertBuildXml", JSON.stringify({ xml, ...(to && { to }) })),
       ) as TreeConversion,
     treeNodeIds: (version) => engine.call("treeNodeIds", JSON.stringify(version ? { version } : {})),
+    classVariants: (version) => engine.call("classVariants", JSON.stringify(version ? { version } : {})),
     skillRules: (skill) => engine.call("skillRules", JSON.stringify({ skill })),
     createBuild: (request) => JSON.parse(engine.call("createBuild", JSON.stringify(request))) as NewBuildInfo,
     setGearTier: (tier) => JSON.parse(engine.call("setGearTier", JSON.stringify({ tier }))) as NewBuildInfo,

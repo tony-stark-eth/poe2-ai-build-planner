@@ -23,6 +23,7 @@ import {
   setClass,
   setLevel,
 } from "../tree/build";
+import { type ClassVariants, withClassVariants } from "../tree/class-variants";
 import { ExactSolver } from "../tree/connect-client";
 import { canRedo, canUndo, createHistory, type History, record, redo, undo } from "../tree/history";
 import { buildGraph, type TreeGraph } from "../tree/model";
@@ -114,6 +115,32 @@ export const graph = computed(() => {
 
 /** What the engine's tree holds (ids of its passive nodes with stat lines), for one PoB2 tree folder; null before the engine answered. */
 export const engineTreeIds = signal<{ folder: string; ids: readonly number[] } | null>(null);
+
+/** The nodes of PoB2's tree that change with the class, with each option's text, for one PoB2 tree folder; null before the engine answered. */
+export const engineClassVariants = signal<{ folder: string; variants: ClassVariants } | null>(null);
+
+const screenClassName = computed(() => {
+  const g = graph.value;
+  const b = build.value;
+  return g && b ? (g.classes[b.classIndex]?.name ?? "") : "";
+});
+const screenAscendancyName = computed(() => {
+  const g = graph.value;
+  const b = build.value;
+  return g && b ? (g.ascendancies[b.ascendancyIndex]?.name ?? "") : "";
+});
+
+/**
+ * The graph with the text of the class on screen: a node that changes with the class shows its option's name and stat lines, as
+ * PoB2 calculates it. Same indices as `graph`, so it serves everything that shows or writes a node's text (node panel, search,
+ * guide, tools); the tree drawing and the calculations keep `graph`. Without an answer of the engine for this tree it is `graph`.
+ */
+export const textGraph = computed(() => {
+  const g = graph.value;
+  const held = engineClassVariants.value;
+  if (!g || !held || held.folder !== pobTreeFolder(source.value.version)) return g;
+  return withClassVariants(g, held.variants, screenClassName.value, screenAscendancyName.value);
+});
 
 /**
  * The export on screen against the tree PoB2 calculates with, once the engine has answered for this tree. Null before that,
@@ -391,7 +418,7 @@ export function nodeInfo(
 }
 
 export const focusInfo = computed(() => {
-  const g = graph.value;
+  const g = textGraph.value;
   const b = build.value;
   const i = focusNode.value;
   return g && b && i >= 0 ? nodeInfo(g, b, reach.value, i, targetSet.value, detachedIndices.value) : null;
@@ -411,7 +438,7 @@ export const preview = computed<Preview>(() => {
 });
 
 export const searchIndex = computed(() => {
-  const g = graph.value;
+  const g = textGraph.value;
   return g ? createSearchIndex(g) : null;
 });
 
@@ -546,7 +573,7 @@ export function allocatePlan(): void {
 }
 
 function focusInfoFor(i: number): NodeInfo | null {
-  const g = graph.value;
+  const g = textGraph.value;
   const b = build.value;
   return g && b ? nodeInfo(g, b, reach.value, i, targetSet.value, detachedIndices.value) : null;
 }

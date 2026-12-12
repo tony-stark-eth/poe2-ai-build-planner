@@ -160,6 +160,13 @@ async function handle(req: Request): Promise<Reply> {
         type: "treeNodeIds",
         result: measured((p) => ({ text: p.treeNodeIds(req.version) })),
       };
+    case "classVariants":
+      return {
+        id: req.id,
+        ok: true,
+        type: "classVariants",
+        result: measured((p) => ({ text: p.classVariants(req.version) })),
+      };
     case "convertBuildXml":
       return {
         id: req.id,

@@ -791,6 +791,14 @@ export class EnginePool {
     );
   }
 
+  /** The nodes of one PoB2 tree that change with the class (api.lua `classVariants`) as JSON text, kept in memory like `rules`. */
+  classVariants(version: string): Promise<string> {
+    return this.ruleText(
+      `class-variants:${version}`,
+      async (slot) => (await this.call(slot, "classVariants", { version }, this.opts.loadTimeoutMs)).text,
+    );
+  }
+
   /** The level and support rules of one skill (api.lua `skillRules`) as JSON text, kept in memory like `rules`. Rejects an unknown skill. */
   skillRules(skill: string): Promise<string> {
     return this.ruleText(

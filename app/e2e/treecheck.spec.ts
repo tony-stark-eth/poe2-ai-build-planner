@@ -12,14 +12,14 @@ const KNOWN = { version: "0.5.5", commit: "bd87e6512c92b868542eddfb1ba4ea8b6dc2d
 /** The nodes of the invented export that carry stat lines. */
 const WITH_STATS = [N.A1, N.A2, N.T, N.K];
 
-async function setup(page: Page, pobIds?: number[]): Promise<void> {
+async function setup(page: Page, pobIds?: number[], variants?: string): Promise<void> {
   await page.addInitScript(
     (list) => {
       (window as unknown as Record<string, unknown>).__plannerSources = list;
     },
     [KNOWN],
   );
-  await plainEngine(page, undefined, pobIds);
+  await plainEngine(page, undefined, pobIds, variants);
   await serveFixture(page);
 }
 
@@ -81,5 +81,36 @@ test.describe("tree against tree", () => {
       mkdirSync(out, { recursive: true });
       await page.screenshot({ path: join(out, "tree-check-390.png") });
     }
+  });
+
+  test("a node that changes with the class shows the class's variant in the panel and the search", async ({
+    page,
+  }) => {
+    // invented: node A1 has options for the class on screen ("Tester") and for another class
+    const variants = JSON.stringify({
+      version: "0_5",
+      nodes: [
+        {
+          id: N.A1,
+          options: [
+            { key: "Mocker", name: "Other Variant", stats: ["+9 to Frobs"] },
+            { key: "Tester", name: "Tester Variant", stats: ["+7 to Zorps", "+1 to Widgets"] },
+          ],
+        },
+      ],
+    });
+    await setup(page, WITH_STATS, variants);
+    await page.goto("/");
+    await ready(page);
+    await importAny(page);
+    const input = page.getByTestId("search-input");
+    await input.fill("zorps");
+    await expect(page.getByTestId("search-count")).toHaveText("1 hit");
+    await input.press("Enter");
+    await expect(page.getByTestId("selection-bar")).toContainText("Tester Variant");
+    await expect(page.getByTestId("selection-bar")).toContainText("+7 to Zorps");
+    await expect(page.getByTestId("selection-bar")).not.toContainText("Left One");
+    await input.fill("frobs");
+    await expect(page.getByTestId("search-count")).toHaveText("No hits");
   });
 });

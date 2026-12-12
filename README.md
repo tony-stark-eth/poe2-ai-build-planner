@@ -121,6 +121,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 
 ### Recent changes
 
+- **12 Dec** · Passive nodes that change with your class (169 in the 1.0 tree) now show your class's version, name and text, in the node panel, the search and the leveling guide.
 - **9 Dec** · An assistant always gets the leveling guide in short, also for a long guide: the summary leaves out what does not fit and says where to find it.
 - **12 Dec** · Numbers for Path of Exile 2 1.0 now come from Path of Building 2's own 1.0 data: all skill gems and unique items it knows, instead of the data we exported ourselves before it caught up.
 - **11 Dec** · Test build for Path of Exile 2 1.0: the 1.0 passive tree from Grinding Gear Games, and numbers from Path of Building 2 data we exported from the 1.0 game files ourselves. 11 skills, 5 unique items and the skill gems new in 1.0 are still missing; every output says so.
