@@ -122,6 +122,7 @@ The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (Ge
 ### Recent changes
 
 - **9 Dec** · An assistant always gets the leveling guide in short, also for a long guide: the summary leaves out what does not fit and says where to find it.
+- **12 Dec** · Numbers for Path of Exile 2 1.0 now come from Path of Building 2's own 1.0 data: all skill gems and unique items it knows, instead of the data we exported ourselves before it caught up.
 - **11 Dec** · Test build for Path of Exile 2 1.0: the 1.0 passive tree from Grinding Gear Games, and numbers from Path of Building 2 data we exported from the 1.0 game files ourselves. 11 skills, 5 unique items and the skill gems new in 1.0 are still missing; every output says so.
 - **11 Dec** · Gladiator's Prowess (a skill new in 1.0 that needs a sword in each hand) can be used in a new build: the planner now gives it two one-handed swords.
 - **11 Dec** · A build saved on an older passive tree (a 0.5 build imported into the 1.0 planner) is converted to the tree on screen first, the way Path of Building 2 converts a tree, and the planner says how many passive points the new tree no longer has. Optimise on such a build no longer fails with "unknown node id".
