@@ -244,6 +244,18 @@ Detailplan mit den Zusagen je Ereignis, den Aufgaben des Auftraggebers mit Datum
 
 Fertig, wenn: Baum, Suche, Pfadfindung und Optimierer auf einem Android-Telefon ohne Maus vollständig bedienbar sind.
 
+### M8 Overlay im Spiel (Vorschlag vom 25. Dezember, wartet auf Freigabe)
+
+Wunsch des Auftraggebers vom 25. Dezember: am PC im Spiel Vorschläge für den Build, eine Suche im Handel und der Nutzen an jedem Angebot. Recherche (`reports/overlay-2026-12/recherche.md`), Messung mit der Engine und Plan (`docs/plan/M8-overlay.md`) liegen vor, dazu ein klickbarer Entwurf beim Auftraggeber. Gebaut wird nichts vor den drei Entscheidungen am Ende des Plans.
+
+- [ ] Entscheidungen des Auftraggebers: bauen oder auf den PoE Upgrade Checker verlinken; Handelsseite nur öffnen, im eigenen Fenster oder selbst abfragen; nie eine Taste an das Spiel
+- [ ] Stufe 0: PoB2 auf mindestens 0.28.1 (Issues 213, 214, 215), Probe eines Fensters über dem Spiel am PC des Auftraggebers; fällt sie schlecht aus, endet M8
+- [ ] Stufe 1: Karte für jedes kopierte Item, erste Seite, Ausrüstungs-Scan
+- [ ] Stufe 2: eine Liste der nächsten Verbesserungen über Gem-Stufen, Support Gems, Passivpunkte und Ausrüstung; gewichtete Suche im Browser; Abgleich mit dem Spiel; gesperrte Stücke. Danach Halt: eine Woche neben dem PoE Upgrade Checker spielen, dann entscheiden
+- [ ] Stufe 3, nur nach dem Halt: Streifen und Angebotsliste neben dem Markt im Spiel, Handelsseite im eigenen Fenster mit einer Zeile je Angebot
+
+Fertig, wenn: Der Auftraggeber findet beim Spielen über die Liste seinen nächsten Schritt, ohne das Spiel zu verlassen, und jede gezeigte Zahl gleicht der Zahl nach dem Umsetzen in der App.
+
 ### Später
 
 Budget mit Marktpreisen, Zielregler, Charakterimport über GGGs API, Browser-Fassung (teilt den WebAssembly-Weg mit M7).

@@ -30,7 +30,7 @@ Vier Flächen. Texte in der App sind englisch, wie überall in der App. Farben, 
 - **Inhalt, von oben nach unten:**
   1. Urteil in einem Wort: `Better`, `Trade-off`, `About the same`, `Not better`, `Can't wear it`, `Not sure`.
   2. Zwei Zahlen: `Damage +7.0%`, `Survival −1.2%` (Prozent ohne Leerzeichen, wie überall in der App). Gold erst ab +2 %, darunter gilt es als gleich.
-  3. Was und wo: `<Name> in Ring 2, instead of <Name>`. Passt das Stück an zwei Plätze, zeigt die Karte den besseren und nennt den anderen in einer Zeile.
+  3. Was und wo: `<Name> in Ring 2, instead of <Name>`; bei Plätzen, die es nur einmal gibt, `<Name>, instead of <Name>`. Passt das Stück an zwei Plätze, zeigt die Karte den besseren und nennt den anderen in einer Zeile.
   4. Höchstens zwei Warnungen: `Fire resistance falls to 63% (needs 75%)`, `Needs 20 more Strength`, `Needs level 78, you are level 71`.
 - **Regel für das Urteil:** `uniqueVerdict` und `verdictWithAttributes` wie bisher. Neu davor: Fällt eine Resistenz unter ihren Höchstwert oder reicht das Spirit nicht, heißt es nie `Better`, sondern `Trade-off` mit dem Grund. Rechnet PoB2 eine Zeile des Stücks nicht und wäre das Urteil „nicht besser“ oder „gleich“, heißt es `Not sure` mit der Zahl der Zeilen.
 - **Verschwinden:** nach 8 Sekunden oder beim nächsten Item. Ein Klick auf die Nadel heftet sie an. Angeheftet zeigt sie drei Knöpfe: `I wear this`, `Keep to compare`, `Details` (öffnet die volle Karte in der App).
