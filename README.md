@@ -90,6 +90,7 @@ Status on 11 December: a test build with the 1.0 tree and numbers from data we e
 - Planned: how to get the gear. The guide names the stats to look for; the easiest way to get them (which crafting currency, in which order) comes next.
 - In progress: "make the best build for my class". A real assistant answers the sentence with one call to the fixed rule and one for the guide, and the result per class is calculated in advance, so the answer comes in seconds. We read the winners of all eight classes against public build lists (30 Nov) and corrected the rule twice. Next: the Monk, whose winner is not what players play; and builds that live from two skills together, which one damage number cannot rank.
 - After the launch: plan backwards from a skill you want to play, a chat inside the app, a faster engine on the desktop.
+- Proposed, not decided: an overlay on the PC that shows your next upgrades while you play, in one list (gem levels, Support Gems, passive points and gear), and says for an item you copy how much it would change. Nothing of it is built. The plan is in [`docs/plan/M8-overlay.md`](docs/plan/M8-overlay.md) (German).
 
 ### Try it
 
@@ -113,8 +114,9 @@ The macOS package is new and has not been started on a real Mac yet. It is not s
 | M4 | 1.0 data and packaging | 10 Dec | `██████░░░░` 5/8 | 🚧 in progress |
 | M4b | Leveling guide and AI assistant | 10 Dec | `████████░░` 38/47 | 🚧 in progress |
 | M5 | Launch day, version 0.1 | 11 Dec | `██████░░░░` 12/20 | 🚧 in progress |
-| M6 | After launch: plan backwards from a skill, chat in the app, faster engine | about 24 Dec | `███░░░░░░░` 8/24 | 🚧 in progress |
+| M6 | After launch: plan backwards from a skill, chat in the app, faster engine | about 24 Dec | `███░░░░░░░` 8/25 | 🚧 in progress |
 | M7 | Android polish | 10 Dec | `████████░░` 15/18 | 🚧 in progress |
+| M8 | In-game overlay on PC (a proposal, not decided yet) | open | `░░░░░░░░░░` 0/5 | ⏳ planned |
 <!-- status:end -->
 
 The table is generated from the checkboxes in [`task_plan.md`](task_plan.md) (German). The full plan and the session log are in [`task_plan.md`](task_plan.md), [`docs/plan/`](docs/plan/) and [`progress.md`](progress.md).

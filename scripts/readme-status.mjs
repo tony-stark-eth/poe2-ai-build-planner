@@ -34,6 +34,11 @@ const MILESTONES = {
     target: "about 24 Dec",
   },
   M7: { heading: "Android-Feinschliff (vor dem Start, bis 10. Dezember)", name: "Android polish", target: "10 Dec" },
+  M8: {
+    heading: "Overlay im Spiel (Vorschlag vom 25. Dezember, wartet auf Freigabe)",
+    name: "In-game overlay on PC (a proposal, not decided yet)",
+    target: "open",
+  },
 };
 
 /** Milestones that make up the first release. */
