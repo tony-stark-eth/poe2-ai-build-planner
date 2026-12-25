@@ -22,7 +22,7 @@ Quelle: https://www.pathofexile.com/developer/docs (gelesen am 25. Dezember 2026
 - Neue OAuth-Anwendungen: „We are currently unable to process new applications.“
 - Die Referenz (`/developer/docs/reference`) kennt keinen Endpunkt für Item-Angebote in PoE2, die Liste der Rechte (`/developer/docs/authorization`) keines mit „trade“.
 
-Nutzungsbedingungen, Klausel 7 (https://www.pathofexile.com/legal/terms-of-use-and-privacy-policy): 7.2 kein Verändern des Clients auch durch Dritt-Werkzeuge, 7.3 keine automatische Software, 7.5 keine Verbindung zu den Servern mit anderer Software, 7.6 „Use any data gathering and extraction tools or software to extract information from the Website“.
+Nutzungsbedingungen, Klausel 7 (https://www.pathofexile.com/legal/terms-of-use-and-privacy-policy): 7.2 kein Verändern des Clients auch durch Dritt-Werkzeuge, 7.3 keine automatische Software, 7.5 keine Verbindung zu den Servern mit anderer Software, 7.6 „Use any data gathering and extraction tools or software to extract information from the Website“. Dem Wortlaut nach trifft 7.6 auch Werkzeuge, die Angebote aus der offenen Seite lesen, also die Browser-Erweiterungen und ein eigenes Handelsfenster mit einer Zeile je Angebot.
 
 Aussagen von Mitarbeitern: Es gibt weder eine Zusage noch ein Verbot für Overlays. CoryA_GGG, 15. Dezember 2024 (https://pathofexile.com/forum/view-thread/3637217): „we are unable to guarantee if a tool is allowed or would remain allowed in the future.“ Ein Nutzer berichtet dort eine Sperre nach einem Monat mit einem Overlay; das ist nicht belegt.
 
@@ -71,7 +71,7 @@ Eine offizielle Aussage zur Nutzung von `/api/trade2` durch Dritte wurde nicht g
 - Das Kärtchen geht von selbst, wenn die Maus weitergeht; eine zweite Taste heftet es fest (Exiled Exchange 2).
 - Tasten nur, solange das Spiel vorn ist (ExileKit). Einfaches Strg+C statt der erweiterten Kopie (ExileKit).
 - Eine Seite beim ersten Start sagt genau, was gelesen wird (ExileLens).
-- Nutzen je Währung statt nur je Item (PoE Upgrade Checker, ePOE).
+- Der Preis steht neben dem Nutzen (PoE Upgrade Checker, ePOE). Deren Zahl „Nutzen je Währung“ übernehmen wir nicht: Unsere Regel vom 3. Dezember lässt Preise in keine Rechnung.
 
 ## Was wir weglassen
 
@@ -84,5 +84,6 @@ Kein fremder Code wird übernommen. PoE Upgrade Checker und PoE2 Overlay sind GP
 ## Offen
 
 - Kopiert „Copy Item“ im Markt den Preis mit? (Test im Spiel, eine Minute)
-- Rechnet die App weiter, wenn das Spiel sie verdeckt? (WebView2 drosselt verdeckte Fenster; Test am PC des Auftraggebers)
+- Rechnet die App weiter, wenn das Spiel sie verdeckt? (WebView2 drosselt verdeckte Fenster, und Tauris Schalter `background_throttling` wirkt unter Windows nicht; Test am PC des Auftraggebers)
+- Nimmt ein Klick auf ein Overlay-Fenster dem Spiel die Tastatur? (Tauri setzt nur `WS_EX_NOACTIVATE`; Test am PC des Auftraggebers)
 - Zahl der Nutzer und Bewertungen der Browser-Erweiterungen (die Seiten der Stores ließen sich nicht lesen).

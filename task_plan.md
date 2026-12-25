@@ -218,6 +218,7 @@ Detailplan mit den Zusagen je Ereignis, den Aufgaben des Auftraggebers mit Datum
 - [ ] Händler-Suche im Leitfaden: je Kampagnen-Schritt eine kopierbare Suchzeichenkette für die Händler aus den gemessenen Gear-Prioritäten, dazu Laufgeschwindigkeit und Ähnliches als benannte Annahme (Entscheidung des Auftraggebers, 9. Dezember). Plan: `docs/plan/M6-haendler-suche.md`. Abnahme: Test des Auftraggebers bei einem Händler in Akt 1
 - [ ] Mehr Kontext für den Assistenten über MCP: lesendes Tool `get_context` (Gebrauchsanweisung, Änderungen der Spielversion in eigenen Worten mit Quelle, Links), `instructions` beim Verbinden. Zusammenfassung der Patch Notes als fünfte Ausnahme freigegeben, andere Guides nur als Links plus Websuche (Entscheidungen des Auftraggebers, 9. Dezember). Plan: `docs/plan/M6-assistent-kontext.md`
 - [ ] Aus dem Desktop-Test vom 9. Dezember, nach dem Start: Spirit als reserviert und frei zeigen (9); Fortschritt der langen Tools über den ganzen Lauf statt je Teil (10, ohne Zeitangabe, solange die Teile ungleich lang sind); Zahl der stehenden Geister und Gesamtschaden von Raging Spirits in PoB2 selbst gerechnet, als kleiner Commit auf `planner` im Fork und als Pull Request upstream; Entwurf in Prüfung (rs-mechanics), vor dem Start nichts in der App (4); Kopf des Leitfadens ohne Kampagnen-Fakten nach `latestTreeVersion` statt `liveTargetVersion` (`gameVersionOf` in `make.ts`); `best-wiring.ts` ruft `setOpen` und `writeTree` außerhalb des Schlosses der Liste (`withList`, Pull Request 200)
+- [ ] PoB2 auf den Stand nach 0.28.1 (Befund vom 25. Dezember): unser Stand ist vom 12. Dezember, vor 0.26.0, also ohne die 1.0.1-Daten. Die Engine startet auf PoB2s Kopf nicht (Issue 214), der Fork-Abgleich steht seit dem 13. Dezember (Issue 213), GGGs Baum-Export ist weiter (Issue 215). PoB2 hat am 19. Dezember die Einstellungen für Kampagnen-Belohnungen entfernt (Pull Request 2951), auf denen Anpassung, Regelpaket und Leitfaden stehen; zu klären ist auch, was alte Builds dabei verlieren. Voraussetzung für Stufe 1 von M8
 - [ ] Natives LuaJIT als Beschleuniger am Desktop (im Spike viermal schneller als WebAssembly)
 - [ ] Optimise: ein letzter Durchgang verteilt Punkte im eigenen Baum der Runde um, damit der erste Lauf findet, was heute erst ein zweiter Lauf mit „May move 10“ findet (bis +6,5 %, gemessen am 2. Dezember); braucht eine Änderung an der Suche, nicht vor dem Einfrieren
 
@@ -246,13 +247,13 @@ Fertig, wenn: Baum, Suche, Pfadfindung und Optimierer auf einem Android-Telefon 
 
 ### M8 Overlay im Spiel (Vorschlag vom 25. Dezember, wartet auf Freigabe)
 
-Wunsch des Auftraggebers vom 25. Dezember: am PC im Spiel Vorschläge für den Build, eine Suche im Handel und der Nutzen an jedem Angebot. Recherche (`reports/overlay-2026-12/recherche.md`), Messung mit der Engine und Plan (`docs/plan/M8-overlay.md`) liegen vor, dazu ein klickbarer Entwurf beim Auftraggeber. Gebaut wird nichts vor den drei Entscheidungen am Ende des Plans.
+Wunsch des Auftraggebers vom 25. Dezember: am PC im Spiel Vorschläge für den Build, eine Suche im Handel und der Nutzen an jedem Angebot. Recherche (`reports/overlay-2026-12/recherche.md`), Messung mit der Engine, Plan und Gegenprüfung (`docs/plan/M8-overlay.md`) liegen vor, dazu ein klickbarer Entwurf beim Auftraggeber. Gebaut wird nichts vor der ersten der drei Entscheidungen am Ende des Plans. Nach Stufe 2 sind alle drei Wünsche im Spiel da.
 
-- [ ] Entscheidungen des Auftraggebers: bauen oder auf den PoE Upgrade Checker verlinken; Handelsseite nur öffnen, im eigenen Fenster oder selbst abfragen; nie eine Taste an das Spiel
-- [ ] Stufe 0: PoB2 auf mindestens 0.28.1 (Issues 213, 214, 215), Probe eines Fensters über dem Spiel am PC des Auftraggebers; fällt sie schlecht aus, endet M8
-- [ ] Stufe 1: Karte für jedes kopierte Item, erste Seite, Ausrüstungs-Scan
-- [ ] Stufe 2: eine Liste der nächsten Verbesserungen über Gem-Stufen, Support Gems, Passivpunkte und Ausrüstung; gewichtete Suche im Browser; Abgleich mit dem Spiel; gesperrte Stücke. Danach Halt: eine Woche neben dem PoE Upgrade Checker spielen, dann entscheiden
-- [ ] Stufe 3, nur nach dem Halt: Streifen und Angebotsliste neben dem Markt im Spiel, Handelsseite im eigenen Fenster mit einer Zeile je Angebot
+- [ ] Entscheidungen des Auftraggebers: bauen, nur die Liste, oder auf den PoE Upgrade Checker verlinken (jetzt); Handelsseite nur im Browser öffnen oder im eigenen Fenster lesen (bis zum Halt); was die Karte auslöst (bis Stufe 2)
+- [ ] Stufe 0: Probe eines Fensters über dem Spiel am PC des Auftraggebers, mit dem heutigen PoB2-Stand; sieben Fragen mit Messwert. Scheitert sie, endet M8 nach Stufe 1
+- [ ] Stufe 1: eine Liste der nächsten Verbesserungen über Gem-Stufen, Support Gems, Passivpunkte und Ausrüstung im normalen Fenster der App; Abgleich mit dem Spiel, gesperrte Stücke, gewichtete Suche als Link in den Browser
+- [ ] Stufe 2: Karte für jedes kopierte Item, Liste, Streifen und Angebotsliste neben dem Markt über dem Spiel. Danach Halt: eine Woche neben dem PoE Upgrade Checker spielen, dann entscheiden
+- [ ] Stufe 3, nur nach dem Halt und nur bei Weg B: Handelsseite im eigenen Fenster mit einer Zeile je Angebot
 
 Fertig, wenn: Der Auftraggeber findet beim Spielen über die Liste seinen nächsten Schritt, ohne das Spiel zu verlassen, und jede gezeigte Zahl gleicht der Zahl nach dem Umsetzen in der App.
 
